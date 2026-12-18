@@ -12,6 +12,7 @@ import { APP_CONFIG, AppConfig } from './config';
 import { AnnouncementsController } from './announcements/announcements.controller';
 import { AuditController } from './audit/audit.controller';
 import { LogbookController } from './logbook/logbook.controller';
+import { AccessRulesController } from './platform/access-rules.controller';
 import { ReportsController } from './reports/reports.controller';
 import { ConsultationRequestsController } from './consultations/consultation-requests.controller';
 import { PortalConsultationsController } from './consultations/portal-consultations.controller';
@@ -50,6 +51,7 @@ export class AppModule implements OnModuleDestroy {
         AnnouncementsController,
         ReportsController,
         AuditController,
+        AccessRulesController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },

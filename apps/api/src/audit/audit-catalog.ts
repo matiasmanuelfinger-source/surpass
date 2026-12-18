@@ -54,6 +54,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
 
   'gate.create': { area: 'settings', label: 'Agregó un acceso' },
   'guard_post.create': { area: 'settings', label: 'Agregó un puesto de guardia' },
+  'community.rules_update': { area: 'settings', label: 'Cambió las reglas de acceso del barrio' },
 
   'report.export': { area: 'reports', label: 'Descargó una planilla de movimientos' },
 
