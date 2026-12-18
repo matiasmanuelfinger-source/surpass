@@ -18,7 +18,12 @@ export default async function LotPage({ params }: { params: Promise<{ communityI
       <Link className="miga" href={`/b/${communityId}/padron`}>
         Volver al padrón
       </Link>
-      <LotView communityId={communityId} lot={lot} canWrite={can.writeRegistry(community.actions)} />
+      <LotView
+        communityId={communityId}
+        lot={lot}
+        canWrite={can.writeRegistry(community.actions)}
+        canGrantPortal={can.grantPortal(community.actions)}
+      />
     </>
   );
 }

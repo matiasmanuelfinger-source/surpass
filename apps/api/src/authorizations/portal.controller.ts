@@ -56,24 +56,30 @@ const guest = {
 };
 
 /** Cada tipo de autorización admite solo las categorías que tienen sentido para su duración. */
+const CATEGORIES = {
+  single: ['visit', 'delivery', 'service'],
+  range: ['visit', 'provider'],
+  permanent: ['visit', 'employee', 'provider'],
+} as const;
+
 const createSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('single'),
     ...guest,
-    category: z.enum(['visit', 'delivery', 'service']).default('visit'),
+    category: z.enum(CATEGORIES.single).default('visit'),
     date: isoDate,
   }),
   z.object({
     kind: z.literal('range'),
     ...guest,
-    category: z.enum(['visit', 'provider']).default('visit'),
+    category: z.enum(CATEGORIES.range).default('visit'),
     validFrom: isoDate,
     validUntil: isoDate,
   }),
   z.object({
     kind: z.literal('permanent'),
     ...guest,
-    category: z.enum(['visit', 'employee', 'provider']).default('visit'),
+    category: z.enum(CATEGORIES.permanent).default('visit'),
     weekdays: z
       .array(z.number().int().min(1).max(7))
       .min(1, 'Elegí al menos un día')
@@ -96,17 +102,26 @@ export class PortalController {
     private readonly codes: CredentialCodes,
   ) {}
 
-  /** Quién es el residente en el padrón y sobre qué lotes puede actuar. */
+  /**
+   * Quién es el residente en el padrón, sobre qué lotes puede actuar y con qué reglas del barrio
+   * se arma una invitación, para que el portal no tenga que saberlas por su cuenta.
+   */
   @Get('portal')
   async portal(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assertAny(user, RESIDENT, communityId);
     const mayPermanent = await this.access.has(user, 'authorizations.create_permanent', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
+      const rules = {
+        today: localToday(),
+        maxDaysAhead: MAX_DAYS_AHEAD,
+        maxRangeDays: (await communityRules(tx, communityId)).maxRangeDays,
+        categories: CATEGORIES,
+      };
       const person = await tx.query<{ id: string; fullName: string }>(
         'select id, full_name as "fullName" from persons where user_id = $1',
         [user.id],
       );
-      if (!person.rows[0]) return { person: null, lots: [] };
+      if (!person.rows[0]) return { person: null, lots: [], rules };
       const lots = await tx.query<{ lotId: string; code: string; block: string | null; kind: string }>(
         `select * from (
            select distinct on (l.id) l.id as "lotId", l.code, l.block, k.kind
@@ -119,6 +134,7 @@ export class PortalController {
       return {
         person: person.rows[0],
         lots: lots.rows.map((lot) => ({ ...lot, canAuthorizePermanent: mayPermanent && lot.kind === 'owner' })),
+        rules,
       };
     });
   }

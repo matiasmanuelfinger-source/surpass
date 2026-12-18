@@ -10,8 +10,8 @@ export default async function CommunityHome({ params }: { params: Promise<{ comm
   return (
     <div className="vacio">
       <strong>Tu rol todavía no tiene pantallas en el panel web</strong>
-      El panel de esta etapa es para la administración y la seguridad del barrio. El portal de propietarios llega en
-      una próxima entrega.
+      El panel de esta etapa es para la administración, la seguridad y los residentes del barrio. Si te falta un
+      acceso, pedíselo a la administración.
     </div>
   );
 }

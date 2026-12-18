@@ -49,6 +49,19 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Las fotos del puesto se guardan en la base como JPEG de hasta 400 KB (el panel las achica a 640 px)
   y se sirven solo por la API con `Cache-Control: private, no-store`.
 
+- Invitaciones: el QR y el enlace del invitado no guardan nada secreto en la base. El QR va
+  firmado con Ed25519 y el enlace con HMAC, las dos claves derivadas de `JWT_SECRET` (HKDF, en
+  `CredentialCodes`). Cambiar `JWT_SECRET` invalida todos los QR y enlaces ya entregados.
+- El QR se entrega solo con documento cargado, y el documento se carga una sola vez. Una invitación
+  de un día tiene 3 horas de margen de cada lado; una permanente, ninguno.
+- Una autorización vale mientras quien la creó siga siendo residente vigente del lote
+  (`hostIsCurrent`). No hay que anularlas al quitar a alguien del padrón.
+- El lote de un residente no sale del rol: sale de `persons.user_id` y sus vínculos vigentes
+  (`residentLink`). El rol da la acción en el barrio; el vínculo dice sobre qué lote.
+- La página del invitado (`/i/<token>`) y `public/invitations` son las únicas rutas sin sesión
+  además del ingreso y la activación. Devuelven lo mínimo y nunca el documento completo.
+- El archivo `apps/web/e2e/panel.e2e.ts` corre primero (orden alfabético) porque empieza con la
+  plataforma vacía. Un recorrido nuevo tiene que llamarse de modo que quede después.
 - SQL escrito a mano con `pg`, sin ORM, para tener control total sobre las políticas por fila.
 - Validación de entradas con zod (`parseBody`).
 - Contraseñas con scrypt de Node; tokens JWT HS256 de 12 horas. El usuario y sus roles se leen de
@@ -73,8 +86,15 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   llama por teléfono y asienta la respuesta.
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
-- Marcar para el supervisor cuando la patente o el DNI no coinciden con la autorización (llega con
-  las autorizaciones de la entrega 4).
+- Que el titular habilite a un conviviente a crear autorizaciones permanentes (hoy solo el titular).
+- Límite de pedidos por minuto en las rutas públicas de la página del invitado.
+- Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
+  residente comparte el enlace desde su propio WhatsApp.
+- Delivery y servicio anunciados por horas con permanencia máxima propia: hoy se invitan por día.
+- Registrar la salida leyendo el QR funciona mientras la persona figura adentro; la salida por
+  patente sigue siendo por búsqueda.
+- El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de
+  pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Leer planillas .xlsx directamente (hoy CSV).
 - Política de contenido (CSP) estricta en el panel.
 - Doble factor obligatorio para administradores y super admin.

@@ -28,6 +28,8 @@ export interface AuthorizationRow {
   createdByName: string;
   createdAt: Date;
   revokedAt: Date | null;
+  /** Quien la creó sigue siendo residente vigente del lote. */
+  hostCurrent: boolean;
   /** Ingresos vigentes que ya permitió. Un ingreso anulado por el supervisor no cuenta. */
   uses: number;
   lastEntryAt: Date | null;
@@ -36,13 +38,24 @@ export interface AuthorizationRow {
   credentialId: string;
 }
 
+/**
+ * Una autorización vale mientras quien la creó siga siendo residente vigente del lote. Si lo
+ * quitan del padrón o se le vence el alquiler, sus invitaciones dejan de servir sin que nadie
+ * tenga que anularlas una por una.
+ */
+export const hostIsCurrent = (a: string) => `(
+  ${a}.created_by_person_id is null or exists (
+    select 1 from lot_links k
+     where k.person_id = ${a}.created_by_person_id and k.lot_id = ${a}.lot_id
+       and k.kind in (${RESIDENT_KINDS.map((kind) => `'${kind}'`).join(', ')}) and ${linkIsCurrent('k')}))`;
+
 export const AUTHORIZATION_SELECT = `
   select a.id, a.lot_id as "lotId", l.code as "lotCode", a.kind, a.category,
          a.guest_name as "guestName", a.guest_document as "guestDocument", a.plate, a.companions, a.notes,
          to_char(a.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(a.valid_until, 'YYYY-MM-DD') as "validUntil",
          a.weekdays, to_char(a.time_from, 'HH24:MI') as "timeFrom", to_char(a.time_until, 'HH24:MI') as "timeUntil",
          a.max_uses as "maxUses", a.created_by_user_id as "createdByUserId", a.created_by_name as "createdByName",
-         a.created_at as "createdAt", a.revoked_at as "revokedAt",
+         a.created_at as "createdAt", a.revoked_at as "revokedAt", ${hostIsCurrent('a')} as "hostCurrent",
          (select count(*)::int from movements m
            where m.authorization_id = a.id and m.direction = 'entry' and ${isEffective('m')}) as uses,
          (select max(m.occurred_at) from movements m
@@ -82,7 +95,7 @@ export const rulesOf = (row: AuthorizationRow): AuthorizationRules => ({
   timeFrom: row.timeFrom,
   timeUntil: row.timeUntil,
   maxUses: row.maxUses,
-  revoked: row.revokedAt !== null,
+  revoked: row.revokedAt !== null || !row.hostCurrent,
 });
 
 export const stateOf = (row: AuthorizationRow, rules: CommunityRules, now: Date = new Date()): AuthorizationState =>

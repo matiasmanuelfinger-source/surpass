@@ -7,7 +7,7 @@ dentro de la misma plataforma, y una administradora o empresa de seguridad puede
 
 ## Estado
 
-Fase 1, entrega 3 de 7: puesto de guardia.
+Fase 1, entrega 4 de 7: invitaciones con QR, autorizaciones permanentes y portal del propietario.
 
 | Listo | Qué hace |
 | --- | --- |
@@ -17,11 +17,14 @@ Fase 1, entrega 3 de 7: puesto de guardia.
 | Padrón | Lotes, personas, vínculo con el lote (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas |
 | Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
 | Panel web | Ingreso, activación de cuenta, barrios, padrón, importación, usuarios, accesos y puestos de guardia |
-| Puesto de guardia | Turnos por puesto, búsqueda por nombre, DNI, patente o lote, lectura del código de barras del DNI, ingresos con autorización del padrón o de un residente consultado por teléfono, rechazos, egresos, foto, quién está adentro y movimientos en vivo entre puestos |
+| Portal del propietario | El residente invita por un día o por varios, comparte el enlace por WhatsApp, ve si su invitado ya entró, anula o repite una invitación y consulta los movimientos de su lote. La administración le da el acceso desde la ficha del lote |
+| Autorizaciones permanentes | El titular autoriza a personal de la casa, proveedores o visitas frecuentes con días y horarios, con o sin fecha de fin |
+| Página del invitado | Sin cuenta ni instalación: abre el enlace, completa su documento y recibe un código QR firmado |
+| Puesto de guardia | Turnos por puesto, búsqueda por nombre, DNI, patente o lote, lectura del código de barras del DNI y del QR de una invitación, ingresos con autorización del padrón, de una invitación o de un residente consultado por teléfono, rechazos, egresos, foto, quién está adentro y movimientos en vivo entre puestos |
 | Movimientos | Lista del turno para la guardia y del día para la administración. Correcciones y anulaciones de supervisores, que nunca modifican el registro original |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-Lo que sigue: invitaciones con código QR, autorizaciones permanentes y el portal de propietarios.
+Lo que sigue: la app para iOS y Android, las notificaciones y la consulta al propietario por la app o por WhatsApp.
 
 ## Estructura
 
@@ -34,6 +37,7 @@ apps/api            API (NestJS + PostgreSQL)
   src/platform      Organizaciones, barrios, accesos, puestos y usuarios
   src/registry      Padrón e importación desde planilla
   src/guard         Puesto de guardia: turnos, búsqueda, lectura del DNI, ingresos, egresos y correcciones
+  src/authorizations Invitaciones, autorizaciones permanentes, código QR, portal del residente y página del invitado
   src/audit         Registro de auditoría
   test/             Pruebas (corren contra un PostgreSQL real)
 apps/web            Panel de administración (Next.js)
@@ -111,6 +115,25 @@ alcanza para cruzar datos entre barrios.
   corrección o una anulación es un registro nuevo que apunta al anterior.
 - El puesto se actualiza solo cada 2 segundos, así lo que registra un puesto aparece en los demás.
 
+## Reglas de las invitaciones
+
+- Hay tres tipos. **Un día:** un solo ingreso, ese día, con 3 horas de margen antes y después.
+  **Varios días:** entre dos fechas, sin límite de ingresos, hasta 30 días. **Permanente:** días de
+  la semana y horario, con o sin fecha de fin. El margen y el máximo de días se ajustan en la
+  configuración del barrio (`invitationMarginHours`, `maxInvitationDays`).
+- Invitan el titular, el conviviente y el inquilino, cada uno para los lotes donde es residente
+  vigente. Las permanentes las crea solo el titular.
+- Una invitación la anula quien la creó o el titular del lote, y deja de valer al instante. También
+  deja de valer sola si quien la creó ya no es residente vigente del lote.
+- El invitado recibe su QR recién cuando la invitación tiene un documento, cargado por el residente
+  o por él mismo. El documento se carga una sola vez; la patente se puede cambiar.
+- El QR lleva el identificador de la credencial, el barrio, el vencimiento y una firma Ed25519. No
+  lleva datos personales. La guardia lo lee con el lector, que escribe el texto como un teclado, y
+  el servidor verifica la firma y el estado. La clave de la firma se deriva de `JWT_SECRET`.
+- Con una autorización vigente no hace falta consultar al lote. Si el documento o la patente no
+  coinciden con lo declarado, el ingreso sigue y queda marcado para el supervisor en Movimientos.
+- El residente ve los movimientos de su lote de los últimos 60 días, sin números de documento.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -128,3 +151,5 @@ alcanza para cruzar datos entre barrios.
 | `movement` | Ingreso o egreso registrado en un puesto |
 | `consultation` | Consulta al lote por una visita sin aviso, con quién respondió y qué dijo |
 | `origin_id` | Primer registro de una cadena de correcciones |
+| `authorization` | Invitación (un día o varios) o autorización permanente de un lote para una persona |
+| `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |

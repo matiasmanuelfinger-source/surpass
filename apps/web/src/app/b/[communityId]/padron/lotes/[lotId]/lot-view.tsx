@@ -2,17 +2,65 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
 import { KIND_LABEL, STATUS_LABEL, formatDate } from '@/lib/labels';
-import type { LinkKind, LotDetail, Person } from '@/lib/types';
+import type { LinkKind, LotDetail, Person, Resident } from '@/lib/types';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
-export function LotView({ communityId, lot, canWrite }: { communityId: string; lot: LotDetail; canWrite: boolean }) {
+/** Enlace con el que un residente elige su contraseña y entra al portal. */
+interface PortalLink {
+  fullName: string;
+  url: string;
+  expiresAt: string;
+}
+
+export function LotView({
+  communityId,
+  lot,
+  canWrite,
+  canGrantPortal,
+}: {
+  communityId: string;
+  lot: LotDetail;
+  canWrite: boolean;
+  canGrantPortal: boolean;
+}) {
   const router = useRouter();
   const base = `/communities/${communityId}`;
   const removal = useSubmit();
+  const portal = useSubmit();
+  const [granting, setGranting] = useState<Resident | null>(null);
+  const [portalLink, setPortalLink] = useState<PortalLink | null>(null);
+
+  async function activationLink(userId: string, fullName: string) {
+    const result = await api<{ token: string; expiresAt: string }>('POST', `${base}/members/${userId}/activation-link`);
+    setPortalLink({
+      fullName,
+      url: `${window.location.origin}/activar?token=${encodeURIComponent(result.token)}`,
+      expiresAt: result.expiresAt,
+    });
+  }
+
+  /** Crea la cuenta del residente y, si todavía no tiene contraseña, el enlace para que la elija. */
+  function grantPortal(resident: Resident, email: string) {
+    setPortalLink(null);
+    void portal.run(async () => {
+      const granted = await api<{ userId: string; activated: boolean }>('POST', `${base}/members/residents`, {
+        personId: resident.personId,
+        email,
+      });
+      setGranting(null);
+      if (!granted.activated) await activationLink(granted.userId, resident.fullName);
+      router.refresh();
+    });
+  }
+
+  function newActivationLink(resident: Resident) {
+    setPortalLink(null);
+    void portal.run(() => activationLink(resident.portal.userId as string, resident.fullName));
+  }
 
   function removeResident(linkId: string) {
     void removal.run(async () => {
@@ -52,6 +100,7 @@ export function LotView({ communityId, lot, canWrite }: { communityId: string; l
                     <th>Documento</th>
                     <th>Vínculo</th>
                     <th>Vigencia</th>
+                    {canGrantPortal && <th>Portal del propietario</th>}
                     {canWrite && <th className="fin">Acciones</th>}
                   </tr>
                 </thead>
@@ -68,6 +117,41 @@ export function LotView({ communityId, lot, canWrite }: { communityId: string; l
                             ? `Desde el ${formatDate(r.validFrom)}`
                             : ''}
                       </td>
+                      {canGrantPortal && (
+                        <td>
+                          {!r.portal.eligible ? (
+                            <span className="apagado">No corresponde</span>
+                          ) : r.portal.state === 'active' ? (
+                            <span className="etiqueta verde">Con acceso</span>
+                          ) : r.portal.state === 'pending' ? (
+                            <span className="pila" style={{ gap: '0.375rem', alignItems: 'flex-start' }}>
+                              <span className="etiqueta dorada">Sin activar</span>
+                              <button
+                                type="button"
+                                className="boton chico secundario"
+                                disabled={portal.pending}
+                                aria-label={`Generar enlace de activación para ${r.fullName}`}
+                                onClick={() => newActivationLink(r)}
+                              >
+                                Generar enlace de activación
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="boton chico secundario"
+                              disabled={portal.pending}
+                              aria-label={`Dar acceso al portal a ${r.fullName}`}
+                              onClick={() => {
+                                setPortalLink(null);
+                                setGranting(r);
+                              }}
+                            >
+                              Dar acceso al portal
+                            </button>
+                          )}
+                        </td>
+                      )}
                       {canWrite && (
                         <td className="fin">
                           <ConfirmButton
@@ -85,6 +169,41 @@ export function LotView({ communityId, lot, canWrite }: { communityId: string; l
             </div>
           )}
           <ErrorNote message={removal.error} />
+          {granting && (
+            <form
+              className="formulario"
+              aria-label={`Acceso al portal para ${granting.fullName}`}
+              onSubmit={(event) => {
+                event.preventDefault();
+                grantPortal(granting, text(new FormData(event.currentTarget), 'email'));
+              }}
+            >
+              <label className="campo">
+                <span>Correo de {granting.fullName}</span>
+                <input name="email" type="email" required maxLength={200} defaultValue={granting.email ?? ''} autoFocus />
+                <small>Con este correo va a ingresar al portal para invitar y ver los movimientos de su lote.</small>
+              </label>
+              <button className="boton" disabled={portal.pending}>
+                {portal.pending ? 'Creando…' : 'Crear su acceso'}
+              </button>
+              <button type="button" className="boton secundario" onClick={() => setGranting(null)}>
+                Cancelar
+              </button>
+            </form>
+          )}
+          <ErrorNote message={portal.error} />
+          {portalLink && (
+            <section className="pila" aria-live="polite" aria-label="Enlace de activación">
+              <h3>Enlace de activación para {portalLink.fullName}</h3>
+              <p>
+                Enviale este enlace por WhatsApp o por correo. Con él elige su contraseña y entra al portal. Sirve una
+                sola vez y vence el{' '}
+                {new Date(portalLink.expiresAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', hour12: false })}{' '}
+                h.
+              </p>
+              <CopyableLink url={portalLink.url} />
+            </section>
+          )}
           {canWrite && <AddResidentForm communityId={communityId} lotId={lot.id} />}
         </div>
       </section>

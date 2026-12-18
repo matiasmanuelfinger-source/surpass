@@ -49,6 +49,29 @@ un DNI el sistema no lo reconoce, avisanos qué modelo es.
 computadora de la red el navegador no deja usar la cámara sin HTTPS, así que el botón cambia a
 **Elegir foto** y se usa una imagen guardada. En un teléfono ese botón abre la cámara igual.
 
+## Probar las invitaciones y el portal del propietario (entrega 4)
+
+1. Entrá como administrador, abrí el **Padrón** y entrá a un lote que tenga un propietario.
+   En su fila tocá **Dar acceso al portal**, cargá su correo y copiá el enlace de activación.
+2. Abrí ese enlace en un teléfono conectado al mismo wifi (o en una ventana de incógnito), fijá
+   la contraseña e ingresá. Vas a caer en **Invitaciones**.
+3. Creá una invitación de **Un día** con el nombre de tu invitado. Tocá **Enviar por WhatsApp**
+   o copiá el enlace y abrilo en otro teléfono del mismo wifi: es lo que ve el invitado.
+4. Como invitado, completá el documento. Aparece el código QR.
+5. Con la cuenta del guardia y el puesto tomado, leé el QR de la pantalla del teléfono con el
+   lector, o buscá al invitado por nombre. La ficha sale autorizada, sin llamar al lote.
+   Registrá el ingreso: en el portal del propietario aparece que ya entró.
+6. Probá también: leer el mismo QR otra vez (ya no sirve), anular una invitación desde el portal,
+   crear una **Permanente** para personal de la casa y mirar **Movimientos de mi lote**.
+
+**El lector** tiene que poder leer códigos QR y estar configurado como teclado. Los lectores 2D
+que se usan para el DNI suelen leerlos; si el tuyo no, avisanos qué modelo es. Mientras tanto,
+buscá al invitado por su nombre: funciona igual.
+
+**El enlace del invitado** lleva la dirección con la que abriste el panel. Si lo creás desde
+`http://localhost:8080` solo abre en esa misma PC: para probar con teléfonos, entrá al panel por
+`http://IP-DE-LA-PC:8080` antes de invitar. Fuera de tu red no abre; para eso hace falta la nube.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

@@ -21,6 +21,7 @@ import { Action } from '../authz/permissions';
 import { documentNumber, optionalText, plate } from '../common/fields';
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
+import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
 import { normalizeDocumentNumber } from './normalize';
 
 /** Quién puede consultar el padrón: administración y la guardia, que lo necesita para identificar. */
@@ -181,13 +182,20 @@ export class RegistryController {
       const lot = await requireLot(tx, lotId);
       const residents = await tx.query(
         `select k.id as "linkId", p.id as "personId", p.full_name as "fullName",
-                p.document_number as "documentNumber", k.kind,
-                to_char(k.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(k.valid_until, 'YYYY-MM-DD') as "validUntil"
+                p.document_number as "documentNumber", p.email, k.kind,
+                to_char(k.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(k.valid_until, 'YYYY-MM-DD') as "validUntil",
+                -- Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta.
+                json_build_object(
+                  'eligible', k.kind = any($2::text[]) and ${linkIsCurrent('k')},
+                  'state', case when p.user_id is null then 'none'
+                                when u.password_hash is null then 'pending' else 'active' end,
+                  'userId', p.user_id) as portal
            from lot_links k join persons p on p.id = k.person_id
+           left join users u on u.id = p.user_id
           where k.lot_id = $1
           order by array_position(array['owner', 'cohabitant', 'tenant', 'employee', 'provider'], k.kind),
                    lower(p.full_name), k.id`,
-        [lotId],
+        [lotId, RESIDENT_KINDS],
       );
       const vehicles = await tx.query(
         'select id, plate, brand, model, color from vehicles where lot_id = $1 order by plate',

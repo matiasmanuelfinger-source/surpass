@@ -50,3 +50,37 @@ export function ConfirmButton({
     </span>
   );
 }
+
+/** Enlace para compartir, con botón para copiarlo. Si el navegador no deja copiar, se puede seleccionar a mano. */
+export function CopyableLink({ url, children }: { url: string; children?: React.ReactNode }) {
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied('yes');
+    } catch {
+      setCopied('no');
+    }
+  }
+  return (
+    <>
+      <code className="codigo-enlace">{url}</code>
+      <div className="acciones">
+        <button type="button" className="boton secundario" onClick={copy}>
+          Copiar enlace
+        </button>
+        {children}
+        {copied === 'yes' && (
+          <span className="etiqueta verde" role="status">
+            Enlace copiado
+          </span>
+        )}
+        {copied === 'no' && (
+          <span className="apagado" role="status">
+            Este navegador no deja copiar solo: seleccioná el enlace y copialo a mano.
+          </span>
+        )}
+      </div>
+    </>
+  );
+}

@@ -255,7 +255,36 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       expect(portal.body).toEqual({
         person: { id: personId, fullName: expect.stringMatching(/^Vecino /) },
         lots: [{ lotId, code: 'P-77', block: null, kind: 'cohabitant', canAuthorizePermanent: false }],
+        rules: expect.any(Object),
       });
+    });
+
+    test('la ficha del lote dice quién puede tener portal y en qué estado está su cuenta', async () => {
+      const lotId = await newLot(barrioA);
+      const email = `${unique('ficha')}@example.com`;
+      const ownerId = await newResident('owner', { email }, lotId);
+      const employeeId = await newPerson(barrioA, 'Empleada ' + unique('e'));
+      await link(barrioA, lotId, employeeId, 'employee');
+      const residentsOf = async () => {
+        const res = await api().get(`${base()}/lots/${lotId}`).set(as('adminA')).expect(200);
+        return Object.fromEntries(
+          (res.body.residents as { personId: string; email: string | null; portal: Body }[]).map((r) => [r.personId, r]),
+        );
+      };
+
+      const before = await residentsOf();
+      expect(before[ownerId]).toMatchObject({ email, portal: { eligible: true, state: 'none', userId: null } });
+      expect(before[employeeId]).toMatchObject({ email: null, portal: { eligible: false, state: 'none', userId: null } });
+
+      const granted = await grant('adminA', { personId: ownerId }).expect(201);
+      expect((await residentsOf())[ownerId].portal).toEqual({ eligible: true, state: 'pending', userId: granted.body.userId });
+
+      const activation = await api()
+        .post(`${base()}/members/${granted.body.userId}/activation-link`)
+        .set(as('adminA'))
+        .expect(201);
+      await api().post('/auth/activate').send({ token: activation.body.token, password: 'una clave bien larga' }).expect(200);
+      expect((await residentsOf())[ownerId].portal).toEqual({ eligible: true, state: 'active', userId: granted.body.userId });
     });
 
     test('si la persona no tiene correo en el padrón, el que se indica queda guardado en su ficha', async () => {
@@ -324,6 +353,21 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       expect(res.body).toEqual({
         person: { id: persons.ownerA, fullName: 'Olga Titular' },
         lots: [{ lotId: lot10, code: '10', block: null, kind: 'owner', canAuthorizePermanent: true }],
+        rules: expect.any(Object),
+      });
+    });
+
+    test('el portal informa las reglas del barrio para armar el formulario de invitación', async () => {
+      const res = await portal('cohabA');
+      expect(res.body.rules).toEqual({
+        today,
+        maxDaysAhead: 90,
+        maxRangeDays: 30,
+        categories: {
+          single: ['visit', 'delivery', 'service'],
+          range: ['visit', 'provider'],
+          permanent: ['visit', 'employee', 'provider'],
+        },
       });
     });
 
@@ -340,7 +384,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
 
     test('una cuenta con rol de vecino pero sin ficha en el padrón no ve ningún lote', async () => {
       const res = await portal('strayOwner');
-      expect(res.body).toEqual({ person: null, lots: [] });
+      expect(res.body).toEqual({ person: null, lots: [], rules: expect.any(Object) });
     });
 
     test.each(['adminA', 'guardA'])('%s no tiene portal de propietario', async (who) => {
@@ -578,6 +622,75 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
     test('desde otro barrio la invitación no existe', async () => {
       const created = await invited();
       expect((await revoke('ownerB', created.id, barrioB)).status).toBe(404);
+    });
+  });
+
+  describe('cuando quien invitó deja de ser residente del lote', () => {
+    let lotId: string;
+    let fromTenant: Awaited<ReturnType<typeof invited>>;
+    let fromOwner: Awaited<ReturnType<typeof invited>>;
+    let tenantQr: string;
+
+    beforeAll(async () => {
+      lotId = await newLot(barrioA);
+      await resident('tenantGone', { lotId, kind: 'tenant', fullName: 'Ivo Inquilino', validUntil: addDays(today, 60) });
+      await resident('ownerStays', { lotId, kind: 'owner', fullName: 'Delia Dueña' });
+      for (const name of ['tenantGone', 'ownerStays']) tokens[name] = await login(app, users[name]);
+      fromTenant = await invited(single({ guestDocument: dni() }), 'tenantGone', lotId);
+      fromOwner = await invited(single({ guestDocument: dni() }), 'ownerStays', lotId);
+      tenantQr = await qrOf(fromTenant.link);
+
+      // La administración lo quita del lote: terminó el alquiler.
+      const [tenantLink] = await sql(barrioA, 'select id from lot_links where lot_id = $1 and person_id = $2', [
+        lotId,
+        persons.tenantGone,
+      ]);
+      const removed = await api().delete(`${base()}/lots/${lotId}/residents/${tenantLink.id}`).set(as('adminA'));
+      expect(removed.status).toBeLessThan(300);
+    });
+
+    test('el invitado ve su invitación anulada y sin código', async () => {
+      const page = await publicGet(fromTenant.link).expect(200);
+      expect(page.body).toMatchObject({ state: 'revoked', qr: null });
+    });
+
+    test('la guardia lee el QR y lo ve anulado, y no lo encuentra buscando por nombre', async () => {
+      const scanned = await lookup('guardA', tenantQr).expect(200);
+      expect(scanned.body.authorizations).toMatchObject([{ authorizationId: fromTenant.id, state: 'revoked' }]);
+      const byName = await lookup('guardA', fromTenant.guestName).expect(200);
+      expect(byName.body.authorizations).toEqual([]);
+    });
+
+    test('el ingreso con esa invitación se rechaza', async () => {
+      const attempt = await enterWith({ ...fromTenant, lotId });
+      expect(attempt.status).toBe(409);
+      expect(attempt.body).toMatchObject({ code: 'authorization_invalid', reason: 'revoked' });
+    });
+
+    test('quien sigue en el lote la ve anulada en el portal', async () => {
+      const seen = (await listOf('ownerStays', lotId)).find((a) => a.id === fromTenant.id);
+      expect(seen).toMatchObject({ state: 'revoked', canRevoke: false });
+    });
+
+    test('las invitaciones de quien sigue viviendo en el lote no cambian', async () => {
+      const page = await publicGet(fromOwner.link).expect(200);
+      expect(page.body).toMatchObject({ state: 'valid', qr: expect.any(String) });
+      expect((await enterWith({ ...fromOwner, lotId })).status).toBe(201);
+    });
+
+    test('un alquiler vencido por fecha tiene el mismo efecto, sin que nadie toque el padrón', async () => {
+      const otherLot = await newLot(barrioA);
+      await resident('tenantExpiring', { lotId: otherLot, kind: 'tenant', fullName: 'Vera Vencida', validUntil: addDays(today, 5) });
+      tokens.tenantExpiring = await login(app, users.tenantExpiring);
+      const created = await invited(single({ guestDocument: dni() }), 'tenantExpiring', otherLot);
+      await sql(barrioA, 'update lot_links set valid_until = $1 where lot_id = $2 and person_id = $3', [
+        addDays(today, -1),
+        otherLot,
+        persons.tenantExpiring,
+      ]);
+      const attempt = await enterWith({ ...created, lotId: otherLot });
+      expect(attempt.status).toBe(409);
+      expect(attempt.body).toMatchObject({ code: 'authorization_invalid', reason: 'revoked' });
     });
   });
 

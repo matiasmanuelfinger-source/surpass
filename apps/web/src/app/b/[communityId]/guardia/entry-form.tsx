@@ -3,8 +3,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
-import { CATEGORY_LABEL, KIND_LABEL, formatDocument, formatTime } from '@/lib/labels';
-import type { GuardLot, LinkKind, LookupPerson, LotListItem, Movement, VisitCategory } from '@/lib/types';
+import { AUTHORIZATION_CATEGORY_LABEL, CATEGORY_LABEL, KIND_LABEL, REVIEW_FLAG_LABEL, describeValidity, formatDocument, formatTime } from '@/lib/labels';
+import type { GuardLot, LinkKind, LookupAuthorization, LookupPerson, LotListItem, Movement, VisitCategory } from '@/lib/types';
 import { PhotoField } from './photo-field';
 
 export interface EntryDraft {
@@ -14,13 +14,15 @@ export interface EntryDraft {
   documentNumber: string;
   lot: { lotId: string; code: string } | null;
   plate: string;
-  method: 'manual' | 'dni_scan';
+  method: 'manual' | 'dni_scan' | 'qr';
+  /** Invitación o autorización permanente con la que entra, si la búsqueda o el QR la encontraron. */
+  authorization: LookupAuthorization | null;
 }
 
 const VISIT_CATEGORIES: VisitCategory[] = ['visit', 'delivery', 'service'];
 
 /**
- * Ficha de ingreso. Quien tiene un vínculo vigente con el lote entra con un botón. Para el resto
+ * Ficha de ingreso. Quien tiene un vínculo vigente con el lote, o una invitación vigente, entra con un botón. Para el resto
  * el guardia llama al lote y deja asentado quién atendió y qué dijo; la API es la que decide si
  * el ingreso corresponde.
  */
@@ -47,7 +49,11 @@ export function EntryForm({
     }
     return [...seen.values()];
   }, [person]);
-  const goesToOwnLot = ownLots.length > 0 && (draft.lot === null || ownLots.some((l) => l.lotId === draft.lot?.lotId));
+  const authorization = draft.authorization;
+  const goesToOwnLot =
+    !authorization && ownLots.length > 0 && (draft.lot === null || ownLots.some((l) => l.lotId === draft.lot?.lotId));
+  /** Entra sin consultar al lote: por el padrón o por una autorización. */
+  const direct = goesToOwnLot || authorization !== null;
 
   const [lot, setLot] = useState<{ lotId: string; code: string; kind?: string } | null>(
     goesToOwnLot ? (ownLots.find((l) => l.lotId === draft.lot?.lotId) ?? ownLots[0]) : draft.lot,
@@ -56,7 +62,7 @@ export function EntryForm({
   const [documentNumber, setDocumentNumber] = useState(draft.documentNumber);
   const [category, setCategory] = useState<VisitCategory>('visit');
   const [plate, setPlate] = useState(draft.plate);
-  const [companions, setCompanions] = useState('0');
+  const [companions, setCompanions] = useState(String(authorization?.companions ?? 0));
   const [notes, setNotes] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
 
@@ -73,14 +79,14 @@ export function EntryForm({
 
   // Para elegir el lote de una visita se trae la lista una vez y se filtra acá, sin esperas.
   useEffect(() => {
-    if (goesToOwnLot) return;
+    if (direct) return;
     api<LotListItem[]>('GET', `${base}/lots`)
       .then(setAllLots)
       .catch(() => setError('No se pudo traer la lista de lotes. Probá de nuevo.'));
-  }, [base, goesToOwnLot, setError]);
+  }, [base, direct, setError]);
 
   // Con el lote elegido se muestran sus residentes y teléfonos para hacer la consulta.
-  const consultLotId = goesToOwnLot ? null : (lot?.lotId ?? null);
+  const consultLotId = direct ? null : (lot?.lotId ?? null);
   useEffect(() => {
     setGuardLot(null);
     setAnsweredBy('');
@@ -115,13 +121,18 @@ export function EntryForm({
           companions: Number(companions) || 0,
           notes,
           method: draft.method,
-          ...(goesToOwnLot ? {} : { category }),
+          ...(direct ? {} : { category }),
+          ...(authorization ? { authorizationId: authorization.authorizationId } : {}),
           ...(answeredBy && !extra.override ? { approval: { answeredByPersonId: answeredBy } } : {}),
           ...(photo ? { photo } : {}),
           confirmAlreadyInside: confirmInside || extra.confirmAlreadyInside === true,
           ...(extra.override ? { override: extra.override } : {}),
         });
-        onDone(`Ingreso registrado: ${movement.fullName}, lote ${movement.lotCode}.`);
+        const flagged = movement.reviewFlags.map((flag) => REVIEW_FLAG_LABEL[flag] ?? flag);
+        onDone(
+          `Ingreso registrado: ${movement.fullName}, lote ${movement.lotCode}.` +
+            (flagged.length > 0 ? ` Quedó marcado para el supervisor: ${flagged.join(' y ')}.` : ''),
+        );
       } catch (err) {
         const detail = err instanceof ApiError ? (err.detail as { code?: string; inside?: { since: string; lotCode: string } }) : null;
         if (detail?.code === 'already_inside' && detail.inside) return setInsideWarning(detail.inside);
@@ -144,7 +155,9 @@ export function EntryForm({
     <section className="ficha" aria-labelledby={`${id}-titulo`}>
       <div className="ficha-cabeza">
         <div>
-          <h2 id={`${id}-titulo`}>{goesToOwnLot || person ? `Ingreso de ${person?.fullName}` : 'Visita sin aviso'}</h2>
+          <h2 id={`${id}-titulo`}>
+            {authorization ? `Ingreso de ${authorization.guestName}` : goesToOwnLot || person ? `Ingreso de ${person?.fullName}` : 'Visita sin aviso'}
+          </h2>
           {person?.documentNumber && <span className="apagado">DNI {formatDocument(person.documentNumber)}</span>}
         </div>
         <button type="button" className="boton chico secundario" onClick={onCancel}>
@@ -152,7 +165,22 @@ export function EntryForm({
         </button>
       </div>
 
-      {goesToOwnLot ? (
+      {authorization ? (
+        <div className="estado verde">
+          <p>
+            Autorizado: {AUTHORIZATION_CATEGORY_LABEL[authorization.category].toLowerCase()} con invitación de{' '}
+            {authorization.invitedBy} para el lote {authorization.lotCode}
+          </p>
+          <p className="estado-detalle">
+            {describeValidity(authorization)}
+            {authorization.guestDocument
+              ? ` · Documento declarado: ${formatDocument(authorization.guestDocument)}`
+              : ' · No declaró documento: pedíselo y cargalo'}
+            {authorization.plate ? ` · Patente declarada: ${authorization.plate}` : ''}
+          </p>
+          {authorization.notes && <p className="estado-detalle">Nota del lote: {authorization.notes}</p>}
+        </div>
+      ) : goesToOwnLot ? (
         <p className="estado verde">
           Autorizado: {KIND_LABEL[(lot?.kind ?? 'owner') as LinkKind].toLowerCase()} del lote {lot?.code}
         </p>
@@ -198,7 +226,7 @@ export function EntryForm({
           </fieldset>
         )}
 
-        {!goesToOwnLot && (
+        {!direct && (
           <>
             <fieldset className="opciones">
               <legend>Tipo de ingreso</legend>
@@ -354,10 +382,10 @@ export function EntryForm({
         )}
 
         <div className="acciones">
-          <button type="submit" className="boton dorado grande" disabled={pending || !lot} autoFocus={goesToOwnLot}>
+          <button type="submit" className="boton dorado grande" disabled={pending || !lot} autoFocus={direct}>
             Registrar ingreso
           </button>
-          {!goesToOwnLot && lot && approvers.length > 0 && (
+          {!direct && lot && approvers.length > 0 && (
             <button type="button" className="boton peligro" disabled={pending} onClick={reject}>
               El lote rechazó la visita
             </button>

@@ -18,7 +18,7 @@ import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
 import { Action } from '../authz/permissions';
-import { communityRules } from '../authorizations/authorization-data';
+import { communityRules, hostIsCurrent } from '../authorizations/authorization-data';
 import { AuthorizationState, authorizationState } from '../authorizations/validity';
 import { blankAsNull, documentNumber, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
@@ -623,8 +623,8 @@ export class MovementsController {
       `select id, lot_id, kind, category, guest_document, plate,
               to_char(valid_from, 'YYYY-MM-DD') as valid_from, to_char(valid_until, 'YYYY-MM-DD') as valid_until,
               weekdays, to_char(time_from, 'HH24:MI') as time_from, to_char(time_until, 'HH24:MI') as time_until,
-              max_uses, revoked_at is not null as revoked
-         from authorizations where id = $1 for update`,
+              max_uses, (revoked_at is not null or not ${hostIsCurrent('a')}) as revoked
+         from authorizations a where id = $1 for update`,
       [authorizationId],
     );
     const a = rows[0];
