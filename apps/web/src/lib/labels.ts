@@ -69,6 +69,18 @@ export function formatMinutes(minutes: number): string {
   return rest === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
 }
 
+/** Lo que falta de una cuenta regresiva: 75 segundos se leen 1:15. */
+export function formatCountdown(seconds: number): string {
+  const left = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+}
+
+/** Quién autorizó una visita sin aviso y por dónde respondió. */
+export function approvedByText(name: string | null, channel: 'phone' | 'portal' | null): string {
+  const where = channel === 'portal' ? ' desde el portal' : channel === 'phone' ? ' por teléfono' : '';
+  return `Autorizó ${name}${where}`;
+}
+
 /** 27123456 se lee 27.123.456. Lo que no es un número queda como está. */
 export function formatDocument(value: string | null): string {
   if (!value) return '';
@@ -147,6 +159,8 @@ export const can = {
   grantPortal: (actions: string[]) => actions.includes('users.manage'),
   invite: (actions: string[]) => actions.includes('invitations.create'),
   viewOwnLot: (actions: string[]) => actions.includes('movements.view_own_lot'),
+  /** Responder desde el portal las consultas de la guardia por visitas sin aviso. */
+  respondConsultations: (actions: string[]) => actions.includes('guard_queries.respond'),
 };
 
 /** Primera sección que este usuario puede abrir en un barrio, o null si ninguna. */

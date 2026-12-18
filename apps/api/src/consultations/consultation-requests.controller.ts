@@ -11,6 +11,7 @@ import { parsePhoto } from '../guard/photo';
 import { activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from '../guard/visit-data';
 import {
   APPROVAL_VALID_MINUTES,
+  REJECTION_SHOWN_MINUTES,
   REQUEST_LIFETIME_MINUTES,
   REQUEST_SELECT,
   RequestRow,
@@ -128,7 +129,11 @@ export class ConsultationRequestsController {
     });
   }
 
-  /** Consultas en curso del barrio: las que esperan respuesta y las aprobadas que todavía no se usaron. */
+  /**
+   * Consultas en curso del barrio: las que esperan respuesta, las aprobadas que todavía no se
+   * usaron y los rechazos de los últimos minutos, para el guardia que mientras tanto atendió a otro.
+   * Un rechazo que un supervisor ya pasó por alto no figura: esa visita entró.
+   */
   @Get()
   async open(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assert(user, 'movements.register', communityId);
@@ -139,7 +144,13 @@ export class ConsultationRequestsController {
           order by r.created_at, r.id`,
         [REQUEST_LIFETIME_MINUTES + APPROVAL_VALID_MINUTES],
       );
-      return rows.filter((row) => ['waiting', 'approved'].includes(requestState(row))).map((row) => toGuardView(row, []));
+      return rows
+        .filter((row) => {
+          const state = requestState(row);
+          if (state === 'rejected') return !row.overridden && (row.answeredAgo as number) <= REJECTION_SHOWN_MINUTES * 60;
+          return state === 'waiting' || state === 'approved';
+        })
+        .map((row) => toGuardView(row, []));
     });
   }
 

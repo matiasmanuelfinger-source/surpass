@@ -11,6 +11,7 @@ import {
 } from '../authorizations/authorization-data';
 import { CredentialCodes } from '../authorizations/credential-codes';
 import { parseBody } from '../common/http';
+import { portalRecipients } from '../consultations/consultation-data';
 import { Database, Tx } from '../db/database';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
 import { parseDniScan } from './dni-scan';
@@ -216,7 +217,14 @@ export class LookupController {
           order by ${orderByKind('k')}, lower(p.full_name), k.id`,
         [lotId, RESIDENT_KINDS],
       );
-      return { lotId: lot.id, code: lot.code, block: lot.block, residents: residents.rows };
+      return {
+        lotId: lot.id,
+        code: lot.code,
+        block: lot.block,
+        residents: residents.rows,
+        // A quiénes les llega la consulta si el guardia la manda por el portal.
+        portalRecipients: await portalRecipients(tx, communityId, lotId),
+      };
     });
   }
 }

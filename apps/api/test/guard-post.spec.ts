@@ -378,6 +378,7 @@ describe('puesto de guardia', () => {
           { personId: beto, fullName: 'Beto Gómez', kind: 'cohabitant', phone: null, canApprove: true },
           { personId: emi, fullName: 'Emilia Ruiz', kind: 'employee', phone: null, canApprove: false },
         ],
+        portalRecipients: [],
       });
     });
 

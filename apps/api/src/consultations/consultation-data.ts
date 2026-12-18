@@ -10,6 +10,9 @@ export const REQUEST_LIFETIME_MINUTES = 10;
 /** Durante cuánto sirve una aprobación para registrar el ingreso. */
 export const APPROVAL_VALID_MINUTES = 30;
 
+/** Durante cuánto sigue a la vista del puesto un rechazo hecho por el portal. */
+export const REJECTION_SHOWN_MINUTES = 10;
+
 export type RequestState = 'waiting' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'used';
 
 export interface RequestRow {
@@ -37,6 +40,8 @@ export interface RequestRow {
   answeredAgo: number | null;
   /** La aprobación ya permitió un ingreso vigente. */
   used: boolean;
+  /** Un supervisor pasó por alto este rechazo y la visita entró. */
+  overridden: boolean;
   guardPostName: string;
   gateName: string;
 }
@@ -53,6 +58,9 @@ export const REQUEST_SELECT = `
          exists (select 1 from movements m
                   where m.consultation_id = q.id and m.basis = 'consultation' and m.direction = 'entry'
                     and ${isEffective('m')}) as used,
+         exists (select 1 from movements m
+                  where m.consultation_id = q.id and m.basis = 'override' and m.direction = 'entry'
+                    and ${isEffective('m')}) as overridden,
          gp.name as "guardPostName", g.name as "gateName"
     from consultation_requests r
     join lots l on l.id = r.lot_id

@@ -231,6 +231,16 @@ describe('consulta al lote por el portal', () => {
       expect((await ask('guardA', visit({ lotId: lotB }))).status).toBe(404);
     });
 
+    test('la ficha del lote le dice al guardia quién responde desde el portal', async () => {
+      const withPortal = await api().get(`${base()}/guard/lots/${lot10}`).set(as('guardA')).expect(200);
+      expect(withPortal.body.portalRecipients).toEqual(['Carlos Conviviente', 'Olga Titular']);
+
+      const lonely = await newLot(barrioA);
+      await link(barrioA, lonely, await newPerson(barrioA, 'Sin Cuenta'), 'owner');
+      const without = await api().get(`${base()}/guard/lots/${lonely}`).set(as('guardA')).expect(200);
+      expect(without.body.portalRecipients).toEqual([]);
+    });
+
     test('si ningún residente vigente del lote usa el portal, avisa que hay que llamar', async () => {
       const lotId = await newLot(barrioA);
       // Un residente sin cuenta, otro con la cuenta sin activar, otro con la cuenta dada de baja y un
@@ -628,6 +638,17 @@ describe('consulta al lote por el portal', () => {
   });
 
   describe('consultas en curso para el puesto', () => {
+    /** Respuesta por el portal cargada directo en la base, para ponerle una hora pasada. */
+    const answeredAt = (requestId: string, outcome: 'approved' | 'rejected', at: Date) =>
+      sql(
+        barrioA,
+        `insert into consultations (community_id, lot_id, visitor_name, visitor_document, channel, outcome, answered_by_person_id,
+                                    answered_by_name, shift_id, guard_user_id, request_id, created_at)
+         select community_id, lot_id, visitor_name, visitor_document, 'portal', $4, $2, 'Olga Titular', shift_id,
+                guard_user_id, id, $3 from consultation_requests where id = $1`,
+        [requestId, persons.ownerA, at, outcome],
+      );
+
     test('lista las que esperan respuesta y las aprobadas sin usar, de todos los puestos', async () => {
       const waiting = await asked();
       const approved = await asked();
@@ -635,8 +656,6 @@ describe('consulta al lote por el portal', () => {
       const used = await asked();
       await answer('ownerA', used.id).expect(201);
       await enterWith(used).expect(201);
-      const rejected = await asked();
-      await answer('ownerA', rejected.id, 'rejected').expect(201);
       const cancelled = await asked();
       await cancel('guardA', cancelled.id).expect(201);
       const expired = await stored({ created_at: minutesAgo(11), call_after: minutesAgo(10), expires_at: minutesAgo(1) });
@@ -645,7 +664,31 @@ describe('consulta al lote por el portal', () => {
       const states = new Map(res.body.map((r: Body) => [r.id, r.state]));
       expect(states.get(waiting.id)).toBe('waiting');
       expect(states.get(approved.id)).toBe('approved');
-      for (const gone of [used, rejected, cancelled, expired]) expect(states.has(gone.id)).toBe(false);
+      for (const gone of [used, cancelled, expired]) expect(states.has(gone.id)).toBe(false);
+    });
+
+    test('un rechazo queda a la vista 10 minutos, para que el guardia que atendió a otro se entere', async () => {
+      const rejected = await asked();
+      await answer('ownerA', rejected.id, 'rejected').expect(201);
+      const recent = await stored({ created_at: minutesAgo(12), call_after: minutesAgo(11), expires_at: minutesAgo(2) });
+      await answeredAt(recent.id, 'rejected', minutesAgo(9));
+      const old = await stored({ created_at: minutesAgo(14), call_after: minutesAgo(13), expires_at: minutesAgo(4) });
+      await answeredAt(old.id, 'rejected', minutesAgo(11));
+
+      const res = await openList('guardA2').expect(200);
+      const byId = new Map<string, Body>(res.body.map((r: Body) => [r.id, r]));
+      expect(byId.get(rejected.id)).toMatchObject({ state: 'rejected', answeredBy: 'Olga Titular' });
+      expect(byId.get(recent.id)).toMatchObject({ state: 'rejected' });
+      expect(byId.has(old.id)).toBe(false);
+    });
+
+    test('un rechazo que el supervisor pasó por alto deja de figurar: esa visita ya entró', async () => {
+      const created = await asked();
+      await answer('ownerA', created.id, 'rejected').expect(201);
+      const listed = async () => (await openList('guardA').expect(200)).body.some((r: Body) => r.id === created.id);
+      expect(await listed()).toBe(true);
+      await enter('supervisorA', { ...created.sent, override: { reason: 'El titular llamó para corregir' } }).expect(201);
+      expect(await listed()).toBe(false);
     });
 
     test.each(['ownerA', 'adminA', 'guardB'])('%s no ve las consultas en curso del barrio A', async (who) => {
