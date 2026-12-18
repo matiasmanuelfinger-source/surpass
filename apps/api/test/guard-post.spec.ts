@@ -419,6 +419,7 @@ describe('puesto de guardia', () => {
         notes: null,
         basis: 'registry',
         approvedBy: null,
+        approvalChannel: null,
         authorizationId: null,
         invitedBy: null,
         reviewFlags: [],
@@ -673,6 +674,7 @@ describe('puesto de guardia', () => {
         visitorName: 'Vendedor Insistente',
         visitorDocument: document,
         answeredBy: expect.stringContaining('Titular'),
+        channel: 'phone',
         guardName: 'Usuario de Prueba',
         guardPostName: 'Puesto 1',
       });

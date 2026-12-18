@@ -39,21 +39,16 @@ import {
   requireLot,
   requireOpenShift,
 } from './guard-data';
+import { ApprovedRequest, usableApproval } from '../consultations/consultation-data';
 import { parsePhoto } from './photo';
+import { Identity, activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from './visit-data';
 
 /** Quién puede ver movimientos: la guardia los de su turno, la administración los de cualquier día. */
 const VIEW: Action[] = ['movements.view_shift', 'movements.view_all'];
 
-/** Cuánto dura el efecto de un rechazo sobre nuevos intentos de la misma visita al mismo lote. */
-const REJECTION_HOURS = 12;
 /** Permanencia máxima de fábrica, en minutos. Un barrio puede cambiarla en su configuración. */
 const DEFAULT_STAY_LIMITS: Record<string, number> = { delivery: 60, service: 240 };
 
-const visitorSchema = z.object({
-  fullName: z.string().trim().min(1).max(120),
-  documentNumber: blankAsNull(documentNumber),
-});
-const companions = z.number().int().min(0).max(50);
 const reason = z.string().trim().min(5, 'Escribí el motivo').max(300);
 
 const entrySchema = z
@@ -62,13 +57,15 @@ const entrySchema = z
     visitor: visitorSchema.optional(),
     lotId: z.string().uuid(),
     plate: blankAsNull(plate),
-    companions: companions.default(0),
+    companions: companionsField.default(0),
     notes: optionalText(300),
     method: z.enum(['manual', 'dni_scan', 'qr']).default('manual'),
     category: z.enum(['visit', 'delivery', 'service']).default('visit'),
     // Invitación o autorización permanente con la que entra: no hace falta consultar al lote.
     authorizationId: z.string().uuid().optional(),
     approval: z.object({ answeredByPersonId: z.string().uuid() }).optional(),
+    // Consulta por el portal que un residente del lote ya aprobó.
+    consultationRequestId: z.string().uuid().optional(),
     override: z.object({ reason }).optional(),
     confirmAlreadyInside: z.boolean().default(false),
     photo: z.string().optional(),
@@ -104,7 +101,7 @@ const correctionSchema = z
         fullName: z.string().trim().min(1).max(120),
         documentNumber: blankAsNull(documentNumber),
         plate: blankAsNull(plate),
-        companions,
+        companions: companionsField,
         notes: optionalText(300),
       })
       .partial()
@@ -120,12 +117,6 @@ const correctionSchema = z
 const MAX_LISTED = 500;
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-
-interface Identity {
-  personId: string | null;
-  fullName: string;
-  documentNumber: string | null;
-}
 
 interface MovementRow {
   id: string;
@@ -168,9 +159,6 @@ interface UsableAuthorization {
   plate: string | null;
 }
 
-/** Evita que dos puestos registren a la vez sobre la misma persona o el mismo ingreso. */
-const lock = (tx: Tx, key: string) => tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
-
 @Controller('communities/:communityId')
 export class MovementsController {
   constructor(
@@ -194,8 +182,8 @@ export class MovementsController {
     return this.db.withCommunity(communityId, async (tx) => {
       const shift = await requireOpenShift(tx, user.id);
       const lot = await requireLot(tx, input.lotId);
-      const who = await this.identify(tx, input);
-      await lock(tx, `${communityId}:${who.personId ?? who.documentNumber ?? who.fullName.toLowerCase()}`);
+      const who = await identify(tx, input);
+      await lock(tx, identityKey(communityId, who));
 
       // Una autorización vigente o un vínculo vigente con el lote alcanzan para entrar. Sin
       // ninguno de los dos, decide el lote.
@@ -206,6 +194,7 @@ export class MovementsController {
       let category: string;
       let basis: 'registry' | 'consultation' | 'override' | 'authorization';
       let consultationId: string | null = null;
+      let approvedRequest: ApprovedRequest | null = null;
       const reviewFlags: string[] = [];
       if (authorization) {
         category = authorization.category;
@@ -222,7 +211,7 @@ export class MovementsController {
         basis = 'registry';
       } else {
         category = input.category;
-        const rejectionId = await this.activeRejection(tx, lot.id, who);
+        const rejectionId = await activeRejection(tx, lot.id, who);
         if (input.override) {
           if (!mayOverride) throw new ForbiddenException('Solo un supervisor puede pasar por alto un rechazo.');
           if (!rejectionId) {
@@ -235,6 +224,12 @@ export class MovementsController {
             code: 'rejected',
             message: 'El lote rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
           });
+        } else if (input.consultationRequestId) {
+          // El lote ya respondió por el portal: vale lo que se consultó, no lo que diga este pedido.
+          approvedRequest = await usableApproval(tx, input.consultationRequestId, lot.id, who);
+          basis = 'consultation';
+          consultationId = approvedRequest.consultationId;
+          category = approvedRequest.category;
         } else if (input.approval) {
           basis = 'consultation';
           consultationId = await this.recordConsultation(tx, {
@@ -305,6 +300,13 @@ export class MovementsController {
           communityId,
           photo,
         ]);
+      } else if (approvedRequest?.hasPhoto) {
+        // La foto que vio el residente al aprobar queda como foto del ingreso.
+        await tx.query(
+          `insert into movement_photos (movement_id, community_id, content)
+           select $1, community_id, photo from consultation_requests where id = $2`,
+          [id, approvedRequest.id],
+        );
       }
       await writeAudit(tx, {
         actorUserId: user.id,
@@ -312,7 +314,13 @@ export class MovementsController {
         action: 'movement.entry',
         entity: 'movement',
         entityId: id,
-        detail: { lotId: lot.id, category, basis, ...(authorization ? { authorizationId: authorization.id } : {}) },
+        detail: {
+          lotId: lot.id,
+          category,
+          basis,
+          ...(authorization ? { authorizationId: authorization.id } : {}),
+          ...(approvedRequest ? { consultationRequestId: approvedRequest.id } : {}),
+        },
       });
       return movementById(tx, id);
     });
@@ -331,7 +339,7 @@ export class MovementsController {
     return this.db.withCommunity(communityId, async (tx) => {
       const shift = await requireOpenShift(tx, user.id);
       const lot = await requireLot(tx, input.lotId);
-      const who = await this.identify(tx, input);
+      const who = await identify(tx, input);
       const id = await this.recordConsultation(tx, {
         communityId,
         lotId: lot.id,
@@ -379,7 +387,7 @@ export class MovementsController {
       } else {
         // Un residente sale sin que haga falta haber registrado su ingreso.
         const lot = await requireLot(tx, input.lotId);
-        const who = await this.identify(tx, { personId: input.personId });
+        const who = await identify(tx, { personId: input.personId });
         const kind = await this.currentLinkKind(tx, input.personId, lot.id);
         if (!kind || !RESIDENT_KINDS.includes(kind)) {
           throw new BadRequestException('Solo un residente vigente del lote puede salir sin un ingreso registrado.');
@@ -579,22 +587,6 @@ export class MovementsController {
   // ---- Ayudas ----
 
   /** Datos de quien entra o es rechazado: del padrón si se indicó una persona, o los que cargó el guardia. */
-  private async identify(
-    tx: Tx,
-    input: { personId?: string; visitor?: { fullName: string; documentNumber: string | null } },
-  ): Promise<Identity> {
-    if (input.personId === undefined) {
-      const visitor = input.visitor as { fullName: string; documentNumber: string | null };
-      return { personId: null, fullName: visitor.fullName, documentNumber: visitor.documentNumber };
-    }
-    const { rows } = await tx.query<{ full_name: string; document_number: string | null }>(
-      'select full_name, document_number from persons where id = $1',
-      [input.personId],
-    );
-    if (!rows[0]) throw new NotFoundException('La persona no existe en este barrio');
-    return { personId: input.personId, fullName: rows[0].full_name, documentNumber: rows[0].document_number };
-  }
-
   /**
    * Autorización con la que se quiere entrar, si sirve ahora. La fila queda tomada hasta el final
    * de la operación: dos puestos que leen el mismo QR a la vez no gastan dos veces un solo uso.
@@ -665,21 +657,6 @@ export class MovementsController {
       [personId, lotId],
     );
     return rows[0]?.kind ?? null;
-  }
-
-  /** Rechazo reciente del lote para esta misma visita: por documento, o por nombre si coincide. */
-  private async activeRejection(tx: Tx, lotId: string, who: Identity): Promise<string | null> {
-    const { rows } = await tx.query<{ id: string }>(
-      `select q.id from consultations q
-        where q.lot_id = $1 and q.outcome = 'rejected'
-          and q.created_at > now() - make_interval(hours => $2)
-          and (   ($3::text is not null and q.visitor_document = $3)
-               or ($4::uuid is not null and q.person_id = $4)
-               or search_text(q.visitor_name) = search_text($5))
-        order by q.created_at desc limit 1`,
-      [lotId, REJECTION_HOURS, who.documentNumber, who.personId, who.fullName],
-    );
-    return rows[0]?.id ?? null;
   }
 
   private async recordConsultation(
