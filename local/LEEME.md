@@ -1,0 +1,61 @@
+# SurPass en una PC propia
+
+Con esta carpeta SurPass corre completo en una sola PC: la base de datos, la API y el panel web.
+Sirve para probar cada entrega sin pagar un servidor.
+
+Es una instalación de prueba. El panel se sirve sin cifrado (HTTP), así que se usa solo dentro de
+una red de confianza, como la de tu casa. No hay que abrirla a internet tal como está.
+
+## Qué hace falta
+
+- Una PC con Windows 10 u 11 de 64 bits, 8 GB de memoria y unos 5 GB libres en el disco.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/), que es gratuito para este uso.
+  Se instala con las opciones que propone y pide reiniciar la PC.
+
+## La primera vez
+
+1. Instalá Docker Desktop, reiniciá y abrilo. Esperá a que abajo a la izquierda diga "Engine running".
+2. Descargá SurPass desde GitHub: en la página del repositorio, botón verde **Code**, opción
+   **Download ZIP**. Descomprimilo en una carpeta fácil de encontrar, por ejemplo `C:\SurPass`.
+3. Abrí la carpeta `local` y hacé doble clic en **iniciar.bat**. La primera vez descarga y prepara
+   todo, y puede tardar entre 5 y 15 minutos. Cuando termina muestra
+   `SurPass esta andando. Abrilo en el navegador: http://localhost:8080`.
+4. Hacé doble clic en **crear-administrador.bat**. Te pide tu correo, tu nombre y una contraseña
+   de 12 caracteres o más. La contraseña no se ve mientras la escribís.
+5. Abrí <http://localhost:8080> en el navegador e ingresá con ese correo y esa contraseña.
+
+## El uso de todos los días
+
+- **Encender:** abrí Docker Desktop y, si SurPass no arrancó solo, doble clic en `iniciar.bat`.
+- **Apagar:** doble clic en `detener.bat`. Los datos quedan guardados.
+- **Entrar desde otra PC o un teléfono de la misma red:** `http://NOMBRE-O-IP-DE-LA-PC:8080`.
+  La IP se ve con `ipconfig` en la PC donde corre SurPass. La primera vez, Windows puede preguntar
+  si permite el acceso por la red: hay que aceptarlo para redes privadas.
+
+## Actualizar a una entrega nueva
+
+1. Descargá de nuevo el ZIP desde GitHub.
+2. Copiá el archivo `local\.env` de la carpeta vieja a la carpeta `local` de la nueva.
+   Ese archivo tiene las claves internas de tu instalación: sin él no se puede abrir la base.
+3. Doble clic en `iniciar.bat` de la carpeta nueva. Aplica solo los cambios y conserva los datos.
+
+## Si algo falla
+
+- **"Docker no esta andando":** abrí Docker Desktop y esperá a que diga "Engine running".
+- **"SurPass no pudo arrancar":** copiá todo el texto de la ventana y envialo a soporte.
+- **El puerto 8080 está ocupado por otro programa:** abrí `local\.env` con el Bloc de notas,
+  cambiá `SURPASS_PORT=8080` por otro número (por ejemplo `8090`) y volvé a iniciar.
+
+## Empezar de cero
+
+Para borrar todos los datos de prueba: `detener.bat`, después en Docker Desktop, sección
+**Volumes**, borrá `surpass_surpass-data`, borrá también `local\.env` y volvé a iniciar.
+Esto elimina el padrón y los usuarios cargados y no se puede deshacer.
+
+## Para quien administra el equipo
+
+- Todo se define en `docker-compose.local.yml`, en la raíz del repositorio.
+- `iniciar.ps1` genera `local/.env` con claves aleatorias para PostgreSQL y para firmar sesiones.
+- La API se conecta a la base con el rol sin privilegios `surpass_api`; las migraciones corren
+  aparte, con el dueño del esquema, cada vez que se inicia.
+- En Linux o macOS los mismos scripts corren con PowerShell 7: `pwsh local/iniciar.ps1`.
