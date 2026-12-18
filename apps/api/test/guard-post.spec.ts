@@ -242,7 +242,7 @@ describe('puesto de guardia', () => {
         gateName: 'Acceso principal',
         startedAt: expect.any(String),
         endedAt: expect.any(String),
-        summary: { entries: 2, exits: 1, rejections: 1, inside: expect.any(Number) },
+        summary: { entries: 2, exits: 1, rejections: 1, inside: expect.any(Number), logbookEntries: 0 },
       });
       expect(closed.body.summary.inside).toBeGreaterThanOrEqual(1);
       const current = await api().get(`${base()}/shifts/current`).set(as('guardA3'));

@@ -3,11 +3,46 @@ import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
+import { optionalText } from '../common/fields';
 import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
-import { Database } from '../db/database';
-import { SHIFT_SELECT, Shift, findOpenShift, isEffective, isOpenStay } from './guard-data';
+import { Database, Tx } from '../db/database';
+import { findEntries, insertEntry } from '../logbook/logbook-data';
+import { SHIFT_SELECT, Shift, findOpenShift, isEffective, isOpenStay, requireOpenShift } from './guard-data';
 
 const openShiftSchema = z.object({ guardPostId: z.string().uuid() });
+const closeShiftSchema = z.object({ handoverNote: optionalText(2000) }).strict();
+
+/**
+ * Traspaso del turno: lo que dejó escrito el turno anterior del mismo puesto. Una vez que el
+ * guardia dejó constancia de haberlo leído, queda atado a ese turno aunque después empiece otro.
+ */
+async function handoverOf(tx: Tx, shiftId: string) {
+  const mine = await tx.query<{ guard_post_id: string; started_at: Date; from_id: string | null; read_at: Date | null }>(
+    `select guard_post_id, started_at, handover_from_shift_id as from_id, handover_read_at as read_at
+       from shifts where id = $1 for update`,
+    [shiftId],
+  );
+  const shift = mine.rows[0];
+  let fromId = shift.from_id;
+  if (!fromId) {
+    const previous = await tx.query<{ id: string }>(
+      `select id from shifts where guard_post_id = $1 and id <> $2 and started_at <= $3
+        order by started_at desc, id limit 1`,
+      [shift.guard_post_id, shiftId, shift.started_at],
+    );
+    fromId = previous.rows[0]?.id ?? null;
+  }
+  if (!fromId) return { from: null, entries: [], readAt: null };
+  const from = await tx.query(
+    `select s.id as "shiftId", u.full_name as "guardName", gp.name as "guardPostName",
+            s.started_at as "startedAt", s.ended_at as "endedAt"
+       from shifts s join users u on u.id = s.user_id join guard_posts gp on gp.id = s.guard_post_id
+      where s.id = $1`,
+    [fromId],
+  );
+  const entries = await findEntries(tx, 'e.shift_id = $1', [fromId], 'order by e.created_at, e.id');
+  return { from: from.rows[0] as { shiftId: string }, entries, readAt: shift.read_at };
+}
 
 /** Turnos: un guardia toma un puesto para poder registrar y lo cierra al irse. */
 @Controller('communities/:communityId/shifts')
@@ -57,25 +92,78 @@ export class ShiftsController {
     }
   }
 
-  /** Cierra el turno y devuelve el resumen de lo registrado en él. */
-  @Post('current/close')
+  /** Lo que dejó el turno anterior del puesto, para quien lo acaba de tomar. */
+  @Get('current/handover')
+  async handover(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'movements.register', communityId);
+    return this.db.withCommunity(communityId, async (tx) => handoverOf(tx, (await requireOpenShift(tx, user.id)).id));
+  }
+
+  /** Constancia de que el guardia leyó lo que dejó el turno anterior. Se deja una sola vez. */
+  @Post('current/handover/read')
   @HttpCode(200)
-  async close(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+  async readHandover(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assert(user, 'movements.register', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const closed = await tx.query<{ id: string }>(
-        'update shifts set ended_at = now() where user_id = $1 and ended_at is null returning id',
+      const shift = await requireOpenShift(tx, user.id);
+      const handover = await handoverOf(tx, shift.id);
+      if (!handover.from) throw new ConflictException('Este puesto no tiene un turno anterior.');
+      if (handover.readAt) return handover;
+      const { rows } = await tx.query<{ read_at: Date }>(
+        'update shifts set handover_from_shift_id = $2, handover_read_at = now() where id = $1 returning handover_read_at as read_at',
+        [shift.id, handover.from.shiftId],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'shift.handover_read',
+        entity: 'shift',
+        entityId: shift.id,
+        detail: { fromShiftId: handover.from.shiftId, entries: handover.entries.length },
+      });
+      return { ...handover, readAt: rows[0].read_at };
+    });
+  }
+
+  /**
+   * Cierra el turno y devuelve el resumen de lo registrado en él. La nota para el turno que
+   * sigue, si la hay, queda en el libro de novedades.
+   */
+  @Post('current/close')
+  @HttpCode(200)
+  async close(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'movements.register', communityId);
+    const input = parseBody(closeShiftSchema, body ?? {});
+    return this.db.withCommunity(communityId, async (tx) => {
+      const closed = await tx.query<{ id: string; guard_post_id: string }>(
+        'update shifts set ended_at = now() where user_id = $1 and ended_at is null returning id, guard_post_id',
         [user.id],
       );
       if (!closed.rows[0]) throw new ConflictException('No tenés un turno abierto.');
       const shiftId = closed.rows[0].id;
+      if (input.handoverNote) {
+        await insertEntry(tx, {
+          communityId,
+          shiftId,
+          guardPostId: closed.rows[0].guard_post_id,
+          authorUserId: user.id,
+          authorName: user.fullName,
+          kind: 'handover',
+          body: input.handoverNote,
+        });
+      }
       const shift = await tx.query<Shift>(`${SHIFT_SELECT} where s.id = $1`, [shiftId]);
-      const summary = await tx.query<{ entries: number; exits: number; rejections: number; inside: number }>(
+      const summary = await tx.query<{ entries: number; exits: number; rejections: number; inside: number; logbookEntries: number }>(
         `select
            (select count(*)::int from movements m where m.shift_id = $1 and m.direction = 'entry' and ${isEffective('m')}) as entries,
            (select count(*)::int from movements m where m.shift_id = $1 and m.direction = 'exit' and ${isEffective('m')}) as exits,
            (select count(*)::int from consultations q where q.shift_id = $1 and q.outcome = 'rejected') as rejections,
-           (select count(*)::int from movements m where ${isOpenStay('m')}) as inside`,
+           (select count(*)::int from movements m where ${isOpenStay('m')}) as inside,
+           (select count(*)::int from logbook_entries e where e.shift_id = $1) as "logbookEntries"`,
         [shiftId],
       );
       await writeAudit(tx, {
