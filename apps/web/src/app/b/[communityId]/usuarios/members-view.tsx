@@ -15,7 +15,9 @@ interface Person {
   roles: Role[];
 }
 
+/** Enlace de un solo uso: para activar una cuenta nueva o para cambiar la contraseña de una activa. */
 interface ActivationLink {
+  kind: 'activation' | 'reset';
   userId: string;
   url: string;
   expiresAt: string;
@@ -58,13 +60,17 @@ export function MembersView({
     });
   }
 
-  function createLink(userId: string) {
+  function createLink(userId: string, kind: ActivationLink['kind'] = 'activation') {
     setCopied(false);
+    setLink(null);
     void action.run(async () => {
-      const result = await api<{ token: string; expiresAt: string }>('POST', `${base}/${userId}/activation-link`);
+      const route = kind === 'activation' ? 'activation-link' : 'password-reset-link';
+      const page = kind === 'activation' ? 'activar' : 'cambiar-clave';
+      const result = await api<{ token: string; expiresAt: string }>('POST', `${base}/${userId}/${route}`);
       setLink({
+        kind,
         userId,
-        url: `${window.location.origin}/activar?token=${encodeURIComponent(result.token)}`,
+        url: `${window.location.origin}/${page}?token=${encodeURIComponent(result.token)}`,
         expiresAt: result.expiresAt,
       });
     });
@@ -135,7 +141,20 @@ export function MembersView({
                   </td>
                   <td>
                     {person.activated ? (
-                      <span className="etiqueta verde">Activa</span>
+                      <span className="pila" style={{ gap: '0.375rem', alignItems: 'flex-start' }}>
+                        <span className="etiqueta verde">Activa</span>
+                        {person.roles.every(canTouch) && person.userId !== myUserId && (
+                          <button
+                            type="button"
+                            className="boton chico secundario"
+                            disabled={action.pending}
+                            aria-label={`Generar enlace para cambiar la contraseña de ${person.fullName}`}
+                            onClick={() => createLink(person.userId, 'reset')}
+                          >
+                            Generar enlace para cambiar la contraseña
+                          </button>
+                        )}
+                      </span>
                     ) : (
                       <span className="pila" style={{ gap: '0.375rem', alignItems: 'flex-start' }}>
                         <span className="etiqueta dorada">Sin activar</span>
@@ -160,10 +179,12 @@ export function MembersView({
       )}
 
       {link && (
-        <section className="seccion pila" aria-live="polite">
-          <h2>Enlace de activación para {people.find((p) => p.userId === link.userId)?.fullName}</h2>
+        <LinkTitle link={link} name={people.find((p) => p.userId === link.userId)?.fullName ?? ''}>
           <p>
-            Enviale este enlace por WhatsApp o por correo. Con él elige su contraseña. Sirve una sola vez y vence el{' '}
+            {link.kind === 'activation'
+              ? 'Enviale este enlace por WhatsApp o por correo. Con él elige su contraseña.'
+              : 'Enviale este enlace por WhatsApp o por correo. Con él elige una contraseña nueva. Hasta que lo use, su contraseña actual sigue sirviendo.'}{' '}
+            Sirve una sola vez y vence el{' '}
             {new Date(link.expiresAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', hour12: false })} h.
           </p>
           <code className="codigo-enlace">{link.url}</code>
@@ -177,7 +198,7 @@ export function MembersView({
               </span>
             )}
           </div>
-        </section>
+        </LinkTitle>
       )}
 
       <section className="seccion">
@@ -185,6 +206,17 @@ export function MembersView({
         <AddMemberForm communityId={communityId} roles={assignable} />
       </section>
     </>
+  );
+}
+
+/** Sección con el enlace recién generado, titulada según para qué sirve. */
+function LinkTitle({ link, name, children }: { link: ActivationLink; name: string; children: React.ReactNode }) {
+  const title = link.kind === 'activation' ? `Enlace de activación para ${name}` : `Enlace para cambiar la contraseña de ${name}`;
+  return (
+    <section className="seccion pila" aria-live="polite" aria-label={title}>
+      <h2>{title}</h2>
+      {children}
+    </section>
   );
 }
 

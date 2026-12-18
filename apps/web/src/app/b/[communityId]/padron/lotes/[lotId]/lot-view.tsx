@@ -11,6 +11,7 @@ const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim
 
 /** Enlace con el que un residente elige su contraseña y entra al portal. */
 interface PortalLink {
+  kind: 'activation' | 'reset';
   fullName: string;
   url: string;
   expiresAt: string;
@@ -68,9 +69,27 @@ export function LotView({
   async function activationLink(userId: string, fullName: string) {
     const result = await api<{ token: string; expiresAt: string }>('POST', `${base}/members/${userId}/activation-link`);
     setPortalLink({
+      kind: 'activation',
       fullName,
       url: `${window.location.origin}/activar?token=${encodeURIComponent(result.token)}`,
       expiresAt: result.expiresAt,
+    });
+  }
+
+  /** Para quien ya tiene su cuenta y se olvidó la contraseña. */
+  function passwordResetLink(resident: Resident) {
+    setPortalLink(null);
+    void portal.run(async () => {
+      const result = await api<{ token: string; expiresAt: string }>(
+        'POST',
+        `${base}/members/${resident.portal.userId}/password-reset-link`,
+      );
+      setPortalLink({
+        kind: 'reset',
+        fullName: resident.fullName,
+        url: `${window.location.origin}/cambiar-clave?token=${encodeURIComponent(result.token)}`,
+        expiresAt: result.expiresAt,
+      });
     });
   }
 
@@ -153,7 +172,18 @@ export function LotView({
                           {!r.portal.eligible ? (
                             <span className="apagado">No corresponde</span>
                           ) : r.portal.state === 'active' ? (
-                            <span className="etiqueta verde">Con acceso</span>
+                            <span className="pila" style={{ gap: '0.375rem', alignItems: 'flex-start' }}>
+                              <span className="etiqueta verde">Con acceso</span>
+                              <button
+                                type="button"
+                                className="boton chico secundario"
+                                disabled={portal.pending}
+                                aria-label={`Generar enlace para cambiar la contraseña de ${r.fullName}`}
+                                onClick={() => passwordResetLink(r)}
+                              >
+                                Enlace para cambiar la contraseña
+                              </button>
+                            </span>
                           ) : r.portal.state === 'pending' ? (
                             <span className="pila" style={{ gap: '0.375rem', alignItems: 'flex-start' }}>
                               <span className="etiqueta dorada">Sin activar</span>
@@ -248,11 +278,25 @@ export function LotView({
           )}
           <ErrorNote message={portal.error} />
           {portalLink && (
-            <section className="pila" aria-live="polite" aria-label="Enlace de activación">
-              <h3>Enlace de activación para {portalLink.fullName}</h3>
+            <section
+              className="pila"
+              aria-live="polite"
+              aria-label={
+                portalLink.kind === 'activation'
+                  ? 'Enlace de activación'
+                  : `Enlace para cambiar la contraseña de ${portalLink.fullName}`
+              }
+            >
+              <h3>
+                {portalLink.kind === 'activation'
+                  ? `Enlace de activación para ${portalLink.fullName}`
+                  : `Enlace para cambiar la contraseña de ${portalLink.fullName}`}
+              </h3>
               <p>
-                Enviale este enlace por WhatsApp o por correo. Con él elige su contraseña y entra al portal. Sirve una
-                sola vez y vence el{' '}
+                {portalLink.kind === 'activation'
+                  ? 'Enviale este enlace por WhatsApp o por correo. Con él elige su contraseña y entra al portal.'
+                  : 'Enviale este enlace por WhatsApp o por correo. Con él elige una contraseña nueva. Hasta que lo use, su contraseña actual sigue sirviendo.'}{' '}
+                Sirve una sola vez y vence el{' '}
                 {new Date(portalLink.expiresAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', hour12: false })}{' '}
                 h.
               </p>

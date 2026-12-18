@@ -115,6 +115,12 @@ export async function handleActivate(req: Request, config: BffConfig): Promise<R
   return result instanceof Response ? result : json(result.status, result.body);
 }
 
+/** Contraseña nueva con el enlace que generó la administración. No abre sesión: después se ingresa. */
+export async function handleResetPassword(req: Request, config: BffConfig): Promise<Response> {
+  const result = await forwardPublic(req, '/auth/reset-password', config);
+  return result instanceof Response ? result : json(result.status, result.body);
+}
+
 /**
  * Datos que completa un invitado desde su enlace, sin cuenta. Va a la ruta pública de esa
  * invitación y nunca lleva la sesión de quien tenga el panel abierto en ese navegador.

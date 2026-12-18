@@ -2,6 +2,8 @@ import { createHash, randomBytes } from 'crypto';
 
 /** Horas de validez de un enlace de activación. */
 export const ACTIVATION_TTL_HOURS = 72;
+/** Horas de validez de un enlace para cambiar la contraseña: más corto, porque abre una cuenta en uso. */
+export const PASSWORD_RESET_TTL_HOURS = 24;
 /** Largo mínimo de la contraseña que fija una persona al activar su cuenta. */
 export const MIN_PASSWORD_LENGTH = 10;
 

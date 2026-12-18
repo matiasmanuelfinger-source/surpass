@@ -6,6 +6,7 @@ import {
   handleLogin,
   handleLogout,
   handleProxy,
+  handleResetPassword,
 } from '../src/server/bff';
 
 const ORIGIN = 'https://panel.surpass.test';
@@ -189,6 +190,49 @@ describe('activación de la cuenta desde el panel', () => {
     const api = fakeApi(200, { email: 'ana@example.com' });
     const res = await handleActivate(
       browserRequest('/api/activate', { method: 'POST', body: {}, origin: 'https://otro.test' }),
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(403);
+    expect(api.calls).toEqual([]);
+  });
+});
+
+describe('cambio de contraseña con un enlace desde el panel', () => {
+  test('envía el enlace y la contraseña nueva a la API y devuelve su respuesta, sin abrir sesión', async () => {
+    const api = fakeApi(200, { email: 'ana@example.com' });
+    const body = { token: 'abc', password: 'una-clave-nueva-larga' };
+    const res = await handleResetPassword(browserRequest('/api/reset-password', { method: 'POST', body }), config(api.fetchFn));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ email: 'ana@example.com' });
+    expect(res.headers.get('set-cookie')).toBeNull();
+    expect(api.calls).toEqual([
+      expect.objectContaining({ url: `${API}/auth/reset-password`, method: 'POST', body: JSON.stringify(body) }),
+    ]);
+  });
+
+  test('no manda la sesión de quien tenga el panel abierto en ese navegador', async () => {
+    const api = fakeApi(200, { email: 'ana@example.com' });
+    await handleResetPassword(
+      browserRequest('/api/reset-password', { method: 'POST', body: { token: 'abc', password: 'x' }, cookie: sessionCookie }),
+      config(api.fetchFn),
+    );
+    expect(api.calls[0].headers.get('authorization')).toBeNull();
+  });
+
+  test('devuelve el error de la API tal cual', async () => {
+    const api = fakeApi(400, { message: 'El enlace no es válido o ya venció. Pedí uno nuevo a la administración.' });
+    const res = await handleResetPassword(
+      browserRequest('/api/reset-password', { method: 'POST', body: { token: 'viejo', password: 'una-clave-nueva-larga' } }),
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toBe('El enlace no es válido o ya venció. Pedí uno nuevo a la administración.');
+  });
+
+  test('rechaza un pedido que viene de otro sitio', async () => {
+    const api = fakeApi(200, { email: 'ana@example.com' });
+    const res = await handleResetPassword(
+      browserRequest('/api/reset-password', { method: 'POST', body: {}, origin: 'https://otro.test' }),
       config(api.fetchFn),
     );
     expect(res.status).toBe(403);

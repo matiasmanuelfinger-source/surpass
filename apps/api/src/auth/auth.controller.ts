@@ -87,7 +87,7 @@ export class AuthController {
       throw new UnauthorizedException('Correo o contraseña incorrectos');
     }
     await clearLoginAttempts(this.db, key);
-    return { accessToken: signAccessToken(user.id, this.config.jwtSecret) };
+    return { accessToken: signAccessToken(user.id, this.config.jwtSecret, user.sessionVersion) };
   }
 
   /** Salir: el token de esta sesión deja de servir. Las otras sesiones de la persona siguen. */
@@ -109,7 +109,8 @@ export class AuthController {
     const tokenHash = hashActivationToken(token);
     // Se verifica antes de calcular el hash de la contraseña, que es caro a propósito.
     const pending = await this.db.query(
-      'select 1 from account_activations where token_hash = $1 and used_at is null and expires_at > now()',
+      `select 1 from account_activations
+        where token_hash = $1 and purpose = 'activation' and used_at is null and expires_at > now()`,
       [tokenHash],
     );
     if (!pending.rows[0]) throw new BadRequestException(INVALID_LINK);
@@ -117,7 +118,8 @@ export class AuthController {
     return this.db.transaction(async (tx) => {
       const used = await tx.query<{ user_id: string }>(
         `update account_activations set used_at = now()
-          where token_hash = $1 and used_at is null and expires_at > now() returning user_id`,
+          where token_hash = $1 and purpose = 'activation' and used_at is null and expires_at > now()
+          returning user_id`,
         [tokenHash],
       );
       if (!used.rows[0]) throw new BadRequestException(INVALID_LINK);
@@ -135,6 +137,52 @@ export class AuthController {
       });
       return { email: account.rows[0].email };
     });
+  }
+
+  /**
+   * Cambia la contraseña de una cuenta ya activada con el enlace de un solo uso que generó quien
+   * administra a esa persona. Cierra todas sus sesiones abiertas y levanta el freno por intentos
+   * fallidos, que suele ser el motivo por el que se pide.
+   */
+  @Public()
+  @Post('auth/reset-password')
+  @HttpCode(200)
+  async resetPassword(@Body() body: unknown) {
+    const { token, password } = parseBody(activateSchema, body);
+    const tokenHash = hashActivationToken(token);
+    // Se verifica antes de calcular el hash de la contraseña, que es caro a propósito.
+    const pending = await this.db.query(
+      `select 1 from account_activations
+        where token_hash = $1 and purpose = 'password_reset' and used_at is null and expires_at > now()`,
+      [tokenHash],
+    );
+    if (!pending.rows[0]) throw new BadRequestException(INVALID_LINK);
+    const passwordHash = await hashPassword(password);
+    const email = await this.db.transaction(async (tx) => {
+      const used = await tx.query<{ user_id: string }>(
+        `update account_activations set used_at = now()
+          where token_hash = $1 and purpose = 'password_reset' and used_at is null and expires_at > now()
+          returning user_id`,
+        [tokenHash],
+      );
+      if (!used.rows[0]) throw new BadRequestException(INVALID_LINK);
+      const account = await tx.query<{ email: string }>(
+        `update users set password_hash = $2, session_version = session_version + 1
+          where id = $1 and password_hash is not null and is_active returning email`,
+        [used.rows[0].user_id, passwordHash],
+      );
+      if (!account.rows[0]) throw new BadRequestException(INVALID_LINK);
+      await writeAudit(tx, {
+        actorUserId: used.rows[0].user_id,
+        communityId: null,
+        action: 'account.password_reset',
+        entity: 'user',
+        entityId: used.rows[0].user_id,
+      });
+      return account.rows[0].email;
+    });
+    await clearLoginAttempts(this.db, loginKey(email, this.config.jwtSecret));
+    return { email };
   }
 
   @Get('me')

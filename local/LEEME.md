@@ -145,6 +145,14 @@ Con la cuenta de la administración.
 4. En **Accesos y puestos**, probá **Cambiar nombre** y **Dar de baja** en un puesto. Entrá con un
    guardia: ese puesto ya no aparece para tomar. Volvé y tocá **Reactivar**.
 
+## Probar la recuperación de contraseña
+
+1. Con un guardia, equivocate la contraseña cinco veces: el ingreso queda frenado.
+2. Con la administración, en **Usuarios**, tocá **Generar enlace para cambiar la contraseña** en la
+   fila del guardia y copiá el enlace. Para un vecino con portal está en la ficha de su lote.
+3. Abrí el enlace, elegí una contraseña nueva y entrá con ella. Si el guardia tenía la sesión
+   abierta en otra computadora, ahí le pide ingresar de nuevo.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

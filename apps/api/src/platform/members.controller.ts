@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
-import { ACTIVATION_TTL_HOURS, hashActivationToken, newActivationToken } from '../auth/activation';
+import { ACTIVATION_TTL_HOURS, PASSWORD_RESET_TTL_HOURS, hashActivationToken, newActivationToken } from '../auth/activation';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
 import { Action, ROLES, Role, can, scopeOfRole } from '../authz/permissions';
@@ -275,6 +275,63 @@ export class MembersController {
         actorUserId: user.id,
         communityId,
         action: 'member.activation_link',
+        entity: 'user',
+        entityId: userId,
+      });
+      return { token, expiresAt: rows[0].expires_at.toISOString() };
+    });
+  }
+
+  /**
+   * Genera el enlace con el que una persona que olvidó su contraseña elige una nueva. Tiene los
+   * mismos límites que el de activación, y dos más: nadie genera el de su propia cuenta (una sesión
+   * robada no alcanza para quedarse con ella) y la contraseña actual sigue sirviendo hasta que el
+   * enlace se usa, así generar uno no le corta el ingreso a nadie.
+   */
+  @Post(':userId/password-reset-link')
+  async createPasswordResetLink(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    const granted = await this.access.assertAny(user, MANAGE, communityId);
+    const assignments = await this.db.query<{ role: Role; community_id: string | null }>(
+      'select role, community_id from role_assignments where user_id = $1',
+      [userId],
+    );
+    const here = assignments.rows.filter((a) => a.community_id === communityId);
+    if (here.length === 0) throw new NotFoundException('Esa persona no es usuaria de este barrio');
+    if (!granted.has('users.manage') && here.some((a) => !GUARD_ROLES.includes(a.role))) {
+      throw new ForbiddenException('Solo podés cambiar la contraseña del personal de guardia');
+    }
+    if (userId === user.id) {
+      throw new ConflictException('No podés generar el enlace de tu propia cuenta. Pedíselo a otro administrador.');
+    }
+    const account = await this.db.query<{ activated: boolean }>(
+      'select password_hash is not null as activated from users where id = $1',
+      [userId],
+    );
+    if (!account.rows[0]?.activated) {
+      throw new ConflictException('Esa cuenta todavía no está activada. Generale el enlace de activación.');
+    }
+    if (assignments.rows.length > here.length && !can(user.assignments, 'platform.manage')) {
+      throw new ConflictException(
+        'Esa persona tiene roles fuera de este barrio. Pedile el cambio de contraseña al soporte de SurPass.',
+      );
+    }
+
+    const token = newActivationToken();
+    return this.db.withCommunity(communityId, async (tx) => {
+      await tx.query('delete from account_activations where user_id = $1 and used_at is null', [userId]);
+      const { rows } = await tx.query<{ expires_at: Date }>(
+        `insert into account_activations (user_id, token_hash, created_by, expires_at, purpose)
+         values ($1, $2, $3, now() + make_interval(hours => $4), 'password_reset') returning expires_at`,
+        [userId, hashActivationToken(token), user.id, PASSWORD_RESET_TTL_HOURS],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'member.password_reset_link',
         entity: 'user',
         entityId: userId,
       });
