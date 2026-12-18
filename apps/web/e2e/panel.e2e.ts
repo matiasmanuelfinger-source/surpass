@@ -98,6 +98,7 @@ test.describe('con la sesión de la administradora del barrio', () => {
     await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link')).toHaveText([
       'Movimientos',
       'Libro de novedades',
+      'Comunicados',
       'Padrón',
       'Usuarios',
       'Accesos y puestos',

@@ -1,4 +1,13 @@
-import { approvedByText, can, describeValidity, formatCountdown, formatDayTime, weekdaysText } from '../src/lib/labels';
+import {
+  approvedByText,
+  argentinaLocalToIso,
+  can,
+  describeValidity,
+  formatCountdown,
+  formatDayTime,
+  readsText,
+  weekdaysText,
+} from '../src/lib/labels';
 
 describe('días de una autorización permanente', () => {
   test.each([
@@ -94,5 +103,52 @@ describe('fecha y hora de una novedad', () => {
   test('se lee con el día y la hora de Argentina', () => {
     expect(formatDayTime('2026-12-18T17:05:00.000Z')).toBe('18/12/2026 14:05');
     expect(formatDayTime('2026-12-19T02:30:00.000Z')).toBe('18/12/2026 23:30');
+  });
+});
+
+describe('quién publica y quién lee los comunicados', () => {
+  test('la administración los publica y no usa la vista del vecino', () => {
+    const admin = ['announcements.publish', 'registry.manage', 'movements.view_all'];
+    expect(can.publishAnnouncements(admin)).toBe(true);
+    expect(can.readAnnouncements(admin)).toBe(false);
+    expect(can.announcements(admin)).toBe(true);
+  });
+
+  test('un vecino los lee y no publica', () => {
+    const owner = ['invitations.create', 'movements.view_own_lot', 'guard_queries.respond'];
+    expect(can.readAnnouncements(owner)).toBe(true);
+    expect(can.publishAnnouncements(owner)).toBe(false);
+    expect(can.announcements(owner)).toBe(true);
+  });
+
+  test('la guardia no tiene comunicados', () => {
+    expect(can.announcements(['movements.register', 'movements.view_shift', 'logbook.write'])).toBe(false);
+  });
+});
+
+describe('cuántos vecinos leyeron un comunicado', () => {
+  test.each([
+    [0, 0, 'Todavía no hay vecinos con cuenta en el portal'],
+    [0, 12, 'Todavía no lo leyó nadie, de 12 vecinos con cuenta'],
+    [1, 12, 'Lo leyó 1 de 12 vecinos con cuenta'],
+    [5, 12, 'Lo leyeron 5 de 12 vecinos con cuenta'],
+    [1, 1, 'Lo leyó el único vecino con cuenta'],
+    [12, 12, 'Lo leyeron los 12 vecinos con cuenta'],
+    // Alguien que lo leyó puede haber dejado el barrio: la cuenta no pasa del total.
+    [13, 12, 'Lo leyeron 13 personas; hoy hay 12 vecinos con cuenta'],
+  ])('%i de %i se lee "%s"', (reads, audience, expected) => {
+    expect(readsText(reads, audience)).toBe(expected);
+  });
+});
+
+describe('fecha y hora para programar un comunicado', () => {
+  test('lo que se elige en el formulario es hora de Argentina, se abra donde se abra el panel', () => {
+    expect(argentinaLocalToIso('2026-12-20T09:00')).toBe('2026-12-20T12:00:00.000Z');
+    expect(argentinaLocalToIso('2026-12-31T22:30')).toBe('2027-01-01T01:30:00.000Z');
+  });
+
+  test('sin fecha completa no hay nada que programar', () => {
+    expect(argentinaLocalToIso('')).toBeNull();
+    expect(argentinaLocalToIso('2026-12-20')).toBeNull();
   });
 });

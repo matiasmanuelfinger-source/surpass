@@ -1,4 +1,4 @@
-import type { AuthorizationCategory, AuthorizationState, LinkKind, LogbookKind, LotStatus, MovementCategory, Role } from './types';
+import type { AnnouncementState, AuthorizationCategory, AuthorizationState, LinkKind, LogbookKind, LotStatus, MovementCategory, Role } from './types';
 
 export const ROLE_LABEL: Record<Role, string> = {
   super_admin: 'Super administrador',
@@ -65,6 +65,26 @@ export const dayOf = (date: Date | string) => dayFormat.format(new Date(date));
 /** Día y hora de un hecho, en hora de Argentina: 18/12/2026 14:05. */
 export const formatDayTime = (iso: string) => `${formatDate(dayOf(iso))} ${formatTime(iso)}`;
 
+/**
+ * Fecha y hora elegidas en un formulario (AAAA-MM-DDTHH:MM), tomadas como hora de Argentina
+ * aunque el panel se abra desde otro huso. Argentina no cambia la hora: siempre es UTC-3.
+ */
+export function argentinaLocalToIso(local: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
+  const at = new Date(`${local}:00-03:00`);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString();
+}
+
+/** Cuántos vecinos leyeron un comunicado, sobre los que tienen cuenta en el portal. */
+export function readsText(reads: number, audience: number): string {
+  const neighbours = (n: number) => `${n} ${n === 1 ? 'vecino' : 'vecinos'} con cuenta`;
+  if (reads > audience) return `Lo leyeron ${reads} personas; hoy hay ${neighbours(audience)}`;
+  if (audience === 0) return 'Todavía no hay vecinos con cuenta en el portal';
+  if (reads === 0) return `Todavía no lo leyó nadie, de ${neighbours(audience)}`;
+  if (reads === audience) return audience === 1 ? 'Lo leyó el único vecino con cuenta' : `Lo leyeron los ${neighbours(audience)}`;
+  return `${reads === 1 ? 'Lo leyó' : 'Lo leyeron'} ${reads} de ${neighbours(audience)}`;
+}
+
 /** 95 minutos se leen "1 h 35 min". */
 export function formatMinutes(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
@@ -106,6 +126,12 @@ export const AUTHORIZATION_STATE_LABEL: Record<AuthorizationState, string> = {
   expired: 'Vencida',
   used: 'Usada',
   revoked: 'Anulada',
+};
+
+export const ANNOUNCEMENT_STATE_LABEL: Record<AnnouncementState, string> = {
+  scheduled: 'Programado',
+  published: 'Publicado',
+  withdrawn: 'Retirado',
 };
 
 export const LOGBOOK_KIND_LABEL: Record<LogbookKind, string> = {
@@ -174,6 +200,12 @@ export const can = {
   writeLogbook: (actions: string[]) => actions.includes('logbook.write'),
   /** Responder desde el portal las consultas de la guardia por visitas sin aviso. */
   respondConsultations: (actions: string[]) => actions.includes('guard_queries.respond'),
+  publishAnnouncements: (actions: string[]) => actions.includes('announcements.publish'),
+  /** Leer los comunicados como vecino. Quien publica los ve en su propia lista, con las lecturas. */
+  readAnnouncements: (actions: string[]) =>
+    actions.includes('movements.view_own_lot') && !actions.includes('announcements.publish'),
+  announcements: (actions: string[]) =>
+    actions.includes('announcements.publish') || actions.includes('movements.view_own_lot'),
 };
 
 /** Primera sección que este usuario puede abrir en un barrio, o null si ninguna. */

@@ -422,3 +422,44 @@ export interface Handover {
   entries: LogbookEntry[];
   readAt: string | null;
 }
+
+export type AnnouncementState = 'scheduled' | 'published' | 'withdrawn';
+
+/** Un comunicado como lo ve la administración. */
+export interface ManagedAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  authorName: string;
+  createdAt: string;
+  /** Desde cuándo lo ven los vecinos. */
+  publishAt: string;
+  state: AnnouncementState;
+  withdrawn: { by: string; at: string } | null;
+  reads: number;
+}
+export interface AnnouncementManage {
+  announcements: ManagedAnnouncement[];
+  /** Vecinos con cuenta en el portal: los que pueden leerlo. */
+  audience: number;
+}
+export interface AnnouncementReads {
+  readers: { name: string; lots: string[]; readAt: string }[];
+  pending: { name: string; lots: string[] }[];
+}
+/** Un comunicado como lo ve el vecino. */
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  publishedAt: string;
+  readAt: string | null;
+}
+export interface AnnouncementFeed {
+  announcements: Announcement[];
+  unread: number;
+}
+export interface AnnouncementSummary {
+  unread: number;
+  latest: Pick<Announcement, 'id' | 'title' | 'publishedAt' | 'readAt'> | null;
+}
