@@ -182,7 +182,7 @@ export class RegistryController {
       const lot = await requireLot(tx, lotId);
       const residents = await tx.query(
         `select k.id as "linkId", p.id as "personId", p.full_name as "fullName",
-                p.document_number as "documentNumber", p.email, k.kind,
+                p.document_number as "documentNumber", p.email, p.phone, k.kind,
                 to_char(k.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(k.valid_until, 'YYYY-MM-DD') as "validUntil",
                 -- Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta.
                 json_build_object(

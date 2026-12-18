@@ -6,6 +6,7 @@ import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
 import { KIND_LABEL, STATUS_LABEL, formatDate } from '@/lib/labels';
 import type { LinkKind, LotDetail, Person, Pet, Resident, Vehicle } from '@/lib/types';
+import { linkMessage, whatsappLink } from '@/lib/whatsapp';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
@@ -13,17 +14,20 @@ const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim
 interface PortalLink {
   kind: 'activation' | 'reset';
   fullName: string;
+  phone: string | null;
   url: string;
   expiresAt: string;
 }
 
 export function LotView({
   communityId,
+  communityName,
   lot,
   canWrite,
   canGrantPortal,
 }: {
   communityId: string;
+  communityName: string;
   lot: LotDetail;
   canWrite: boolean;
   canGrantPortal: boolean;
@@ -66,11 +70,12 @@ export function LotView({
     });
   }
 
-  async function activationLink(userId: string, fullName: string) {
+  async function activationLink(userId: string, fullName: string, phone: string | null) {
     const result = await api<{ token: string; expiresAt: string }>('POST', `${base}/members/${userId}/activation-link`);
     setPortalLink({
       kind: 'activation',
       fullName,
+      phone,
       url: `${window.location.origin}/activar?token=${encodeURIComponent(result.token)}`,
       expiresAt: result.expiresAt,
     });
@@ -87,6 +92,7 @@ export function LotView({
       setPortalLink({
         kind: 'reset',
         fullName: resident.fullName,
+        phone: resident.phone,
         url: `${window.location.origin}/cambiar-clave?token=${encodeURIComponent(result.token)}`,
         expiresAt: result.expiresAt,
       });
@@ -102,14 +108,14 @@ export function LotView({
         email,
       });
       setGranting(null);
-      if (!granted.activated) await activationLink(granted.userId, resident.fullName);
+      if (!granted.activated) await activationLink(granted.userId, resident.fullName, resident.phone);
       router.refresh();
     });
   }
 
   function newActivationLink(resident: Resident) {
     setPortalLink(null);
-    void portal.run(() => activationLink(resident.portal.userId as string, resident.fullName));
+    void portal.run(() => activationLink(resident.portal.userId as string, resident.fullName, resident.phone));
   }
 
   function removeResident(linkId: string) {
@@ -300,7 +306,16 @@ export function LotView({
                 {new Date(portalLink.expiresAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', hour12: false })}{' '}
                 h.
               </p>
-              <CopyableLink url={portalLink.url} />
+              <CopyableLink url={portalLink.url}>
+                <a
+                  className="boton dorado"
+                  href={whatsappLink(portalLink.phone, linkMessage(portalLink.kind, portalLink.fullName, communityName, portalLink.url))}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Enviar por WhatsApp a {portalLink.fullName}
+                </a>
+              </CopyableLink>
             </section>
           )}
           {canWrite && <AddResidentForm communityId={communityId} lotId={lot.id} />}

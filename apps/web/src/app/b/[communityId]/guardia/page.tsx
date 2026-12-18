@@ -35,6 +35,7 @@ export default async function GuardPage({ params }: { params: Promise<{ communit
       initialConsultations={consultations}
       initialHandover={handover}
       canOverride={can.overrideRejection(community.actions)}
+      communityName={community.name}
     />
   );
 }

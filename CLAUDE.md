@@ -109,10 +109,14 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Entorno de pruebas de Matías: una PC propia con Docker (`docker-compose.local.yml`), sin HTTPS
   y solo dentro de su red. La nube queda para cuando el piloto necesite acceso desde afuera.
 
+- WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
+  con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
+  dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
+
 ## Pendiente conocido de esta base
 
-- Envío de los enlaces de activación y de cambio de contraseña por correo o WhatsApp en lugar de
-  entregarlos a mano, y que la persona pida el suyo sola desde la pantalla de ingreso.
+- Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
+  WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
 - Editar o dar de baja un lote entero, y unir dos personas duplicadas que ya tienen historia.
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.

@@ -54,7 +54,8 @@ computadora de la red el navegador no deja usar la cámara sin HTTPS, así que e
 1. Entrá como administrador, abrí el **Padrón** y entrá a un lote que tenga un propietario.
    En su fila tocá **Dar acceso al portal**, cargá su correo y copiá el enlace de activación.
 2. Abrí ese enlace en un teléfono conectado al mismo wifi (o en una ventana de incógnito), fijá
-   la contraseña e ingresá. Vas a caer en **Invitaciones**.
+   la contraseña e ingresá. Vas a caer en **Invitaciones**. Si el propietario tiene teléfono
+   cargado, **Enviar por WhatsApp** abre tu WhatsApp con el mensaje y el enlace listos para él.
 3. Creá una invitación de **Un día** con el nombre de tu invitado. Tocá **Enviar por WhatsApp**
    o copiá el enlace y abrilo en otro teléfono del mismo wifi: es lo que ve el invitado.
 4. Como invitado, completá el documento. Aparece el código QR.
@@ -88,6 +89,10 @@ guardia con el puesto tomado.
 6. Probá también: **Rechazar** desde el portal, dejar pasar la cuenta regresiva (aparecen los
    teléfonos del lote), **Retirar la consulta** y volver a la búsqueda mientras esperás (la
    consulta queda a la derecha, en **Consultas al lote**, con el botón **Retomar**).
+7. Si el residente tiene teléfono cargado, mientras esperás aparece **Avisarle a ... por
+   WhatsApp**: abre el WhatsApp de la computadora o del celular del puesto con el aviso y el
+   enlace para entrar a aprobar. El mensaje sale del número del puesto y la respuesta por
+   WhatsApp no llega a SurPass: el residente aprueba o rechaza desde el portal.
 
 **El aviso llega solo con el portal abierto.** Con el teléfono bloqueado o el portal cerrado no
 suena nada: eso llega con la app, en la segunda parte de esta entrega. Mientras tanto, pasada la

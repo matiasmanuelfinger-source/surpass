@@ -24,6 +24,7 @@ import type {
   Movement,
   VisitCategory,
 } from '@/lib/types';
+import { whatsappLink } from '@/lib/whatsapp';
 import { PhotoField } from './photo-field';
 
 export interface EntryDraft {
@@ -52,12 +53,14 @@ const VISIT_CATEGORIES: VisitCategory[] = ['visit', 'delivery', 'service'];
  */
 export function EntryForm({
   communityId,
+  communityName,
   draft,
   canOverride,
   onDone,
   onCancel,
 }: {
   communityId: string;
+  communityName: string;
   draft: EntryDraft;
   canOverride: boolean;
   onDone: (message: string) => void;
@@ -168,6 +171,10 @@ export function EntryForm({
   const name = person ? person.fullName : fullName.trim();
   const approvers = guardLot?.residents.filter((r) => r.canApprove) ?? [];
   const recipients = guardLot?.portalRecipients ?? [];
+  /** Residentes que reciben la consulta en el portal: a ellos se les puede avisar por WhatsApp. */
+  const notifiable = guardLot?.residents.filter((r) => r.canApprove && recipients.includes(r.fullName)) ?? [];
+  const [origin, setOrigin] = useState('');
+  useEffect(() => setOrigin(window.location.origin), []);
   const hasPortal = recipients.length > 0;
   /** Se muestran los teléfonos: no hay portal, el guardia lo pidió, o pasó el tiempo de espera. */
   const showPhones = !approved && !rejectedByPortal && (waiting ? timeToCall : !hasPortal || byPhone);
@@ -505,6 +512,26 @@ export function EntryForm({
                 <button type="button" className="boton chico secundario" disabled={pending} onClick={withdrawConsultation}>
                   Retirar la consulta
                 </button>
+                {notifiable.length > 0 && (
+                  <div className="avisar-whatsapp">
+                    <span className="apagado">Si no lo ven, avisales desde el WhatsApp del puesto:</span>
+                    {notifiable.map((resident) => (
+                      <a
+                        key={resident.personId}
+                        className="boton chico secundario"
+                        href={whatsappLink(
+                          resident.phone,
+                          `Hola ${resident.fullName}, en la entrada de ${communityName} está ${name} para el lote ${lot.code}. ` +
+                            `Entrá a SurPass para aprobar o rechazar el ingreso: ${origin}/b/${communityId}`,
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Avisarle a {resident.fullName} por WhatsApp
+                      </a>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
               hasPortal &&

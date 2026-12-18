@@ -6,6 +6,7 @@ import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { GUARD_ROLES, ROLE_LABEL, STAFF_ROLES } from '@/lib/labels';
 import type { Member, Role } from '@/lib/types';
+import { linkMessage, whatsappLink } from '@/lib/whatsapp';
 
 interface Person {
   userId: string;
@@ -28,11 +29,13 @@ export function MembersView({
   members,
   myUserId,
   managesEveryone,
+  communityName,
 }: {
   communityId: string;
   members: Member[];
   myUserId: string;
   managesEveryone: boolean;
+  communityName: string;
 }) {
   const router = useRouter();
   const action = useSubmit();
@@ -51,6 +54,7 @@ export function MembersView({
     return [...byUser.values()].sort((a, b) => a.fullName.localeCompare(b.fullName, 'es'));
   }, [members]);
 
+  const nameOf = (userId: string) => people.find((p) => p.userId === userId)?.fullName ?? '';
   const canTouch = (role: Role) => managesEveryone || GUARD_ROLES.includes(role);
 
   function removeRole(userId: string, role: Role) {
@@ -192,6 +196,14 @@ export function MembersView({
             <button type="button" className="boton secundario" onClick={copyLink}>
               Copiar enlace
             </button>
+            <a
+              className="boton dorado"
+              href={whatsappLink(null, linkMessage(link.kind, nameOf(link.userId), communityName, link.url))}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Enviar por WhatsApp a {nameOf(link.userId)}
+            </a>
             {copied && (
               <span className="etiqueta verde" role="status">
                 Enlace copiado

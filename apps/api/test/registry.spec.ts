@@ -232,6 +232,7 @@ describe('padrón de un barrio', () => {
           fullName: 'Persona de Prueba',
           documentNumber: expect.any(String),
           email: null,
+          phone: null,
           kind: 'owner',
           validFrom: null,
           validUntil: null,

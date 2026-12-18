@@ -50,6 +50,7 @@ export interface Resident {
   validFrom: string | null;
   validUntil: string | null;
   email: string | null;
+  phone: string | null;
   /** Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta. */
   portal: { eligible: boolean; state: 'none' | 'pending' | 'active'; userId: string | null };
 }

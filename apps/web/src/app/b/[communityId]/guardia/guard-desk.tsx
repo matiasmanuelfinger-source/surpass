@@ -82,6 +82,7 @@ export function GuardDesk({
   initialConsultations,
   initialHandover,
   canOverride,
+  communityName,
 }: {
   communityId: string;
   shift: Shift;
@@ -90,6 +91,7 @@ export function GuardDesk({
   initialConsultations: ConsultationRequest[];
   initialHandover: Handover;
   canOverride: boolean;
+  communityName: string;
 }) {
   const router = useRouter();
   const base = `/communities/${communityId}`;
@@ -344,6 +346,7 @@ export function GuardDesk({
             <EntryForm
               key={`${draft.consultation?.id ?? draft.authorization?.authorizationId ?? draft.person?.personId ?? draft.documentNumber}-${draft.lot?.lotId ?? ''}`}
               communityId={communityId}
+              communityName={communityName}
               draft={draft}
               canOverride={canOverride}
               onDone={backToSearch}
