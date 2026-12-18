@@ -60,6 +60,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
 
   'community.create': { area: null, label: 'Creó un barrio' },
   'organization.create': { area: null, label: 'Creó una organización' },
+  'auth.login_blocked': { area: null, label: 'Ingreso frenado por intentos fallidos' },
 };
 
 export const actionsOf = (area: AuditArea): string[] =>

@@ -1,4 +1,15 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Post, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Post,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { parseBody } from '../common/http';
@@ -6,11 +17,20 @@ import { APP_CONFIG, AppConfig } from '../config';
 import { Database } from '../db/database';
 import { MIN_PASSWORD_LENGTH, hashActivationToken } from './activation';
 import { AuthUser, CurrentUser, Public } from './current-user';
+import {
+  LOGIN_BLOCKED,
+  LOGIN_WINDOW_MINUTES,
+  MAX_FAILED_LOGINS,
+  clearLoginAttempts,
+  loginKey,
+  reserveLoginAttempt,
+} from './login-attempts';
 import { hashPassword, verifyPassword } from './password';
 import { signAccessToken } from './tokens';
 import { UsersRepository } from './users.repository';
 
-const loginSchema = z.object({ email: z.string().min(1), password: z.string().min(1) });
+// Los máximos evitan gastar una verificación, que es cara, en algo que no puede ser una cuenta.
+const loginSchema = z.object({ email: z.string().min(1).max(320), password: z.string().min(1).max(200) });
 const activateSchema = z.object({
   token: z.string().min(1).max(200),
   password: z
@@ -42,11 +62,30 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body() body: unknown) {
     const { email, password } = parseBody(loginSchema, body);
+    // El freno es por correo, exista o no la cuenta: así no revela qué cuentas hay.
+    const key = loginKey(email, this.config.jwtSecret);
+    const attempt = await reserveLoginAttempt(this.db, key);
+    if (attempt.blocked) throw new HttpException(LOGIN_BLOCKED, HttpStatus.TOO_MANY_REQUESTS);
+
     const user = await this.users.findCredentialsByEmail(email);
     const passwordOk = await verifyPassword(password, user?.passwordHash ?? (await this.dummyHash));
     if (!user || !user.isActive || !user.passwordHash || !passwordOk) {
+      if (attempt.reachesLimit && user) {
+        // Nadie ingresó: no hay quién figure como autor. Queda sobre qué cuenta fue.
+        await this.db.transaction((tx) =>
+          writeAudit(tx, {
+            actorUserId: null,
+            communityId: null,
+            action: 'auth.login_blocked',
+            entity: 'user',
+            entityId: user.id,
+            detail: { failedAttempts: MAX_FAILED_LOGINS, minutes: LOGIN_WINDOW_MINUTES },
+          }),
+        );
+      }
       throw new UnauthorizedException('Correo o contraseña incorrectos');
     }
+    await clearLoginAttempts(this.db, key);
     return { accessToken: signAccessToken(user.id, this.config.jwtSecret) };
   }
 
