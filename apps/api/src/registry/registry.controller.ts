@@ -81,7 +81,7 @@ const createVehicleSchema = z
   })
   .refine((v) => v.lotId !== null || v.personId !== null, {
     path: ['lotId'],
-    message: 'El vehículo tiene que estar asociado a un lote o a una persona',
+    message: 'El vehículo tiene que estar asociado a una UF o a una persona',
   });
 
 const createPetSchema = z.object({
@@ -120,7 +120,7 @@ export const toPerson = (r: PersonRow) => ({
 
 export async function requireLot(tx: Tx, lotId: string): Promise<LotRow> {
   const { rows } = await tx.query<LotRow>(`select ${LOT_COLUMNS} from lots where id = $1`, [lotId]);
-  if (!rows[0]) throw new NotFoundException('El lote no existe en este barrio');
+  if (!rows[0]) throw new NotFoundException('La UF no existe en este barrio');
   return rows[0];
 }
 
@@ -131,7 +131,7 @@ export class RegistryController {
     private readonly access: AccessService,
   ) {}
 
-  // ---- Lotes ----
+  // ---- UF ----
 
   @Post('lots')
   async createLot(
@@ -141,7 +141,7 @@ export class RegistryController {
   ) {
     await this.access.assert(user, WRITE, communityId);
     const input = parseBody(createLotSchema, body);
-    return this.write(communityId, 'Ya existe un lote con ese código', async (tx) => {
+    return this.write(communityId, 'Ya existe una UF con ese código', async (tx) => {
       const { rows } = await tx.query<LotRow>(
         `insert into lots (community_id, code, block, status, notes) values ($1, $2, $3, $4, $5) returning ${LOT_COLUMNS}`,
         [communityId, input.code, input.block, input.status, input.notes],
@@ -219,7 +219,7 @@ export class RegistryController {
   ) {
     await this.access.assert(user, WRITE, communityId);
     const input = parseBody(updateLotSchema, body);
-    return this.write(communityId, 'Ya existe un lote con ese código', async (tx) => {
+    return this.write(communityId, 'Ya existe una UF con ese código', async (tx) => {
       const current = await requireLot(tx, lotId);
       const next = { ...current, ...input };
       const { rows } = await tx.query<LotRow>(
@@ -265,7 +265,7 @@ export class RegistryController {
     });
   }
 
-  /** Busca por parte del nombre o por comienzo del documento. Devuelve hasta 50 personas con sus lotes. */
+  /** Busca por parte del nombre o por comienzo del documento. Devuelve hasta 50 personas con sus UF. */
   @Get('persons')
   async searchPersons(
     @CurrentUser() user: AuthUser,
@@ -294,7 +294,7 @@ export class RegistryController {
     });
   }
 
-  // ---- Vínculos con el lote ----
+  // ---- Vínculos con la UF ----
 
   @Post('lots/:lotId/residents')
   async addResident(
@@ -305,7 +305,7 @@ export class RegistryController {
   ) {
     await this.access.assert(user, WRITE, communityId);
     const input = parseBody(addResidentSchema, body);
-    return this.write(communityId, 'Esa persona ya tiene ese vínculo con el lote', async (tx) => {
+    return this.write(communityId, 'Esa persona ya tiene ese vínculo con la UF', async (tx) => {
       await requireLot(tx, lotId);
       const person = await tx.query('select 1 from persons where id = $1', [input.personId]);
       if (!person.rows[0]) throw new NotFoundException('La persona no existe en este barrio');
@@ -342,7 +342,7 @@ export class RegistryController {
         'delete from lot_links where id = $1 and lot_id = $2 returning person_id, kind',
         [linkId, lotId],
       );
-      if (!rows[0]) throw new NotFoundException('Ese vínculo no existe en este lote');
+      if (!rows[0]) throw new NotFoundException('Ese vínculo no existe en esta UF');
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,

@@ -123,7 +123,7 @@ export class MembersController {
   /**
    * Da acceso al portal a un residente del padrón: crea su cuenta (o usa la que ya tiene ese
    * correo), la une a su ficha y le da el rol de cada vínculo de residencia vigente. Sobre qué
-   * lotes puede actuar lo deciden siempre sus vínculos del padrón, no el rol.
+   * UF puede actuar lo deciden siempre sus vínculos del padrón, no el rol.
    */
   @Post('residents')
   async addResident(
@@ -149,7 +149,7 @@ export class MembersController {
         [input.personId, RESIDENT_KINDS],
       );
       const roles = links.rows.map((l) => l.kind);
-      if (roles.length === 0) throw new ConflictException('Esa persona no es residente vigente de ningún lote.');
+      if (roles.length === 0) throw new ConflictException('Esa persona no es residente vigente de ninguna UF.');
       const email = input.email ?? person.email;
       if (!email) {
         throw new BadRequestException({

@@ -21,7 +21,7 @@ function whenText(announcement: ManagedAnnouncement): string {
     : `Lo publicó ${announcement.authorName} el ${formatDayTime(announcement.publishAt)}.`;
 }
 
-const lotsText = (lots: string[]) => (lots.length === 0 ? 'Sin lote vigente' : `Lote ${lots.join(', ')}`);
+const lotsText = (lots: string[]) => (lots.length === 0 ? 'Sin UF vigente' : `UF ${lots.join(', ')}`);
 
 /** Quién leyó un comunicado y quién todavía no. Se pide al abrirlo. */
 function Reads({ reads }: { reads: AnnouncementReads }) {

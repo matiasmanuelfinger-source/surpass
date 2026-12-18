@@ -59,10 +59,10 @@ const entrySchema = z
     notes: optionalText(300),
     method: z.enum(['manual', 'dni_scan', 'qr']).default('manual'),
     category: z.enum(['visit', 'delivery', 'service']).default('visit'),
-    // Invitación o autorización permanente con la que entra: no hace falta consultar al lote.
+    // Invitación o autorización permanente con la que entra: no hace falta consultar a la UF.
     authorizationId: z.string().uuid().optional(),
     approval: z.object({ answeredByPersonId: z.string().uuid() }).optional(),
-    // Consulta por el portal que un residente del lote ya aprobó.
+    // Consulta por el portal que un residente de la UF ya aprobó.
     consultationRequestId: z.string().uuid().optional(),
     override: z.object({ reason }).optional(),
     confirmAlreadyInside: z.boolean().default(false),
@@ -183,8 +183,8 @@ export class MovementsController {
       const who = await identify(tx, input);
       await lock(tx, identityKey(communityId, who));
 
-      // Una autorización vigente o un vínculo vigente con el lote alcanzan para entrar. Sin
-      // ninguno de los dos, decide el lote.
+      // Una autorización vigente o un vínculo vigente con la UF alcanzan para entrar. Sin
+      // ninguno de los dos, decide la UF.
       const authorization = input.authorizationId
         ? await this.usableAuthorization(tx, communityId, input.authorizationId, lot.id)
         : null;
@@ -213,17 +213,17 @@ export class MovementsController {
         if (input.override) {
           if (!mayOverride) throw new ForbiddenException('Solo un supervisor puede pasar por alto un rechazo.');
           if (!rejectionId) {
-            throw new BadRequestException('No hay un rechazo vigente para pasar por alto. Consultá al lote.');
+            throw new BadRequestException('No hay un rechazo vigente para pasar por alto. Consultá a la UF.');
           }
           basis = 'override';
           consultationId = rejectionId;
         } else if (rejectionId) {
           throw new ConflictException({
             code: 'rejected',
-            message: 'El lote rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
+            message: 'La UF rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
           });
         } else if (input.consultationRequestId) {
-          // El lote ya respondió por el portal: vale lo que se consultó, no lo que diga este pedido.
+          // La UF ya respondió por el portal: vale lo que se consultó, no lo que diga este pedido.
           approvedRequest = await usableApproval(tx, input.consultationRequestId, lot.id, who);
           basis = 'consultation';
           consultationId = approvedRequest.consultationId;
@@ -242,7 +242,7 @@ export class MovementsController {
         } else {
           throw new ConflictException({
             code: 'needs_approval',
-            message: 'No tiene autorización vigente para ese lote. Consultá al lote antes de registrar el ingreso.',
+            message: 'No tiene autorización vigente para esa UF. Consultá a la UF antes de registrar el ingreso.',
           });
         }
       }
@@ -388,7 +388,7 @@ export class MovementsController {
         const who = await identify(tx, { personId: input.personId });
         const kind = await this.currentLinkKind(tx, input.personId, lot.id);
         if (!kind || !RESIDENT_KINDS.includes(kind)) {
-          throw new BadRequestException('Solo un residente vigente del lote puede salir sin un ingreso registrado.');
+          throw new BadRequestException('Solo un residente vigente de la UF puede salir sin un ingreso registrado.');
         }
         const { rows } = await tx.query<{ id: string }>(
           `with fresh as (select gen_random_uuid() as id)
@@ -619,7 +619,7 @@ export class MovementsController {
     );
     const a = rows[0];
     if (!a) throw new NotFoundException('La autorización no existe en este barrio');
-    if (a.lot_id !== lotId) throw new BadRequestException('Esa autorización es para otro lote.');
+    if (a.lot_id !== lotId) throw new BadRequestException('Esa autorización es para otra UF.');
     const used = await tx.query<{ n: number }>(
       `select count(*)::int as n from movements m
         where m.authorization_id = $1 and m.direction = 'entry' and ${isEffective('m')}`,
@@ -646,7 +646,7 @@ export class MovementsController {
     return { id: a.id, category: a.category, guestDocument: a.guest_document, plate: a.plate };
   }
 
-  /** Vínculo vigente más fuerte de la persona con el lote, o null si no tiene. */
+  /** Vínculo vigente más fuerte de la persona con la UF, o null si no tiene. */
   private async currentLinkKind(tx: Tx, personId: string, lotId: string): Promise<string | null> {
     const { rows } = await tx.query<{ kind: string }>(
       `select k.kind from lot_links k
@@ -674,7 +674,7 @@ export class MovementsController {
         where k.lot_id = $1 and k.person_id = $2 and k.kind = any($3::text[]) and ${linkIsCurrent('k')} limit 1`,
       [c.lotId, c.answeredByPersonId, RESIDENT_KINDS],
     );
-    if (!resident.rows[0]) throw new BadRequestException('Solo puede autorizar un residente vigente del lote.');
+    if (!resident.rows[0]) throw new BadRequestException('Solo puede autorizar un residente vigente de la UF.');
     const { rows } = await tx.query<{ id: string }>(
       `insert into consultations (community_id, lot_id, person_id, visitor_name, visitor_document, outcome,
                                   answered_by_person_id, answered_by_name, shift_id, guard_user_id)

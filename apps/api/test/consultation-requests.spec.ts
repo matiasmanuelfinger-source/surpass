@@ -8,7 +8,7 @@ import { TestUser, appDatabase, createCommunity, createGate, createTestApp, crea
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0xff, 0xd9]);
 const photoOf = (bytes: Buffer, type = 'image/jpeg') => `data:${type};base64,${bytes.toString('base64')}`;
 
-describe('consulta al lote por el portal', () => {
+describe('consulta a la UF por el portal', () => {
   let app: INestApplication;
   let db: Database;
   let barrioA: string;
@@ -47,7 +47,7 @@ describe('consulta al lote por el portal', () => {
       kind,
       validUntil,
     ]);
-  /** Usuario con rol de vecino, su ficha en el padrón y su vínculo con el lote. */
+  /** Usuario con rol de vecino, su ficha en el padrón y su vínculo con la UF. */
   const resident = async (
     name: string,
     opts: { barrio?: string; lotId: string; kind: 'owner' | 'cohabitant' | 'tenant'; fullName: string; validUntil?: string },
@@ -67,7 +67,7 @@ describe('consulta al lote por el portal', () => {
   });
   const ask = (who: string, body: Body = visit(), barrio = barrioA) =>
     api().post(`${base(barrio)}/consultation-requests`).set(as(who)).send(body);
-  /** Consulta enviada por la guardia al lote 10. Devuelve lo que respondió la API, más lo que se mandó. */
+  /** Consulta enviada por la guardia a la UF 10. Devuelve lo que respondió la API, más lo que se mandó. */
   const asked = async (body: Body = visit(), who = 'guardA') => {
     const res = await ask(who, body);
     expect(res.status).toBe(201);
@@ -227,11 +227,11 @@ describe('consulta al lote por el portal', () => {
       expect((await ask(who)).status).toBe(403);
     });
 
-    test('el lote de otro barrio no existe', async () => {
+    test('la UF de otro barrio no existe', async () => {
       expect((await ask('guardA', visit({ lotId: lotB }))).status).toBe(404);
     });
 
-    test('la ficha del lote le dice al guardia quién responde desde el portal', async () => {
+    test('la ficha de la UF le dice al guardia quién responde desde el portal', async () => {
       const withPortal = await api().get(`${base()}/guard/lots/${lot10}`).set(as('guardA')).expect(200);
       expect(withPortal.body.portalRecipients).toEqual(['Carlos Conviviente', 'Olga Titular']);
 
@@ -241,7 +241,7 @@ describe('consulta al lote por el portal', () => {
       expect(without.body.portalRecipients).toEqual([]);
     });
 
-    test('si ningún residente vigente del lote usa el portal, avisa que hay que llamar', async () => {
+    test('si ningún residente vigente de la UF usa el portal, avisa que hay que llamar', async () => {
       const lotId = await newLot(barrioA);
       // Un residente sin cuenta, otro con la cuenta sin activar, otro con la cuenta dada de baja y un
       // inquilino con el alquiler vencido.
@@ -263,7 +263,7 @@ describe('consulta al lote por el portal', () => {
       expect(res.status).toBe(409);
       expect(res.body).toMatchObject({
         code: 'no_portal',
-        message: 'Ningún residente de ese lote usa el portal. Llamá por teléfono.',
+        message: 'Ningún residente de esa UF usa el portal. Llamá por teléfono.',
       });
     });
 
@@ -275,7 +275,7 @@ describe('consulta al lote por el portal', () => {
       expect(again.body.code).toBe('rejected');
     });
 
-    test('la misma visita al mismo lote no genera dos consultas a la vez: devuelve la que está esperando', async () => {
+    test('la misma visita a la misma UF no genera dos consultas a la vez: devuelve la que está esperando', async () => {
       const first = await asked();
       const again = await ask('guardA2', first.sent);
       expect(again.status).toBe(409);
@@ -348,7 +348,7 @@ describe('consulta al lote por el portal', () => {
       expect(JSON.stringify(res.body)).not.toContain(document);
     });
 
-    test('la ven todos los residentes vigentes del lote, y nadie más', async () => {
+    test('la ven todos los residentes vigentes de la UF, y nadie más', async () => {
       const created = await asked();
       const seenBy = async (who: string) => (await pending(who).expect(200)).body.some((r: Body) => r.id === created.id);
       expect(await seenBy('ownerA')).toBe(true);
@@ -374,7 +374,7 @@ describe('consulta al lote por el portal', () => {
       expect(ids).not.toContain(expired.id);
     });
 
-    test('la foto la ve solo un residente del lote', async () => {
+    test('la foto la ve solo un residente de la UF', async () => {
       const withPhoto = await asked(visit({ photo: photoOf(JPEG) }));
       const photo = await photoFor('cohabA', withPhoto.id);
       expect(photo.status).toBe(200);
@@ -435,14 +435,14 @@ describe('consulta al lote por el portal', () => {
     });
 
     test.each([
-      ['owner20', 'una residente de otro lote'],
+      ['owner20', 'una residente de otra UF'],
       ['exTenant', 'una inquilina con el alquiler vencido'],
-      ['strayOwner', 'una cuenta de vecino sin lote'],
-    ])('%s (%s) no puede responder por el lote 10', async (who) => {
+      ['strayOwner', 'una cuenta de vecino sin UF'],
+    ])('%s (%s) no puede responder por la UF 10', async (who) => {
       const created = await asked();
       const res = await answer(who, created.id);
       expect(res.status).toBe(403);
-      expect(res.body.message).toBe('Solo responde un residente vigente de ese lote.');
+      expect(res.body.message).toBe('Solo responde un residente vigente de esa UF.');
     });
 
     test.each(['guardA', 'adminA'])('%s no responde consultas', async (who) => {
@@ -483,7 +483,7 @@ describe('consulta al lote por el portal', () => {
     });
   });
 
-  describe('el ingreso con la respuesta del lote', () => {
+  describe('el ingreso con la respuesta de la UF', () => {
     test('con la aprobación entra sin llamar, con la foto de la consulta y el tipo consultado', async () => {
       const created = await asked(visit({ category: 'delivery', photo: photoOf(JPEG) }));
       await answer('ownerA', created.id).expect(201);
@@ -524,11 +524,11 @@ describe('consulta al lote por el portal', () => {
       expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
     });
 
-    test('mientras el lote no responde, no hay ingreso', async () => {
+    test('mientras la UF no responde, no hay ingreso', async () => {
       const created = await asked();
       const res = await enterWith(created);
       expect(res.status).toBe(409);
-      expect(res.body).toMatchObject({ code: 'needs_approval', message: 'El lote todavía no respondió la consulta.' });
+      expect(res.body).toMatchObject({ code: 'needs_approval', message: 'La UF todavía no respondió la consulta.' });
     });
 
     test('un rechazo por el portal frena el ingreso y aparece entre los rechazos del turno', async () => {
@@ -555,7 +555,7 @@ describe('consulta al lote por el portal', () => {
       expect(res.body).toMatchObject({ basis: 'override', overrideReason: 'El titular llamó para corregir' });
     });
 
-    test('la aprobación vale solo para la visita y el lote por los que se consultó', async () => {
+    test('la aprobación vale solo para la visita y la UF por los que se consultó', async () => {
       const created = await asked();
       await answer('ownerA', created.id).expect(201);
       const otherPerson = await enter('guardA', { ...visit(), consultationRequestId: created.id });
@@ -563,7 +563,7 @@ describe('consulta al lote por el portal', () => {
       expect(otherPerson.body.message).toBe('Esa consulta fue por otra persona.');
       const otherLot = await enterWith(created, { lotId: lot20 });
       expect(otherLot.status).toBe(400);
-      expect(otherLot.body.message).toBe('Esa consulta fue por otro lote.');
+      expect(otherLot.body.message).toBe('Esa consulta fue por otra UF.');
     });
 
     test('una aprobación de hace más de 30 minutos ya no sirve', async () => {
@@ -579,7 +579,7 @@ describe('consulta al lote por el portal', () => {
       expect((await statusOf('guardA', old.id)).body.state).toBe('expired');
       const res = await enterWith(old);
       expect(res.status).toBe(409);
-      expect(res.body).toMatchObject({ code: 'request_expired', message: 'Esa aprobación venció. Volvé a consultar al lote.' });
+      expect(res.body).toMatchObject({ code: 'request_expired', message: 'Esa aprobación venció. Volvé a consultar a la UF.' });
     });
 
     test('una consulta de otro barrio no existe', async () => {
@@ -587,7 +587,7 @@ describe('consulta al lote por el portal', () => {
       expect(res.status).toBe(404);
     });
 
-    test('el residente ve en los movimientos de su lote quién aprobó y por dónde', async () => {
+    test('el residente ve en los movimientos de su UF quién aprobó y por dónde', async () => {
       const created = await asked();
       await answer('cohabA', created.id).expect(201);
       const entry = await enterWith(created).expect(201);
@@ -623,7 +623,7 @@ describe('consulta al lote por el portal', () => {
       expect(again.body.message).toBe('Esa consulta ya estaba retirada.');
     });
 
-    test('si el lote ya respondió, no se retira: la guardia se entera de la respuesta', async () => {
+    test('si la UF ya respondió, no se retira: la guardia se entera de la respuesta', async () => {
       const created = await asked();
       await answer('ownerA', created.id, 'approved').expect(201);
       const res = await cancel('guardA', created.id);

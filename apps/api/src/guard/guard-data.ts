@@ -69,7 +69,7 @@ export interface LotRef {
 
 export async function requireLot(tx: Tx, lotId: string): Promise<LotRef> {
   const { rows } = await tx.query<LotRef>('select id, code, block from lots where id = $1', [lotId]);
-  if (!rows[0]) throw new NotFoundException('El lote no existe en este barrio');
+  if (!rows[0]) throw new NotFoundException('La UF no existe en este barrio');
   return rows[0];
 }
 

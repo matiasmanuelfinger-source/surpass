@@ -25,7 +25,7 @@ const SHOTS = process.env.E2E_SCREENSHOTS;
 
 const INCIDENT = 'Se cortó la luz en el acceso de 03:10 a 03:25. La barrera de entrada quedó caída y la levanté a mano.';
 const MAINTENANCE = 'El lector de DNI del puesto 2 tarda en leer. Avisé a mantenimiento.';
-const NOTE = 'Queda adentro el camión de la mudanza del lote 12, sale antes de las 18. El grupo electrógeno quedó sin nafta.';
+const NOTE = 'Queda adentro el camión de la mudanza de la UF 12, sale antes de las 18. El grupo electrógeno quedó sin nafta.';
 
 let communityId = '';
 let nora: { context: BrowserContext; page: Page };

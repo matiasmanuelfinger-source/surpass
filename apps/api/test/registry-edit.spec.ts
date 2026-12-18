@@ -4,7 +4,7 @@ import { Database } from '../src/db/database';
 import { TestUser, appDatabase, createCommunity, createGate, createTestApp, createUser, login, unique } from './helpers';
 
 /**
- * Corregir y dar de baja lo que ya está en el padrón: personas, vínculos con el lote, vehículos
+ * Corregir y dar de baja lo que ya está en el padrón: personas, vínculos con la UF, vehículos
  * y mascotas. Lo que la guardia ya registró no cambia: cada movimiento guarda su propia copia.
  */
 describe('editar y dar de baja en el padrón', () => {
@@ -99,7 +99,7 @@ describe('editar y dar de baja en el padrón', () => {
   });
 
   describe('ver una persona', () => {
-    test('trae todos sus datos, sus lotes y si tiene cuenta', async () => {
+    test('trae todos sus datos, sus UF y si tiene cuenta', async () => {
       const ana = await newPerson();
       const lotId = await newLot();
       await link(lotId, ana.id);
@@ -253,7 +253,7 @@ describe('editar y dar de baja en el padrón', () => {
       expect(again.status).toBe(201);
     });
 
-    test('un vehículo que también es del lote queda en el lote; el que era solo suyo se va con ella', async () => {
+    test('un vehículo que también es de la UF queda en la UF; el que era solo suyo se va con ella', async () => {
       const ana = await newPerson();
       const lotId = await newLot();
       await link(lotId, ana.id);
@@ -275,7 +275,7 @@ describe('editar y dar de baja en el padrón', () => {
       const res = await remove(ana.id);
       expect(res.status).toBe(409);
       expect(res.body.message).toBe(
-        'Esa persona tiene movimientos, consultas o invitaciones registradas y no se puede borrar. Para que deje de figurar, quitala de sus lotes.',
+        'Esa persona tiene movimientos, consultas o invitaciones registradas y no se puede borrar. Para que deje de figurar, quitala de sus UF.',
       );
       expect((await person(ana.id)).status).toBe(200);
       expect((await lot(lotId)).residents).toHaveLength(1);
@@ -302,7 +302,7 @@ describe('editar y dar de baja en el padrón', () => {
     });
   });
 
-  describe('cambiar las fechas de un vínculo con el lote', () => {
+  describe('cambiar las fechas de un vínculo con la UF', () => {
     const patchLink = (lotId: string, linkId: string, body: unknown, who = 'staffA') =>
       api().patch(`${base()}/lots/${lotId}/residents/${linkId}`).set(as(who)).send(body as object);
 
@@ -346,14 +346,14 @@ describe('editar y dar de baja en el padrón', () => {
       expect((await lot(lotId)).residents[0]).toMatchObject({ validFrom: '2026-01-01', validUntil: '2026-12-31' });
     });
 
-    test('un vínculo de otro lote no existe, y la guardia no puede cambiarlo', async () => {
+    test('un vínculo de otra UF no existe, y la guardia no puede cambiarlo', async () => {
       const ana = await newPerson();
       const lotId = await newLot();
       const otherLot = await newLot();
       const { linkId } = await link(lotId, ana.id);
       const res = await patchLink(otherLot, linkId, { validUntil: '2027-12-31' });
       expect(res.status).toBe(404);
-      expect(res.body.message).toBe('Ese vínculo no existe en este lote');
+      expect(res.body.message).toBe('Ese vínculo no existe en esta UF');
       expect((await patchLink(lotId, linkId, { validUntil: '2027-12-31' }, 'guardA')).status).toBe(403);
     });
   });
@@ -388,7 +388,7 @@ describe('editar y dar de baja en el padrón', () => {
     test.each([
       ['sin ningún dato', {}],
       ['con una patente inválida', { plate: 'A1' }],
-      ['queriendo pasarlo a otro lote', { lotId: '2b1e0e0c-7c64-4e0c-9a3b-0d6b3f6f0a11' }],
+      ['queriendo pasarlo a otra UF', { lotId: '2b1e0e0c-7c64-4e0c-9a3b-0d6b3f6f0a11' }],
     ])('rechaza el cambio %s', async (_what, body) => {
       const car = await newVehicle({ lotId: await newLot() });
       expect((await patchVehicle(car.id, body)).status).toBe(400);
@@ -453,14 +453,14 @@ describe('editar y dar de baja en el padrón', () => {
       expect(await audit('pet.delete', lotId)).toEqual([{ actor_user_id: users.staffA.id, entity: 'lot', detail: { name: 'Toby' } }]);
     });
 
-    test('una mascota de otro lote no existe, y la guardia no puede tocarla', async () => {
+    test('una mascota de otra UF no existe, y la guardia no puede tocarla', async () => {
       const lotId = await newLot();
       const otherLot = await newLot();
       const pet = await newPet(lotId);
       for (const call of [patchPet(otherLot, pet.id, { name: 'Otro' }), removePet(otherLot, pet.id)]) {
         const res = await call;
         expect(res.status).toBe(404);
-        expect(res.body.message).toBe('Esa mascota no existe en este lote');
+        expect(res.body.message).toBe('Esa mascota no existe en esta UF');
       }
       expect((await patchPet(lotId, pet.id, { name: 'Otro' }, 'guardA')).status).toBe(403);
       expect((await removePet(lotId, pet.id, 'guardA')).status).toBe(403);

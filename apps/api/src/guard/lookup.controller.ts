@@ -31,7 +31,7 @@ const INSIDE_COLUMNS = `
 
 /**
  * Búsqueda del puesto de guardia: un solo texto que puede ser la lectura de un QR o de un DNI,
- * un nombre, un documento, una patente o un lote. Va por POST para que lo leído del DNI no quede en la
+ * un nombre, un documento, una patente o una UF. Va por POST para que lo leído del DNI no quede en la
  * dirección del pedido.
  */
 @Controller('communities/:communityId/guard')
@@ -200,7 +200,7 @@ export class LookupController {
     };
   }
 
-  /** Ficha del lote para el guardia: a quién llamar y quién puede autorizar una visita. */
+  /** Ficha de la UF para el guardia: a quién llamar y quién puede autorizar una visita. */
   @Get('lots/:lotId')
   async lot(
     @CurrentUser() user: AuthUser,

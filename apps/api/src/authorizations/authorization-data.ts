@@ -24,7 +24,7 @@ export interface AuthorizationRow {
   createdByName: string;
   createdAt: Date;
   revokedAt: Date | null;
-  /** Quien la creó sigue siendo residente vigente del lote. */
+  /** Quien la creó sigue siendo residente vigente de la UF. */
   hostCurrent: boolean;
   /** Ingresos vigentes que ya permitió. Un ingreso anulado por el supervisor no cuenta. */
   uses: number;
@@ -35,7 +35,7 @@ export interface AuthorizationRow {
 }
 
 /**
- * Una autorización vale mientras quien la creó siga siendo residente vigente del lote. Si lo
+ * Una autorización vale mientras quien la creó siga siendo residente vigente de la UF. Si lo
  * quitan del padrón o se le vence el alquiler, sus invitaciones dejan de servir sin que nadie
  * tenga que anularlas una por una.
  */
@@ -120,7 +120,7 @@ export interface ResidentLink {
   kind: string;
 }
 
-/** Vínculo de residencia vigente del usuario con el lote, o null si no es residente de ese lote. */
+/** Vínculo de residencia vigente del usuario con la UF, o null si no es residente de esa UF. */
 export async function residentLink(tx: Tx, userId: string, lotId: string): Promise<ResidentLink | null> {
   const { rows } = await tx.query<ResidentLink>(
     `select p.id as "personId", p.full_name as "fullName", k.kind

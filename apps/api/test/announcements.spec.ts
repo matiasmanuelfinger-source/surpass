@@ -54,7 +54,7 @@ describe('comunicados', () => {
       [action, entityId],
     );
 
-  /** Vecino con cuenta: rol en el barrio, persona en el padrón y vínculo vigente con un lote. */
+  /** Vecino con cuenta: rol en el barrio, persona en el padrón y vínculo vigente con una UF. */
   const resident = async (name: string, fullName: string, lotCode: string, role: 'owner' | 'cohabitant' | 'tenant' = 'owner', barrio = barrioA) => {
     users[name] = await createUser(db, { role, communityId: barrio });
     await db.query('update users set full_name = $2 where id = $1', [users[name].id, fullName]);
@@ -295,7 +295,7 @@ describe('comunicados', () => {
       expect((await manage('adminA')).body.audience).toBe(before);
     });
 
-    test('ve quién lo leyó y quién todavía no, con el lote de cada uno', async () => {
+    test('ve quién lo leyó y quién todavía no, con la UF de cada uno', async () => {
       const made = await published({ ...NOTICE, title: 'Quién lo leyó' });
       const read = await markRead('beto', made.id);
       const res = await readsOf('adminA', made.id);

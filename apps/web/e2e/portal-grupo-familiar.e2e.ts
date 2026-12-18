@@ -165,7 +165,7 @@ test('el hijo activa su cuenta y entra al portal de la UF', async ({ browser }) 
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
-  await expect(page.getByText('Lote 5.')).toBeVisible();
+  await expect(page.getByText('UF 5.')).toBeVisible();
   // Un conviviente no arma el grupo.
   await expect(nav(page).getByRole('link', { name: 'Mi grupo familiar' })).toHaveCount(0);
   await context.close();
@@ -192,7 +192,7 @@ test('la titular quita a alguien de su grupo', async () => {
 
 test('con la UF alquilada, arma el grupo la inquilina y el propietario no figura', async ({ browser }) => {
   const hugo = await session(browser, HUGO.email, 'Invitaciones');
-  await expect(hugo.page.getByText('Tu cuenta no está unida a un lote vigente')).toBeVisible();
+  await expect(hugo.page.getByText('Tu cuenta no está unida a una UF vigente')).toBeVisible();
   await nav(hugo.page).getByRole('link', { name: 'Mi grupo familiar' }).click();
   await expect(hugo.page.getByText('Hoy no figurás como titular de una UF')).toBeVisible();
   await hugo.context.close();

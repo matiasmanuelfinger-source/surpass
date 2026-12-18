@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { blankAsNull, documentNumber } from '../common/fields';
 import { Tx } from '../db/database';
 
-/** Cuánto dura el efecto de un rechazo sobre nuevos intentos de la misma visita al mismo lote. */
+/** Cuánto dura el efecto de un rechazo sobre nuevos intentos de la misma visita a la misma UF. */
 export const REJECTION_HOURS = 12;
 
 export const visitorSchema = z.object({
@@ -51,7 +51,7 @@ export const sameVisitor = (alias: string, doc: string, person: string, name: st
   or (${person}::uuid is not null and ${alias}.person_id = ${person})
   or search_text(${alias}.visitor_name) = search_text(${name}))`;
 
-/** Rechazo vigente de esta visita a este lote, si lo hay. */
+/** Rechazo vigente de esta visita a esta UF, si lo hay. */
 export async function activeRejection(tx: Tx, lotId: string, who: Identity): Promise<string | null> {
   const { rows } = await tx.query<{ id: string }>(
     `select q.id from consultations q

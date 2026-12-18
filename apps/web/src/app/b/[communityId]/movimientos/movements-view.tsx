@@ -92,7 +92,7 @@ export function MovementsView({
                 <th>Hora</th>
                 <th>Movimiento</th>
                 <th className="ancha">Persona</th>
-                <th>Lote</th>
+                <th>UF</th>
                 <th>Patente</th>
                 <th>Autorización</th>
                 <th>Puesto y guardia</th>
@@ -200,7 +200,7 @@ export function MovementsView({
                 <tr>
                   <th>Hora</th>
                   <th>Visita</th>
-                  <th>Lote</th>
+                  <th>UF</th>
                   <th>Rechazó</th>
                   <th>Puesto y guardia</th>
                 </tr>

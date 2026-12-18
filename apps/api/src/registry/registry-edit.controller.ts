@@ -48,10 +48,10 @@ const PET_FIELDS = { name: 'name', species: 'species', notes: 'notes' };
 
 const PERSON_NOT_FOUND = 'La persona no existe en este barrio';
 const VEHICLE_NOT_FOUND = 'El vehículo no existe en este barrio';
-const PET_NOT_FOUND = 'Esa mascota no existe en este lote';
-const LINK_NOT_FOUND = 'Ese vínculo no existe en este lote';
+const PET_NOT_FOUND = 'Esa mascota no existe en esta UF';
+const LINK_NOT_FOUND = 'Ese vínculo no existe en esta UF';
 const PERSON_HAS_HISTORY =
-  'Esa persona tiene movimientos, consultas o invitaciones registradas y no se puede borrar. Para que deje de figurar, quitala de sus lotes.';
+  'Esa persona tiene movimientos, consultas o invitaciones registradas y no se puede borrar. Para que deje de figurar, quitala de sus UF.';
 const PERSON_HAS_ACCOUNT = 'Esa persona tiene una cuenta del portal. Quitale primero el acceso desde Usuarios.';
 
 /** Los campos que el pedido trae, en el orden en que están definidos. Sin ninguno no hay nada que cambiar. */
@@ -130,7 +130,7 @@ export class RegistryEditController {
 
   /**
    * Borra a una persona cargada por error. Quien ya tiene historia en la guardia o una cuenta no
-   * se borra: se la quita de sus lotes y deja de figurar como residente.
+   * se borra: se la quita de sus UF y deja de figurar como residente.
    */
   @Delete('persons/:personId')
   @HttpCode(204)
@@ -148,7 +148,7 @@ export class RegistryEditController {
         );
         if (!found.rows[0]) throw new NotFoundException(PERSON_NOT_FOUND);
         if (found.rows[0].user_id) throw new ConflictException(PERSON_HAS_ACCOUNT);
-        // Un vehículo que también es del lote queda en el lote; el que era solo suyo se va con ella.
+        // Un vehículo que también es de la UF queda en la UF; el que era solo suyo se va con ella.
         await tx.query('update vehicles set person_id = null where person_id = $1 and lot_id is not null', [personId]);
         const gone = await tx.query<{ links: number; vehicles: number }>(
           `select (select count(*)::int from lot_links where person_id = $1) as links,
@@ -172,7 +172,7 @@ export class RegistryEditController {
     }
   }
 
-  // ---- Vínculo con el lote ----
+  // ---- Vínculo con la UF ----
 
   @Patch('lots/:lotId/residents/:linkId')
   async updateResident(

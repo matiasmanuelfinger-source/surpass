@@ -42,7 +42,7 @@ describe('pedidos de consulta al lote: integridad en la base', () => {
       visitor_name: 'Visita de Prueba',
       outcome: 'approved',
       answered_by_person_id: from.personId,
-      answered_by_name: 'Titular del Lote',
+      answered_by_name: 'Titular de la UF',
       shift_id: from.shiftId,
       guard_user_id: userId,
       ...extra,
@@ -59,7 +59,7 @@ describe('pedidos de consulta al lote: integridad en la base', () => {
     const lotId = await run(communityId, 'insert into lots (community_id, code) values ($1, $2) returning id', [communityId, '10']);
     const personId = await run(communityId, 'insert into persons (community_id, full_name) values ($1, $2) returning id', [
       communityId,
-      'Titular del Lote',
+      'Titular de la UF',
     ]);
     const gateId = await createGate(db, communityId, 'Acceso');
     const postId = await run(communityId, 'insert into guard_posts (community_id, gate_id, name) values ($1, $2, $3) returning id', [
@@ -89,7 +89,7 @@ describe('pedidos de consulta al lote: integridad en la base', () => {
     await db.close();
   });
 
-  test('un pedido no puede ser por un lote, una persona, un turno ni un puesto de otro barrio', async () => {
+  test('un pedido no puede ser por una UF, una persona, un turno ni un puesto de otro barrio', async () => {
     await expect(request(barrioA, a)).resolves.toEqual(expect.any(String));
     await expect(request(barrioA, { ...a, lotId: b.lotId })).rejects.toThrow(/foreign key/);
     await expect(request(barrioA, a, { person_id: b.personId })).rejects.toThrow(/foreign key/);

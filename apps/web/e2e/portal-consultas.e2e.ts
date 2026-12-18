@@ -6,7 +6,7 @@ import { E2E_API_URL, E2E_OWNER_URL } from '../playwright.config';
 
 /**
  * Recorrido de la entrega 5 (primera parte): llega una visita sin invitación, el guardia consulta
- * al lote por el portal, la propietaria lo ve en su teléfono con nombre, foto y motivo y responde,
+ * a la UF por el portal, la propietaria lo ve en su teléfono con nombre, foto y motivo y responde,
  * y el guardia registra el ingreso sin llamar. También el rechazo, el paso a teléfono cuando nadie
  * responde a tiempo y la consulta que el guardia retira.
  *
@@ -65,9 +65,9 @@ const search = async (page: Page, text: string) => {
   await page.getByLabel('Quién entra o sale').press('Enter');
 };
 const insideList = (page: Page) => page.getByRole('region', { name: /Adentro ahora/ });
-const openConsultations = (page: Page) => page.getByRole('region', { name: /Consultas al lote/ });
+const openConsultations = (page: Page) => page.getByRole('region', { name: /Consultas a la UF/ });
 /** Aviso de la guardia en el portal del residente, por el nombre de la visita. */
-const call = (page: Page, visitor: string) => page.getByRole('article', { name: `${visitor} quiere entrar a tu lote` });
+const call = (page: Page, visitor: string) => page.getByRole('article', { name: `${visitor} quiere entrar a tu UF` });
 const done = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text });
 
 const noSidewaysScroll = async (page: Page, where: string) => {
@@ -75,7 +75,7 @@ const noSidewaysScroll = async (page: Page, where: string) => {
   expect(overflow, `desborde horizontal en ${where}`).toBeLessThanOrEqual(0);
 };
 
-/** Carga una visita sin aviso hasta dejar elegido el lote, sin consultar todavía. */
+/** Carga una visita sin aviso hasta dejar elegida la UF, sin consultar todavía. */
 async function fillVisit(
   page: Page,
   v: { name: string; document: string; lot: string; kind?: string; plate?: string; notes?: string; photo?: boolean },
@@ -86,8 +86,8 @@ async function fillVisit(
   await page.getByLabel('Nombre y apellido').fill(v.name);
   await page.getByLabel('Documento').fill(v.document);
   if (v.kind) await page.getByRole('radio', { name: v.kind }).check();
-  await page.getByLabel('Lote al que va').fill(v.lot);
-  await page.getByRole('button', { name: `Lote ${v.lot}`, exact: true }).click();
+  await page.getByLabel('UF a la que va').fill(v.lot);
+  await page.getByRole('button', { name: `UF ${v.lot}`, exact: true }).click();
   if (v.plate) await page.getByLabel('Patente').fill(v.plate);
   if (v.notes) await page.getByLabel('Observaciones').fill(v.notes);
   if (v.photo) {
@@ -96,7 +96,7 @@ async function fillVisit(
   }
 }
 
-const consult = (page: Page) => page.getByRole('button', { name: 'Consultar al lote por el portal' }).click();
+const consult = (page: Page) => page.getByRole('button', { name: 'Consultar a la UF por el portal' }).click();
 
 async function seed(api: APIRequestContext) {
   const loginRes = await api.post('/auth/login', { data: SUPER_ADMIN });
@@ -133,7 +133,7 @@ async function seed(api: APIRequestContext) {
     const member = await post(`${base}/members`, { email: who.email, fullName: who.name, role });
     await activate(base, member.userId);
   }
-  // Ana y Beto, del lote 12, usan el portal. Carla, del lote 15, no tiene cuenta.
+  // Ana y Beto, de la UF 12, usan el portal. Carla, de la UF 15, no tiene cuenta.
   for (const resident of [ANA, BETO]) {
     const person = (await get(`${base}/persons?search=${encodeURIComponent(resident.name)}`))[0];
     const access = await post(`${base}/members/residents`, { personId: person.id, email: resident.email });
@@ -172,15 +172,15 @@ test.afterAll(async () => {
   for (const who of [guard, sofia, ana, beto]) await who?.context.close();
 });
 
-test('si nadie del lote usa el portal, el guardia sigue llamando por teléfono', async () => {
+test('si nadie de la UF usa el portal, el guardia sigue llamando por teléfono', async () => {
   const { page } = guard;
   await fillVisit(page, { name: 'Tito Sin Portal', document: '20111222', lot: '15' });
-  await expect(page.getByRole('group', { name: 'Llamá al lote y marcá quién atendió' })).toContainText('11 5555-1515');
-  await expect(page.getByRole('button', { name: 'Consultar al lote por el portal' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Llamá a la UF y marcá quién atendió' })).toContainText('11 5555-1515');
+  await expect(page.getByRole('button', { name: 'Consultar a la UF por el portal' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Volver a la búsqueda' }).click();
 });
 
-test('el guardia consulta al lote por el portal, con la foto y el motivo', async () => {
+test('el guardia consulta a la UF por el portal, con la foto y el motivo', async () => {
   const { page } = guard;
   await fillVisit(page, {
     name: 'Pedro Visita',
@@ -192,15 +192,15 @@ test('el guardia consulta al lote por el portal, con la foto y el motivo', async
   });
   await expect(page.getByText('Ana Gómez y Beto Gómez responden desde el portal.')).toBeVisible();
   // Hasta que el guardia elige, no se ven los teléfonos ni se puede registrar el ingreso.
-  await expect(page.getByRole('group', { name: 'Llamá al lote y marcá quién atendió' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Llamá a la UF y marcá quién atendió' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Registrar ingreso' })).toHaveCount(0);
   await shot(page, '01-guardia-elige-como-consultar');
 
   await consult(page);
-  await expect(page.getByText('Esperando la respuesta del lote 12')).toBeVisible();
+  await expect(page.getByText('Esperando la respuesta de la UF 12')).toBeVisible();
   await expect(page.getByText('Se le avisó a Ana Gómez y Beto Gómez.')).toBeVisible();
   await expect(page.getByRole('timer')).toHaveText(/^0:(0\d|1[0-5])$/);
-  // Lo que vio el lote ya no se cambia.
+  // Lo que vio la UF ya no se cambia.
   await expect(page.getByLabel('Nombre y apellido')).toBeDisabled();
   await expect(page.getByLabel('Patente')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Registrar ingreso' })).toHaveCount(0);
@@ -213,7 +213,7 @@ test('la propietaria lo ve en su teléfono en segundos, en la pantalla del porta
   const card = call(page, 'Pedro Visita');
   await expect(card).toBeVisible();
   await expect(card).toContainText('La guardia consulta desde Acceso principal, Puesto 1');
-  await expect(card).toContainText('Visita para el lote 12');
+  await expect(card).toContainText('Visita para la UF 12');
   await expect(card).toContainText('AC456DE');
   await expect(card).toContainText('Motivo: Viene al cumpleaños de Beto');
   // El documento de la visita no viaja al portal.
@@ -240,17 +240,17 @@ test('aprueba desde el teléfono y el guardia registra el ingreso sin llamar', a
 
   const { page } = guard;
   await expect(page.getByText('Aprobado: Ana Gómez respondió desde el portal')).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Llamá al lote y marcá quién atendió' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Llamá a la UF y marcá quién atendió' })).toHaveCount(0);
   await shot(page, '05-guardia-ve-la-aprobacion');
   await page.getByRole('button', { name: 'Registrar ingreso' }).click();
-  await expect(done(page, 'Ingreso registrado: Pedro Visita, lote 12.')).toBeVisible();
+  await expect(done(page, 'Ingreso registrado: Pedro Visita, UF 12.')).toBeVisible();
   await expect(insideList(page)).toContainText('Pedro Visita');
   await expect(openConsultations(page)).toHaveCount(0);
 });
 
 test('en los movimientos queda quién aprobó y por dónde, con la foto de la consulta', async () => {
   await ana.page.goto(`/b/${communityId}/mi-lote`);
-  const mine = ana.page.getByRole('list', { name: 'Movimientos del lote 12' });
+  const mine = ana.page.getByRole('list', { name: 'Movimientos de la UF 12' });
   await expect(mine.getByRole('listitem').filter({ hasText: 'Pedro Visita' })).toContainText('Autorizó Ana Gómez desde el portal');
 
   const { page } = sofia;
@@ -265,7 +265,7 @@ test('mientras espera, el guardia atiende a otro y retoma la consulta desde el c
   const { page } = guard;
   await fillVisit(page, { name: 'Raúl Vendedor', document: '25888999', lot: '12', kind: 'Delivery', notes: 'Trae un paquete' });
   await consult(page);
-  await expect(page.getByText('Esperando la respuesta del lote 12')).toBeVisible();
+  await expect(page.getByText('Esperando la respuesta de la UF 12')).toBeVisible();
   await page.getByRole('button', { name: 'Volver a la búsqueda' }).click();
 
   const open = openConsultations(page);
@@ -275,12 +275,12 @@ test('mientras espera, el guardia atiende a otro y retoma la consulta desde el c
 
 test('el conviviente rechaza desde el portal: la visita no entra y el guardia se entera', async () => {
   const card = call(beto.page, 'Raúl Vendedor');
-  await expect(card).toContainText('Delivery para el lote 12');
+  await expect(card).toContainText('Delivery para la UF 12');
   // Rechazar pide una segunda confirmación: frena a esa persona por 12 horas.
   await card.getByRole('button', { name: 'Rechazar' }).click();
   await shot(beto.page, '06-portal-confirmar-rechazo');
   await card.getByRole('button', { name: 'Sí, que no entre' }).click();
-  await expect(done(beto.page, 'la guardia ya sabe que Raúl Vendedor no entra a tu lote')).toBeVisible();
+  await expect(done(beto.page, 'la guardia ya sabe que Raúl Vendedor no entra a tu UF')).toBeVisible();
   await expect(call(ana.page, 'Raúl Vendedor')).toHaveCount(0);
 
   const { page } = guard;
@@ -291,13 +291,13 @@ test('el conviviente rechaza desde el portal: la visita no entra y el guardia se
   await expect(page.getByRole('alert').filter({ hasText: 'Rechazado: Beto Gómez respondió desde el portal que no entra' })).toBeVisible();
   await expect(page.getByText('Solo un supervisor puede autorizar el ingreso, con motivo escrito.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Registrar ingreso' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Consultar al lote por el portal' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Consultar a la UF por el portal' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Volver a la búsqueda' }).click();
 
   // Volver a consultar por la misma visita no saltea el rechazo.
   await fillVisit(page, { name: 'Raúl Vendedor', document: '25888999', lot: '12', kind: 'Delivery' });
   await consult(page);
-  await expect(page.getByRole('alert').filter({ hasText: 'El lote rechazó esta visita.' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'La UF rechazó esta visita.' })).toBeVisible();
   await page.getByRole('button', { name: 'Volver a la búsqueda' }).click();
 });
 
@@ -313,7 +313,7 @@ test('la supervisora ve el rechazo hecho por el portal y puede autorizar el ingr
   await expect(page.getByText('Como supervisor podés autorizar el ingreso igual, con el motivo por escrito.')).toBeVisible();
   await page.getByLabel('Motivo para autorizar el ingreso a pesar del rechazo').fill('El paquete es para la administración');
   await page.getByRole('button', { name: 'Autorizar el ingreso con este motivo' }).click();
-  await expect(done(page, 'Ingreso registrado: Raúl Vendedor, lote 12.')).toBeVisible();
+  await expect(done(page, 'Ingreso registrado: Raúl Vendedor, UF 12.')).toBeVisible();
   // Con la visita adentro, el rechazo deja de figurar entre las consultas de los puestos.
   await expect(openConsultations(page)).toHaveCount(0);
   await expect(openConsultations(guard.page)).toHaveCount(0);
@@ -323,13 +323,13 @@ test('si nadie responde a tiempo aparecen los teléfonos y el guardia asienta la
   const { page } = guard;
   await fillVisit(page, { name: 'Nora Tardía', document: '29555666', lot: '12', kind: 'Servicio' });
   await consult(page);
-  await expect(page.getByText('Esperando la respuesta del lote 12')).toBeVisible();
+  await expect(page.getByText('Esperando la respuesta de la UF 12')).toBeVisible();
   await expect(call(ana.page, 'Nora Tardía')).toBeVisible();
 
   // Pasada la espera del barrio, el puesto pide llamar y muestra a quién.
-  await expect(page.getByText('Nadie respondió todavía: llamá al lote 12')).toBeVisible({ timeout: (WAIT_SECONDS + 10) * 1000 });
+  await expect(page.getByText('Nadie respondió todavía: llamá a la UF 12')).toBeVisible({ timeout: (WAIT_SECONDS + 10) * 1000 });
   await expect(page.getByRole('timer')).toHaveText('0:00');
-  const phones = page.getByRole('group', { name: 'Llamá al lote y marcá quién atendió' });
+  const phones = page.getByRole('group', { name: 'Llamá a la UF y marcá quién atendió' });
   await expect(phones).toContainText('11 5555-1212');
   await expect(phones).toContainText('11 5555-3434');
   await shot(page, '08-guardia-pasa-al-telefono');
@@ -338,13 +338,13 @@ test('si nadie responde a tiempo aparecen los teléfonos y el guardia asienta la
 
   await phones.getByRole('radio', { name: /Ana Gómez/ }).check();
   await page.getByRole('button', { name: 'Registrar ingreso' }).click();
-  await expect(done(page, 'Ingreso registrado: Nora Tardía, lote 12.')).toBeVisible();
+  await expect(done(page, 'Ingreso registrado: Nora Tardía, UF 12.')).toBeVisible();
   // Resuelta por teléfono, la consulta se retira sola del portal.
   await expect(call(ana.page, 'Nora Tardía')).toHaveCount(0);
   await expect(openConsultations(page).getByRole('listitem').filter({ hasText: 'Nora Tardía' })).toHaveCount(0);
 
   await ana.page.goto(`/b/${communityId}/mi-lote`);
-  const mine = ana.page.getByRole('list', { name: 'Movimientos del lote 12' });
+  const mine = ana.page.getByRole('list', { name: 'Movimientos de la UF 12' });
   await expect(mine.getByRole('listitem').filter({ hasText: 'Nora Tardía' })).toContainText('Autorizó Ana Gómez por teléfono');
 });
 
@@ -354,17 +354,17 @@ test('el guardia retira la consulta si la visita se va, y puede llamar por telé
   await consult(page);
   await expect(call(ana.page, 'Iván Apurado')).toBeVisible();
   await page.getByRole('button', { name: 'Retirar la consulta' }).click();
-  await expect(done(page, 'Consulta retirada. Si la visita sigue acá, llamá al lote.')).toBeVisible();
+  await expect(done(page, 'Consulta retirada. Si la visita sigue acá, llamá a la UF.')).toBeVisible();
   await expect(call(ana.page, 'Iván Apurado')).toHaveCount(0);
   // Con la consulta retirada quedan los teléfonos, y se puede volver al portal.
-  await expect(page.getByRole('group', { name: 'Llamá al lote y marcá quién atendió' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Llamá a la UF y marcá quién atendió' })).toBeVisible();
   await expect(page.getByLabel('Nombre y apellido')).toBeEnabled();
   await page.getByRole('button', { name: 'Mejor consultar por el portal' }).click();
-  await expect(page.getByRole('button', { name: 'Consultar al lote por el portal' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Consultar a la UF por el portal' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Llamar por teléfono' }).click();
   await page.getByRole('radio', { name: /Beto Gómez/ }).check();
-  await page.getByRole('button', { name: 'El lote rechazó la visita' }).click();
-  await expect(done(page, 'Rechazo registrado: Iván Apurado no ingresa al lote 12.')).toBeVisible();
+  await page.getByRole('button', { name: 'La UF rechazó la visita' }).click();
+  await expect(done(page, 'Rechazo registrado: Iván Apurado no ingresa a la UF 12.')).toBeVisible();
   await expect(openConsultations(page).getByRole('listitem').filter({ hasText: 'Iván Apurado' })).toHaveCount(0);
 });

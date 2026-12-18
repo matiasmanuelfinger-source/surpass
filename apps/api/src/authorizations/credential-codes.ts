@@ -98,7 +98,7 @@ export class CredentialCodes {
 
   /**
    * ¿Tiene forma de código de SurPass? No dice si es auténtico: eso lo responde `readQr`.
-   * Pide un largo mínimo para no confundir una patente o un lote que empiece con SP1.
+   * Pide un largo mínimo para no confundir una patente o una UF que empiece con SP1.
    */
   static looksLikeQr(text: string): boolean {
     return /^SP1[A-Z2-7]{40,}$/.test(text.trim().toUpperCase());

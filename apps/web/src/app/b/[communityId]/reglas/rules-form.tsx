@@ -9,10 +9,10 @@ import type { AccessRuleKey, AccessRules, AccessRulesView } from '@/lib/types';
 const FIELDS: { key: AccessRuleKey; group: string; label: string; unit: string; help: string }[] = [
   {
     key: 'consultationTimeoutSeconds',
-    group: 'Consulta al lote',
+    group: 'Consulta a la UF',
     label: 'Espera antes de llamar por teléfono',
     unit: 'segundos',
-    help: 'Cuánto espera la guardia la respuesta del lote por el portal. Pasado ese tiempo, el puesto muestra los teléfonos para llamar.',
+    help: 'Cuánto espera la guardia la respuesta de la UF por el portal. Pasado ese tiempo, el puesto muestra los teléfonos para llamar.',
   },
   {
     key: 'invitationMarginHours',

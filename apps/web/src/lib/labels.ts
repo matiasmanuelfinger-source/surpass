@@ -39,8 +39,8 @@ export const KIND_LABEL: Record<LinkKind, string> = {
 };
 
 export const STATUS_LABEL: Record<LotStatus, string> = {
-  occupied: 'Ocupado',
-  vacant: 'Desocupado',
+  occupied: 'Ocupada',
+  vacant: 'Desocupada',
   under_construction: 'En obra',
 };
 

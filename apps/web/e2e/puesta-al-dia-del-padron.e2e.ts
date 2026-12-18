@@ -57,7 +57,7 @@ const overflow = (page: Page) =>
 async function openLot(page: Page, code: string) {
   await nav(page).getByRole('link', { name: 'Padrón' }).click();
   await page.getByRole('link', { name: code, exact: true }).click();
-  await expect(page.getByRole('heading', { name: `Lote ${code}` })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `UF ${code}` })).toBeVisible();
 }
 
 async function seed(api: APIRequestContext) {
@@ -119,7 +119,7 @@ test.afterAll(async () => {
   await elsa?.context.close();
 });
 
-test.describe('correcciones en un lote', () => {
+test.describe('correcciones en una UF', () => {
   test('corrige el nombre, el documento y el teléfono de una persona', async () => {
     const { page } = elsa;
     await openLot(page, '7');
@@ -233,7 +233,7 @@ test.describe('correcciones en un lote', () => {
     await expect(row(page, /Carla Ruiz/)).toBeVisible();
   });
 
-  test('en un teléfono el lote con el formulario abierto entra en el ancho', async () => {
+  test('en un teléfono la UF con el formulario abierto entra en el ancho', async () => {
     const { page } = elsa;
     await page.setViewportSize(PHONE);
     await openLot(page, '7');

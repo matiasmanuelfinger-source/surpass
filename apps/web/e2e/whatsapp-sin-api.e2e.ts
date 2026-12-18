@@ -143,15 +143,15 @@ test('mientras espera la respuesta, el guardia puede avisarle a la vecina por Wh
   await nico.page.getByLabel('Quién entra o sale').press('Enter');
   await nico.page.getByRole('button', { name: 'Cargar visita sin aviso' }).click();
   await nico.page.getByLabel('Nombre y apellido').fill('Pedro Visita');
-  await nico.page.getByLabel('Lote al que va').fill('8');
-  await nico.page.getByRole('button', { name: 'Lote 8', exact: true }).click();
-  await nico.page.getByRole('button', { name: 'Consultar al lote por el portal' }).click();
-  await expect(nico.page.getByText('Esperando la respuesta del lote 8')).toBeVisible();
+  await nico.page.getByLabel('UF a la que va').fill('8');
+  await nico.page.getByRole('button', { name: 'UF 8', exact: true }).click();
+  await nico.page.getByRole('button', { name: 'Consultar a la UF por el portal' }).click();
+  await expect(nico.page.getByText('Esperando la respuesta de la UF 8')).toBeVisible();
 
   const message = await whatsappText(nico.page.getByRole('link', { name: 'Avisarle a Vera Propietaria por WhatsApp' }));
   expect(message.number).toBe('5491155550808');
   expect(message.text).toContain('Pedro Visita');
-  expect(message.text).toContain('lote 8');
+  expect(message.text).toContain('UF 8');
   expect(message.text).toContain(`/b/${communityId}`);
   await shot(nico.page, 'whatsapp-02-guardia-avisa-por-whatsapp');
   await nico.context.close();

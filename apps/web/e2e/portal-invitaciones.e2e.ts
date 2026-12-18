@@ -5,7 +5,7 @@ import { E2E_API_URL } from '../playwright.config';
 /**
  * Recorrido de la entrega 4: la administración le da el portal a una propietaria, ella invita
  * desde su teléfono, el invitado abre el enlace sin cuenta y recibe su QR, y la guardia lo lee
- * y registra el ingreso sin llamar al lote.
+ * y registra el ingreso sin llamar a la UF.
  *
  * El barrio, el padrón, la guardia y la administradora se preparan por la API (eso ya lo
  * recorren los otros archivos). Todo lo de invitaciones se hace en el navegador.
@@ -136,10 +136,10 @@ test.afterAll(async () => {
   for (const who of [guard, admin, ana]) await who?.context.close();
 });
 
-test('la administración le da acceso al portal a una propietaria desde la ficha de su lote', async () => {
+test('la administración le da acceso al portal a una propietaria desde la ficha de su UF', async () => {
   const { page } = admin;
   await page.goto(`/b/${communityId}/padron/lotes/${lot12}`);
-  await expect(page.getByRole('heading', { name: 'Lote 12', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'UF 12', level: 1 })).toBeVisible();
   const anaRow = page.getByRole('row', { name: /Ana Gómez/ });
   const betoRow = page.getByRole('row', { name: /Beto Gómez/ });
   await expect(betoRow).toContainText('Con acceso');
@@ -167,8 +167,8 @@ test('la propietaria activa su cuenta y entra directo a sus invitaciones', async
   await login(page, ANA.email);
 
   await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
-  await expect(page.getByText('Lote 12.')).toBeVisible();
-  await expect(page.getByText('No hay invitaciones vigentes para el lote 12')).toBeVisible();
+  await expect(page.getByText('UF 12.')).toBeVisible();
+  await expect(page.getByText('No hay invitaciones vigentes para la UF 12')).toBeVisible();
   // El portal no muestra nada de la administración ni de la guardia.
   await expect(page.getByRole('link', { name: 'Padrón' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Puesto de guardia' })).toHaveCount(0);
@@ -188,7 +188,7 @@ test('la propietaria invita por un día y recibe el enlace para compartir', asyn
   const whatsapp = await page.getByRole('link', { name: 'Enviar por WhatsApp' }).getAttribute('href');
   expect(whatsapp).toContain('https://wa.me/?text=');
   expect(decodeURIComponent(whatsapp ?? '')).toContain(pedro.link);
-  expect(decodeURIComponent(whatsapp ?? '')).toContain('te invito a Solar de las Invitaciones, lote 12. Vale el ');
+  expect(decodeURIComponent(whatsapp ?? '')).toContain('te invito a Solar de las Invitaciones, UF 12. Vale el ');
 
   const row = liveList(page).getByRole('listitem').filter({ hasText: 'Pedro Visita' });
   await expect(row).toContainText('Todavía no entró');
@@ -202,7 +202,7 @@ test('el invitado abre el enlace sin cuenta, completa su documento y recibe el Q
   const page = await context.newPage();
   await page.goto(pedro.link);
   await expect(page.getByRole('heading', { name: 'Pedro Visita', level: 1 })).toBeVisible();
-  await expect(page.getByText('Ana Gómez te invitó al lote 12.')).toBeVisible();
+  await expect(page.getByText('Ana Gómez te invitó a la UF 12.')).toBeVisible();
   await expect(page.getByText('Solar de las Invitaciones')).toBeVisible();
   // Sin documento todavía no hay código.
   await expect(page.getByRole('img', { name: 'Código QR de tu invitación' })).toHaveCount(0);
@@ -235,7 +235,7 @@ test('un enlace que no existe no muestra datos de nadie', async ({ browser }) =>
   await context.close();
 });
 
-test('la guardia lee el QR y el invitado entra sin llamar al lote', async () => {
+test('la guardia lee el QR y el invitado entra sin llamar a la UF', async () => {
   const { page } = guard;
   await page.getByRole('button', { name: 'Tomar Puesto 1' }).click();
   await expect(page.getByRole('heading', { name: 'Puesto 1', level: 1 })).toBeVisible();
@@ -243,15 +243,15 @@ test('la guardia lee el QR y el invitado entra sin llamar al lote', async () => 
   // El lector de códigos escribe el texto del QR y aprieta Enter, igual que el de DNI.
   await search(page, pedro.qr);
   await expect(page.getByRole('heading', { name: 'Ingreso de Pedro Visita' })).toBeVisible();
-  await expect(page.getByText('Autorizado: visita con invitación de Ana Gómez para el lote 12')).toBeVisible();
+  await expect(page.getByText('Autorizado: visita con invitación de Ana Gómez para la UF 12')).toBeVisible();
   await expect(page.getByText('Documento declarado: 27.111.222')).toBeVisible();
-  await expect(page.getByText('Llamá al lote y marcá quién atendió')).toHaveCount(0);
+  await expect(page.getByText('Llamá a la UF y marcá quién atendió')).toHaveCount(0);
   await expect(page.getByLabel('Patente')).toHaveValue('AC456DE');
   await shot(page, '06-guardia-ficha-con-invitacion');
 
   await page.getByRole('button', { name: 'Registrar ingreso' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado' })).toHaveText(
-    'Ingreso registrado: Pedro Visita, lote 12.',
+    'Ingreso registrado: Pedro Visita, UF 12.',
   );
   await expect(insideList(page)).toContainText('Pedro Visita');
   await shot(page, '07-guardia-ingreso-registrado');
@@ -344,10 +344,10 @@ test('la titular autoriza a una empleada en forma permanente y la guardia la enc
   await search(post, 'rosa jardin');
   await shot(post, '12-guardia-busqueda-con-invitacion');
   await results(post).getByRole('button', { name: 'Registrar ingreso de Rosa Jardín con su invitación' }).click();
-  await expect(post.getByText('Autorizado: personal de la casa con invitación de Ana Gómez para el lote 12')).toBeVisible();
+  await expect(post.getByText('Autorizado: personal de la casa con invitación de Ana Gómez para la UF 12')).toBeVisible();
   await post.getByRole('button', { name: 'Registrar ingreso' }).click();
   await expect(post.getByRole('status').filter({ hasText: 'Ingreso registrado' })).toHaveText(
-    'Ingreso registrado: Rosa Jardín, lote 12.',
+    'Ingreso registrado: Rosa Jardín, UF 12.',
   );
   await insideList(post).getByRole('button', { name: 'Registrar salida de Rosa Jardín' }).click();
   await expect(post.getByRole('status').filter({ hasText: 'Salida registrada' })).toBeVisible();
@@ -360,7 +360,7 @@ test('una autorización permanente sirve otra vez, y un documento distinto queda
   await page.getByLabel('Documento').fill('25333999');
   await page.getByRole('button', { name: 'Registrar ingreso' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado' })).toHaveText(
-    'Ingreso registrado: Rosa Jardín, lote 12. Quedó marcado para el supervisor: el documento no coincide con el de la invitación.',
+    'Ingreso registrado: Rosa Jardín, UF 12. Quedó marcado para el supervisor: el documento no coincide con el de la invitación.',
   );
 });
 
@@ -374,21 +374,21 @@ test('la administración ve en Movimientos quién invitó y lo que quedó para r
   await shot(page, '13-movimientos-con-invitaciones');
 });
 
-test('la propietaria ve los movimientos de su lote, sin documentos', async () => {
+test('la propietaria ve los movimientos de su UF, sin documentos', async () => {
   const { page } = ana;
-  await page.getByRole('link', { name: 'Movimientos de mi lote' }).click();
-  await expect(page.getByRole('heading', { name: 'Movimientos de mi lote', level: 1 })).toBeVisible();
-  const ofPedro = page.getByRole('list', { name: 'Movimientos del lote 12' }).getByRole('listitem').filter({ hasText: 'Pedro Visita' });
+  await page.getByRole('link', { name: 'Movimientos de mi UF' }).click();
+  await expect(page.getByRole('heading', { name: 'Movimientos de mi UF', level: 1 })).toBeVisible();
+  const ofPedro = page.getByRole('list', { name: 'Movimientos de la UF 12' }).getByRole('listitem').filter({ hasText: 'Pedro Visita' });
   await expect(ofPedro).toHaveCount(2);
   await expect(ofPedro.filter({ hasText: 'Entró' })).toContainText('Invitación de Ana Gómez');
   await expect(ofPedro.filter({ hasText: 'Salió' })).toBeVisible();
   await expect(page.getByText('27111222')).toHaveCount(0);
   await expect(page.getByText('27.111.222')).toHaveCount(0);
-  await noSidewaysScroll(page, 'movimientos de mi lote');
+  await noSidewaysScroll(page, 'movimientos de mi UF');
   await shot(page, '14-portal-movimientos-del-lote');
 });
 
-test('un conviviente invita y ve las invitaciones del lote, pero no crea permanentes ni anula las ajenas', async ({ browser }) => {
+test('un conviviente invita y ve las invitaciones de la UF, pero no crea permanentes ni anula las ajenas', async ({ browser }) => {
   const beto = await session(browser, BETO.email, true);
   const { page } = beto;
   await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();

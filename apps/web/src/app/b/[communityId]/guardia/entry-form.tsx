@@ -37,17 +37,17 @@ export interface EntryDraft {
   method: 'manual' | 'dni_scan' | 'qr';
   /** Invitación o autorización permanente con la que entra, si la búsqueda o el QR la encontraron. */
   authorization: LookupAuthorization | null;
-  /** Consulta al lote ya enviada por esta visita, cuando el guardia la retoma. */
+  /** Consulta a la UF ya enviada por esta visita, cuando el guardia la retoma. */
   consultation?: ConsultationRequest;
 }
 
-/** Cada cuánto el puesto pregunta si el lote ya respondió. */
+/** Cada cuánto el puesto pregunta si la UF ya respondió. */
 const POLL_MS = 2000;
 
 const VISIT_CATEGORIES: VisitCategory[] = ['visit', 'delivery', 'service'];
 
 /**
- * Ficha de ingreso. Quien tiene un vínculo vigente con el lote, o una invitación vigente, entra con un botón. Para el resto
+ * Ficha de ingreso. Quien tiene un vínculo vigente con la UF, o una invitación vigente, entra con un botón. Para el resto
  * el guardia consulta al lote: por el portal si algún residente lo usa, y por teléfono si nadie
  * responde a tiempo o no hay portal. La API es la que decide si el ingreso corresponde.
  */
@@ -101,7 +101,7 @@ export function EntryForm({
   const [consultation, setConsultation] = useState<{ request: ConsultationRequest; at: number } | null>(
     draft.consultation ? { request: draft.consultation, at: Date.now() } : null,
   );
-  /** El guardia eligió llamar por teléfono aunque el lote use el portal. */
+  /** El guardia eligió llamar por teléfono aunque la UF use el portal. */
   const [byPhone, setByPhone] = useState(false);
   const [consultNote, setConsultNote] = useState<string | null>(null);
   const now = useNow();
@@ -112,15 +112,15 @@ export function EntryForm({
   const [overrideReason, setOverrideReason] = useState('');
   const { pending, error, run, setError } = useSubmit();
 
-  // Para elegir el lote de una visita se trae la lista una vez y se filtra acá, sin esperas.
+  // Para elegir la UF de una visita se trae la lista una vez y se filtra acá, sin esperas.
   useEffect(() => {
     if (direct) return;
     api<LotListItem[]>('GET', `${base}/lots`)
       .then(setAllLots)
-      .catch(() => setError('No se pudo traer la lista de lotes. Probá de nuevo.'));
+      .catch(() => setError('No se pudo traer la lista de UF. Probá de nuevo.'));
   }, [base, direct, setError]);
 
-  // Con el lote elegido se muestran sus residentes y teléfonos para hacer la consulta.
+  // Con la UF elegida se muestran sus residentes y teléfonos para hacer la consulta.
   const consultLotId = direct ? null : (lot?.lotId ?? null);
   useEffect(() => {
     setGuardLot(null);
@@ -129,7 +129,7 @@ export function EntryForm({
     let current = true;
     api<GuardLot>('GET', `${base}/guard/lots/${consultLotId}`)
       .then((data) => current && setGuardLot(data))
-      .catch(() => current && setError('No se pudieron traer los residentes del lote. Probá de nuevo.'));
+      .catch(() => current && setError('No se pudieron traer los residentes de la UF. Probá de nuevo.'));
     return () => {
       current = false;
     };
@@ -137,7 +137,7 @@ export function EntryForm({
 
   const request = consultation?.request ?? null;
   const track = useCallback((next: ConsultationRequest) => setConsultation({ request: next, at: Date.now() }), []);
-  // Mientras el lote no respondió, o aprobó y falta registrar, se pregunta cada 2 segundos cómo sigue.
+  // Mientras la UF no respondió, o aprobó y falta registrar, se pregunta cada 2 segundos cómo sigue.
   const followId = request && (request.state === 'waiting' || request.state === 'approved') ? request.id : null;
   useEffect(() => {
     if (followId === null) return;
@@ -164,7 +164,7 @@ export function EntryForm({
   /** Segundos que faltan para llamar por teléfono. En cero, aparecen los teléfonos. */
   const untilCall = waiting && request ? request.secondsUntilCall - elapsed : 0;
   const timeToCall = waiting && untilCall <= 0;
-  /** Con la consulta en curso, los datos de la visita son los que se le mostraron al lote. */
+  /** Con la consulta en curso, los datos de la visita son los que se le mostraron a la UF. */
   const locked = waiting || approved || rejectedByPortal;
 
   const who = person ? { personId: person.personId } : { visitor: { fullName, documentNumber } };
@@ -187,7 +187,7 @@ export function EntryForm({
         ? 'Esa aprobación ya se usó para un ingreso.'
         : request.state === 'cancelled'
           ? null
-          : 'La consulta venció sin respuesta. Llamá al lote o volvé a consultar.';
+          : 'La consulta venció sin respuesta. Llamá a la UF o volvé a consultar.';
   const namesOf = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`);
   const matchingLots =
     allLots === null
@@ -197,7 +197,7 @@ export function EntryForm({
           .slice(0, 8);
 
   /**
-   * Antes de asentar una respuesta por teléfono se retira la consulta del portal, así el lote no
+   * Antes de asentar una respuesta por teléfono se retira la consulta del portal, así la UF no
    * responde dos veces. Si justo respondió por el portal, vale esa respuesta: devuelve false.
    */
   async function withdraw(): Promise<boolean> {
@@ -210,13 +210,13 @@ export function EntryForm({
       if (detail?.code !== 'already_answered') throw err;
       track(await api<ConsultationRequest>('GET', `${base}/consultation-requests/${request.id}`));
       setAnsweredBy('');
-      setConsultNote('Mientras llamabas, el lote respondió desde el portal. Vale esa respuesta.');
+      setConsultNote('Mientras llamabas, la UF respondió desde el portal. Vale esa respuesta.');
       return false;
     }
   }
 
   function consult() {
-    if (!lot) return setError('Elegí el lote al que va.');
+    if (!lot) return setError('Elegí la UF a la que va.');
     if (!person && fullName.trim() === '') return setError('Escribí el nombre y apellido de la visita antes de consultar.');
     setConsultNote(null);
     setRejectedMessage(null);
@@ -254,13 +254,13 @@ export function EntryForm({
     void run(async () => {
       if (await withdraw()) {
         setByPhone(true);
-        setConsultNote('Consulta retirada. Si la visita sigue acá, llamá al lote.');
+        setConsultNote('Consulta retirada. Si la visita sigue acá, llamá a la UF.');
       }
     });
   }
 
   function register(extra: { confirmAlreadyInside?: boolean; override?: { reason: string } } = {}) {
-    if (!lot) return setError('Elegí el lote al que va.');
+    if (!lot) return setError('Elegí la UF a la que va.');
     void run(async () => {
       const byPortal = approved && !extra.override;
       if (!byPortal && !extra.override && !(await withdraw())) return;
@@ -282,7 +282,7 @@ export function EntryForm({
         });
         const flagged = movement.reviewFlags.map((flag) => REVIEW_FLAG_LABEL[flag] ?? flag);
         onDone(
-          `Ingreso registrado: ${movement.fullName}, lote ${movement.lotCode}.` +
+          `Ingreso registrado: ${movement.fullName}, UF ${movement.lotCode}.` +
             (flagged.length > 0 ? ` Quedó marcado para el supervisor: ${flagged.join(' y ')}.` : ''),
         );
       } catch (err) {
@@ -300,11 +300,11 @@ export function EntryForm({
   }
 
   function reject() {
-    if (!lot || !answeredBy) return setError('Marcá quién atendió en el lote.');
+    if (!lot || !answeredBy) return setError('Marcá quién atendió en la UF.');
     void run(async () => {
       if (!(await withdraw())) return;
       await api('POST', `${base}/rejections`, { ...who, lotId: lot.lotId, answeredByPersonId: answeredBy });
-      onDone(`Rechazo registrado: ${name} no ingresa al lote ${lot.code}.`);
+      onDone(`Rechazo registrado: ${name} no ingresa a la UF ${lot.code}.`);
     });
   }
 
@@ -326,7 +326,7 @@ export function EntryForm({
         <div className="estado verde">
           <p>
             Autorizado: {AUTHORIZATION_CATEGORY_LABEL[authorization.category].toLowerCase()} con invitación de{' '}
-            {authorization.invitedBy} para el lote {authorization.lotCode}
+            {authorization.invitedBy} para la UF {authorization.lotCode}
           </p>
           <p className="estado-detalle">
             {describeValidity(authorization)}
@@ -339,7 +339,7 @@ export function EntryForm({
         </div>
       ) : goesToOwnLot ? (
         <p className="estado verde">
-          Autorizado: {KIND_LABEL[(lot?.kind ?? 'owner') as LinkKind].toLowerCase()} del lote {lot?.code}
+          Autorizado: {KIND_LABEL[(lot?.kind ?? 'owner') as LinkKind].toLowerCase()} de la UF {lot?.code}
         </p>
       ) : approved && request ? (
         <div className="estado verde" role="status">
@@ -359,7 +359,7 @@ export function EntryForm({
           </p>
         </div>
       ) : (
-        <p className="estado dorado">Sin autorización previa: tiene que aprobar el lote.</p>
+        <p className="estado dorado">Sin autorización previa: tiene que aprobar la UF.</p>
       )}
 
       <form
@@ -391,11 +391,11 @@ export function EntryForm({
 
         {goesToOwnLot && ownLots.length > 1 && (
           <fieldset className="opciones">
-            <legend>Lote al que va</legend>
+            <legend>UF a la que va</legend>
             {ownLots.map((own) => (
               <label key={own.lotId}>
                 <input type="radio" name={`${id}-lote`} checked={lot?.lotId === own.lotId} onChange={() => setLot(own)} />
-                Lote {own.code}
+                UF {own.code}
               </label>
             ))}
           </fieldset>
@@ -415,7 +415,7 @@ export function EntryForm({
 
             {lot ? (
               <div className="ficha-lote">
-                <strong>Lote {lot.code}</strong>
+                <strong>UF {lot.code}</strong>
                 {!locked && (
                   <button
                     type="button"
@@ -428,18 +428,18 @@ export function EntryForm({
                       setConsultNote(null);
                     }}
                   >
-                    Cambiar de lote
+                    Cambiar de UF
                   </button>
                 )}
               </div>
             ) : (
               <div className="campo">
-                <label htmlFor={`${id}-lote-buscar`}>Lote al que va</label>
+                <label htmlFor={`${id}-lote-buscar`}>UF a la que va</label>
                 <input
                   id={`${id}-lote-buscar`}
                   value={lotSearch}
                   onChange={(e) => setLotSearch(e.target.value)}
-                  placeholder="Escribí el número de lote"
+                  placeholder="Escribí el número de UF"
                   autoComplete="off"
                 />
                 {lotSearch.trim() !== '' && (
@@ -451,10 +451,10 @@ export function EntryForm({
                         className="boton chico secundario"
                         onClick={() => setLot({ lotId: option.id, code: option.code })}
                       >
-                        Lote {option.code}
+                        UF {option.code}
                       </button>
                     ))}
-                    {allLots !== null && matchingLots.length === 0 && <span className="apagado">No hay un lote con ese número.</span>}
+                    {allLots !== null && matchingLots.length === 0 && <span className="apagado">No hay una UF con ese número.</span>}
                   </div>
                 )}
               </div>
@@ -500,7 +500,7 @@ export function EntryForm({
                 </span>
                 <div className="espera-texto" role="status">
                   <strong>
-                    {timeToCall ? `Nadie respondió todavía: llamá al lote ${lot.code}` : `Esperando la respuesta del lote ${lot.code}`}
+                    {timeToCall ? `Nadie respondió todavía: llamá a la UF ${lot.code}` : `Esperando la respuesta de la UF ${lot.code}`}
                   </strong>
                   <span>
                     {request.recipients.length > 0 ? `Se le avisó a ${namesOf(request.recipients)}. ` : ''}
@@ -521,7 +521,7 @@ export function EntryForm({
                         className="boton chico secundario"
                         href={whatsappLink(
                           resident.phone,
-                          `Hola ${resident.fullName}, en la entrada de ${communityName} está ${name} para el lote ${lot.code}. ` +
+                          `Hola ${resident.fullName}, en la entrada de ${communityName} está ${name} para la UF ${lot.code}. ` +
                             `Entrá a SurPass para aprobar o rechazar el ingreso: ${origin}/b/${communityId}`,
                         )}
                         target="_blank"
@@ -550,7 +550,7 @@ export function EntryForm({
                   )}
                   <div className="acciones">
                     <button type="button" className="boton dorado grande" disabled={pending} onClick={consult}>
-                      Consultar al lote por el portal
+                      Consultar a la UF por el portal
                     </button>
                     <button type="button" className="boton secundario" disabled={pending} onClick={() => setByPhone(true)}>
                       Llamar por teléfono
@@ -566,10 +566,10 @@ export function EntryForm({
             )}
             {showPhones && (
               <fieldset className="consulta">
-                <legend>Llamá al lote y marcá quién atendió</legend>
+                <legend>Llamá a la UF y marcá quién atendió</legend>
                 {approvers.length === 0 ? (
                   <p className="aviso nota">
-                    Este lote no tiene residentes vigentes cargados, así que nadie puede autorizar la visita. Avisá a
+                    Esta UF no tiene residentes vigentes cargados, así que nadie puede autorizar la visita. Avisá a
                     la administración.
                   </p>
                 ) : (
@@ -608,7 +608,7 @@ export function EntryForm({
         {insideWarning && (
           <div className="aviso nota" role="alert">
             <p>
-              Esta persona figura adentro desde las {formatTime(insideWarning.since)}, en el lote {insideWarning.lotCode},
+              Esta persona figura adentro desde las {formatTime(insideWarning.since)}, en la UF {insideWarning.lotCode},
               y no registró la salida.
             </p>
             <button
@@ -656,7 +656,7 @@ export function EntryForm({
           )}
           {!direct && lot && showPhones && approvers.length > 0 && (
             <button type="button" className="boton peligro" disabled={pending} onClick={reject}>
-              El lote rechazó la visita
+              La UF rechazó la visita
             </button>
           )}
         </div>

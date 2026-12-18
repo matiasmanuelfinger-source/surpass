@@ -45,7 +45,7 @@ export function LotView({
   const vehicleRemoval = useSubmit();
   const petRemoval = useSubmit();
 
-  /** El lote muestra lo justo de cada persona: para corregirla se traen todos sus datos. */
+  /** La UF muestra lo justo de cada persona: para corregirla se traen todos sus datos. */
   function editPerson(resident: Resident) {
     setEditing(null);
     void opening.run(async () => {
@@ -134,7 +134,7 @@ export function LotView({
     <>
       <div className="encabezado">
         <div>
-          <h1>Lote {lot.code}</h1>
+          <h1>UF {lot.code}</h1>
           <p>
             {[lot.block, STATUS_LABEL[lot.status]].filter(Boolean).join(', ')}
             {lot.notes ? `. ${lot.notes}` : ''}
@@ -149,7 +149,7 @@ export function LotView({
         <div className="pila">
           {lot.residents.length === 0 ? (
             <div className="vacio">
-              <strong>Este lote no tiene personas vinculadas</strong>
+              <strong>Esta UF no tiene personas vinculadas</strong>
               {canWrite ? 'Agregá al propietario con el formulario de abajo.' : null}
             </div>
           ) : (
@@ -244,7 +244,7 @@ export function LotView({
                               Corregir datos
                             </button>
                             <ConfirmButton
-                              label="Quitar del lote"
+                              label="Quitar de la UF"
                               confirmLabel={`Sí, quitar a ${r.fullName}`}
                               disabled={removal.pending}
                               onConfirm={() => {
@@ -285,7 +285,7 @@ export function LotView({
               <label className="campo">
                 <span>Correo de {granting.fullName}</span>
                 <input name="email" type="email" required maxLength={200} defaultValue={granting.email ?? ''} autoFocus />
-                <small>Con este correo va a ingresar al portal para invitar y ver los movimientos de su lote.</small>
+                <small>Con este correo va a ingresar al portal para invitar y ver los movimientos de su UF.</small>
               </label>
               <button className="boton" disabled={portal.pending}>
                 {portal.pending ? 'Creando…' : 'Crear su acceso'}
@@ -458,7 +458,7 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
   }
 
   return (
-    <form className="formulario" onSubmit={submit} aria-label="Datos del lote">
+    <form className="formulario" onSubmit={submit} aria-label="Datos de la UF">
       <label className="campo angosto">
         <span>Manzana</span>
         <input name="block" defaultValue={lot.block ?? ''} maxLength={40} />
@@ -466,8 +466,8 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
       <label className="campo angosto">
         <span>Estado</span>
         <select name="status" defaultValue={lot.status}>
-          <option value="occupied">Ocupado</option>
-          <option value="vacant">Desocupado</option>
+          <option value="occupied">Ocupada</option>
+          <option value="vacant">Desocupada</option>
           <option value="under_construction">En obra</option>
         </select>
       </label>
@@ -490,7 +490,7 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
 
 /**
  * Corrige los datos de una persona y, si no es propietaria, la vigencia de su vínculo con este
- * lote. Solo viaja lo que cambió, así la auditoría dice qué se tocó.
+ * UF. Solo viaja lo que cambió, así la auditoría dice qué se tocó.
  */
 function PersonEditForm({
   communityId,
@@ -547,8 +547,8 @@ function PersonEditForm({
       <h3 className="fila-entera">Corregir los datos de {person.fullName}</h3>
       {otherLots.length > 0 && (
         <p className="aviso nota fila-entera">
-          También figura en {otherLots.length === 1 ? `el lote ${otherLots[0]}` : `los lotes ${otherLots.join(', ')}`}: sus
-          datos cambian en todos.{hasDates ? ' La vigencia cambia solo en este lote.' : ''}
+          También figura en {otherLots.length === 1 ? `la UF ${otherLots[0]}` : `las UF ${otherLots.join(', ')}`}: sus
+          datos cambian en todos.{hasDates ? ' La vigencia cambia solo en esta UF.' : ''}
         </p>
       )}
       <label className="campo">
@@ -594,7 +594,7 @@ function PersonEditForm({
       <ErrorNote message={error} />
       <div className="borrar fila-entera">
         <p>
-          Si se cargó por error, podés borrarla del padrón. Si se mudó o dejó de trabajar en el lote, quitala del lote:
+          Si se cargó por error, podés borrarla del padrón. Si se mudó o dejó de trabajar en la UF, quitala del lote:
           así queda su historia.
         </p>
         <ConfirmButton

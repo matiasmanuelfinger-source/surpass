@@ -133,7 +133,7 @@ export async function lockRequest(tx: Tx, id: string): Promise<RequestRow | null
   return locked.rows[0] ? requestById(tx, id) : null;
 }
 
-/** Residentes vigentes del lote que pueden responder desde el portal: con cuenta activada y rol de vecino. */
+/** Residentes vigentes de la UF que pueden responder desde el portal: con cuenta activada y rol de vecino. */
 export async function portalRecipients(tx: Tx, communityId: string, lotId: string): Promise<string[]> {
   const { rows } = await tx.query<{ full_name: string }>(
     `select p.full_name
@@ -154,7 +154,7 @@ export async function consultationTimeout(tx: Tx, communityId: string): Promise<
   return (await readAccessRules(tx, communityId)).consultationTimeoutSeconds;
 }
 
-/** Pedido que todavía espera respuesta por la misma visita al mismo lote, si lo hay. */
+/** Pedido que todavía espera respuesta por la misma visita a la misma UF, si lo hay. */
 export async function waitingRequest(tx: Tx, lotId: string, who: Identity): Promise<string | null> {
   const { rows } = await tx.query<{ id: string }>(
     `select r.id from consultation_requests r
@@ -175,13 +175,13 @@ export interface ApprovedRequest {
 }
 
 /**
- * Aprobación del lote con la que se quiere registrar un ingreso, si sirve ahora. El pedido queda
+ * Aprobación de la UF con la que se quiere registrar un ingreso, si sirve ahora. El pedido queda
  * tomado hasta el final: dos puestos no usan dos veces la misma aprobación.
  */
 export async function usableApproval(tx: Tx, requestId: string, lotId: string, who: Identity): Promise<ApprovedRequest> {
   const row = await lockRequest(tx, requestId);
   if (!row) throw new NotFoundException('La consulta no existe en este barrio');
-  if (row.lotId !== lotId) throw new BadRequestException('Esa consulta fue por otro lote.');
+  if (row.lotId !== lotId) throw new BadRequestException('Esa consulta fue por otra UF.');
   const same = await tx.query<{ same: boolean }>(
     `select ${sameVisitor('r', '$2', '$3', '$4')} as same from consultation_requests r where r.id = $1`,
     [requestId, who.documentNumber, who.personId, who.fullName],
@@ -193,18 +193,18 @@ export async function usableApproval(tx: Tx, requestId: string, lotId: string, w
     return { id: row.id, consultationId: row.consultationId as string, category: row.category, hasPhoto: row.hasPhoto };
   }
   const problems: Record<Exclude<RequestState, 'approved'>, { code: string; message: string }> = {
-    waiting: { code: 'needs_approval', message: 'El lote todavía no respondió la consulta.' },
+    waiting: { code: 'needs_approval', message: 'La UF todavía no respondió la consulta.' },
     rejected: {
       code: 'rejected',
-      message: 'El lote rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
+      message: 'La UF rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
     },
-    cancelled: { code: 'request_cancelled', message: 'Esa consulta fue retirada. Volvé a consultar al lote.' },
+    cancelled: { code: 'request_cancelled', message: 'Esa consulta fue retirada. Volvé a consultar a la UF.' },
     used: { code: 'request_used', message: 'Esa aprobación ya se usó para un ingreso.' },
     expired: {
       code: 'request_expired',
       message: row.outcome
-        ? 'Esa aprobación venció. Volvé a consultar al lote.'
-        : 'Esa consulta venció sin respuesta. Llamá al lote o volvé a consultar.',
+        ? 'Esa aprobación venció. Volvé a consultar a la UF.'
+        : 'Esa consulta venció sin respuesta. Llamá a la UF o volvé a consultar.',
     },
   };
   throw new ConflictException(problems[state]);

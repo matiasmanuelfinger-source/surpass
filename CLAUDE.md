@@ -109,6 +109,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Entorno de pruebas de Matías: una PC propia con Docker (`docker-compose.local.yml`), sin HTTPS
   y solo dentro de su red. La nube queda para cuando el piloto necesite acceso desde afuera.
 
+- En pantallas, mensajes y planillas se dice **UF** (femenino: "la UF", "Ocupada"), nunca "lote".
+  En el código sigue siendo `lot`, y las direcciones (`/padron/lotes/`, `?lote=`) no cambian. La
+  planilla del padrón acepta la columna «lote» o «uf».
 - Grupo familiar de la UF: el titular de hoy (propietario, o inquilino si la UF está alquilada)
   arma su grupo desde el portal (`household.manage`). Cada miembro apunta al vínculo de su titular
   (`household_link_id`). Mientras rige un alquiler, el propietario y su grupo no figuran como

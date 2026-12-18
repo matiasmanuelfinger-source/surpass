@@ -166,7 +166,7 @@ export interface Movement {
   notes: string | null;
   basis: 'registry' | 'consultation' | 'override' | 'authorization' | null;
   approvedBy: string | null;
-  /** Por dónde respondió el lote cuando el ingreso fue con consulta. */
+  /** Por dónde respondió la UF cuando el ingreso fue con consulta. */
   approvalChannel: 'phone' | 'portal' | null;
   authorizationId: string | null;
   /** Residente que creó la invitación o la autorización con la que entró. */
@@ -369,11 +369,11 @@ export interface LotMovement {
   approvalChannel: 'phone' | 'portal' | null;
 }
 
-// ---- Consulta al lote por el portal ----
+// ---- Consulta a la UF por el portal ----
 
 export type ConsultationState = 'waiting' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'used';
 
-/** Consulta al lote como la ve la guardia mientras espera la respuesta. */
+/** Consulta a la UF como la ve la guardia mientras espera la respuesta. */
 export interface ConsultationRequest {
   id: string;
   state: ConsultationState;

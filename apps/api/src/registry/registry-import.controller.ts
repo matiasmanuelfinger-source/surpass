@@ -69,7 +69,7 @@ export class RegistryImportController {
 
   /**
    * Carga el padrón desde una planilla CSV. Es todo o nada: si una fila tiene un error no se
-   * importa ninguna. Lo que ya existe (lote por código, persona por documento, patente) no se
+   * importa ninguna. Lo que ya existe (UF por código, persona por documento, patente) no se
    * modifica, así que repetir la misma planilla no duplica datos. Con `dryRun` hace el recorrido
    * completo y lo deshace, para mostrar el resultado antes de confirmar.
    */
@@ -142,7 +142,7 @@ async function importRows(
     personsByDocument.set(r.document_number, { id: r.id, fullName: r.full_name });
   }
 
-  // Personas sin documento: solo se pueden reconocer por nombre dentro del mismo lote.
+  // Personas sin documento: solo se pueden reconocer por nombre dentro de la misma UF.
   const undocumentedByLot = new Map<string, string>();
   for (const r of (
     await tx.query<{ lot_id: string; id: string; full_name: string }>(
@@ -228,7 +228,7 @@ async function importRows(
         counters.vehicles.markExisting(row.plate);
         const currentLotId = vehicleLot.get(row.plate) ?? null;
         if (currentLotId !== lotId) {
-          const where = currentLotId ? ` en el lote ${lotCodeById.get(currentLotId)}` : '';
+          const where = currentLotId ? ` en la UF ${lotCodeById.get(currentLotId)}` : '';
           warnings.push({
             row: row.row,
             message: `La patente ${row.plate} ya está registrada${where}; no se modificó`,

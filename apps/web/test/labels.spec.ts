@@ -51,7 +51,7 @@ describe('vigencia de una autorización en palabras', () => {
   });
 });
 
-describe('cuenta regresiva de una consulta al lote', () => {
+describe('cuenta regresiva de una consulta a la UF', () => {
   test.each([
     [75, '1:15'],
     [60, '1:00'],

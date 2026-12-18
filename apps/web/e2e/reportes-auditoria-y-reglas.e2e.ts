@@ -114,7 +114,7 @@ async function seed(api: APIRequestContext) {
   const lot = (code: string) => lots.find((l) => l.code === code)!.id;
   const person = (name: string) => persons.find((p) => p.fullName === name)!.id;
 
-  // Rita en el puesto 1: entra y sale una visita del lote 12, y entra un delivery al lote 15.
+  // Rita en el puesto 1: entra y sale una visita de la UF 12, y entra un delivery a la UF 15.
   const rita = as(await tokenOf({ email: RITA.email, password: PASSWORD }));
   await rita.post(`${base}/shifts`, { guardPostId: post1.id });
   const marta = await rita.post(`${base}/movements/entries`, {
@@ -132,7 +132,7 @@ async function seed(api: APIRequestContext) {
   });
   await rita.post(`${base}/movements/exits`, { entryId: marta.id });
 
-  // Tito en el puesto 2: entra una visita al lote 15 y sale la dueña del lote 12 en su auto.
+  // Tito en el puesto 2: entra una visita a la UF 15 y sale la dueña de la UF 12 en su auto.
   const tito = as(await tokenOf({ email: TITO.email, password: PASSWORD }));
   await tito.post(`${base}/shifts`, { guardPostId: post2.id });
   await tito.post(`${base}/movements/entries`, {
@@ -176,7 +176,7 @@ test('el reporte abre con los movimientos de los últimos 7 días', async () => 
   await expect(page.getByRole('heading', { name: 'Reportes', level: 1 })).toBeVisible();
   await expect(page.getByRole('status')).toHaveText('5 movimientos en los últimos 7 días.');
   await expect(rows(page)).toHaveCount(5);
-  // Lo más nuevo arriba: la salida de la dueña del lote 12, que registró Tito en el puesto 2.
+  // Lo más nuevo arriba: la salida de la dueña de la UF 12, que registró Tito en el puesto 2.
   const first = rows(page).first();
   await expect(first).toContainText('Salió');
   await expect(first).toContainText('Ana Gómez');
@@ -186,16 +186,16 @@ test('el reporte abre con los movimientos de los últimos 7 días', async () => 
   await shot(page, '12-reporte-movimientos');
 });
 
-test('el reporte se filtra por lote, persona, patente, guardia, sentido y tipo', async () => {
+test('el reporte se filtra por UF, persona, patente, guardia, sentido y tipo', async () => {
   const { page } = abel;
   const form = search(page);
 
-  await submitSearch(page, () => form.getByLabel('Lote').fill('12'));
+  await submitSearch(page, () => form.getByLabel('UF').fill('12'));
   await expect(page.getByRole('status')).toContainText('3 movimientos');
-  await expect(form.getByLabel('Lote')).toHaveValue('12');
+  await expect(form.getByLabel('UF')).toHaveValue('12');
 
   await submitSearch(page, async () => {
-    await form.getByLabel('Lote').fill('');
+    await form.getByLabel('UF').fill('');
     await form.getByLabel('Persona').fill('marta');
   });
   await expect(page.getByRole('status')).toContainText('2 movimientos');
@@ -263,7 +263,7 @@ test('la planilla baja con lo mismo que se buscó', async () => {
   expect(download.suggestedFilename()).toMatch(/^movimientos_\d{4}-\d{2}-\d{2}_a_\d{4}-\d{2}-\d{2}\.csv$/);
   const lines = (await readFile(await download.path(), 'utf8')).replace(/^\uFEFF/, '').trim().split('\r\n');
   expect(lines[0]).toBe(
-    'Fecha;Hora;Sentido;Tipo;Nombre;Documento;Lote;Patente;Acompañantes;Motivo del ingreso;Guardia;Puesto;Acceso;Estado;Observaciones',
+    'Fecha;Hora;Sentido;Tipo;Nombre;Documento;UF;Patente;Acompañantes;Motivo del ingreso;Guardia;Puesto;Acceso;Estado;Observaciones',
   );
   expect(lines).toHaveLength(4);
   expect(lines.filter((line) => line.includes(';Marta Visita;27111222;12;AC456DE;2;'))).toHaveLength(2);

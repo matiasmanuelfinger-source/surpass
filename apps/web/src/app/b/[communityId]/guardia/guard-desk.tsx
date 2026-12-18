@@ -43,7 +43,7 @@ const blankDraft = (over: Partial<EntryDraft> = {}): EntryDraft => ({
   ...over,
 });
 
-/** Ficha de quien entra con una invitación: sus datos salen de lo que cargó el lote o el invitado. */
+/** Ficha de quien entra con una invitación: sus datos salen de lo que cargó la UF o el invitado. */
 const authorizationDraft = (authorization: LookupAuthorization, over: Partial<EntryDraft> = {}): EntryDraft =>
   blankDraft({
     fullName: authorization.guestName,
@@ -150,7 +150,7 @@ export function GuardDesk({
       guard(async () => {
         const found = await api<LookupResult>('POST', `${base}/guard/lookup`, { query: text });
         setSearched(text);
-        // Un QR vigente va directo a la ficha: la invitación ya dice quién es y a qué lote va.
+        // Un QR vigente va directo a la ficha: la invitación ya dice quién es y a qué UF va.
         if (found.qr === 'ok' && found.inside.length === 0 && found.authorizations[0]?.state === 'valid') {
           setDraft(authorizationDraft(found.authorizations[0], { method: 'qr' }));
           setResult(null);
@@ -372,7 +372,7 @@ export function GuardDesk({
                     ref={input}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Nombre, DNI, patente, lote o código QR"
+                    placeholder="Nombre, DNI, patente, UF o código QR"
                     autoComplete="off"
                     spellCheck={false}
                     maxLength={500}
@@ -412,7 +412,7 @@ export function GuardDesk({
           {consultations.data.length > 0 && (
             <section aria-labelledby="consultas-titulo">
               <h2 id="consultas-titulo">
-                Consultas al lote <span className="cuenta">{consultations.data.length}</span>
+                Consultas a la UF <span className="cuenta">{consultations.data.length}</span>
               </h2>
               <ul className="adentro">
                 {consultations.data.map((request) => (
@@ -420,7 +420,7 @@ export function GuardDesk({
                     <div>
                       <strong>{request.fullName}</strong>
                       <span className="apagado">
-                        {CATEGORY_LABEL[request.category]} · Lote {request.lotCode} · desde las {formatTime(request.createdAt)}
+                        {CATEGORY_LABEL[request.category]} · UF {request.lotCode} · desde las {formatTime(request.createdAt)}
                       </span>
                       <span
                         className={`etiqueta ${request.state === 'approved' ? 'verde' : request.state === 'rejected' ? 'roja' : 'dorada'}`}
@@ -458,7 +458,7 @@ export function GuardDesk({
                     <div>
                       <strong>{entry.fullName}</strong>
                       <span className="apagado">
-                        {CATEGORY_LABEL[entry.category]} · Lote {entry.lotCode} · desde las {formatTime(entry.since)}
+                        {CATEGORY_LABEL[entry.category]} · UF {entry.lotCode} · desde las {formatTime(entry.since)}
                       </span>
                       {entry.overdue && entry.maxStayMinutes !== null && (
                         <span className="etiqueta roja">
@@ -498,7 +498,7 @@ export function GuardDesk({
                       {movement.fullName}
                       <span className="apagado">
                         {' '}
-                        · Lote {movement.lotCode} · {movement.guardPostName}
+                        · UF {movement.lotCode} · {movement.guardPostName}
                       </span>
                     </span>
                   </li>
@@ -565,7 +565,7 @@ function Results({
             <h3>{entry.fullName}</h3>
             <p>
               {entry.documentNumber && <>DNI {formatDocument(entry.documentNumber)} · </>}
-              {CATEGORY_LABEL[entry.category]} · adentro desde las {formatTime(entry.since)} · Lote {entry.lotCode}
+              {CATEGORY_LABEL[entry.category]} · adentro desde las {formatTime(entry.since)} · UF {entry.lotCode}
             </p>
             {entry.plate && <span className="patente">{entry.plate}</span>}
           </div>
@@ -589,7 +589,7 @@ function Results({
               <h3>{authorization.guestName}</h3>
               <p>
                 {authorization.guestDocument && <>DNI {formatDocument(authorization.guestDocument)} · </>}
-                {AUTHORIZATION_CATEGORY_LABEL[authorization.category]} con invitación de {authorization.invitedBy} · Lote{' '}
+                {AUTHORIZATION_CATEGORY_LABEL[authorization.category]} con invitación de {authorization.invitedBy} · UF{' '}
                 {authorization.lotCode}
               </p>
               <p>{describeValidity(authorization)}</p>
@@ -623,14 +623,14 @@ function Results({
               <p>
                 {person.documentNumber && <>DNI {formatDocument(person.documentNumber)} · </>}
                 {person.links.length === 0
-                  ? 'Sin lote asociado'
+                  ? 'Sin UF asociada'
                   : person.links
-                      .map((l) => `${KIND_LABEL[l.kind]} del lote ${l.lotCode}${l.current ? '' : ' (vencido)'}`)
+                      .map((l) => `${KIND_LABEL[l.kind]} de la UF ${l.lotCode}${l.current ? '' : ' (vencido)'}`)
                       .join(' · ')}
               </p>
               {person.inside && (
                 <p className="etiqueta dorada">
-                  Figura adentro desde las {formatTime(person.inside.since)}, lote {person.inside.lotCode}
+                  Figura adentro desde las {formatTime(person.inside.since)}, UF {person.inside.lotCode}
                 </p>
               )}
             </div>
@@ -662,11 +662,11 @@ function Results({
       {result.lots.map((lot) => (
         <article key={lot.lotId} className="resultado a-consultar">
           <div>
-            <h3>Lote {lot.code}</h3>
+            <h3>UF {lot.code}</h3>
             {lot.block && <p>{lot.block}</p>}
           </div>
           <button type="button" className="boton secundario" onClick={() => onVisit({ lotId: lot.lotId, code: lot.code })}>
-            Cargar visita para el lote {lot.code}
+            Cargar visita para la UF {lot.code}
           </button>
         </article>
       ))}

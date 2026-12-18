@@ -28,7 +28,7 @@ const LIMITS = Object.fromEntries(ACCESS_RULE_KEYS.map((key) => [key, { min: ACC
 const view = (rules: AccessRules) => ({ rules, factory: FACTORY, limits: LIMITS });
 
 /**
- * Reglas de acceso del barrio: espera de la consulta al lote, margen y largo de las invitaciones
+ * Reglas de acceso del barrio: espera de la consulta a la UF, margen y largo de las invitaciones
  * y permanencias máximas. Las cambia quien configura el barrio y rigen desde el momento en que
  * se guardan, para lo que se registre de ahí en adelante.
  */

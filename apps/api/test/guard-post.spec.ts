@@ -20,11 +20,11 @@ describe('puesto de guardia', () => {
   let lot10: string;
   let lot20: string;
   let lotB: string;
-  let ana: string; // titular del lote 10, con teléfono
-  let beto: string; // conviviente del lote 10
-  let emi: string; // empleada del lote 10
-  let tito: string; // inquilino del lote 20 con alquiler vencido
-  let dora: string; // titular del lote 20
+  let ana: string; // titular de la UF 10, con teléfono
+  let beto: string; // conviviente de la UF 10
+  let emi: string; // empleada de la UF 10
+  let tito: string; // inquilino de la UF 20 con alquiler vencido
+  let dora: string; // titular de la UF 20
   const anaDni = '27' + String(Date.now()).slice(-6);
   const platePrefix = 'GD';
   const anaPlate = `${platePrefix}${String(100 + (Date.now() % 900))}AA`;
@@ -66,7 +66,7 @@ describe('puesto de guardia', () => {
       ])
     )[0].id;
 
-  /** Lote nuevo con un titular vigente, para pruebas que no deben pisarse entre sí. */
+  /** UF nueva con un titular vigente, para pruebas que no deben pisarse entre sí. */
   const freshLot = async () => {
     const lotId = await newLot(barrioA);
     const ownerId = await newPerson(barrioA, 'Titular ' + unique('t'), { phone: '11 5555-0000' });
@@ -97,7 +97,7 @@ describe('puesto de guardia', () => {
   const lookup = (who: string, query: string, barrio = barrioA) =>
     api().post(`${base(barrio)}/guard/lookup`).set(as(who)).send({ query });
 
-  /** Visita aprobada por teléfono por el titular de un lote nuevo. Devuelve el ingreso. */
+  /** Visita aprobada por teléfono por el titular de una UF nueva. Devuelve el ingreso. */
   const visitorIn = async (extra: Record<string, unknown> = {}, who = 'guardA') => {
     const { lotId, ownerId } = await freshLot();
     const res = await enter(who, {
@@ -269,7 +269,7 @@ describe('puesto de guardia', () => {
   });
 
   describe('búsqueda en el puesto', () => {
-    test('por parte del nombre devuelve la persona con sus lotes y si el vínculo está vigente', async () => {
+    test('por parte del nombre devuelve la persona con sus UF y si el vínculo está vigente', async () => {
       const res = await lookup('guardA', 'ana góm');
       expect(res.status).toBe(200);
       expect(res.body.scan).toBeNull();
@@ -321,7 +321,7 @@ describe('puesto de guardia', () => {
       ]);
     });
 
-    test('por patente devuelve el vehículo con su lote y la persona a la que pertenece', async () => {
+    test('por patente devuelve el vehículo con su UF y la persona a la que pertenece', async () => {
       const spaced = `${anaPlate.slice(0, 2)} ${anaPlate.slice(2, 5)} ${anaPlate.slice(5)}`.toLowerCase();
       const res = await lookup('guardA', spaced);
       expect(res.body.vehicles).toEqual([
@@ -330,7 +330,7 @@ describe('puesto de guardia', () => {
       expect(res.body.persons.map((p: { personId: string }) => p.personId)).toEqual([ana]);
     });
 
-    test('por código de lote devuelve el lote', async () => {
+    test('por código de UF devuelve la UF', async () => {
       const res = await lookup('guardA', '20');
       expect(res.body.lots).toContainEqual({ lotId: lot20, code: '20', block: null });
     });
@@ -366,7 +366,7 @@ describe('puesto de guardia', () => {
       expect((await lookup(who, 'Ana')).status).toBe(403);
     });
 
-    test('la ficha del lote muestra a quién llamar: residentes vigentes con teléfono y quién puede autorizar', async () => {
+    test('la ficha de la UF muestra a quién llamar: residentes vigentes con teléfono y quién puede autorizar', async () => {
       const res = await api().get(`${base()}/guard/lots/${lot10}`).set(as('guardA'));
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
@@ -382,12 +382,12 @@ describe('puesto de guardia', () => {
       });
     });
 
-    test('la ficha del lote no incluye vínculos vencidos', async () => {
+    test('la ficha de la UF no incluye vínculos vencidos', async () => {
       const res = await api().get(`${base()}/guard/lots/${lot20}`).set(as('guardA'));
       expect(res.body.residents.map((r: { personId: string }) => r.personId)).toEqual([dora]);
     });
 
-    test('la ficha de un lote de otro barrio responde 404 y la administración no la ve', async () => {
+    test('la ficha de una UF de otro barrio responde 404 y la administración no la ve', async () => {
       expect((await api().get(`${base()}/guard/lots/${lotB}`).set(as('guardA'))).status).toBe(404);
       expect((await api().get(`${base()}/guard/lots/${lot10}`).set(as('adminA'))).status).toBe(403);
     });
@@ -446,15 +446,15 @@ describe('puesto de guardia', () => {
     });
 
     test.each([
-      ['una persona del padrón que va a un lote que no es el suyo', () => ({ personId: ana, lotId: lot20 })],
+      ['una persona del padrón que va a una UF que no es el suyo', () => ({ personId: ana, lotId: lot20 })],
       ['una persona con el vínculo vencido', () => ({ personId: tito, lotId: lot20 })],
       ['una visita que no está en el padrón', () => ({ visitor: { fullName: 'Carla Visita' }, lotId: lot10 })],
-    ])('%s necesita la aprobación del lote', async (_who, body) => {
+    ])('%s necesita la aprobación de la UF', async (_who, body) => {
       const res = await enter('guardA', body());
       expect(res.status).toBe(409);
       expect(res.body).toEqual({
         code: 'needs_approval',
-        message: 'No tiene autorización vigente para ese lote. Consultá al lote antes de registrar el ingreso.',
+        message: 'No tiene autorización vigente para esa UF. Consultá a la UF antes de registrar el ingreso.',
       });
     });
 
@@ -494,8 +494,8 @@ describe('puesto de guardia', () => {
     });
 
     test.each([
-      ['una empleada del lote', () => emi, () => lot10],
-      ['un residente de otro lote', () => dora, () => lot10],
+      ['una empleada de la UF', () => emi, () => lot10],
+      ['un residente de otra UF', () => dora, () => lot10],
       ['un inquilino con el alquiler vencido', () => tito, () => lot20],
     ])('no puede autorizar %s', async (_who, person, lot) => {
       const res = await enter('guardA', {
@@ -504,7 +504,7 @@ describe('puesto de guardia', () => {
         approval: { answeredByPersonId: person() },
       });
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('Solo puede autorizar un residente vigente del lote.');
+      expect(res.body.message).toBe('Solo puede autorizar un residente vigente de la UF.');
     });
 
     test('un delivery y un servicio entran con permanencia máxima; una visita, sin límite', async () => {
@@ -539,16 +539,16 @@ describe('puesto de guardia', () => {
       ['con patente inválida', { personId: 'ANA', lotId: 'LOT', plate: 'X' }],
       ['con acompañantes negativos', { personId: 'ANA', lotId: 'LOT', companions: -1 }],
       ['con una categoría que no es de visita', { visitor: { fullName: 'Visita' }, lotId: 'LOT', category: 'resident' }],
-      ['sin lote', { personId: 'ANA' }],
+      ['sin UF', { personId: 'ANA' }],
     ])('un ingreso %s responde 400', async (_what, body) => {
       const filled = JSON.parse(JSON.stringify(body).replace('"LOT"', `"${lot10}"`).replace('"ANA"', `"${ana}"`));
       expect((await enter('guardA', filled)).status).toBe(400);
     });
 
-    test('un lote o una persona de otro barrio responden 404', async () => {
+    test('una UF o una persona de otro barrio responden 404', async () => {
       const otherLot = await enter('guardA', { personId: ana, lotId: lotB });
       expect(otherLot.status).toBe(404);
-      expect(otherLot.body.message).toBe('El lote no existe en este barrio');
+      expect(otherLot.body.message).toBe('La UF no existe en este barrio');
       const otherPerson = await enter('guardA', { personId: '00000000-0000-4000-8000-000000000000', lotId: lot10 });
       expect(otherPerson.status).toBe(404);
       expect(otherPerson.body.message).toBe('La persona no existe en este barrio');
@@ -684,7 +684,7 @@ describe('puesto de guardia', () => {
       ]);
     });
 
-    test('solo un residente vigente del lote puede rechazar, y hace falta un turno', async () => {
+    test('solo un residente vigente de la UF puede rechazar, y hace falta un turno', async () => {
       const notResident = await reject('guardA', { visitor: { fullName: 'Visita' }, lotId: lot10, answeredByPersonId: emi });
       expect(notResident.status).toBe(400);
       const noShift = await reject('guardA3', { visitor: { fullName: 'Visita' }, lotId: lot10, answeredByPersonId: ana });
@@ -712,7 +712,7 @@ describe('puesto de guardia', () => {
         expect(res.status).toBe(409);
         expect(res.body).toEqual({
           code: 'rejected',
-          message: 'El lote rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
+          message: 'La UF rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
         });
       });
 
@@ -732,7 +732,7 @@ describe('puesto de guardia', () => {
         expect(res.body.message).toBe('Solo un supervisor puede pasar por alto un rechazo.');
       });
 
-      test('el rechazo de un lote no frena la visita a otro lote', async () => {
+      test('el rechazo de una UF no frena la visita a otra UF', async () => {
         const other = await freshLot();
         const res = await enter('guardA', {
           visitor,
@@ -774,7 +774,7 @@ describe('puesto de guardia', () => {
         override: { reason: 'Quiero saltear la consulta' },
       });
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('No hay un rechazo vigente para pasar por alto. Consultá al lote.');
+      expect(res.body.message).toBe('No hay un rechazo vigente para pasar por alto. Consultá a la UF.');
     });
 
     test('un rechazo de hace más de 12 horas ya no frena el ingreso', async () => {
@@ -854,10 +854,10 @@ describe('puesto de guardia', () => {
       });
     });
 
-    test('quien no es residente vigente del lote necesita un ingreso para registrar la salida', async () => {
+    test('quien no es residente vigente de la UF necesita un ingreso para registrar la salida', async () => {
       const res = await leave('guardA', { personId: emi, lotId: lot20 });
       expect(res.status).toBe(400);
-      expect(res.body.message).toBe('Solo un residente vigente del lote puede salir sin un ingreso registrado.');
+      expect(res.body.message).toBe('Solo un residente vigente de la UF puede salir sin un ingreso registrado.');
     });
 
     test('sin turno o sin permiso no se registran salidas', async () => {
@@ -1138,7 +1138,7 @@ describe('puesto de guardia', () => {
       ['sin cambios ni anulación', { reason: 'No cambia nada' }],
       ['con anulación y cambios a la vez', { reason: 'Las dos cosas', void: true, changes: { companions: 1 } }],
       ['con un dato inválido', { reason: 'Patente mal', changes: { plate: 'X' } }],
-      ['con un dato que no se corrige', { reason: 'Cambio de lote', changes: { lotId: 'x' } }],
+      ['con un dato que no se corrige', { reason: 'Cambio de UF', changes: { lotId: 'x' } }],
     ])('una corrección %s responde 400', async (_what, body) => {
       const visit = await visitorIn();
       expect((await correct('supervisorA', visit.id, body)).status).toBe(400);

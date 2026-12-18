@@ -51,7 +51,7 @@ computadora de la red el navegador no deja usar la cámara sin HTTPS, así que e
 
 ## Probar las invitaciones y el portal del propietario (entrega 4)
 
-1. Entrá como administrador, abrí el **Padrón** y entrá a un lote que tenga un propietario.
+1. Entrá como administrador, abrí el **Padrón** y entrá a una UF que tenga un propietario.
    En su fila tocá **Dar acceso al portal**, cargá su correo y copiá el enlace de activación.
 2. Abrí ese enlace en un teléfono conectado al mismo wifi (o en una ventana de incógnito), fijá
    la contraseña e ingresá. Vas a caer en **Invitaciones**. Si el propietario tiene teléfono
@@ -60,10 +60,10 @@ computadora de la red el navegador no deja usar la cámara sin HTTPS, así que e
    o copiá el enlace y abrilo en otro teléfono del mismo wifi: es lo que ve el invitado.
 4. Como invitado, completá el documento. Aparece el código QR.
 5. Con la cuenta del guardia y el puesto tomado, leé el QR de la pantalla del teléfono con el
-   lector, o buscá al invitado por nombre. La ficha sale autorizada, sin llamar al lote.
+   lector, o buscá al invitado por nombre. La ficha sale autorizada, sin llamar a la UF.
    Registrá el ingreso: en el portal del propietario aparece que ya entró.
 6. Probá también: leer el mismo QR otra vez (ya no sirve), anular una invitación desde el portal,
-   crear una **Permanente** para personal de la casa y mirar **Movimientos de mi lote**.
+   crear una **Permanente** para personal de la casa y mirar **Movimientos de mi UF**.
 
 **El lector** tiene que poder leer códigos QR y estar configurado como teclado. Los lectores 2D
 que se usan para el DNI suelen leerlos; si el tuyo no, avisanos qué modelo es. Mientras tanto,
@@ -73,22 +73,22 @@ buscá al invitado por su nombre: funciona igual.
 `http://localhost:8080` solo abre en esa misma PC: para probar con teléfonos, entrá al panel por
 `http://IP-DE-LA-PC:8080` antes de invitar. Fuera de tu red no abre; para eso hace falta la nube.
 
-## Probar la consulta al lote por el portal (entrega 5, primera parte)
+## Probar la consulta a la UF por el portal (entrega 5, primera parte)
 
-Hace falta un lote con un residente que ya tenga su portal (el paso 1 y 2 de la entrega 4) y un
+Hace falta una UF con un residente que ya tenga su portal (el paso 1 y 2 de la entrega 4) y un
 guardia con el puesto tomado.
 
 1. En un teléfono del mismo wifi, entrá al portal con la cuenta del residente y dejalo abierto en
    cualquier pantalla.
 2. Con la cuenta del guardia, buscá un nombre que no esté en el padrón y tocá **Cargar visita sin
-   aviso**. Completá nombre, lote, observaciones y, si querés, la foto.
-3. Tocá **Consultar al lote por el portal**. Empieza la cuenta regresiva.
+   aviso**. Completá nombre, UF, observaciones y, si querés, la foto.
+3. Tocá **Consultar a la UF por el portal**. Empieza la cuenta regresiva.
 4. En el teléfono aparece el aviso en un par de segundos, con el nombre, la foto y el motivo.
    Tocá **Aprobar el ingreso**.
 5. En el puesto la ficha pasa a **Aprobado** y queda el botón **Registrar ingreso**, sin llamar.
 6. Probá también: **Rechazar** desde el portal, dejar pasar la cuenta regresiva (aparecen los
-   teléfonos del lote), **Retirar la consulta** y volver a la búsqueda mientras esperás (la
-   consulta queda a la derecha, en **Consultas al lote**, con el botón **Retomar**).
+   teléfonos de la UF), **Retirar la consulta** y volver a la búsqueda mientras esperás (la
+   consulta queda a la derecha, en **Consultas a la UF**, con el botón **Retomar**).
 7. Si el residente tiene teléfono cargado, mientras esperás aparece **Avisarle a ... por
    WhatsApp**: abre el WhatsApp de la computadora o del celular del puesto con el aviso y el
    enlace para entrar a aprobar. El mensaje sale del número del puesto y la respuesta por
@@ -125,7 +125,7 @@ en **Reglas de acceso**.
 
 **Reportes, auditoría y reglas de acceso.** Con la cuenta de la administración.
 
-1. **Reportes:** buscá los movimientos por fechas, lote, persona, patente o guardia y tocá
+1. **Reportes:** buscá los movimientos por fechas, UF, persona, patente o guardia y tocá
    **Descargar planilla**. El archivo se abre con Excel.
 2. **Auditoría:** se ve quién hizo cada cosa y cuándo, incluida la descarga que acabás de hacer.
    Probá filtrar por área y por persona.
@@ -140,7 +140,7 @@ todo. Al actualizar a esta entrega, todos tienen que ingresar de nuevo una vez.
 
 Con la cuenta de la administración.
 
-1. En **Padrón**, abrí un lote. En la fila de una persona tocá **Corregir datos**: cambiá el
+1. En **Padrón**, abrí una UF. En la fila de una persona tocá **Corregir datos**: cambiá el
    nombre, el documento o el teléfono y guardá. Si es inquilino, ahí mismo se cambia el fin del
    alquiler.
 2. Cargá una persona de prueba, tocá **Corregir datos** y después **Borrar del padrón**. Sirve
@@ -154,7 +154,7 @@ Con la cuenta de la administración.
 
 1. Con un guardia, equivocate la contraseña cinco veces: el ingreso queda frenado.
 2. Con la administración, en **Usuarios**, tocá **Generar enlace para cambiar la contraseña** en la
-   fila del guardia y copiá el enlace. Para un vecino con portal está en la ficha de su lote.
+   fila del guardia y copiá el enlace. Para un vecino con portal está en la ficha de su UF.
 3. Abrí el enlace, elegí una contraseña nueva y entrá con ella. Si el guardia tenía la sesión
    abierta en otra computadora, ahí le pide ingresar de nuevo.
 
