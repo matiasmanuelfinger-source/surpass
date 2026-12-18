@@ -8,6 +8,7 @@ import { parseBody } from '../common/http';
 import { Database } from '../db/database';
 import { requireLot, requireOpenShift } from '../guard/guard-data';
 import { parsePhoto } from '../guard/photo';
+import { refuseIfBlocked } from '../guard/block-list';
 import { activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from '../guard/visit-data';
 import {
   APPROVAL_VALID_MINUTES,
@@ -67,6 +68,7 @@ export class ConsultationRequestsController {
       const lot = await requireLot(tx, input.lotId);
       const who = await identify(tx, input);
       await lock(tx, identityKey(communityId, who));
+      await refuseIfBlocked(this.db, tx, { communityId, userId: user.id, lotId: lot.id, who, plate: input.plate });
 
       if (await activeRejection(tx, lot.id, who)) {
         throw new ConflictException({

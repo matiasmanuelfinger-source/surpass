@@ -117,6 +117,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`household_link_id`). Mientras rige un alquiler, el propietario y su grupo no figuran como
   residentes (decisión de Matías). Si un vínculo rige lo dice solo `lot_link_current` en la base,
   vía `linkIsCurrent`: no repetir la regla de fechas en otro lado.
+- Lista de bloqueo: la cargan la administración y el jefe de seguridad; frena por documento,
+  patente o persona del padrón, nunca por nombre solo. La API la mira al registrar un ingreso y al
+  pedir la consulta (`refuseIfBlocked` en `src/guard/block-list.ts`), y cada intento frenado se
+  audita aparte, aunque el ingreso se rechace. Un bloqueo no se edita: se levanta con motivo.
 - WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
   con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
   dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.

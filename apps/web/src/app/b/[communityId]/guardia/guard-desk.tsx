@@ -11,6 +11,7 @@ import {
   CATEGORY_LABEL,
   KIND_LABEL,
   describeValidity,
+  formatDate,
   formatDocument,
   formatMinutes,
   formatTime,
@@ -536,6 +537,7 @@ function Results({
 }) {
   const nothing =
     result.qr === null &&
+    result.blocks.length === 0 &&
     result.inside.length === 0 &&
     result.persons.length === 0 &&
     result.lots.length === 0 &&
@@ -553,6 +555,28 @@ function Results({
           Ese código es de una invitación para otro barrio. Acá no sirve.
         </p>
       )}
+      {result.blocks.map((block) => (
+        <article key={block.id} className="resultado bloqueado" aria-label={`${block.fullName} tiene prohibido el ingreso`}>
+          <div>
+            <p className="etiqueta roja">No puede entrar</p>
+            <h3>{block.fullName}</h3>
+            <p>
+              {[
+                block.documentNumber && `DNI ${formatDocument(block.documentNumber)}`,
+                block.plate && `patente ${block.plate}`,
+                block.validUntil ? `bloqueado hasta el ${formatDate(block.validUntil)}` : 'bloqueado sin fecha de fin',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            <p>
+              <strong>Motivo:</strong> {block.reason}
+            </p>
+            <p className="apagado">No registres el ingreso. Si insiste, avisale al jefe de seguridad.</p>
+          </div>
+        </article>
+      ))}
+
       {nothing && (
         <p className="apagado">
           No hay nadie en el padrón ni adentro que coincida con <strong>{searched.slice(0, 40)}</strong>.

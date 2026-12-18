@@ -29,10 +29,14 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Comunicados | La administración publica o programa un comunicado, ve quién lo leyó y lo retira. El residente lo ve en su portal, con aviso de los que tiene sin leer |
 | Reportes | Movimientos de cualquier período por UF, persona, patente, guardia, sentido y tipo, y descarga como planilla |
 | Auditoría | Quién hizo qué y cuándo, con filtros. La administración ve todo; el jefe de seguridad, lo de la guardia. Nadie la cambia ni la borra |
+| Lista de bloqueo | La administración y el jefe de seguridad bloquean a una persona por documento o a un vehículo por patente, con motivo y, si quieren, fecha de fin. El puesto la ve en rojo al buscarla y SurPass no deja registrarle el ingreso. Un bloqueo se levanta con motivo y queda en la historia |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-Lo que sigue: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
+La fase 2 empezó con la lista de bloqueo; siguen el botón de emergencias, obras y contratistas,
+eventos, el puesto sin internet y los equipos (barreras, patentes, facial y TAG).
+
+Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
 y la nube).
 
@@ -271,6 +275,20 @@ alcanza para cruzar datos entre barrios.
   administración), ni se usa un correo que ya tiene cuenta. El titular genera un enlace nuevo solo
   para cuentas sin activar que no tienen otro rol.
 
+## Reglas de la lista de bloqueo
+
+- La cargan la administración y el jefe de seguridad (`blocklist.manage`). La guardia no la
+  administra: la ve en la búsqueda del puesto.
+- Un bloqueo frena por documento, por patente o por persona del padrón. Con el nombre solo no se
+  carga, porque dos personas pueden llamarse igual. En la búsqueda sí aparece también por nombre,
+  para que el guardia lo vea aunque todavía no le pidió el documento.
+- Mientras rige (no se levantó y no pasó su fecha de fin, contada en hora de Argentina), la API
+  rechaza el ingreso y la consulta a la UF de esa persona o patente, aunque tenga invitación o
+  figure en el padrón. Cada intento frenado queda en la auditoría (`block.hit`).
+- Un bloqueo no se edita ni se borra. Se levanta una sola vez, con motivo, y queda en la historia
+  con quién lo cargó y quién lo levantó (`block_list_entries` y `block_list_lifts`, de solo
+  agregado, migración 014).
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -296,4 +314,6 @@ alcanza para cruzar datos entre barrios.
 | `access rules` | Reglas de acceso del barrio: tiempos y máximos que la administración puede ajustar |
 | `login_attempt` | Intento de ingreso que todavía no terminó bien; con cinco se frena el correo |
 | `revoked_session` | Sesión cerrada con "Salir", cuyo token ya no sirve |
+| `block_list_entry` | Bloqueo: persona o vehículo que no puede entrar al barrio |
+| `block_list_lift` | Levantamiento de un bloqueo, con su motivo |
 | `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |

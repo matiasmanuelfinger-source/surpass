@@ -225,8 +225,29 @@ export interface LookupPerson {
   links: { lotId: string; lotCode: string; kind: LinkKind; current: boolean; resident: boolean }[];
   inside: { entryId: string; since: string; lotCode: string } | null;
 }
+/** Bloqueo vigente, como lo ve el puesto. */
+export interface GuardBlock {
+  id: string;
+  fullName: string;
+  documentNumber: string | null;
+  plate: string | null;
+  reason: string;
+  validUntil: string | null;
+}
+/** Bloqueo de la lista del barrio, como lo ve quien la administra. */
+export interface Block extends GuardBlock {
+  personId: string | null;
+  createdByName: string;
+  createdAt: string;
+  state: 'active' | 'lifted' | 'expired';
+  liftedByName: string | null;
+  liftReason: string | null;
+  liftedAt: string | null;
+}
 export interface LookupResult {
   scan: { fullName: string; documentNumber: string; birthDate: string | null } | null;
+  /** Bloqueos vigentes que coinciden con lo buscado. */
+  blocks: GuardBlock[];
   persons: LookupPerson[];
   vehicles: {
     plate: string;

@@ -17,6 +17,7 @@ import { ReportsController } from './reports/reports.controller';
 import { ConsultationRequestsController } from './consultations/consultation-requests.controller';
 import { PortalConsultationsController } from './consultations/portal-consultations.controller';
 import { Database } from './db/database';
+import { BlockListController } from './guard/block-list.controller';
 import { LookupController } from './guard/lookup.controller';
 import { HouseholdController } from './household/household.controller';
 import { MovementsController } from './guard/movements.controller';
@@ -44,6 +45,7 @@ export class AppModule implements OnModuleDestroy {
         RegistryEditController,
         RegistryImportController,
         HouseholdController,
+        BlockListController,
         ShiftsController,
         LookupController,
         MovementsController,

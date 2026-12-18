@@ -29,6 +29,7 @@ export function Frame({
         can.announcements(community.actions) && { href: `/b/${community.id}/comunicados`, label: 'Comunicados' },
         can.reports(community.actions) && { href: `/b/${community.id}/reportes`, label: 'Reportes' },
         can.readRegistry(community.actions) && { href: `/b/${community.id}/padron`, label: 'Padrón' },
+        can.manageBlocks(community.actions) && { href: `/b/${community.id}/bloqueos`, label: 'Bloqueos' },
         can.manageUsers(community.actions) && { href: `/b/${community.id}/usuarios`, label: 'Usuarios' },
         can.configure(community.actions) && { href: `/b/${community.id}/accesos`, label: 'Accesos y puestos' },
         can.configure(community.actions) && { href: `/b/${community.id}/reglas`, label: 'Reglas de acceso' },

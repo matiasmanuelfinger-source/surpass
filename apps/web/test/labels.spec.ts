@@ -215,3 +215,14 @@ describe('quién ve "Mi grupo familiar"', () => {
     expect(can.manageHousehold(['household.manage', 'registry.manage', 'users.manage'])).toBe(false);
   });
 });
+
+describe('quién ve la lista de bloqueo', () => {
+  test('la administración y el jefe de seguridad', () => {
+    expect(can.manageBlocks(['blocklist.manage', 'registry.manage'])).toBe(true);
+    expect(can.manageBlocks(['blocklist.manage', 'movements.register', 'movements.correct'])).toBe(true);
+  });
+
+  test('el guardia no: ve los bloqueos en la búsqueda del puesto', () => {
+    expect(can.manageBlocks(['movements.register', 'movements.view_shift', 'logbook.write'])).toBe(false);
+  });
+});

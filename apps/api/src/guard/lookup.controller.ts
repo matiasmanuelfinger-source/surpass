@@ -15,6 +15,7 @@ import { portalRecipients } from '../consultations/consultation-data';
 import { Database, Tx } from '../db/database';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
 import { parseDniScan } from './dni-scan';
+import { GUARD_BLOCK_COLUMNS, blockIsActive } from './block-list';
 import { RESIDENT_KINDS, TODAY, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
 
 /** Una lectura de DNI del formato anterior ronda los 200 caracteres, y un QR de SurPass, 163. */
@@ -161,9 +162,22 @@ export class LookupController {
         .filter((a) => a.state === 'valid' || a.state === 'out_of_schedule')
         .slice(0, 20);
 
+      // Bloqueos vigentes que coinciden con lo buscado, para que el puesto los vea antes de registrar.
+      const blocks = await tx.query(
+        `select ${GUARD_BLOCK_COLUMNS} from block_list_entries b
+          where ${blockIsActive('b')}
+            and (($1 <> '' and position(search_text($1) in search_text(b.full_name)) > 0)
+              or ($2 <> '' and b.document_number like $2 || '%')
+              or ($3 <> '' and b.document_number = $3)
+              or ($4 <> '' and b.plate like $4 || '%')
+              or b.person_id = any($5::uuid[]))
+          order by b.created_at desc limit 10`,
+        [name, documentPrefix, exactDocument, platePrefix, persons.rows.map((p) => p.personId as string)],
+      );
       return {
         scan,
         qr: null,
+        blocks: blocks.rows,
         persons: persons.rows,
         vehicles: vehicles.rows,
         lots: lots.rows,
@@ -178,7 +192,7 @@ export class LookupController {
    * autorización en la base, que es lo que manda: un código auténtico puede estar anulado o usado.
    */
   private async lookupQr(tx: Tx, communityId: string, text: string) {
-    const empty = { scan: null, persons: [], vehicles: [], lots: [], inside: [], authorizations: [] };
+    const empty = { scan: null, blocks: [], persons: [], vehicles: [], lots: [], inside: [], authorizations: [] };
     const payload = this.codes.readQr(text);
     if (!payload) return { ...empty, qr: 'invalid' };
     if (payload.communityId !== communityId) return { ...empty, qr: 'other_community' };
@@ -192,9 +206,16 @@ export class LookupController {
       `${INSIDE_COLUMNS} where m.authorization_id = $1 and ${isOpenStay('m')} order by m.occurred_at`,
       [row.id],
     );
+    const blocks = await tx.query(
+      `select ${GUARD_BLOCK_COLUMNS} from block_list_entries b
+        where ${blockIsActive('b')}
+          and ((b.document_number is not null and b.document_number = $1) or (b.plate is not null and b.plate = $2))`,
+      [row.guestDocument, row.plate],
+    );
     return {
       ...empty,
       qr: 'ok',
+      blocks: blocks.rows,
       inside: inside.rows,
       authorizations: [toGuardView(row, stateOf(row, await communityRules(tx, communityId)))],
     };

@@ -42,6 +42,7 @@ import {
 import { ApprovedRequest, usableApproval } from '../consultations/consultation-data';
 import { stayLimit } from '../platform/access-rules';
 import { parsePhoto } from './photo';
+import { refuseIfBlocked } from './block-list';
 import { Identity, activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from './visit-data';
 
 /** Quién puede ver movimientos: la guardia los de su turno, la administración los de cualquier día. */
@@ -182,6 +183,8 @@ export class MovementsController {
       const lot = await requireLot(tx, input.lotId);
       const who = await identify(tx, input);
       await lock(tx, identityKey(communityId, who));
+      // Nada habilita el ingreso de alguien bloqueado: ni el padrón, ni una invitación, ni un supervisor.
+      await refuseIfBlocked(this.db, tx, { communityId, userId: user.id, lotId: lot.id, who, plate: input.plate });
 
       // Una autorización vigente o un vínculo vigente con la UF alcanzan para entrar. Sin
       // ninguno de los dos, decide la UF.

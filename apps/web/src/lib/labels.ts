@@ -230,6 +230,8 @@ export const can = {
   /** Dar a un residente su acceso al portal del propietario. */
   grantPortal: (actions: string[]) => actions.includes('users.manage'),
   invite: (actions: string[]) => actions.includes('invitations.create'),
+  /** Cargar y levantar bloqueos. El puesto los ve en la búsqueda, sin esta pantalla. */
+  manageBlocks: (actions: string[]) => actions.includes('blocklist.manage'),
   /** Armar el grupo familiar desde el portal. La administración lo hace desde la ficha de la UF. */
   manageHousehold: (actions: string[]) => actions.includes('household.manage') && actions.includes('invitations.create'),
   viewOwnLot: (actions: string[]) => actions.includes('movements.view_own_lot'),

@@ -171,6 +171,16 @@ Con la cuenta de la administración.
    grupo lo arma el inquilino desde su portal. Si le ponés al contrato una fecha de fin pasada,
    el grupo del inquilino deja de figurar y el propietario vuelve solo.
 
+## Probar la lista de bloqueo
+
+1. Entrá con la administración o con el jefe de seguridad y abrí **Bloqueos**. Bloqueá a una
+   persona con su documento y el motivo, y a un auto con su patente.
+2. En otra computadora o ventana, entrá con un guardia, tomá un puesto y buscá ese documento o esa
+   patente: aparece arriba de todo en rojo, con el motivo. Si igual intentás registrarle el
+   ingreso como visita, SurPass no lo deja.
+3. Volvé a **Bloqueos**, tocá **Levantar el bloqueo** y escribí por qué. Pasa a **Levantados y
+   vencidos**, y en el puesto la persona ya no aparece en rojo.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

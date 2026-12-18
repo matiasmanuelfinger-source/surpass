@@ -1855,3 +1855,54 @@ fieldset[disabled] input {
 .invitacion > .etiqueta {
   align-self: flex-start;
 }
+
+/* Lista de bloqueo: en el puesto, el bloqueo va primero y en rojo. */
+.resultado.bloqueado {
+  background: var(--rojo-claro);
+  border-color: var(--rojo);
+  border-left-color: var(--rojo);
+}
+.resultado.bloqueado h3 {
+  color: var(--rojo);
+}
+.resultado.bloqueado p {
+  color: var(--negro);
+}
+.resultado.bloqueado .etiqueta {
+  align-self: flex-start;
+}
+.bloqueos {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.bloqueo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.875rem 1rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-left: 6px solid var(--rojo);
+  border-radius: var(--radio);
+}
+.bloqueo.lifted,
+.bloqueo.expired {
+  border-left-color: var(--linea);
+}
+.bloqueo-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.bloqueo .levantar .campo {
+  flex: none;
+  max-width: 36rem;
+}
+.bloqueo .etiqueta {
+  align-self: center;
+}
