@@ -139,11 +139,11 @@ describe('API de plataforma', () => {
       const name = unique('Portería');
       const created = await api().post(`/communities/${barrioA}/gates`).set(as('adminA')).send({ name });
       expect(created.status).toBe(201);
-      expect(created.body).toEqual({ id: expect.any(String), name });
+      expect(created.body).toEqual({ id: expect.any(String), name, active: true });
 
       const list = await api().get(`/communities/${barrioA}/gates`).set(as('adminA'));
       expect(list.status).toBe(200);
-      expect(list.body).toContainEqual({ id: created.body.id, name });
+      expect(list.body).toContainEqual({ id: created.body.id, name, active: true });
     });
 
     test('la lista de un barrio no incluye accesos de otro', async () => {

@@ -109,7 +109,7 @@ describe('administración de un barrio', () => {
       const name = unique('Garita');
       const created = await api().post(`/communities/${barrioA}/gates/${gateA}/posts`).set(as('adminA')).send({ name });
       expect(created.status).toBe(201);
-      expect(created.body).toEqual({ id: expect.any(String), name, gateId: gateA });
+      expect(created.body).toEqual({ id: expect.any(String), name, gateId: gateA, active: true });
       const list = await api().get(`/communities/${barrioA}/guard-posts`).set(as('adminA'));
       expect(list.status).toBe(200);
       expect(list.body).toContainEqual(created.body);
