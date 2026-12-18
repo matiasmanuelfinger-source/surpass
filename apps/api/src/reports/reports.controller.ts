@@ -86,6 +86,7 @@ function reason(row: MovementRow): string {
   if (row.basis === 'authorization') return `Invitación de ${row.invitedBy}`;
   if (row.basis === 'event') return `Evento de ${row.invitedBy}`;
   if (row.basis === 'work') return 'Obra de la UF';
+  if (row.basis === 'offline') return 'Sin conexión, sin verificar';
   if (row.basis === 'consultation') return `Autorizó ${row.approvedBy}${row.approvalChannel === 'portal' ? ' desde el portal' : ' por teléfono'}`;
   return 'Autorizó un supervisor de la guardia';
 }

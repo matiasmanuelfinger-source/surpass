@@ -88,6 +88,8 @@ export const MOVEMENT_SELECT = `
                     where eg.id = m.event_guest_id)) as "invitedBy",
          m.work_worker_id as "workerId",
          m.event_guest_id as "eventGuestId",
+         exists (select 1 from movements o where o.id = m.origin_id and o.offline_client_id is not null)
+           as "recordedOffline",
          m.review_flags as "reviewFlags",
          m.override_reason as "overrideReason", m.max_stay_minutes as "maxStayMinutes",
          (select e.id from movements e where e.origin_id = m.entry_origin_id and ${isLatest('e')}) as "entryId",

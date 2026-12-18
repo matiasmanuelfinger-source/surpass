@@ -18,11 +18,9 @@ import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
 import { Action } from '../authz/permissions';
-import { communityRules, hostIsCurrent } from '../authorizations/authorization-data';
-import { AuthorizationState, authorizationState } from '../authorizations/validity';
 import { blankAsNull, documentNumber, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
-import { Database, Tx } from '../db/database';
+import { Database } from '../db/database';
 import {
   INSIDE_SELECT,
   MOVEMENT_SELECT,
@@ -30,12 +28,8 @@ import {
   RESIDENT_KINDS,
   TIME_ZONE,
   TODAY,
-  isEffective,
   isLatest,
-  isOpenStay,
-  linkIsCurrent,
   movementById,
-  orderByKind,
   requireLot,
   requireOpenShift,
 } from './guard-data';
@@ -45,7 +39,17 @@ import { parsePhoto } from './photo';
 import { usableEventGuest } from '../events/event-data';
 import { usableWorker } from '../works/work-data';
 import { refuseIfBlocked } from './block-list';
-import { Identity, activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from './visit-data';
+import {
+  MovementRow,
+  currentLinkKind,
+  hasEffectiveExit,
+  insertExit,
+  latestOfChain,
+  openStayOf,
+  recordConsultation,
+  usableAuthorization,
+} from './movement-rules';
+import { activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from './visit-data';
 
 /** Quién puede ver movimientos: la guardia los de su turno, la administración los de cualquier día. */
 const VIEW: Action[] = ['movements.view_shift', 'movements.view_all'];
@@ -123,46 +127,8 @@ const MAX_LISTED = 500;
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-interface MovementRow {
-  id: string;
-  origin_id: string;
-  direction: 'entry' | 'exit';
-  occurred_at: Date;
-  shift_id: string;
-  guard_post_id: string;
-  guard_user_id: string;
-  method: string;
-  category: string;
-  person_id: string | null;
-  full_name: string;
-  document_number: string | null;
-  lot_id: string;
-  plate: string | null;
-  companions: number;
-  notes: string | null;
-  basis: string | null;
-  consultation_id: string | null;
-  override_reason: string | null;
-  max_stay_minutes: number | null;
-  entry_origin_id: string | null;
-  voided: boolean;
-}
 
-/** Por qué una autorización no sirve para entrar ahora, dicho para el guardia. */
-const INVALID_AUTHORIZATION: Record<Exclude<AuthorizationState, 'valid'>, string> = {
-  used: 'Esa invitación ya se usó: valía para un solo ingreso.',
-  revoked: 'Esa invitación fue anulada por quien la creó.',
-  upcoming: 'Esa invitación todavía no está vigente.',
-  expired: 'Esa invitación está vencida.',
-  out_of_schedule: 'Esa autorización no vale en este día y horario.',
-};
 
-interface UsableAuthorization {
-  id: string;
-  category: string;
-  guestDocument: string | null;
-  plate: string | null;
-}
 
 @Controller('communities/:communityId')
 export class MovementsController {
@@ -195,7 +161,7 @@ export class MovementsController {
       // Una autorización vigente o un vínculo vigente con la UF alcanzan para entrar. Sin
       // ninguno de los dos, decide la UF.
       const authorization = input.authorizationId
-        ? await this.usableAuthorization(tx, communityId, input.authorizationId, lot.id)
+        ? await usableAuthorization(tx, communityId, input.authorizationId, lot.id)
         : null;
       const worker =
         !authorization && input.workerId ? await usableWorker(tx, input.workerId, lot.id, who.documentNumber) : null;
@@ -204,7 +170,7 @@ export class MovementsController {
           ? await usableEventGuest(tx, input.eventGuestId, lot.id, who.documentNumber)
           : null;
       const linkKind =
-        !authorization && !worker && !eventGuest && who.personId ? await this.currentLinkKind(tx, who.personId, lot.id) : null;
+        !authorization && !worker && !eventGuest && who.personId ? await currentLinkKind(tx, who.personId, lot.id) : null;
       let category: string;
       let basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event';
       let consultationId: string | null = null;
@@ -252,7 +218,7 @@ export class MovementsController {
           category = approvedRequest.category;
         } else if (input.approval) {
           basis = 'consultation';
-          consultationId = await this.recordConsultation(tx, {
+          consultationId = await recordConsultation(tx, {
             communityId,
             lotId: lot.id,
             who,
@@ -270,7 +236,7 @@ export class MovementsController {
       }
 
       if (category !== 'resident') {
-        const open = await this.openStayOf(tx, who);
+        const open = await openStayOf(tx, who);
         if (open && !input.confirmAlreadyInside) {
           throw new ConflictException({
             code: 'already_inside',
@@ -278,7 +244,7 @@ export class MovementsController {
             inside: { entryId: open.id, since: open.occurred_at, lotCode: open.lot_code },
           });
         }
-        if (open) await this.insertExit(tx, communityId, open, shift, user.id, 'regularization');
+        if (open) await insertExit(tx, communityId, open, shift, user.id, 'regularization');
       }
 
       const maxStay = await stayLimit(tx, communityId, category);
@@ -364,7 +330,7 @@ export class MovementsController {
       const shift = await requireOpenShift(tx, user.id);
       const lot = await requireLot(tx, input.lotId);
       const who = await identify(tx, input);
-      const id = await this.recordConsultation(tx, {
+      const id = await recordConsultation(tx, {
         communityId,
         lotId: lot.id,
         who,
@@ -400,19 +366,19 @@ export class MovementsController {
       const shift = await requireOpenShift(tx, user.id);
       let id: string;
       if ('entryId' in input) {
-        const entry = await this.latestOfChain(tx, input.entryId);
+        const entry = await latestOfChain(tx, input.entryId);
         if (!entry || entry.direction !== 'entry') throw new NotFoundException('El ingreso no existe en este barrio');
         await lock(tx, `exit:${entry.origin_id}`);
         if (entry.voided) throw new ConflictException('Ese ingreso está anulado.');
-        if (await this.hasEffectiveExit(tx, entry.origin_id)) {
+        if (await hasEffectiveExit(tx, entry.origin_id)) {
           throw new ConflictException('Ese ingreso ya tiene registrada la salida.');
         }
-        id = await this.insertExit(tx, communityId, entry, shift, user.id, 'manual');
+        id = await insertExit(tx, communityId, entry, shift, user.id, 'manual');
       } else {
         // Un residente sale sin que haga falta haber registrado su ingreso.
         const lot = await requireLot(tx, input.lotId);
         const who = await identify(tx, { personId: input.personId });
-        const kind = await this.currentLinkKind(tx, input.personId, lot.id);
+        const kind = await currentLinkKind(tx, input.personId, lot.id);
         if (!kind || !RESIDENT_KINDS.includes(kind)) {
           throw new BadRequestException('Solo un residente vigente de la UF puede salir sin un ingreso registrado.');
         }
@@ -546,7 +512,7 @@ export class MovementsController {
         throw new ConflictException('Ese movimiento ya fue corregido. Corregí la versión vigente.');
       }
       if (current.voided) throw new ConflictException('Ese movimiento está anulado.');
-      if (input.void && current.direction === 'entry' && (await this.hasEffectiveExit(tx, current.origin_id))) {
+      if (input.void && current.direction === 'entry' && (await hasEffectiveExit(tx, current.origin_id))) {
         throw new ConflictException('Ese ingreso ya tiene salida. Anulá primero la salida.');
       }
 
@@ -615,176 +581,4 @@ export class MovementsController {
    * Autorización con la que se quiere entrar, si sirve ahora. La fila queda tomada hasta el final
    * de la operación: dos puestos que leen el mismo QR a la vez no gastan dos veces un solo uso.
    */
-  private async usableAuthorization(
-    tx: Tx,
-    communityId: string,
-    authorizationId: string,
-    lotId: string,
-  ): Promise<UsableAuthorization> {
-    const { rows } = await tx.query<{
-      id: string;
-      lot_id: string;
-      kind: 'single' | 'range' | 'permanent';
-      category: string;
-      guest_document: string | null;
-      plate: string | null;
-      valid_from: string;
-      valid_until: string | null;
-      weekdays: number[] | null;
-      time_from: string | null;
-      time_until: string | null;
-      max_uses: number | null;
-      revoked: boolean;
-    }>(
-      `select id, lot_id, kind, category, guest_document, plate,
-              to_char(valid_from, 'YYYY-MM-DD') as valid_from, to_char(valid_until, 'YYYY-MM-DD') as valid_until,
-              weekdays, to_char(time_from, 'HH24:MI') as time_from, to_char(time_until, 'HH24:MI') as time_until,
-              max_uses, (revoked_at is not null or not ${hostIsCurrent('a')}) as revoked
-         from authorizations a where id = $1 for update`,
-      [authorizationId],
-    );
-    const a = rows[0];
-    if (!a) throw new NotFoundException('La autorización no existe en este barrio');
-    if (a.lot_id !== lotId) throw new BadRequestException('Esa autorización es para otra UF.');
-    const used = await tx.query<{ n: number }>(
-      `select count(*)::int as n from movements m
-        where m.authorization_id = $1 and m.direction = 'entry' and ${isEffective('m')}`,
-      [authorizationId],
-    );
-    const state = authorizationState(
-      {
-        kind: a.kind,
-        validFrom: a.valid_from,
-        validUntil: a.valid_until,
-        weekdays: a.weekdays,
-        timeFrom: a.time_from,
-        timeUntil: a.time_until,
-        maxUses: a.max_uses,
-        revoked: a.revoked,
-      },
-      used.rows[0].n,
-      new Date(),
-      (await communityRules(tx, communityId)).marginHours,
-    );
-    if (state !== 'valid') {
-      throw new ConflictException({ code: 'authorization_invalid', reason: state, message: INVALID_AUTHORIZATION[state] });
-    }
-    return { id: a.id, category: a.category, guestDocument: a.guest_document, plate: a.plate };
-  }
-
-  /** Vínculo vigente más fuerte de la persona con la UF, o null si no tiene. */
-  private async currentLinkKind(tx: Tx, personId: string, lotId: string): Promise<string | null> {
-    const { rows } = await tx.query<{ kind: string }>(
-      `select k.kind from lot_links k
-        where k.person_id = $1 and k.lot_id = $2 and ${linkIsCurrent('k')}
-        order by ${orderByKind('k')} limit 1`,
-      [personId, lotId],
-    );
-    return rows[0]?.kind ?? null;
-  }
-
-  private async recordConsultation(
-    tx: Tx,
-    c: {
-      communityId: string;
-      lotId: string;
-      who: Identity;
-      outcome: 'approved' | 'rejected';
-      answeredByPersonId: string;
-      shiftId: string;
-      guardUserId: string;
-    },
-  ): Promise<string> {
-    const resident = await tx.query<{ full_name: string }>(
-      `select p.full_name from lot_links k join persons p on p.id = k.person_id
-        where k.lot_id = $1 and k.person_id = $2 and k.kind = any($3::text[]) and ${linkIsCurrent('k')} limit 1`,
-      [c.lotId, c.answeredByPersonId, RESIDENT_KINDS],
-    );
-    if (!resident.rows[0]) throw new BadRequestException('Solo puede autorizar un residente vigente de la UF.');
-    const { rows } = await tx.query<{ id: string }>(
-      `insert into consultations (community_id, lot_id, person_id, visitor_name, visitor_document, outcome,
-                                  answered_by_person_id, answered_by_name, shift_id, guard_user_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
-      [
-        c.communityId,
-        c.lotId,
-        c.who.personId,
-        c.who.fullName,
-        c.who.documentNumber,
-        c.outcome,
-        c.answeredByPersonId,
-        resident.rows[0].full_name,
-        c.shiftId,
-        c.guardUserId,
-      ],
-    );
-    return rows[0].id;
-  }
-
-  /** Ingreso vigente y sin salida de esta persona, si lo hay. Sin documento ni ficha no se puede saber. */
-  private async openStayOf(tx: Tx, who: Identity): Promise<(MovementRow & { lot_code: string }) | null> {
-    if (who.personId === null && who.documentNumber === null) return null;
-    const { rows } = await tx.query<MovementRow & { lot_code: string }>(
-      `select m.*, l.code as lot_code from movements m join lots l on l.id = m.lot_id
-        where ${isOpenStay('m')}
-          and (($1::uuid is not null and m.person_id = $1) or ($2::text is not null and m.document_number = $2))
-        order by m.occurred_at desc limit 1`,
-      [who.personId, who.documentNumber],
-    );
-    return rows[0] ?? null;
-  }
-
-  /** Última versión de la cadena de correcciones a la que pertenece el movimiento. */
-  private async latestOfChain(tx: Tx, movementId: string): Promise<MovementRow | null> {
-    const { rows } = await tx.query<MovementRow>(
-      `select m.* from movements m
-        where m.origin_id = (select o.origin_id from movements o where o.id = $1) and ${isLatest('m')}`,
-      [movementId],
-    );
-    return rows[0] ?? null;
-  }
-
-  private async hasEffectiveExit(tx: Tx, entryOriginId: string): Promise<boolean> {
-    const { rows } = await tx.query(
-      `select 1 from movements x where x.entry_origin_id = $1 and x.direction = 'exit' and ${isEffective('x')} limit 1`,
-      [entryOriginId],
-    );
-    return rows.length > 0;
-  }
-
-  /** Registra la salida que cierra un ingreso, con los datos vigentes de ese ingreso. */
-  private async insertExit(
-    tx: Tx,
-    communityId: string,
-    entry: MovementRow,
-    shift: { id: string; guardPostId: string },
-    userId: string,
-    method: 'manual' | 'regularization',
-  ): Promise<string> {
-    const { rows } = await tx.query<{ id: string }>(
-      `with fresh as (select gen_random_uuid() as id)
-       insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
-                              category, person_id, full_name, document_number, lot_id, plate, companions,
-                              entry_origin_id, notes)
-       select id, id, $1, 'exit', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14 from fresh
-       returning id`,
-      [
-        communityId,
-        shift.id,
-        shift.guardPostId,
-        userId,
-        method,
-        entry.category,
-        entry.person_id,
-        entry.full_name,
-        entry.document_number,
-        entry.lot_id,
-        entry.plate,
-        entry.companions,
-        entry.origin_id,
-        method === 'regularization' ? 'Salida no registrada: se cerró al registrar un nuevo ingreso.' : null,
-      ],
-    );
-    return rows[0].id;
-  }
 }

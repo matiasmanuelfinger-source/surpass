@@ -26,6 +26,7 @@ import { WorksController } from './works/works.controller';
 import { LookupController } from './guard/lookup.controller';
 import { HouseholdController } from './household/household.controller';
 import { MovementsController } from './guard/movements.controller';
+import { OfflineController } from './guard/offline.controller';
 import { ShiftsController } from './guard/shifts.controller';
 import { CommunitiesController } from './platform/communities.controller';
 import { MembersController } from './platform/members.controller';
@@ -59,6 +60,7 @@ export class AppModule implements OnModuleDestroy {
         ShiftsController,
         LookupController,
         MovementsController,
+        OfflineController,
         PortalController,
         PublicInvitationsController,
         ConsultationRequestsController,

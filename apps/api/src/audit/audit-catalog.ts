@@ -21,6 +21,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'shift.close': { area: 'security', label: 'Cerró su turno' },
   'shift.handover_read': { area: 'security', label: 'Recibió el turno y dejó constancia de haber leído las novedades' },
   'movement.entry': { area: 'security', label: 'Registró un ingreso' },
+  'guard.offline_package': { area: 'security', label: 'Bajó al puesto los datos para trabajar sin conexión' },
   'movement.exit': { area: 'security', label: 'Registró un egreso' },
   'movement.correct': { area: 'security', label: 'Corrigió o anuló un movimiento' },
   'visit.reject': { area: 'security', label: 'Asentó el rechazo de una visita' },
