@@ -199,7 +199,9 @@ export class RegistryController {
                 p.document_number as "documentNumber", k.kind,
                 to_char(k.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(k.valid_until, 'YYYY-MM-DD') as "validUntil"
            from lot_links k join persons p on p.id = k.person_id
-          where k.lot_id = $1 order by k.created_at, k.id`,
+          where k.lot_id = $1
+          order by array_position(array['owner', 'cohabitant', 'tenant', 'employee', 'provider'], k.kind),
+                   lower(p.full_name), k.id`,
         [lotId],
       );
       const vehicles = await tx.query(
