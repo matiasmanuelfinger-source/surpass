@@ -98,3 +98,90 @@ describe('registro de auditoría', () => {
     await expect(owner.query('delete from audit_log where id = $1', [rows[0].id])).rejects.toThrow(/audit_log/);
   });
 });
+
+describe('integridad entre barrios', () => {
+  let db: Database;
+  let barrioA: string;
+  let barrioB: string;
+
+  beforeAll(async () => {
+    db = appDatabase();
+    barrioA = await createCommunity(db);
+    barrioB = await createCommunity(db);
+  });
+
+  afterAll(async () => {
+    await db.close();
+  });
+
+  const insertIn = (communityId: string, sql: string, params: unknown[]) =>
+    db.withCommunity(communityId, async (tx) => (await tx.query<{ id: string }>(sql, params)).rows[0]?.id);
+
+  test('un puesto no puede colgar de un acceso de otro barrio', async () => {
+    const gateOfB = await createGate(db, barrioB, 'Acceso de B');
+    const attempt = insertIn(
+      barrioA,
+      'insert into guard_posts (community_id, gate_id, name) values ($1, $2, $3) returning id',
+      [barrioA, gateOfB, 'Puesto cruzado'],
+    );
+    await expect(attempt).rejects.toThrow(/foreign key/);
+  });
+
+  test('un vínculo no puede unir un lote de un barrio con una persona de otro', async () => {
+    const lotOfA = await insertIn(barrioA, 'insert into lots (community_id, code) values ($1, $2) returning id', [
+      barrioA,
+      '101',
+    ]);
+    const personOfB = await insertIn(
+      barrioB,
+      'insert into persons (community_id, full_name) values ($1, $2) returning id',
+      [barrioB, 'Persona de B'],
+    );
+    const attempt = insertIn(
+      barrioA,
+      "insert into lot_links (community_id, lot_id, person_id, kind) values ($1, $2, $3, 'owner') returning id",
+      [barrioA, lotOfA, personOfB],
+    );
+    await expect(attempt).rejects.toThrow(/foreign key/);
+  });
+
+  test('un vehículo no puede asociarse a un lote de otro barrio', async () => {
+    const lotOfB = await insertIn(barrioB, 'insert into lots (community_id, code) values ($1, $2) returning id', [
+      barrioB,
+      '202',
+    ]);
+    const attempt = insertIn(
+      barrioA,
+      'insert into vehicles (community_id, lot_id, plate) values ($1, $2, $3) returning id',
+      [barrioA, lotOfB, 'AB123CD'],
+    );
+    await expect(attempt).rejects.toThrow(/foreign key/);
+  });
+
+  test.each(['lots', 'persons', 'lot_links', 'vehicles', 'pets'])(
+    'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
+    async (table) => {
+      const owner = ownerPool();
+      try {
+        const asApp = await db.query(`select 1 from ${table}`);
+        const asOwner = await owner.query(`select 1 from ${table}`);
+        expect(asApp.rows).toEqual([]);
+        expect(asOwner.rows).toEqual([]);
+        const { rows } = await owner.query<{ forced: boolean }>(
+          'select relrowsecurity and relforcerowsecurity as forced from pg_class where relname = $1',
+          [table],
+        );
+        expect(rows[0].forced).toBe(true);
+      } finally {
+        await owner.end();
+      }
+    },
+  );
+
+  test('el mismo DNI puede existir en dos barrios, pero no dos veces en uno', async () => {
+    const sql = 'insert into persons (community_id, full_name, document_number) values ($1, $2, $3) returning id';
+    await insertIn(barrioA, sql, [barrioA, 'Ana en A', '30111222']);
+    await expect(insertIn(barrioB, sql, [barrioB, 'Ana en B', '30111222'])).resolves.toEqual(expect.any(String));
+    await expect(insertIn(barrioA, sql, [barrioA, 'Ana repetida', '30111222'])).rejects.toThrow(/duplicate key/);
+  });
+});

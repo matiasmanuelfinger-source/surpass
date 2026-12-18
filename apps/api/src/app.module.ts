@@ -9,6 +9,7 @@ import { APP_CONFIG, AppConfig } from './config';
 import { Database } from './db/database';
 import { CommunitiesController } from './platform/communities.controller';
 import { OrganizationsController } from './platform/organizations.controller';
+import { RegistryController } from './registry/registry.controller';
 
 @Module({})
 export class AppModule implements OnModuleDestroy {
@@ -17,7 +18,7 @@ export class AppModule implements OnModuleDestroy {
   static register(config: AppConfig): DynamicModule {
     return {
       module: AppModule,
-      controllers: [AuthController, OrganizationsController, CommunitiesController],
+      controllers: [AuthController, OrganizationsController, CommunitiesController, RegistryController],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         { provide: Database, useFactory: () => new Database(new Pool({ connectionString: config.databaseUrl })) },
