@@ -14,6 +14,7 @@ import { parseBody } from '../common/http';
 import { portalRecipients } from '../consultations/consultation-data';
 import { Database, Tx } from '../db/database';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
+import { GUARD_EVENT_WINDOW, GUARD_GUEST_SELECT } from '../events/event-data';
 import { GUARD_WORKER_SELECT } from '../works/work-data';
 import { parseDniScan } from './dni-scan';
 import { GUARD_BLOCK_COLUMNS, blockIsActive } from './block-list';
@@ -185,11 +186,25 @@ export class LookupController {
           order by lower(k.full_name), k.id limit 20`,
         [name, documentPrefix, exactDocument],
       );
+      // Invitados de los eventos del día. Con la lectura de un DNI entran también los que están en la
+      // lista sin documento y llevan un nombre que coincide con el del DNI.
+      const eventGuests = await tx.query(
+        `${GUARD_GUEST_SELECT}
+          where g.removed_at is null and ${GUARD_EVENT_WINDOW('e')}
+            and (($1 <> '' and position(search_text($1) in search_text(g.full_name)) > 0)
+              or ($2 <> '' and g.document_number like $2 || '%')
+              or ($3 <> '' and g.document_number = $3)
+              or ($4 <> '' and g.document_number is null
+                  and string_to_array(search_text(g.full_name), ' ') <@ string_to_array(search_text($4), ' ')))
+          order by lower(g.full_name), g.id limit 20`,
+        [name, documentPrefix, exactDocument, scan?.fullName ?? ''],
+      );
       return {
         scan,
         qr: null,
         blocks: blocks.rows,
         workers: workers.rows,
+        eventGuests: eventGuests.rows,
         persons: persons.rows,
         vehicles: vehicles.rows,
         lots: lots.rows,
@@ -208,6 +223,7 @@ export class LookupController {
       scan: null,
       blocks: [],
       workers: [],
+      eventGuests: [],
       persons: [],
       vehicles: [],
       lots: [],

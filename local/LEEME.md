@@ -205,6 +205,18 @@ Con la cuenta de la administración.
 4. Volvé a **Obras**: renová un seguro, quitá a alguien y tocá **Dar por terminada** con el
    motivo. La obra pasa a **Vencidas y terminadas** y su personal ya no aparece en el puesto.
 
+## Probar los eventos con lista de invitados
+
+1. En un teléfono o en otra ventana, entrá al portal con un propietario y abrí **Eventos**. Poné
+   qué se festeja, el día de hoy y un horario que ya haya empezado. En **Invitados** escribí una
+   persona por renglón, por ejemplo `Ana Gómez 30.111.222` y `Beto Pérez`. Tocá **Armar el
+   evento**. Probá **Avisar a los invitados por WhatsApp**: abre tu WhatsApp con el mensaje listo.
+2. En la computadora del puesto, con un guardia y un puesto tomado, aparece **Eventos de hoy** con
+   cuántos llegaron. Buscá a un invitado por nombre o DNI y tocá **Registrar ingreso**. A quien no
+   tiene DNI en la lista, anotale el que muestra.
+3. En el portal se ve a qué hora llegó cada uno. Sumá y quitá invitados, y al final tocá
+   **Cancelar el evento**: el puesto deja de ofrecerlo.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

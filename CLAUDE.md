@@ -129,6 +129,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   con el vencimiento del seguro. Un obrero entra solo si la obra está en curso, es día y hora de
   trabajo y su seguro rige (`usableWorker` en `src/works/work-data.ts`, que da el motivo si no). Una
   obra no se borra: se da por terminada con motivo; a un obrero se lo quita (`removed_at`).
+- Eventos: los arma un residente vigente desde el portal, con lista de invitados (DNI opcional);
+  los modifican quien lo armó o el titular. El puesto deja entrar a un invitado sin consulta desde
+  una hora antes hasta el final (`usableEventGuest` en `src/events/event-data.ts`), y el evento
+  vale mientras quien lo armó siga siendo residente. Un evento no se borra: se cancela.
 - WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
   con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
   dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
@@ -169,6 +173,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Obras: el propietario todavía no ve ni carga la obra de su UF desde el portal, y no hay aviso
   al vencer un seguro (hoy se ve en la pantalla Obras y el puesto lo frena).
+- Eventos: la administración todavía no ve los eventos del barrio ni los del salón común (SUM),
+  y la hora de antes en que se deja entrar es fija (una hora), no una regla del barrio.
 - Leer planillas .xlsx directamente (hoy CSV).
 - Política de contenido (CSP) estricta en el panel.
 - Doble factor obligatorio para administradores y super admin.

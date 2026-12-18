@@ -348,6 +348,20 @@ describe('obras y contratistas', () => {
       });
     });
 
+    test('en la planilla de movimientos el ingreso dice que entró por una obra', async () => {
+      const work = await newWork();
+      const worker = await newWorker(work.id);
+      await enter(worker).expect(201);
+      const res = await api()
+        .get(`${base()}/reports/movements/export`)
+        .query({ from: today, to: today, lot: '20' })
+        .set(as('adminA'))
+        .buffer(true);
+      expect(res.status).toBe(200);
+      const line = res.text.split('\r\n').find((l) => l.includes(worker.fullName))!;
+      expect(line).toContain(';Obra de la UF;');
+    });
+
     test('el ingreso de un obrero se corrige como cualquier otro y sigue apuntando a su obra', async () => {
       const work = await newWork();
       const worker = await newWorker(work.id);

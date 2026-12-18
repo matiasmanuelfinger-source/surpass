@@ -20,6 +20,8 @@ import { Database } from './db/database';
 import { BlockListController } from './guard/block-list.controller';
 import { EmergenciesController } from './emergencies/emergencies.controller';
 import { GuardEmergenciesController } from './emergencies/guard-emergencies.controller';
+import { EventsController } from './events/events.controller';
+import { GuardEventsController } from './events/guard-events.controller';
 import { WorksController } from './works/works.controller';
 import { LookupController } from './guard/lookup.controller';
 import { HouseholdController } from './household/household.controller';
@@ -52,6 +54,8 @@ export class AppModule implements OnModuleDestroy {
         EmergenciesController,
         GuardEmergenciesController,
         WorksController,
+        EventsController,
+        GuardEventsController,
         ShiftsController,
         LookupController,
         MovementsController,

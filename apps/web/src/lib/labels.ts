@@ -4,6 +4,8 @@ import type {
   AuthorizationState,
   EmergencyKind,
   EmergencyOutcome,
+  EventGuestState,
+  EventState,
   WorkerState,
   LinkKind,
   LogbookKind,
@@ -56,6 +58,21 @@ export const WORKER_STATE_LABEL: Record<WorkerState, string> = {
   closed: 'La obra está terminada',
   insurance_expired: 'Seguro vencido',
   out_of_schedule: 'Fuera del día u horario de la obra',
+};
+
+export const EVENT_STATE_LABEL: Record<EventState, string> = {
+  upcoming: 'Por empezar',
+  open: 'La guardia ya deja entrar',
+  ended: 'Terminado',
+  cancelled: 'Cancelado',
+};
+
+export const EVENT_GUEST_STATE_LABEL: Record<EventGuestState, string> = {
+  valid: 'Puede entrar',
+  upcoming: 'Todavía no se puede entrar',
+  ended: 'El evento terminó',
+  cancelled: 'El evento se canceló',
+  host_gone: 'Quien lo armó ya no es residente de la UF',
 };
 
 export const EMERGENCY_KIND_LABEL: Record<EmergencyKind, string> = {
@@ -147,6 +164,8 @@ export function basisText(
   if (movement.basis === 'registry') return 'Padrón';
   if (movement.basis === 'authorization') return `Invitación de ${movement.invitedBy}`;
   if (movement.basis === 'consultation') return approvedByText(movement.approvedBy, movement.approvalChannel);
+  if (movement.basis === 'work') return 'Obra de la UF';
+  if (movement.basis === 'event') return `Evento de ${movement.invitedBy}`;
   return `Supervisor: ${movement.overrideReason}`;
 }
 

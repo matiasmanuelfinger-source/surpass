@@ -32,11 +32,13 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Lista de bloqueo | La administración y el jefe de seguridad bloquean a una persona por documento o a un vehículo por patente, con motivo y, si quieren, fecha de fin. El puesto la ve en rojo al buscarla y SurPass no deja registrarle el ingreso. Un bloqueo se levanta con motivo y queda en la historia |
 | Botón de emergencias | El residente avisa desde el portal una emergencia médica, un robo, un incendio u otra, en su UF. El puesto la ve en rojo arriba de todo (con un pitido), un guardia de turno la toma y el vecino ve quién va en camino. Se cierra contando qué pasó, o la cancela el vecino si fue sin querer. La administración y el jefe de seguridad leen el historial |
 | Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido |
+| Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-La fase 2 empezó con la lista de bloqueo, el botón de emergencias y las obras con su personal;
-siguen los eventos, el puesto sin internet y los equipos (barreras, patentes, facial y TAG).
+La fase 2 empezó con la lista de bloqueo, el botón de emergencias, las obras con su personal y
+los eventos con lista de invitados; siguen el puesto sin internet y los equipos (barreras,
+patentes, facial y TAG).
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -323,6 +325,24 @@ alcanza para cruzar datos entre barrios.
   (`work_worker_id`); una corrección conserva ese vínculo. Tablas `works` y `work_workers`,
   migración 016.
 
+## Reglas de los eventos
+
+- Lo arma un residente vigente de la UF desde el portal (`invitations.create`, con `residentLink`):
+  día (hasta 90 días antes), hora de comienzo y de fin. Si la de fin es menor, termina al día
+  siguiente; un evento dura como mucho 24 horas. Lleva hasta 300 invitados, con DNI opcional y sin
+  repetir el mismo DNI.
+- Lo modifican quien lo armó o el titular de hoy (propietario, o inquilino si la UF está
+  alquilada): sumar o quitar invitados y cancelarlo. Terminado o cancelado, ya no se modifica.
+  Nada se borra: el evento se cancela (`cancelled_at`) y a un invitado se lo quita (`removed_at`).
+- El puesto ve los eventos del día que no terminaron (`guard/events`) y encuentra a cada invitado al
+  buscar por nombre o DNI. Entra como visita con `basis = 'event'` (`usableEventGuest` en
+  `src/events/event-data.ts`), sin consultar a la UF, desde una hora antes del comienzo hasta el
+  final. Si en la lista no tiene DNI, el guardia anota el que muestra; si lo tiene, tiene que
+  coincidir. La lista de bloqueo también frena a un invitado.
+- Como una invitación, el evento vale mientras quien lo armó siga siendo residente de la UF.
+- Tablas `events` y `event_guests` (migración 017). El ingreso apunta al invitado
+  (`event_guest_id`) y en movimientos y planillas se lee "Evento de" quien lo armó.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -355,4 +375,6 @@ alcanza para cruzar datos entre barrios.
 | `emergency_closure` | Cierre de una emergencia: atendida, falsa alarma o cancelada por quien avisó |
 | `work` | Obra de una UF, con empresa, plazo, días y horario de trabajo |
 | `work_worker` | Persona del personal de una obra, con su documento y el vencimiento del seguro |
+| `event` | Evento de una UF que arma un residente, con día, horario y lista de invitados |
+| `event_guest` | Invitado de la lista de un evento; entra sin consulta mientras el evento está abierto |
 | `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |

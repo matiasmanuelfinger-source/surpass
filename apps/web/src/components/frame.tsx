@@ -23,6 +23,7 @@ export function Frame({
         can.guardPost(community.actions) && { href: `/b/${community.id}/guardia`, label: 'Puesto de guardia' },
         can.raiseEmergency(community.actions) && { href: `/b/${community.id}/emergencia`, label: 'Emergencia' },
         can.invite(community.actions) && { href: `/b/${community.id}/invitaciones`, label: 'Invitaciones' },
+        can.invite(community.actions) && { href: `/b/${community.id}/eventos`, label: 'Eventos' },
         can.viewOwnLot(community.actions) && { href: `/b/${community.id}/mi-lote`, label: 'Movimientos de mi UF' },
         can.manageHousehold(community.actions) && { href: `/b/${community.id}/mi-grupo`, label: 'Mi grupo familiar' },
         can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },

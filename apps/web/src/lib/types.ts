@@ -164,7 +164,7 @@ export interface Movement {
   plate: string | null;
   companions: number;
   notes: string | null;
-  basis: 'registry' | 'consultation' | 'override' | 'authorization' | null;
+  basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | null;
   approvedBy: string | null;
   /** Por dónde respondió la UF cuando el ingreso fue con consulta. */
   approvalChannel: 'phone' | 'portal' | null;
@@ -266,6 +266,52 @@ export interface LookupWorker {
   validUntil: string;
   state: WorkerState;
 }
+export type EventState = 'upcoming' | 'open' | 'ended' | 'cancelled';
+export type EventGuestState = 'valid' | 'upcoming' | 'ended' | 'cancelled' | 'host_gone';
+/** Invitado de la lista de un evento, con la hora en que llegó si ya entró. */
+export interface EventGuest {
+  id: string;
+  fullName: string;
+  documentNumber: string | null;
+  arrivedAt: string | null;
+}
+/** Evento de una UF con su lista, como lo ven el residente y el puesto. */
+export interface CommunityEvent {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  title: string;
+  /** Día y horas en hora de Argentina; si `timeUntil` es menor, termina al día siguiente. */
+  date: string;
+  timeFrom: string;
+  timeUntil: string;
+  startsAt: string;
+  endsAt: string;
+  notes: string | null;
+  createdByName: string;
+  cancelledAt: string | null;
+  state: EventState;
+  hostCurrent: boolean;
+  guests: EventGuest[];
+  /** Solo en el portal: si quien mira puede sumar, quitar o cancelar. */
+  canManage?: boolean;
+}
+/** Invitado de un evento del día, como lo ve el puesto al buscarlo. */
+export interface LookupEventGuest {
+  guestId: string;
+  fullName: string;
+  documentNumber: string | null;
+  eventId: string;
+  lotId: string;
+  lotCode: string;
+  title: string;
+  notes: string | null;
+  createdByName: string;
+  date: string;
+  timeFrom: string;
+  timeUntil: string;
+  state: EventGuestState;
+}
 /** Obra de una UF, como la ve la administración. */
 export interface Work {
   id: string;
@@ -313,6 +359,7 @@ export interface LookupResult {
   blocks: GuardBlock[];
   /** Personal de obras que coincide, con lo que dice su obra hoy. */
   workers: LookupWorker[];
+  eventGuests: LookupEventGuest[];
   persons: LookupPerson[];
   vehicles: {
     plate: string;
@@ -450,7 +497,7 @@ export interface LotMovement {
   plate: string | null;
   companions: number;
   gateName: string;
-  basis: 'registry' | 'consultation' | 'override' | 'authorization' | null;
+  basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | null;
   authorizedBy: string | null;
   approvalChannel: 'phone' | 'portal' | null;
 }

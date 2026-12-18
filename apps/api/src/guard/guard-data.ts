@@ -81,8 +81,13 @@ export const MOVEMENT_SELECT = `
          m.basis,
          case when m.basis = 'consultation' then q.answered_by_name end as "approvedBy",
          case when m.basis = 'consultation' then q.channel end as "approvalChannel",
-         m.authorization_id as "authorizationId", a.created_by_name as "invitedBy",
+         m.authorization_id as "authorizationId",
+         -- Quien invitó: con una invitación, quien la creó; con un evento, quien lo armó.
+         coalesce(a.created_by_name,
+                  (select ev.created_by_name from event_guests eg join events ev on ev.id = eg.event_id
+                    where eg.id = m.event_guest_id)) as "invitedBy",
          m.work_worker_id as "workerId",
+         m.event_guest_id as "eventGuestId",
          m.review_flags as "reviewFlags",
          m.override_reason as "overrideReason", m.max_stay_minutes as "maxStayMinutes",
          (select e.id from movements e where e.origin_id = m.entry_origin_id and ${isLatest('e')}) as "entryId",

@@ -184,6 +184,8 @@ describe('por qué se permitió un ingreso', () => {
     [{ ...entry, basis: 'authorization' as const, invitedBy: 'Ana Gómez' }, 'Invitación de Ana Gómez'],
     [{ ...entry, basis: 'consultation' as const, approvedBy: 'Beto Gómez', approvalChannel: 'portal' as const }, 'Autorizó Beto Gómez desde el portal'],
     [{ ...entry, basis: 'override' as const, overrideReason: 'Es el plomero de siempre' }, 'Supervisor: Es el plomero de siempre'],
+    [{ ...entry, basis: 'work' as const }, 'Obra de la UF'],
+    [{ ...entry, basis: 'event' as const, invitedBy: 'Olga Díaz' }, 'Evento de Olga Díaz'],
     [{ ...entry, direction: 'exit' as const }, ''],
   ])('%j se lee "%s"', (movement, expected) => {
     expect(basisText(movement)).toBe(expected);

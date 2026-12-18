@@ -424,6 +424,7 @@ describe('puesto de guardia', () => {
         authorizationId: null,
         invitedBy: null,
         workerId: null,
+        eventGuestId: null,
         reviewFlags: [],
         overrideReason: null,
         maxStayMinutes: null,

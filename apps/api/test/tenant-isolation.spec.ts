@@ -183,6 +183,8 @@ describe('integridad entre barrios', () => {
     'emergency_closures',
     'works',
     'work_workers',
+    'events',
+    'event_guests',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {

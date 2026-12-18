@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { ApiError, api, panel, useSubmit } from '@/lib/client';
 import {
+  EVENT_GUEST_STATE_LABEL,
   WORKER_STATE_LABEL,
   weekdaysText,
   AUTHORIZATION_CATEGORY_LABEL,
@@ -20,6 +21,8 @@ import {
 } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type {
+  CommunityEvent,
+  LookupEventGuest,
   LookupWorker,
   Emergency,
   ConsultationRequest,
@@ -88,6 +91,7 @@ export function GuardDesk({
   initialConsultations,
   initialHandover,
   initialEmergencies,
+  initialEvents,
   canOverride,
   communityName,
 }: {
@@ -98,6 +102,7 @@ export function GuardDesk({
   initialConsultations: ConsultationRequest[];
   initialHandover: Handover;
   initialEmergencies: Emergency[];
+  initialEvents: CommunityEvent[];
   canOverride: boolean;
   communityName: string;
 }) {
@@ -121,6 +126,8 @@ export function GuardDesk({
   const inside = useLive<InsideEntry[]>(closed ? null : `${base}/movements/inside`, initialInside);
   const list = useLive<MovementList>(closed ? null : `${base}/movements?limit=${LATEST_SHOWN}`, initialList);
   const consultations = useLive<ConsultationRequest[]>(closed ? null : `${base}/consultation-requests`, initialConsultations);
+  // Los eventos cambian poco: alcanza con mirar cada medio minuto quién va llegando.
+  const events = useLive<CommunityEvent[]>(closed ? null : `${base}/guard/events`, initialEvents, 30_000);
 
   // Al volver a la búsqueda el cursor queda en el campo, listo para el próximo.
   useEffect(() => {
@@ -196,6 +203,25 @@ export function GuardDesk({
           method: result?.scan ? 'dni_scan' : 'manual',
         });
         backToSearch(`Ingreso registrado: ${worker.fullName}, obra de la UF ${worker.lotCode}.`);
+      }),
+    );
+
+  /**
+   * Un invitado de un evento del día entra en un toque: el evento ya dice a qué UF va. Si en la
+   * lista no tiene documento, se anota el que muestra en la puerta.
+   */
+  const registerEventGuest = (guest: LookupEventGuest, shownDocument: string | null) =>
+    action.run(() =>
+      guard(async () => {
+        await api<Movement>('POST', `${base}/movements/entries`, {
+          visitor: { fullName: guest.fullName, documentNumber: guest.documentNumber ?? shownDocument },
+          lotId: guest.lotId,
+          eventGuestId: guest.guestId,
+          plate: plateFromSearch,
+          method: result?.scan ? 'dni_scan' : 'manual',
+        });
+        backToSearch(`Ingreso registrado: ${guest.fullName}, invitado a ${guest.title} en la UF ${guest.lotCode}.`);
+        void events.refresh();
       }),
     );
 
@@ -418,6 +444,7 @@ export function GuardDesk({
                   onEntry={(person, lot) => setDraft(blankDraft({ person, lot, plate: plateFromSearch }))}
                   onAuthorizedEntry={(authorization) => setDraft(fromAuthorization(authorization))}
                   onWorkerEntry={(worker) => void registerWorker(worker)}
+                  onEventGuestEntry={(guest, document) => void registerEventGuest(guest, document)}
                   onExitEntry={(entryId, who) => registerExit({ entryId }, who)}
                   onResidentExit={(person, lotId) =>
                     registerExit({ personId: person.personId, lotId, plate: plateFromSearch }, person.fullName)
@@ -508,6 +535,8 @@ export function GuardDesk({
             )}
           </section>
 
+          {events.data.length > 0 && <TodayEvents events={events.data} />}
+
           <section aria-labelledby="ultimos-titulo">
             <h2 id="ultimos-titulo">Últimos movimientos</h2>
             {list.data.movements.length === 0 ? (
@@ -548,6 +577,7 @@ function Results({
   onEntry,
   onAuthorizedEntry,
   onWorkerEntry,
+  onEventGuestEntry,
   onExitEntry,
   onResidentExit,
   onVisit,
@@ -558,6 +588,7 @@ function Results({
   onEntry: (person: LookupPerson, lot: { lotId: string; code: string } | null) => void;
   onAuthorizedEntry: (authorization: LookupAuthorization) => void;
   onWorkerEntry: (worker: LookupWorker) => void;
+  onEventGuestEntry: (guest: LookupEventGuest, shownDocument: string | null) => void;
   onExitEntry: (entryId: string, who: string) => void;
   onResidentExit: (person: LookupPerson, lotId: string) => void;
   onVisit: (lot: { lotId: string; code: string } | null) => void;
@@ -566,6 +597,7 @@ function Results({
     result.qr === null &&
     result.blocks.length === 0 &&
     result.workers.length === 0 &&
+    result.eventGuests.length === 0 &&
     result.inside.length === 0 &&
     result.persons.length === 0 &&
     result.lots.length === 0 &&
@@ -696,6 +728,16 @@ function Results({
         );
       })}
 
+      {result.eventGuests.map((guest) => (
+        <EventGuestCard
+          key={guest.guestId}
+          guest={guest}
+          scannedDocument={result.scan?.documentNumber ?? null}
+          pending={pending}
+          onEntry={onEventGuestEntry}
+        />
+      ))}
+
       {result.persons.map((person) => {
         const current = person.links.filter((l) => l.current);
         const residentLink = person.links.find((l) => l.resident);
@@ -763,3 +805,110 @@ function Results({
     </div>
   );
 }
+
+/** Invitado de un evento del día: verde si puede entrar; si no, el motivo. */
+function EventGuestCard({
+  guest,
+  scannedDocument,
+  pending,
+  onEntry,
+}: {
+  guest: LookupEventGuest;
+  scannedDocument: string | null;
+  pending: boolean;
+  onEntry: (guest: LookupEventGuest, shownDocument: string | null) => void;
+}) {
+  const [shown, setShown] = useState(scannedDocument ?? '');
+  const valid = guest.state === 'valid';
+  return (
+    <article
+      className={`resultado ${valid ? 'autorizado' : 'a-consultar'}`}
+      aria-label={`${guest.fullName}, invitado a ${guest.title}`}
+    >
+      <div>
+        <h3>{guest.fullName}</h3>
+        <p>
+          {guest.documentNumber ? <>DNI {formatDocument(guest.documentNumber)} · </> : null}
+          en la lista de {guest.title} · UF {guest.lotCode} · de {guest.timeFrom} a {guest.timeUntil}, armado por{' '}
+          {guest.createdByName}
+        </p>
+        {guest.notes && (
+          <p>
+            <strong>Indicaciones:</strong> {guest.notes}
+          </p>
+        )}
+        {!valid && <p className="etiqueta roja">{EVENT_GUEST_STATE_LABEL[guest.state]}: ahora no puede entrar</p>}
+        {valid && !guest.documentNumber && (
+          <label className="campo angosto">
+            DNI que muestra (opcional)
+            <input
+              value={shown}
+              onChange={(e) => setShown(e.target.value)}
+              inputMode="numeric"
+              maxLength={20}
+              aria-label={`DNI que muestra ${guest.fullName}`}
+            />
+          </label>
+        )}
+      </div>
+      {valid && (
+        <button
+          type="button"
+          className="boton dorado"
+          disabled={pending}
+          aria-label={`Registrar ingreso de ${guest.fullName} al evento`}
+          onClick={() => onEntry(guest, shown.trim() || null)}
+        >
+          Registrar ingreso
+        </button>
+      )}
+    </article>
+  );
+}
+
+/** Los eventos del día con su lista, para saber a quién se espera y quién ya llegó. */
+function TodayEvents({ events }: { events: CommunityEvent[] }) {
+  return (
+    <section aria-labelledby="eventos-titulo">
+      <h2 id="eventos-titulo">
+        Eventos de hoy <span className="cuenta">{events.length}</span>
+      </h2>
+      <ul className="eventos-hoy">
+        {events.map((event) => {
+          const arrived = event.guests.filter((g) => g.arrivedAt !== null).length;
+          return (
+            <li key={event.id}>
+              <details>
+                <summary>
+                  <strong>{event.title}</strong>
+                  <span className="apagado">
+                    UF {event.lotCode} · de {event.timeFrom} a {event.timeUntil} · llegaron {arrived} de{' '}
+                    {event.guests.length}
+                  </span>
+                  {event.state === 'upcoming' && <span className="etiqueta dorada">Todavía no se entra</span>}
+                  {!event.hostCurrent && <span className="etiqueta roja">Quien lo armó ya no es residente</span>}
+                </summary>
+                {event.notes && <p className="apagado">{event.notes}</p>}
+                <ul aria-label={`Lista de ${event.title}`}>
+                  {event.guests.map((guest) => (
+                    <li key={guest.id} className={guest.arrivedAt ? 'llego' : undefined}>
+                      {guest.fullName}
+                      {guest.documentNumber && (
+                        <span className="apagado"> · {formatDocument(guest.documentNumber)}</span>
+                      )}
+                      <span className="apagado">
+                        {' '}
+                        · {guest.arrivedAt ? `llegó a las ${formatTime(guest.arrivedAt)}` : 'no llegó'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
