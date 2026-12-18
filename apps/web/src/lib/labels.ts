@@ -1,4 +1,4 @@
-import type { LinkKind, LotStatus, MovementCategory, Role } from './types';
+import type { AuthorizationCategory, AuthorizationState, LinkKind, LotStatus, MovementCategory, Role } from './types';
 
 export const ROLE_LABEL: Record<Role, string> = {
   super_admin: 'Super administrador',
@@ -75,6 +75,61 @@ export function formatDocument(value: string | null): string {
   return /^\d{7,8}$/.test(value) ? value.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : value;
 }
 
+/** Quién viene, dicho para el residente que invita y para el invitado. */
+export const AUTHORIZATION_CATEGORY_LABEL: Record<AuthorizationCategory, string> = {
+  visit: 'Visita',
+  delivery: 'Delivery',
+  service: 'Servicio',
+  employee: 'Personal de la casa',
+  provider: 'Proveedor',
+};
+
+export const AUTHORIZATION_STATE_LABEL: Record<AuthorizationState, string> = {
+  valid: 'Vigente',
+  upcoming: 'Todavía no rige',
+  out_of_schedule: 'Fuera de su horario',
+  expired: 'Vencida',
+  used: 'Usada',
+  revoked: 'Anulada',
+};
+
+/** Lo que no coincidió con la invitación al entrar, dicho para el puesto y el supervisor. */
+export const REVIEW_FLAG_LABEL: Record<string, string> = {
+  document_mismatch: 'el documento no coincide con el de la invitación',
+  plate_mismatch: 'la patente no coincide con la de la invitación',
+};
+
+const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+/** Días de la semana en palabras: [1, 2, 3, 4, 5] se lee "Lunes a viernes". 1 es lunes y 7 es domingo. */
+export function weekdaysText(days: number[]): string {
+  const sorted = [...new Set(days)].sort((a, b) => a - b);
+  if (sorted.length === 7) return 'Todos los días';
+  const names = sorted.map((day) => WEEKDAY_NAMES[day - 1]);
+  const consecutive = sorted.every((day, i) => i === 0 || day === sorted[i - 1] + 1);
+  if (consecutive && names.length >= 3) return capitalize(`${names[0]} a ${names[names.length - 1]}`);
+  if (names.length === 1) return capitalize(names[0]);
+  return capitalize(`${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`);
+}
+
+/** Cuándo vale una autorización, en una línea. */
+export function describeValidity(a: {
+  kind: 'single' | 'range' | 'permanent';
+  validFrom: string;
+  validUntil: string | null;
+  weekdays: number[] | null;
+  timeFrom: string | null;
+  timeUntil: string | null;
+}): string {
+  if (a.kind === 'single') return `El ${formatDate(a.validFrom)}`;
+  if (a.kind === 'range') return `Del ${formatDate(a.validFrom)} al ${formatDate(a.validUntil)}`;
+  const allDay = a.timeFrom === '00:00' && a.timeUntil === '23:59';
+  const hours = allDay ? 'a cualquier hora' : `de ${a.timeFrom} a ${a.timeUntil}`;
+  const until = a.validUntil ? `, hasta el ${formatDate(a.validUntil)}` : '';
+  return `${weekdaysText(a.weekdays ?? [])}, ${hours}${until}`;
+}
+
 /** Secciones del panel y qué acciones las habilitan. */
 export const can = {
   readRegistry: (actions: string[]) =>
@@ -88,11 +143,19 @@ export const can = {
   viewAllMovements: (actions: string[]) => actions.includes('movements.view_all'),
   correctMovements: (actions: string[]) => actions.includes('movements.correct'),
   overrideRejection: (actions: string[]) => actions.includes('rejection.override'),
+  /** Dar a un residente su acceso al portal del propietario. */
+  grantPortal: (actions: string[]) => actions.includes('users.manage'),
+  invite: (actions: string[]) => actions.includes('invitations.create'),
+  viewOwnLot: (actions: string[]) => actions.includes('movements.view_own_lot'),
 };
 
 /** Primera sección que este usuario puede abrir en un barrio, o null si ninguna. */
-export function homeSection(actions: string[]): 'guardia' | 'padron' | 'movimientos' | 'usuarios' | 'accesos' | null {
+export function homeSection(
+  actions: string[],
+): 'guardia' | 'invitaciones' | 'mi-lote' | 'padron' | 'movimientos' | 'usuarios' | 'accesos' | null {
   if (can.guardPost(actions)) return 'guardia';
+  if (can.invite(actions)) return 'invitaciones';
+  if (can.viewOwnLot(actions)) return 'mi-lote';
   if (can.readRegistry(actions)) return 'padron';
   if (can.viewMovements(actions)) return 'movimientos';
   if (can.manageUsers(actions)) return 'usuarios';

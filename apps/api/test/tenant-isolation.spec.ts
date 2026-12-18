@@ -168,6 +168,8 @@ describe('integridad entre barrios', () => {
     'consultations',
     'movements',
     'movement_photos',
+    'authorizations',
+    'credentials',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {

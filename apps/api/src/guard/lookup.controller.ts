@@ -2,22 +2,35 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@ne
 import { z } from 'zod';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
+import {
+  AUTHORIZATION_SELECT,
+  AuthorizationRow,
+  communityRules,
+  stateOf,
+  toGuardView,
+} from '../authorizations/authorization-data';
+import { CredentialCodes } from '../authorizations/credential-codes';
 import { parseBody } from '../common/http';
-import { Database } from '../db/database';
+import { Database, Tx } from '../db/database';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
 import { parseDniScan } from './dni-scan';
-import { RESIDENT_KINDS, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
+import { RESIDENT_KINDS, TODAY, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
 
-/** Una lectura de DNI del formato anterior ronda los 200 caracteres. */
+/** Una lectura de DNI del formato anterior ronda los 200 caracteres, y un QR de SurPass, 163. */
 const lookupSchema = z.object({ query: z.string().trim().min(1).max(500) });
 
 /** Desde cuántos caracteres se busca por comienzo de documento o de patente. */
 const MIN_DOCUMENT_PREFIX = 4;
 const MIN_PLATE_PREFIX = 3;
 
+const INSIDE_COLUMNS = `
+  select m.id as "entryId", m.full_name as "fullName", m.document_number as "documentNumber", m.plate,
+         m.category, l.code as "lotCode", m.occurred_at as since
+    from movements m join lots l on l.id = m.lot_id`;
+
 /**
- * Búsqueda del puesto de guardia: un solo texto que puede ser la lectura de un DNI, un nombre,
- * un documento, una patente o un lote. Va por POST para que lo leído del DNI no quede en la
+ * Búsqueda del puesto de guardia: un solo texto que puede ser la lectura de un QR o de un DNI,
+ * un nombre, un documento, una patente o un lote. Va por POST para que lo leído del DNI no quede en la
  * dirección del pedido.
  */
 @Controller('communities/:communityId/guard')
@@ -25,6 +38,7 @@ export class LookupController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly codes: CredentialCodes,
   ) {}
 
   /** Puestos que el guardia puede tomar, con quién está de turno en cada uno. */
@@ -55,6 +69,9 @@ export class LookupController {
   ) {
     await this.access.assert(user, 'movements.register', communityId);
     const { query } = parseBody(lookupSchema, body);
+    if (CredentialCodes.looksLikeQr(query)) {
+      return this.db.withCommunity(communityId, (tx) => this.lookupQr(tx, communityId, query));
+    }
     const scan = parseDniScan(query);
 
     // Con una lectura de DNI solo vale el documento exacto. Con texto libre se prueba todo.
@@ -110,9 +127,7 @@ export class LookupController {
       );
 
       const inside = await tx.query(
-        `select m.id as "entryId", m.full_name as "fullName", m.document_number as "documentNumber", m.plate,
-                m.category, l.code as "lotCode", m.occurred_at as since
-           from movements m join lots l on l.id = m.lot_id
+        `${INSIDE_COLUMNS}
           where ${isOpenStay('m')}
             and (   ($1 <> '' and position(search_text($1) in search_text(m.full_name)) > 0)
                  or ($2 <> '' and m.document_number like $2 || '%')
@@ -122,8 +137,65 @@ export class LookupController {
         [name, documentPrefix, exactDocument, platePrefix],
       );
 
-      return { scan, persons: persons.rows, vehicles: vehicles.rows, lots: lots.rows, inside: inside.rows };
+      // Autorizaciones que pueden servir hoy para quien se busca. Con la lectura de un DNI entran
+      // también las que no declaran documento y llevan un nombre que coincide con el del DNI.
+      const candidates = await tx.query<AuthorizationRow>(
+        `${AUTHORIZATION_SELECT}
+          where a.revoked_at is null
+            and a.valid_from <= ${TODAY} + 1 and (a.valid_until is null or a.valid_until >= ${TODAY} - 1)
+            and (   ($1 <> '' and position(search_text($1) in search_text(a.guest_name)) > 0)
+                 or ($1 <> '' and search_text(l.code) = search_text($1))
+                 or ($2 <> '' and a.guest_document like $2 || '%')
+                 or ($3 <> '' and a.guest_document = $3)
+                 or ($4 <> '' and a.plate like $4 || '%')
+                 or ($5 <> '' and a.guest_document is null
+                     and string_to_array(search_text(a.guest_name), ' ') <@ string_to_array(search_text($5), ' ')))
+          order by a.valid_from desc, a.created_at desc limit 60`,
+        [name, documentPrefix, exactDocument, platePrefix, scan?.fullName ?? ''],
+      );
+      const rules = await communityRules(tx, communityId);
+      const authorizations = candidates.rows
+        .map((row) => toGuardView(row, stateOf(row, rules)))
+        .filter((a) => a.state === 'valid' || a.state === 'out_of_schedule')
+        .slice(0, 20);
+
+      return {
+        scan,
+        qr: null,
+        persons: persons.rows,
+        vehicles: vehicles.rows,
+        lots: lots.rows,
+        inside: inside.rows,
+        authorizations,
+      };
     });
+  }
+
+  /**
+   * Lectura de un QR de SurPass. Primero se verifica la firma; después, el estado de la
+   * autorización en la base, que es lo que manda: un código auténtico puede estar anulado o usado.
+   */
+  private async lookupQr(tx: Tx, communityId: string, text: string) {
+    const empty = { scan: null, persons: [], vehicles: [], lots: [], inside: [], authorizations: [] };
+    const payload = this.codes.readQr(text);
+    if (!payload) return { ...empty, qr: 'invalid' };
+    if (payload.communityId !== communityId) return { ...empty, qr: 'other_community' };
+    const found = await tx.query<AuthorizationRow>(
+      `${AUTHORIZATION_SELECT} where a.id = (select c.authorization_id from credentials c where c.id = $1)`,
+      [payload.credentialId],
+    );
+    const row = found.rows[0];
+    if (!row) return { ...empty, qr: 'invalid' };
+    const inside = await tx.query(
+      `${INSIDE_COLUMNS} where m.authorization_id = $1 and ${isOpenStay('m')} order by m.occurred_at`,
+      [row.id],
+    );
+    return {
+      ...empty,
+      qr: 'ok',
+      inside: inside.rows,
+      authorizations: [toGuardView(row, stateOf(row, await communityRules(tx, communityId)))],
+    };
   }
 
   /** Ficha del lote para el guardia: a quién llamar y quién puede autorizar una visita. */

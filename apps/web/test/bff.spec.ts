@@ -1,4 +1,12 @@
-import { BffConfig, SESSION_COOKIE, handleActivate, handleLogin, handleLogout, handleProxy } from '../src/server/bff';
+import {
+  BffConfig,
+  SESSION_COOKIE,
+  handleActivate,
+  handleGuestUpdate,
+  handleLogin,
+  handleLogout,
+  handleProxy,
+} from '../src/server/bff';
 
 const ORIGIN = 'https://panel.surpass.test';
 const API = 'http://api.interna:3000';
@@ -158,6 +166,46 @@ describe('activación de la cuenta desde el panel', () => {
     expect(res.status).toBe(403);
     expect(api.calls).toEqual([]);
   });
+});
+
+describe('datos que completa un invitado desde su enlace', () => {
+  const token = 'qKq7u7u7zMzN3d3u7u7u7j8rjB6dSk5vinscLT5PWmtlpT9fYx2n4kd0rUI';
+  const body = { documentNumber: '30111222' };
+  const send = (tokenInPath: string, opts: { origin?: string; cookie?: string } = {}) => {
+    const api = fakeApi(200, { hasDocument: true });
+    const req = browserRequest('/api/invitacion/x', { method: 'POST', body, ...opts });
+    return handleGuestUpdate(req, tokenInPath, config(api.fetchFn)).then((res) => ({ res, calls: api.calls }));
+  };
+
+  test('viajan a la ruta pública de esa invitación y vuelve la respuesta de la API', async () => {
+    const { res, calls } = await send(token);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ hasDocument: true });
+    expect(calls).toEqual([
+      expect.objectContaining({ url: `${API}/public/invitations/${token}/guest`, method: 'POST', body: JSON.stringify(body) }),
+    ]);
+  });
+
+  test('no llevan la sesión de quien tenga el panel abierto en ese navegador', async () => {
+    const { calls } = await send(token, { cookie: sessionCookie });
+    expect(calls[0].headers.get('authorization')).toBeNull();
+    expect(calls[0].headers.get('cookie')).toBeNull();
+  });
+
+  test('un pedido que viene de otro sitio se rechaza', async () => {
+    const { res, calls } = await send(token, { origin: 'https://otro.test' });
+    expect(res.status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+
+  test.each([['../auth/login'], ['a/b'], [''], ['a?b=1'], ['%2e%2e'], ['x'.repeat(101)]])(
+    'un enlace con forma rara (%p) no llega a la API',
+    async (strange) => {
+      const { res, calls } = await send(strange);
+      expect(res.status).toBe(404);
+      expect(calls).toEqual([]);
+    },
+  );
 });
 
 describe('pedidos del panel a la API', () => {

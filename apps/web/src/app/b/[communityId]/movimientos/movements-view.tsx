@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useId, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { CATEGORY_LABEL, formatDate, formatDocument, formatTime } from '@/lib/labels';
+import { CATEGORY_LABEL, REVIEW_FLAG_LABEL, formatDate, formatDocument, formatTime } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type { Movement, MovementList, Shift } from '@/lib/types';
 
@@ -12,6 +12,7 @@ import type { Movement, MovementList, Shift } from '@/lib/types';
 function basisText(movement: Movement): string {
   if (movement.direction === 'exit') return '';
   if (movement.basis === 'registry') return 'Padrón';
+  if (movement.basis === 'authorization') return `Invitación de ${movement.invitedBy}`;
   if (movement.basis === 'consultation') return `Autorizó ${movement.approvedBy}`;
   return `Supervisor: ${movement.overrideReason}`;
 }
@@ -139,7 +140,14 @@ export function MovementsView({
                     </td>
                     <td>{movement.lotCode}</td>
                     <td>{movement.plate && <span className="patente">{movement.plate}</span>}</td>
-                    <td>{basisText(movement)}</td>
+                    <td>
+                      {basisText(movement)}
+                      {movement.reviewFlags.length > 0 && (
+                        <span className="etiqueta roja bloque">
+                          Revisar: {movement.reviewFlags.map((flag) => REVIEW_FLAG_LABEL[flag]).join(' y ')}
+                        </span>
+                      )}
+                    </td>
                     <td>
                       {movement.guardPostName}
                       <span className="apagado bloque">{movement.guardName}</span>

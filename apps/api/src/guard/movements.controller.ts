@@ -18,6 +18,8 @@ import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
 import { Action } from '../authz/permissions';
+import { communityRules, hostIsCurrent } from '../authorizations/authorization-data';
+import { AuthorizationState, authorizationState } from '../authorizations/validity';
 import { blankAsNull, documentNumber, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
@@ -62,8 +64,10 @@ const entrySchema = z
     plate: blankAsNull(plate),
     companions: companions.default(0),
     notes: optionalText(300),
-    method: z.enum(['manual', 'dni_scan']).default('manual'),
+    method: z.enum(['manual', 'dni_scan', 'qr']).default('manual'),
     category: z.enum(['visit', 'delivery', 'service']).default('visit'),
+    // Invitación o autorización permanente con la que entra: no hace falta consultar al lote.
+    authorizationId: z.string().uuid().optional(),
     approval: z.object({ answeredByPersonId: z.string().uuid() }).optional(),
     override: z.object({ reason }).optional(),
     confirmAlreadyInside: z.boolean().default(false),
@@ -148,6 +152,22 @@ interface MovementRow {
   voided: boolean;
 }
 
+/** Por qué una autorización no sirve para entrar ahora, dicho para el guardia. */
+const INVALID_AUTHORIZATION: Record<Exclude<AuthorizationState, 'valid'>, string> = {
+  used: 'Esa invitación ya se usó: valía para un solo ingreso.',
+  revoked: 'Esa invitación fue anulada por quien la creó.',
+  upcoming: 'Esa invitación todavía no está vigente.',
+  expired: 'Esa invitación está vencida.',
+  out_of_schedule: 'Esa autorización no vale en este día y horario.',
+};
+
+interface UsableAuthorization {
+  id: string;
+  category: string;
+  guestDocument: string | null;
+  plate: string | null;
+}
+
 /** Evita que dos puestos registren a la vez sobre la misma persona o el mismo ingreso. */
 const lock = (tx: Tx, key: string) => tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
 
@@ -177,12 +197,27 @@ export class MovementsController {
       const who = await this.identify(tx, input);
       await lock(tx, `${communityId}:${who.personId ?? who.documentNumber ?? who.fullName.toLowerCase()}`);
 
-      // Un vínculo vigente con el lote alcanza para entrar. Sin él, decide el lote.
-      const linkKind = who.personId ? await this.currentLinkKind(tx, who.personId, lot.id) : null;
+      // Una autorización vigente o un vínculo vigente con el lote alcanzan para entrar. Sin
+      // ninguno de los dos, decide el lote.
+      const authorization = input.authorizationId
+        ? await this.usableAuthorization(tx, communityId, input.authorizationId, lot.id)
+        : null;
+      const linkKind = !authorization && who.personId ? await this.currentLinkKind(tx, who.personId, lot.id) : null;
       let category: string;
-      let basis: 'registry' | 'consultation' | 'override';
+      let basis: 'registry' | 'consultation' | 'override' | 'authorization';
       let consultationId: string | null = null;
-      if (linkKind) {
+      const reviewFlags: string[] = [];
+      if (authorization) {
+        category = authorization.category;
+        basis = 'authorization';
+        // Lo que no coincide con lo declarado no frena el ingreso: queda marcado para el supervisor.
+        if (authorization.guestDocument && who.documentNumber && authorization.guestDocument !== who.documentNumber) {
+          reviewFlags.push('document_mismatch');
+        }
+        if (authorization.plate && input.plate && authorization.plate !== input.plate) {
+          reviewFlags.push('plate_mismatch');
+        }
+      } else if (linkKind) {
         category = RESIDENT_KINDS.includes(linkKind) ? 'resident' : linkKind;
         basis = 'registry';
       } else {
@@ -236,8 +271,10 @@ export class MovementsController {
         `with fresh as (select gen_random_uuid() as id)
          insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
                                 category, person_id, full_name, document_number, lot_id, plate, companions, notes,
-                                basis, consultation_id, override_reason, max_stay_minutes)
-         select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17 from fresh
+                                basis, consultation_id, override_reason, max_stay_minutes, authorization_id,
+                                review_flags)
+         select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+           from fresh
          returning id`,
         [
           communityId,
@@ -257,6 +294,8 @@ export class MovementsController {
           consultationId,
           basis === 'override' ? input.override?.reason : null,
           maxStay,
+          authorization?.id ?? null,
+          reviewFlags,
         ],
       );
       const id = rows[0].id;
@@ -273,7 +312,7 @@ export class MovementsController {
         action: 'movement.entry',
         entity: 'movement',
         entityId: id,
-        detail: { lotId: lot.id, category, basis },
+        detail: { lotId: lot.id, category, basis, ...(authorization ? { authorizationId: authorization.id } : {}) },
       });
       return movementById(tx, id);
     });
@@ -496,10 +535,12 @@ export class MovementsController {
           `insert into movements (origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,
                                   method, category, person_id, full_name, document_number, lot_id, plate, companions,
                                   notes, basis, consultation_id, override_reason, max_stay_minutes, entry_origin_id,
+                                  authorization_id, review_flags,
                                   corrects_movement_id, correction_reason, corrected_by_user_id, voided)
            select origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,
                   method, category, person_id, $2, $3, lot_id, $4, $5,
                   $6, basis, consultation_id, override_reason, max_stay_minutes, entry_origin_id,
+                  authorization_id, review_flags,
                   id, $7, $8, $9
              from movements where id = $1
            returning id`,
@@ -552,6 +593,67 @@ export class MovementsController {
     );
     if (!rows[0]) throw new NotFoundException('La persona no existe en este barrio');
     return { personId: input.personId, fullName: rows[0].full_name, documentNumber: rows[0].document_number };
+  }
+
+  /**
+   * Autorización con la que se quiere entrar, si sirve ahora. La fila queda tomada hasta el final
+   * de la operación: dos puestos que leen el mismo QR a la vez no gastan dos veces un solo uso.
+   */
+  private async usableAuthorization(
+    tx: Tx,
+    communityId: string,
+    authorizationId: string,
+    lotId: string,
+  ): Promise<UsableAuthorization> {
+    const { rows } = await tx.query<{
+      id: string;
+      lot_id: string;
+      kind: 'single' | 'range' | 'permanent';
+      category: string;
+      guest_document: string | null;
+      plate: string | null;
+      valid_from: string;
+      valid_until: string | null;
+      weekdays: number[] | null;
+      time_from: string | null;
+      time_until: string | null;
+      max_uses: number | null;
+      revoked: boolean;
+    }>(
+      `select id, lot_id, kind, category, guest_document, plate,
+              to_char(valid_from, 'YYYY-MM-DD') as valid_from, to_char(valid_until, 'YYYY-MM-DD') as valid_until,
+              weekdays, to_char(time_from, 'HH24:MI') as time_from, to_char(time_until, 'HH24:MI') as time_until,
+              max_uses, (revoked_at is not null or not ${hostIsCurrent('a')}) as revoked
+         from authorizations a where id = $1 for update`,
+      [authorizationId],
+    );
+    const a = rows[0];
+    if (!a) throw new NotFoundException('La autorización no existe en este barrio');
+    if (a.lot_id !== lotId) throw new BadRequestException('Esa autorización es para otro lote.');
+    const used = await tx.query<{ n: number }>(
+      `select count(*)::int as n from movements m
+        where m.authorization_id = $1 and m.direction = 'entry' and ${isEffective('m')}`,
+      [authorizationId],
+    );
+    const state = authorizationState(
+      {
+        kind: a.kind,
+        validFrom: a.valid_from,
+        validUntil: a.valid_until,
+        weekdays: a.weekdays,
+        timeFrom: a.time_from,
+        timeUntil: a.time_until,
+        maxUses: a.max_uses,
+        revoked: a.revoked,
+      },
+      used.rows[0].n,
+      new Date(),
+      (await communityRules(tx, communityId)).marginHours,
+    );
+    if (state !== 'valid') {
+      throw new ConflictException({ code: 'authorization_invalid', reason: state, message: INVALID_AUTHORIZATION[state] });
+    }
+    return { id: a.id, category: a.category, guestDocument: a.guest_document, plate: a.plate };
   }
 
   /** Vínculo vigente más fuerte de la persona con el lote, o null si no tiene. */

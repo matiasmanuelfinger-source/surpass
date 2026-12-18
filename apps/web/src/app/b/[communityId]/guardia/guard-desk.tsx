@@ -5,9 +5,27 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { ApiError, api, panel, useSubmit } from '@/lib/client';
-import { CATEGORY_LABEL, KIND_LABEL, formatDocument, formatMinutes, formatTime } from '@/lib/labels';
+import {
+  AUTHORIZATION_CATEGORY_LABEL,
+  AUTHORIZATION_STATE_LABEL,
+  CATEGORY_LABEL,
+  KIND_LABEL,
+  describeValidity,
+  formatDocument,
+  formatMinutes,
+  formatTime,
+} from '@/lib/labels';
 import { useLive } from '@/lib/live';
-import type { InsideEntry, LookupPerson, LookupResult, Movement, MovementList, Shift, ShiftSummary } from '@/lib/types';
+import type {
+  InsideEntry,
+  LookupAuthorization,
+  LookupPerson,
+  LookupResult,
+  Movement,
+  MovementList,
+  Shift,
+  ShiftSummary,
+} from '@/lib/types';
 import { EntryDraft, EntryForm } from './entry-form';
 import { LATEST_SHOWN } from './settings';
 
@@ -18,8 +36,20 @@ const blankDraft = (over: Partial<EntryDraft> = {}): EntryDraft => ({
   lot: null,
   plate: '',
   method: 'manual',
+  authorization: null,
   ...over,
 });
+
+/** Ficha de quien entra con una invitación: sus datos salen de lo que cargó el lote o el invitado. */
+const authorizationDraft = (authorization: LookupAuthorization, over: Partial<EntryDraft> = {}): EntryDraft =>
+  blankDraft({
+    fullName: authorization.guestName,
+    documentNumber: authorization.guestDocument ?? '',
+    lot: { lotId: authorization.lotId, code: authorization.lotCode },
+    plate: authorization.plate ?? '',
+    authorization,
+    ...over,
+  });
 
 /** Mesa de trabajo del guardia: buscar, registrar el ingreso o la salida y ver quién está adentro. */
 export function GuardDesk({
@@ -86,8 +116,15 @@ export function GuardDesk({
       guard(async () => {
         const found = await api<LookupResult>('POST', `${base}/guard/lookup`, { query: text });
         setSearched(text);
-        // Una lectura de DNI va directo a la ficha: es una sola persona y no hay nada que elegir.
-        if (found.scan && found.inside.length === 0) {
+        // Un QR vigente va directo a la ficha: la invitación ya dice quién es y a qué lote va.
+        if (found.qr === 'ok' && found.inside.length === 0 && found.authorizations[0]?.state === 'valid') {
+          setDraft(authorizationDraft(found.authorizations[0], { method: 'qr' }));
+          setResult(null);
+          return;
+        }
+        // Una lectura de DNI va directo a la ficha: es una sola persona y no hay nada que elegir,
+        // salvo que tenga una invitación a su nombre.
+        if (found.scan && found.inside.length === 0 && found.authorizations.length === 0) {
           const person = found.persons.length === 1 ? found.persons[0] : null;
           setDraft(
             blankDraft({
@@ -166,6 +203,12 @@ export function GuardDesk({
   }
 
   const plateFromSearch = result?.vehicles.length === 1 ? result.vehicles[0].plate : '';
+  /** Quien entra con una invitación: si pasó el DNI por el lector, valen los datos leídos. */
+  const fromAuthorization = (authorization: LookupAuthorization) =>
+    authorizationDraft(
+      authorization,
+      result?.scan ? { fullName: result.scan.fullName, documentNumber: result.scan.documentNumber, method: 'dni_scan' } : {},
+    );
   const scannedOrTyped = (): Partial<EntryDraft> => {
     if (result?.scan) return { fullName: result.scan.fullName, documentNumber: result.scan.documentNumber, method: 'dni_scan' };
     const digits = searched.replace(/[\s.]/g, '');
@@ -196,7 +239,7 @@ export function GuardDesk({
 
           {draft ? (
             <EntryForm
-              key={`${draft.person?.personId ?? draft.documentNumber}-${draft.lot?.lotId ?? ''}`}
+              key={`${draft.authorization?.authorizationId ?? draft.person?.personId ?? draft.documentNumber}-${draft.lot?.lotId ?? ''}`}
               communityId={communityId}
               draft={draft}
               canOverride={canOverride}
@@ -220,7 +263,7 @@ export function GuardDesk({
                     ref={input}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Nombre, DNI, patente o lote"
+                    placeholder="Nombre, DNI, patente, lote o código QR"
                     autoComplete="off"
                     spellCheck={false}
                     maxLength={500}
@@ -229,7 +272,7 @@ export function GuardDesk({
                     Buscar
                   </button>
                 </div>
-                <small>Pasá el DNI por el lector, o escribí y apretá Enter.</small>
+                <small>Pasá el DNI o el QR de la invitación por el lector, o escribí y apretá Enter.</small>
               </form>
               <ErrorNote message={search.error} />
 
@@ -239,6 +282,7 @@ export function GuardDesk({
                   searched={searched}
                   pending={action.pending}
                   onEntry={(person, lot) => setDraft(blankDraft({ person, lot, plate: plateFromSearch }))}
+                  onAuthorizedEntry={(authorization) => setDraft(fromAuthorization(authorization))}
                   onExitEntry={(entryId, who) => registerExit({ entryId }, who)}
                   onResidentExit={(person, lotId) =>
                     registerExit({ personId: person.personId, lotId, plate: plateFromSearch }, person.fullName)
@@ -331,6 +375,7 @@ function Results({
   searched,
   pending,
   onEntry,
+  onAuthorizedEntry,
   onExitEntry,
   onResidentExit,
   onVisit,
@@ -339,13 +384,30 @@ function Results({
   searched: string;
   pending: boolean;
   onEntry: (person: LookupPerson, lot: { lotId: string; code: string } | null) => void;
+  onAuthorizedEntry: (authorization: LookupAuthorization) => void;
   onExitEntry: (entryId: string, who: string) => void;
   onResidentExit: (person: LookupPerson, lotId: string) => void;
   onVisit: (lot: { lotId: string; code: string } | null) => void;
 }) {
-  const nothing = result.inside.length === 0 && result.persons.length === 0 && result.lots.length === 0;
+  const nothing =
+    result.qr === null &&
+    result.inside.length === 0 &&
+    result.persons.length === 0 &&
+    result.lots.length === 0 &&
+    result.authorizations.length === 0;
   return (
     <div className="resultados" aria-live="polite">
+      {result.qr === 'invalid' && (
+        <p className="aviso error" role="alert">
+          Ese código no es una invitación de SurPass o está dañado. Pedile al invitado que abra de nuevo su enlace, o
+          buscalo por nombre.
+        </p>
+      )}
+      {result.qr === 'other_community' && (
+        <p className="aviso error" role="alert">
+          Ese código es de una invitación para otro barrio. Acá no sirve.
+        </p>
+      )}
       {nothing && (
         <p className="apagado">
           No hay nadie en el padrón ni adentro que coincida con <strong>{searched.slice(0, 40)}</strong>.
@@ -373,6 +435,38 @@ function Results({
           </button>
         </article>
       ))}
+
+      {result.authorizations.map((authorization) => {
+        const valid = authorization.state === 'valid';
+        return (
+          <article key={authorization.authorizationId} className={`resultado ${valid ? 'autorizado' : 'a-consultar'}`}>
+            <div>
+              <h3>{authorization.guestName}</h3>
+              <p>
+                {authorization.guestDocument && <>DNI {formatDocument(authorization.guestDocument)} · </>}
+                {AUTHORIZATION_CATEGORY_LABEL[authorization.category]} con invitación de {authorization.invitedBy} · Lote{' '}
+                {authorization.lotCode}
+              </p>
+              <p>{describeValidity(authorization)}</p>
+              {!valid && <p className="etiqueta roja">{AUTHORIZATION_STATE_LABEL[authorization.state]}: no sirve para entrar ahora</p>}
+              {authorization.inside && (
+                <p className="etiqueta dorada">Figura adentro desde las {formatTime(authorization.inside.since)}</p>
+              )}
+              {authorization.plate && <span className="patente">{authorization.plate}</span>}
+            </div>
+            {valid && (
+              <button
+                type="button"
+                className="boton dorado"
+                aria-label={`Registrar ingreso de ${authorization.guestName} con su invitación`}
+                onClick={() => onAuthorizedEntry(authorization)}
+              >
+                Registrar ingreso
+              </button>
+            )}
+          </article>
+        );
+      })}
 
       {result.persons.map((person) => {
         const current = person.links.filter((l) => l.current);

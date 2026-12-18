@@ -5,6 +5,9 @@ import { AuthController } from './auth/auth.controller';
 import { AuthGuard } from './auth/auth.guard';
 import { UsersRepository } from './auth/users.repository';
 import { AccessService } from './authz/access.service';
+import { CredentialCodes } from './authorizations/credential-codes';
+import { PortalController } from './authorizations/portal.controller';
+import { PublicInvitationsController } from './authorizations/public-invitations.controller';
 import { APP_CONFIG, AppConfig } from './config';
 import { Database } from './db/database';
 import { LookupController } from './guard/lookup.controller';
@@ -33,11 +36,15 @@ export class AppModule implements OnModuleDestroy {
         ShiftsController,
         LookupController,
         MovementsController,
+        PortalController,
+        PublicInvitationsController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         { provide: Database, useFactory: () => new Database(new Pool({ connectionString: config.databaseUrl })) },
         { provide: APP_GUARD, useClass: AuthGuard },
+        // Las claves del QR y de los enlaces de invitación se derivan del secreto del servidor.
+        { provide: CredentialCodes, useFactory: () => new CredentialCodes(config.jwtSecret) },
         UsersRepository,
         AccessService,
       ],

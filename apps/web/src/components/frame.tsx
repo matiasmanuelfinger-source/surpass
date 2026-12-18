@@ -19,6 +19,8 @@ export function Frame({
   const links = community
     ? [
         can.guardPost(community.actions) && { href: `/b/${community.id}/guardia`, label: 'Puesto de guardia' },
+        can.invite(community.actions) && { href: `/b/${community.id}/invitaciones`, label: 'Invitaciones' },
+        can.viewOwnLot(community.actions) && { href: `/b/${community.id}/mi-lote`, label: 'Movimientos de mi lote' },
         can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },
         can.readRegistry(community.actions) && { href: `/b/${community.id}/padron`, label: 'Padrón' },
         can.manageUsers(community.actions) && { href: `/b/${community.id}/usuarios`, label: 'Usuarios' },

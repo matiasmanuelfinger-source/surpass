@@ -231,9 +231,11 @@ describe('padrón de un barrio', () => {
           personId,
           fullName: 'Persona de Prueba',
           documentNumber: expect.any(String),
+          email: null,
           kind: 'owner',
           validFrom: null,
           validUntil: null,
+          portal: { eligible: true, state: 'none', userId: null },
         },
       ]);
       expect(detail.body.vehicles).toEqual([]);

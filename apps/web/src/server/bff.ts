@@ -103,6 +103,16 @@ export async function handleActivate(req: Request, config: BffConfig): Promise<R
   return result instanceof Response ? result : json(result.status, result.body);
 }
 
+/**
+ * Datos que completa un invitado desde su enlace, sin cuenta. Va a la ruta pública de esa
+ * invitación y nunca lleva la sesión de quien tenga el panel abierto en ese navegador.
+ */
+export async function handleGuestUpdate(req: Request, token: string, config: BffConfig): Promise<Response> {
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(token)) return json(404, { message: 'La invitación no existe.' });
+  const result = await forwardPublic(req, `/public/invitations/${token}/guest`, config);
+  return result instanceof Response ? result : json(result.status, result.body);
+}
+
 /** Reenvía un pedido del panel a la API con el token de la sesión. */
 export async function handleProxy(req: Request, path: string[], config: BffConfig): Promise<Response> {
   if (!PROXY_ROOTS.includes(path[0]) || path.some((segment) => segment === '' || segment === '.' || segment === '..')) {

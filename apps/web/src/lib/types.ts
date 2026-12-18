@@ -49,6 +49,9 @@ export interface Resident {
   kind: LinkKind;
   validFrom: string | null;
   validUntil: string | null;
+  email: string | null;
+  /** Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta. */
+  portal: { eligible: boolean; state: 'none' | 'pending' | 'active'; userId: string | null };
 }
 export interface Vehicle {
   id: string;
@@ -141,7 +144,7 @@ export interface Movement {
   direction: 'entry' | 'exit';
   occurredAt: string;
   category: MovementCategory;
-  method: 'manual' | 'dni_scan' | 'regularization';
+  method: 'manual' | 'dni_scan' | 'regularization' | 'qr';
   personId: string | null;
   fullName: string;
   documentNumber: string | null;
@@ -150,8 +153,13 @@ export interface Movement {
   plate: string | null;
   companions: number;
   notes: string | null;
-  basis: 'registry' | 'consultation' | 'override' | null;
+  basis: 'registry' | 'consultation' | 'override' | 'authorization' | null;
   approvedBy: string | null;
+  authorizationId: string | null;
+  /** Residente que creó la invitación o la autorización con la que entró. */
+  invitedBy: string | null;
+  /** Lo que no coincidió con la invitación y queda para que lo mire el supervisor. */
+  reviewFlags: ('document_mismatch' | 'plate_mismatch')[];
   overrideReason: string | null;
   maxStayMinutes: number | null;
   entryId: string | null;
@@ -225,10 +233,107 @@ export interface LookupResult {
     lotCode: string;
     since: string;
   }[];
+  /** Resultado de leer un QR: null si lo buscado no era un código. */
+  qr: 'ok' | 'invalid' | 'other_community' | null;
+  authorizations: LookupAuthorization[];
 }
 export interface GuardLot {
   lotId: string;
   code: string;
   block: string | null;
   residents: { personId: string; fullName: string; kind: LinkKind; phone: string | null; canApprove: boolean }[];
+}
+
+// ---- Invitaciones y autorizaciones ----
+
+export type AuthorizationKind = 'single' | 'range' | 'permanent';
+export type AuthorizationCategory = 'visit' | 'delivery' | 'service' | 'employee' | 'provider';
+export type AuthorizationState = 'valid' | 'upcoming' | 'out_of_schedule' | 'expired' | 'used' | 'revoked';
+
+interface AuthorizationTerms {
+  kind: AuthorizationKind;
+  category: AuthorizationCategory;
+  guestName: string;
+  plate: string | null;
+  companions: number;
+  validFrom: string;
+  validUntil: string | null;
+  weekdays: number[] | null;
+  timeFrom: string | null;
+  timeUntil: string | null;
+  state: AuthorizationState;
+}
+
+/** Autorización como la ve el residente en su portal. */
+export interface Authorization extends AuthorizationTerms {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  guestDocument: string | null;
+  notes: string | null;
+  createdByName: string;
+  createdAt: string;
+  revokedAt: string | null;
+  uses: number;
+  lastEntryAt: string | null;
+  insideSince: string | null;
+  /** Parte final del enlace que se le comparte al invitado. */
+  link: string;
+  canRevoke: boolean;
+}
+
+/** Autorización como la ve la guardia al buscar. */
+export interface LookupAuthorization extends AuthorizationTerms {
+  authorizationId: string;
+  lotId: string;
+  lotCode: string;
+  guestDocument: string | null;
+  notes: string | null;
+  invitedBy: string;
+  inside: { entryId: string; since: string } | null;
+}
+
+/** Lo que ve el invitado al abrir su enlace. */
+export interface PublicInvitation extends AuthorizationTerms {
+  communityName: string;
+  lotCode: string;
+  hostName: string;
+  hasDocument: boolean;
+  documentHint: string | null;
+  /** Texto del código QR, cuando ya se puede mostrar. */
+  qr: string | null;
+}
+
+export interface PortalLot {
+  lotId: string;
+  code: string;
+  block: string | null;
+  kind: LinkKind;
+  canAuthorizePermanent: boolean;
+}
+/** Reglas del barrio con las que el portal arma el formulario de invitación. */
+export interface PortalRules {
+  /** Hoy en Argentina, AAAA-MM-DD. */
+  today: string;
+  maxDaysAhead: number;
+  maxRangeDays: number;
+  categories: Record<AuthorizationKind, AuthorizationCategory[]>;
+}
+export interface Portal {
+  person: { id: string; fullName: string } | null;
+  lots: PortalLot[];
+  rules: PortalRules;
+}
+
+export interface LotMovement {
+  id: string;
+  direction: 'entry' | 'exit';
+  occurredAt: string;
+  category: MovementCategory;
+  fullName: string;
+  plate: string | null;
+  companions: number;
+  gateName: string;
+  basis: 'registry' | 'consultation' | 'override' | 'authorization' | null;
+  authorizedBy: string | null;
 }

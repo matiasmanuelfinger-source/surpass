@@ -1,7 +1,8 @@
 import { Tx } from '../db/database';
 
 export interface AuditEntry {
-  actorUserId: string;
+  /** Usuario que hizo el cambio; null cuando lo hace alguien sin cuenta, como un invitado con su enlace. */
+  actorUserId: string | null;
   /** Barrio al que pertenece el hecho; null para acciones de plataforma. */
   communityId: string | null;
   action: string;
