@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { ZodType } from 'zod';
+import { ZodTypeAny, z } from 'zod';
 
 /** Valida el cuerpo de un pedido; si no cumple, responde 400 con el detalle por campo. */
-export function parseBody<T>(schema: ZodType<T>, body: unknown): T {
+export function parseBody<S extends ZodTypeAny>(schema: S, body: unknown): z.output<S> {
   const result = schema.safeParse(body);
   if (!result.success) {
     throw new BadRequestException({

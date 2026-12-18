@@ -29,6 +29,11 @@ export class AccessService {
     return granted;
   }
 
+  /** ¿El usuario tiene la acción sobre el barrio? No lanza error: sirve para permisos que suman a otro. */
+  async has(user: AuthUser, action: Action, communityId: string): Promise<boolean> {
+    return can(user.assignments, action, await this.target(communityId));
+  }
+
   async assert(user: AuthUser, action: Action, communityId: string): Promise<void> {
     await this.assertAny(user, [action], communityId);
   }

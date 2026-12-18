@@ -18,22 +18,15 @@ import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
 import { Action } from '../authz/permissions';
+import { documentNumber, optionalText, plate } from '../common/fields';
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { normalizeDocumentNumber, normalizePlate } from './normalize';
+import { normalizeDocumentNumber } from './normalize';
 
 /** Quién puede consultar el padrón: administración y la guardia, que lo necesita para identificar. */
 const READ: Action[] = ['registry.manage', 'movements.view_all', 'movements.register'];
 const WRITE: Action = 'registry.manage';
 
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .transform((v) => (v === '' ? null : v))
-    .nullish()
-    .transform((v) => v ?? null);
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha con formato AAAA-MM-DD');
 const lotStatus = z.enum(['occupied', 'vacant', 'under_construction']);
 
@@ -51,11 +44,6 @@ const updateLotSchema = z
     notes: optionalText(500),
   })
   .partial();
-
-const documentNumber = z
-  .string()
-  .transform(normalizeDocumentNumber)
-  .refine((v) => /^[0-9A-Z]{5,15}$/.test(v), 'Documento inválido');
 
 const createPersonSchema = z.object({
   fullName: z.string().trim().min(1).max(120),
@@ -83,10 +71,7 @@ const addResidentSchema = z
 
 const createVehicleSchema = z
   .object({
-    plate: z
-      .string()
-      .transform(normalizePlate)
-      .refine((v) => /^[A-Z0-9]{5,8}$/.test(v), 'Patente inválida'),
+    plate,
     lotId: z.string().uuid().nullish().transform((v) => v ?? null),
     personId: z.string().uuid().nullish().transform((v) => v ?? null),
     brand: optionalText(40),

@@ -1,0 +1,149 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { z } from 'zod';
+import { AuthUser, CurrentUser } from '../auth/current-user';
+import { AccessService } from '../authz/access.service';
+import { parseBody } from '../common/http';
+import { Database } from '../db/database';
+import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
+import { parseDniScan } from './dni-scan';
+import { RESIDENT_KINDS, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
+
+/** Una lectura de DNI del formato anterior ronda los 200 caracteres. */
+const lookupSchema = z.object({ query: z.string().trim().min(1).max(500) });
+
+/** Desde cuántos caracteres se busca por comienzo de documento o de patente. */
+const MIN_DOCUMENT_PREFIX = 4;
+const MIN_PLATE_PREFIX = 3;
+
+/**
+ * Búsqueda del puesto de guardia: un solo texto que puede ser la lectura de un DNI, un nombre,
+ * un documento, una patente o un lote. Va por POST para que lo leído del DNI no quede en la
+ * dirección del pedido.
+ */
+@Controller('communities/:communityId/guard')
+export class LookupController {
+  constructor(
+    private readonly db: Database,
+    private readonly access: AccessService,
+  ) {}
+
+  /** Puestos que el guardia puede tomar, con quién está de turno en cada uno. */
+  @Get('posts')
+  async posts(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'movements.register', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query(
+        `select p.id, p.name, g.name as "gateName",
+                coalesce(
+                  (select json_agg(u.full_name order by s.started_at)
+                     from shifts s join users u on u.id = s.user_id
+                    where s.guard_post_id = p.id and s.ended_at is null),
+                  '[]'::json) as "onDuty"
+           from guard_posts p join gates g on g.id = p.gate_id
+          order by g.name, p.name`,
+      );
+      return rows;
+    });
+  }
+
+  @Post('lookup')
+  @HttpCode(200)
+  async lookup(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'movements.register', communityId);
+    const { query } = parseBody(lookupSchema, body);
+    const scan = parseDniScan(query);
+
+    // Con una lectura de DNI solo vale el documento exacto. Con texto libre se prueba todo.
+    const asDocument = normalizeDocumentNumber(query);
+    const asPlate = normalizePlate(query);
+    const name = scan ? '' : query;
+    const documentPrefix = scan
+      ? ''
+      : /^[0-9A-Z]+$/.test(asDocument) && /[0-9]/.test(asDocument) && asDocument.length >= MIN_DOCUMENT_PREFIX
+        ? asDocument
+        : '';
+    const exactDocument = scan ? scan.documentNumber : '';
+    const platePrefix = !scan && /^[A-Z0-9]+$/.test(asPlate) && asPlate.length >= MIN_PLATE_PREFIX ? asPlate : '';
+
+    return this.db.withCommunity(communityId, async (tx) => {
+      const vehicles = await tx.query<{ personId: string | null }>(
+        `select v.plate, v.brand, v.model, v.color, v.lot_id as "lotId", l.code as "lotCode", v.person_id as "personId"
+           from vehicles v left join lots l on l.id = v.lot_id
+          where $1 <> '' and v.plate like $1 || '%'
+          order by v.plate limit 10`,
+        [platePrefix],
+      );
+      const vehicleOwners = vehicles.rows.map((v) => v.personId).filter((id) => id !== null);
+
+      const persons = await tx.query(
+        `select p.id as "personId", p.full_name as "fullName", p.document_number as "documentNumber",
+                coalesce(
+                  (select json_agg(json_build_object('lotId', l.id, 'lotCode', l.code, 'kind', k.kind,
+                                                     'current', ${linkIsCurrent('k')})
+                                   order by l.code, ${orderByKind('k')})
+                     from lot_links k join lots l on l.id = k.lot_id
+                    where k.person_id = p.id),
+                  '[]'::json) as links,
+                (select json_build_object('entryId', m.id, 'since', m.occurred_at, 'lotCode', l.code)
+                   from movements m join lots l on l.id = m.lot_id
+                  where m.person_id = p.id and ${isOpenStay('m')}
+                  order by m.occurred_at desc limit 1) as inside
+           from persons p
+          where ($1 <> '' and position(search_text($1) in search_text(p.full_name)) > 0)
+             or ($2 <> '' and p.document_number like $2 || '%')
+             or ($3 <> '' and p.document_number = $3)
+             or p.id = any($4::uuid[])
+          order by lower(p.full_name), p.id limit 20`,
+        [name, documentPrefix, exactDocument, vehicleOwners],
+      );
+
+      const lots = await tx.query(
+        `select id as "lotId", code, block from lots
+          where $1 <> '' and search_text(code) like search_text($1) || '%'
+          order by (search_text(code) = search_text($1)) desc, code limit 10`,
+        [name],
+      );
+
+      const inside = await tx.query(
+        `select m.id as "entryId", m.full_name as "fullName", m.document_number as "documentNumber", m.plate,
+                m.category, l.code as "lotCode", m.occurred_at as since
+           from movements m join lots l on l.id = m.lot_id
+          where ${isOpenStay('m')}
+            and (   ($1 <> '' and position(search_text($1) in search_text(m.full_name)) > 0)
+                 or ($2 <> '' and m.document_number like $2 || '%')
+                 or ($3 <> '' and m.document_number = $3)
+                 or ($4 <> '' and m.plate like $4 || '%'))
+          order by m.occurred_at limit 20`,
+        [name, documentPrefix, exactDocument, platePrefix],
+      );
+
+      return { scan, persons: persons.rows, vehicles: vehicles.rows, lots: lots.rows, inside: inside.rows };
+    });
+  }
+
+  /** Ficha del lote para el guardia: a quién llamar y quién puede autorizar una visita. */
+  @Get('lots/:lotId')
+  async lot(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('lotId', ParseUUIDPipe) lotId: string,
+  ) {
+    await this.access.assert(user, 'movements.register', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const lot = await requireLot(tx, lotId);
+      const residents = await tx.query(
+        `select p.id as "personId", p.full_name as "fullName", k.kind, p.phone,
+                k.kind = any($2::text[]) as "canApprove"
+           from lot_links k join persons p on p.id = k.person_id
+          where k.lot_id = $1 and ${linkIsCurrent('k')}
+          order by ${orderByKind('k')}, lower(p.full_name), k.id`,
+        [lotId, RESIDENT_KINDS],
+      );
+      return { lotId: lot.id, code: lot.code, block: lot.block, residents: residents.rows };
+    });
+  }
+}
