@@ -9,25 +9,37 @@ interface UserRow {
   full_name: string;
   password_hash: string | null;
   is_active: boolean;
+  session_version: number;
 }
 
 @Injectable()
 export class UsersRepository {
   constructor(private readonly db: Database) {}
 
-  async findCredentialsByEmail(email: string): Promise<{ id: string; passwordHash: string | null; isActive: boolean } | null> {
+  async findCredentialsByEmail(
+    email: string,
+  ): Promise<{ id: string; passwordHash: string | null; isActive: boolean; sessionVersion: number } | null> {
     const { rows } = await this.db.query<UserRow>(
-      'select id, password_hash, is_active from users where lower(email) = lower($1)',
+      'select id, password_hash, is_active, session_version from users where lower(email) = lower($1)',
       [email],
     );
-    return rows[0] ? { id: rows[0].id, passwordHash: rows[0].password_hash, isActive: rows[0].is_active } : null;
+    if (!rows[0]) return null;
+    return {
+      id: rows[0].id,
+      passwordHash: rows[0].password_hash,
+      isActive: rows[0].is_active,
+      sessionVersion: rows[0].session_version,
+    };
   }
 
-  /** Usuario activo con sus asignaciones de rol, o null si no existe o está desactivado. */
-  async findActiveWithAssignments(userId: string): Promise<AuthUser | null> {
+  /**
+   * Usuario activo con sus asignaciones de rol, o null si no existe, está desactivado o la sesión
+   * es de una versión anterior (la persona cambió su contraseña después de abrirla).
+   */
+  async findActiveWithAssignments(userId: string, sessionVersion: number): Promise<AuthUser | null> {
     const { rows } = await this.db.query<UserRow>(
-      'select id, email, full_name from users where id = $1 and is_active',
-      [userId],
+      'select id, email, full_name from users where id = $1 and is_active and session_version = $2',
+      [userId, sessionVersion],
     );
     if (!rows[0]) return null;
     const assignments = await this.db.query<{

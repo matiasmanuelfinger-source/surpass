@@ -11,7 +11,7 @@ import { UsersRepository } from './users.repository';
  * Exige un token válido en toda ruta que no esté marcada como pública.
  * El usuario y sus roles se leen de la base en cada pedido: desactivar a alguien o quitarle
  * un rol tiene efecto inmediato, sin esperar a que venza su token. Lo mismo al salir: la sesión
- * cerrada deja de servir en el acto.
+ * cerrada deja de servir en el acto, y las abiertas antes de un cambio de contraseña también.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -31,7 +31,7 @@ export class AuthGuard implements CanActivate {
     const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : null;
     const session = token ? verifyAccessToken(token, this.config.jwtSecret) : null;
     const open = session !== null && !(await isRevoked(this.db, session.tokenId));
-    const user = open ? await this.users.findActiveWithAssignments(session.userId) : null;
+    const user = open ? await this.users.findActiveWithAssignments(session.userId, session.version) : null;
     if (!user) throw new UnauthorizedException('Sesión inválida o vencida');
     req.user = user;
     req.session = session;

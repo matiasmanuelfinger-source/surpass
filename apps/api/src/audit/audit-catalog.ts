@@ -50,6 +50,8 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'member.activation_link': { area: 'users', label: 'Generó un enlace de activación' },
   'member.portal_access': { area: 'users', label: 'Le dio acceso al portal a un residente' },
   'account.activate': { area: 'users', label: 'Activó su cuenta' },
+  'member.password_reset_link': { area: 'users', label: 'Generó un enlace para cambiar una contraseña' },
+  'account.password_reset': { area: 'users', label: 'Cambió su contraseña con un enlace' },
 
   'authorization.create': { area: 'invitations', label: 'Creó una invitación' },
   'authorization.revoke': { area: 'invitations', label: 'Anuló una invitación' },
