@@ -93,8 +93,43 @@ guardia con el puesto tomado.
 suena nada: eso llega con la app, en la segunda parte de esta entrega. Mientras tanto, pasada la
 cuenta regresiva el guardia llama por teléfono.
 
-**La espera antes de llamar** es de 60 segundos. Si para tu barrio conviene otra, avisanos y la
-cambiamos.
+**La espera antes de llamar** es de 60 segundos. Desde la entrega 6 la cambia la administración
+en **Reglas de acceso**.
+
+## Probar el libro de novedades, los comunicados y los reportes (entrega 6)
+
+**Libro de novedades y traspaso de turno.** Hacen falta dos guardias.
+
+1. Con el primer guardia tomá un puesto y entrá a **Libro de novedades**. Escribí una novedad,
+   elegí el tipo (por ejemplo **Incidente**) y sumale una foto.
+2. Volvé al puesto y tocá **Cerrar turno**. Escribí la nota para quien sigue y confirmá.
+3. Entrá con el segundo guardia y tomá el mismo puesto. Antes de empezar aparece **Traspaso de
+   turno** con la nota y las novedades del turno anterior. Tocá **Recibí el turno y leí las
+   novedades**.
+4. Con la cuenta de la administración, entrá a **Libro de novedades**: se ve el libro de todos los
+   puestos, con filtros, y quién recibió cada nota.
+
+**Comunicados.** Hace falta un residente con su portal.
+
+1. Con la administración, entrá a **Comunicados**, escribí uno y publicalo. Probá también
+   programar otro para más tarde.
+2. Con la cuenta del residente aparece el aviso de que tiene un comunicado sin leer. Al
+   abrirlo queda como leído.
+3. De vuelta en la administración, tocá **Ver quién lo leyó** para ver quién sí y quién falta.
+   Probá **Retirar**: el residente deja de verlo.
+
+**Reportes, auditoría y reglas de acceso.** Con la cuenta de la administración.
+
+1. **Reportes:** buscá los movimientos por fechas, lote, persona, patente o guardia y tocá
+   **Descargar planilla**. El archivo se abre con Excel.
+2. **Auditoría:** se ve quién hizo cada cosa y cuándo, incluida la descarga que acabás de hacer.
+   Probá filtrar por área y por persona.
+3. **Reglas de acceso:** cambiá, por ejemplo, la espera antes de llamar por teléfono y guardá.
+   Rige desde ese momento.
+
+**Seguridad del ingreso.** Con cinco contraseñas mal seguidas, ese correo no puede ingresar
+durante 15 minutos, aunque después escriba la correcta. Y **Salir** ahora cierra la sesión del
+todo. Al actualizar a esta entrega, todos tienen que ingresar de nuevo una vez.
 
 ## Actualizar a una entrega nueva
 

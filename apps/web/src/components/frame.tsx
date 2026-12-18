@@ -4,6 +4,7 @@ import type { Community, Me } from '@/lib/types';
 import { Mark } from './brand';
 import { LogoutButton, NavLinks } from './frame-client';
 import { PendingConsultations } from './pending-consultations';
+import { UnreadAnnouncements } from './unread-announcements';
 
 /** Marco de todas las pantallas con sesión: marca, barrio en uso, secciones y usuario. */
 export function Frame({
@@ -23,9 +24,14 @@ export function Frame({
         can.invite(community.actions) && { href: `/b/${community.id}/invitaciones`, label: 'Invitaciones' },
         can.viewOwnLot(community.actions) && { href: `/b/${community.id}/mi-lote`, label: 'Movimientos de mi lote' },
         can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },
+        can.logbook(community.actions) && { href: `/b/${community.id}/novedades`, label: 'Libro de novedades' },
+        can.announcements(community.actions) && { href: `/b/${community.id}/comunicados`, label: 'Comunicados' },
+        can.reports(community.actions) && { href: `/b/${community.id}/reportes`, label: 'Reportes' },
         can.readRegistry(community.actions) && { href: `/b/${community.id}/padron`, label: 'Padrón' },
         can.manageUsers(community.actions) && { href: `/b/${community.id}/usuarios`, label: 'Usuarios' },
         can.configure(community.actions) && { href: `/b/${community.id}/accesos`, label: 'Accesos y puestos' },
+        can.configure(community.actions) && { href: `/b/${community.id}/reglas`, label: 'Reglas de acceso' },
+        can.audit(community.actions) && { href: `/b/${community.id}/auditoria`, label: 'Auditoría' },
       ].filter((link): link is { href: string; label: string } => Boolean(link))
     : [];
   return (
@@ -50,6 +56,7 @@ export function Frame({
       </aside>
       <main className="contenido">
         {community && can.respondConsultations(community.actions) && <PendingConsultations communityId={community.id} />}
+        {community && can.readAnnouncements(community.actions) && <UnreadAnnouncements communityId={community.id} />}
         {children}
       </main>
     </div>

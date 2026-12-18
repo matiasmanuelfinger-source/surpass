@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ErrorNote } from '@/components/ui';
 import { ApiError, api, panel, useSubmit } from '@/lib/client';
 import {
   AUTHORIZATION_CATEGORY_LABEL,
@@ -18,6 +18,7 @@ import {
 import { useLive } from '@/lib/live';
 import type {
   ConsultationRequest,
+  Handover,
   InsideEntry,
   LookupAuthorization,
   LookupPerson,
@@ -27,6 +28,7 @@ import type {
   Shift,
   ShiftSummary,
 } from '@/lib/types';
+import { LogbookItem } from '../novedades/logbook-view';
 import { EntryDraft, EntryForm } from './entry-form';
 import { LATEST_SHOWN } from './settings';
 
@@ -78,6 +80,7 @@ export function GuardDesk({
   initialInside,
   initialList,
   initialConsultations,
+  initialHandover,
   canOverride,
 }: {
   communityId: string;
@@ -85,6 +88,7 @@ export function GuardDesk({
   initialInside: InsideEntry[];
   initialList: MovementList;
   initialConsultations: ConsultationRequest[];
+  initialHandover: Handover;
   canOverride: boolean;
 }) {
   const router = useRouter();
@@ -95,6 +99,10 @@ export function GuardDesk({
   const [draft, setDraft] = useState<EntryDraft | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [summary, setSummary] = useState<ShiftSummary | null>(null);
+  const [handover, setHandover] = useState(initialHandover);
+  /** Al cerrar el turno se abre un panel para dejarle una nota al que sigue. */
+  const [closing, setClosing] = useState(false);
+  const [handoverNote, setHandoverNote] = useState('');
   const search = useSubmit();
   const action = useSubmit();
   const input = useRef<HTMLInputElement>(null);
@@ -176,9 +184,17 @@ export function GuardDesk({
 
   const closeShift = () =>
     action.run(async () => {
-      const done = await api<Shift & { summary: ShiftSummary }>('POST', `${base}/shifts/current/close`);
+      const done = await api<Shift & { summary: ShiftSummary }>('POST', `${base}/shifts/current/close`, { handoverNote });
       setSummary(done.summary);
     });
+
+  const receiveShift = () =>
+    action.run(() =>
+      guard(async () => {
+        setHandover(await api<Handover>('POST', `${base}/shifts/current/handover/read`));
+        setNotice('Quedó constancia de que recibiste el turno y leíste sus novedades.');
+      }),
+    );
 
   async function logout() {
     await panel('DELETE', '/api/session').catch(() => undefined);
@@ -212,6 +228,10 @@ export function GuardDesk({
           <div>
             <dt>Quedan adentro</dt>
             <dd>{summary.inside}</dd>
+          </div>
+          <div>
+            <dt>Novedades en el libro</dt>
+            <dd>{summary.logbookEntries}</dd>
           </div>
         </dl>
         <div className="acciones" style={{ marginTop: '1.5rem' }}>
@@ -249,8 +269,43 @@ export function GuardDesk({
             {shift.gateName} · turno desde las {formatTime(shift.startedAt)}
           </span>
         </div>
-        <ConfirmButton label="Cerrar turno" confirmLabel="Sí, cerrar el turno" onConfirm={closeShift} disabled={action.pending} />
+        <div className="acciones">
+          <Link href={`/b/${communityId}/novedades`} className="boton chico secundario">
+            Libro de novedades
+          </Link>
+          {!closing && (
+            <button type="button" className="boton chico secundario" onClick={() => setClosing(true)} disabled={action.pending}>
+              Cerrar turno
+            </button>
+          )}
+        </div>
       </header>
+
+      {closing && (
+        <section className="cierre" aria-labelledby="cierre-titulo">
+          <h2 id="cierre-titulo">Cerrar el turno</h2>
+          <div className="campo">
+            <label htmlFor="nota-de-traspaso">Nota para el turno que sigue (opcional)</label>
+            <textarea
+              id="nota-de-traspaso"
+              rows={3}
+              value={handoverNote}
+              onChange={(e) => setHandoverNote(e.target.value)}
+              maxLength={2000}
+              placeholder="Lo que tiene que saber quien toma el puesto: pendientes, avisos, cosas que no funcionan."
+            />
+            <small>Queda en el libro de novedades. Quien tome el puesto la ve antes de empezar.</small>
+          </div>
+          <div className="acciones">
+            <button type="button" className="boton peligro" onClick={closeShift} disabled={action.pending}>
+              Sí, cerrar el turno
+            </button>
+            <button type="button" className="boton secundario" onClick={() => setClosing(false)}>
+              Cancelar
+            </button>
+          </div>
+        </section>
+      )}
 
       <div className="puesto-cuerpo">
         <div className="puesto-principal">
@@ -260,6 +315,30 @@ export function GuardDesk({
             </p>
           )}
           <ErrorNote message={action.error} />
+
+          {handover.from && !handover.readAt && (
+            <section className="traspaso" aria-labelledby="traspaso-titulo">
+              <h2 id="traspaso-titulo">Traspaso de turno</h2>
+              <p>
+                {handover.from.endedAt
+                  ? `${handover.from.guardName} tuvo este puesto desde las ${formatTime(handover.from.startedAt)} hasta las ${formatTime(handover.from.endedAt)}.`
+                  : `${handover.from.guardName} tiene este puesto desde las ${formatTime(handover.from.startedAt)} y todavía no cerró su turno.`}{' '}
+                {handover.entries.length === 0 ? 'No dejó novedades escritas.' : 'Esto es lo que dejó escrito:'}
+              </p>
+              {handover.entries.length > 0 && (
+                <ol className="libro" aria-label="Novedades del turno anterior">
+                  {handover.entries.map((entry) => (
+                    <LogbookItem key={entry.id} entry={{ ...entry, handover: null }} communityId={communityId} />
+                  ))}
+                </ol>
+              )}
+              <div className="acciones">
+                <button type="button" className="boton" disabled={action.pending} onClick={receiveShift}>
+                  {handover.entries.length === 0 ? 'Recibí el turno' : 'Recibí el turno y leí las novedades'}
+                </button>
+              </div>
+            </section>
+          )}
 
           {draft ? (
             <EntryForm

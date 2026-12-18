@@ -1,11 +1,7 @@
 import { Tx } from '../db/database';
 import { RESIDENT_KINDS, isEffective, isOpenStay, linkIsCurrent, orderByKind } from '../guard/guard-data';
+import { readAccessRules } from '../platform/access-rules';
 import { AuthorizationRules, AuthorizationState, authorizationState } from './validity';
-
-/** Margen de fábrica, en horas, antes y después de una invitación con fecha. */
-const DEFAULT_MARGIN_HOURS = 3;
-/** Máximo de fábrica, en días, de una invitación por rango. */
-const DEFAULT_MAX_RANGE_DAYS = 30;
 
 export interface AuthorizationRow {
   id: string;
@@ -72,19 +68,10 @@ export interface CommunityRules {
   maxRangeDays: number;
 }
 
-const settingBetween = (value: unknown, min: number, max: number, fallback: number): number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max ? value : fallback;
-
 /** Reglas de invitaciones del barrio: las de fábrica, salvo lo que el barrio haya configurado. */
 export async function communityRules(tx: Tx, communityId: string): Promise<CommunityRules> {
-  const { rows } = await tx.query<{ settings: Record<string, unknown> }>('select settings from communities where id = $1', [
-    communityId,
-  ]);
-  const settings = rows[0]?.settings ?? {};
-  return {
-    marginHours: settingBetween(settings.invitationMarginHours, 0, 12, DEFAULT_MARGIN_HOURS),
-    maxRangeDays: settingBetween(settings.maxInvitationDays, 1, 365, DEFAULT_MAX_RANGE_DAYS),
-  };
+  const rules = await readAccessRules(tx, communityId);
+  return { marginHours: rules.invitationMarginHours, maxRangeDays: rules.maxInvitationDays };
 }
 
 export const rulesOf = (row: AuthorizationRow): AuthorizationRules => ({

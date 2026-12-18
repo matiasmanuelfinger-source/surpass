@@ -1,6 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { ZodTypeAny, z } from 'zod';
 
+// Lo que zod explica por su cuenta (un campo que falta, un tipo que no es) sale en castellano.
+z.config(z.locales.es());
+
 /** Valida el cuerpo de un pedido; si no cumple, responde 400 con el detalle por campo. */
 export function parseBody<S extends ZodTypeAny>(schema: S, body: unknown): z.output<S> {
   const result = schema.safeParse(body);

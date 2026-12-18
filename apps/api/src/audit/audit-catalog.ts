@@ -1,0 +1,69 @@
+/**
+ * Catálogo de lo que la API deja en la auditoría: a qué área pertenece cada acción y cómo se lee
+ * en castellano. Una acción nueva se suma acá (hay una prueba que lo exige).
+ */
+export const AUDIT_AREAS = ['security', 'registry', 'users', 'invitations', 'announcements', 'settings', 'reports'] as const;
+export type AuditArea = (typeof AUDIT_AREAS)[number];
+
+export const AUDIT_AREA_LABEL: Record<AuditArea, string> = {
+  security: 'Guardia',
+  registry: 'Padrón',
+  users: 'Usuarios',
+  invitations: 'Invitaciones',
+  announcements: 'Comunicados',
+  settings: 'Configuración',
+  reports: 'Reportes',
+};
+
+/** Las acciones de plataforma no tienen área: no aparecen en la auditoría de un barrio. */
+export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: string }> = {
+  'shift.open': { area: 'security', label: 'Abrió su turno' },
+  'shift.close': { area: 'security', label: 'Cerró su turno' },
+  'shift.handover_read': { area: 'security', label: 'Recibió el turno y dejó constancia de haber leído las novedades' },
+  'movement.entry': { area: 'security', label: 'Registró un ingreso' },
+  'movement.exit': { area: 'security', label: 'Registró un egreso' },
+  'movement.correct': { area: 'security', label: 'Corrigió o anuló un movimiento' },
+  'visit.reject': { area: 'security', label: 'Asentó el rechazo de una visita' },
+  'logbook.create': { area: 'security', label: 'Escribió en el libro de novedades' },
+  'consultation_request.create': { area: 'security', label: 'Consultó al lote por el portal' },
+  'consultation_request.cancel': { area: 'security', label: 'Retiró una consulta al lote' },
+  'consultation_request.answer': { area: 'security', label: 'Respondió una consulta de la guardia' },
+
+  'registry.import': { area: 'registry', label: 'Importó el padrón desde una planilla' },
+  'lot.create': { area: 'registry', label: 'Agregó un lote' },
+  'lot.update': { area: 'registry', label: 'Cambió los datos de un lote' },
+  'person.create': { area: 'registry', label: 'Agregó una persona al padrón' },
+  'vehicle.create': { area: 'registry', label: 'Agregó un vehículo' },
+  'pet.create': { area: 'registry', label: 'Agregó una mascota' },
+  'resident.add': { area: 'registry', label: 'Vinculó a una persona con un lote' },
+  'resident.remove': { area: 'registry', label: 'Quitó a una persona de un lote' },
+
+  'member.add': { area: 'users', label: 'Dio de alta a un usuario' },
+  'member.remove': { area: 'users', label: 'Le quitó un rol a un usuario' },
+  'member.activation_link': { area: 'users', label: 'Generó un enlace de activación' },
+  'member.portal_access': { area: 'users', label: 'Le dio acceso al portal a un residente' },
+  'account.activate': { area: 'users', label: 'Activó su cuenta' },
+
+  'authorization.create': { area: 'invitations', label: 'Creó una invitación' },
+  'authorization.revoke': { area: 'invitations', label: 'Anuló una invitación' },
+  'authorization.guest_update': { area: 'invitations', label: 'Un invitado cargó sus datos con su enlace' },
+
+  'announcement.create': { area: 'announcements', label: 'Publicó o programó un comunicado' },
+  'announcement.withdraw': { area: 'announcements', label: 'Retiró un comunicado' },
+  'announcement.read': { area: 'announcements', label: 'Leyó un comunicado' },
+
+  'gate.create': { area: 'settings', label: 'Agregó un acceso' },
+  'guard_post.create': { area: 'settings', label: 'Agregó un puesto de guardia' },
+  'community.rules_update': { area: 'settings', label: 'Cambió las reglas de acceso del barrio' },
+
+  'report.export': { area: 'reports', label: 'Descargó una planilla de movimientos' },
+
+  'community.create': { area: null, label: 'Creó un barrio' },
+  'organization.create': { area: null, label: 'Creó una organización' },
+  'auth.login_blocked': { area: null, label: 'Ingreso frenado por intentos fallidos' },
+};
+
+export const actionsOf = (area: AuditArea): string[] =>
+  Object.entries(AUDIT_CATALOG)
+    .filter(([, entry]) => entry.area === area)
+    .map(([action]) => action);

@@ -72,6 +72,25 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Validación de entradas con zod (`parseBody`).
 - Contraseñas con scrypt de Node; tokens JWT HS256 de 12 horas. El usuario y sus roles se leen de
   la base en cada pedido, así una baja tiene efecto inmediato.
+- Ingreso: cinco intentos fallidos en 15 minutos frenan ese correo (`login_attempts`, por huella
+  del correo, exista o no la cuenta). El intento se anota antes de verificar la contraseña y se
+  borra si sale bien. Cada token lleva `jti`; salir lo anota en `revoked_sessions` y el guard lo
+  consulta en cada pedido. Un token sin `jti` no sirve.
+- Libro de novedades: una novedad no se edita ni se borra. Desde el puesto se leen 48 horas; quien
+  ve todo el barrio lee el libro entero. La nota de traspaso es una novedad de tipo `handover` que
+  se escribe al cerrar el turno, y la constancia de lectura vive en el turno que la recibe.
+- Comunicados: no se editan; el estado (programado, publicado, retirado) sale de sus fechas y de
+  `announcement_withdrawals`. Los leen los residentes, no la guardia.
+- Auditoría: toda acción que se audita tiene su entrada en `src/audit/audit-catalog.ts` (área y
+  nombre en castellano). Una prueba recorre `src` y falla si falta alguna.
+- Reglas de acceso del barrio: se leen y se escriben solo por `src/platform/access-rules.ts`
+  (valores de fábrica, mínimos y máximos). Viven en `communities.settings`.
+- Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
+  como texto lo que empieza con `=`, `+`, `-` o `@`. Toda descarga se audita.
+- El BFF rechaza también las lecturas que el navegador marca como pedidas desde otro sitio
+  (`Sec-Fetch-Site`) y responde `no-store` salvo que la API diga otra cosa.
+- Los mensajes que zod arma solo salen en castellano (`z.config` en `src/common/http.ts`). Los
+  propios siguen yendo escritos a mano, en rioplatense.
 - Hardware soportado: solo ZKTeco, Dahua y Hikvision (fase 2).
 - Panel web en Next.js (App Router), con CSS propio y Montserrat; sin librería de componentes.
   Textos de pantalla en español rioplatense, botones que dicen lo que hacen.
@@ -87,11 +106,19 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Recuperación de contraseña para cuentas ya activadas, y envío del enlace de activación por
   correo o WhatsApp en lugar de entregarlo a mano.
 - Editar y dar de baja personas, vehículos, mascotas, accesos y puestos (hoy solo alta).
-- Libro de novedades del turno y traspaso de turno (entrega 6).
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
-- Pantalla para que la administración cambie los ajustes del barrio (espera antes de llamar,
-  margen de las invitaciones, permanencias máximas). Hoy se cambian en `communities.settings`.
+- Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y
+  adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
+- Reportes: hoy hay uno, el de movimientos. Faltan los rechazos, las permanencias excedidas y los
+  totales por día o por puesto.
+- Auditoría: el detalle de cada entrada se muestra técnico, con los nombres del código. No hay
+  pantalla para la auditoría de la plataforma (acciones sin barrio, como un ingreso frenado).
+- Límite de intentos de ingreso por dirección de red, además del que hay por correo: hace falta
+  un proxy de confianza adelante que informe la dirección. Hoy, quien conoce un correo puede
+  frenarle el ingreso 15 minutos insistiendo.
+- Cerrar todas las sesiones de una persona de una vez (hoy cada "Salir" cierra la suya), y cerrar
+  la sesión del guardia al cerrar el turno.
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
 - Que el titular habilite a un conviviente a crear autorizaciones permanentes (hoy solo el titular).
@@ -106,5 +133,4 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Leer planillas .xlsx directamente (hoy CSV).
 - Política de contenido (CSP) estricta en el panel.
 - Doble factor obligatorio para administradores y super admin.
-- Límite de intentos de ingreso.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).

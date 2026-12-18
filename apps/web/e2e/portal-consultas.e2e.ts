@@ -1,7 +1,7 @@
-import { deflateSync } from 'node:zlib';
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { Pool } from 'pg';
 import { SUPER_ADMIN } from './global-setup';
+import { portrait } from './pictures';
 import { E2E_API_URL, E2E_OWNER_URL } from '../playwright.config';
 
 /**
@@ -37,45 +37,6 @@ let beto: { context: BrowserContext; page: Page };
 const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 };
-
-/** Foto de prueba: una silueta sobre fondo gris, como PNG armado a mano para no depender de archivos. */
-function portrait(width = 320, height = 240): Buffer {
-  const raw = Buffer.alloc((width * 3 + 1) * height);
-  for (let y = 0; y < height; y++) {
-    const row = y * (width * 3 + 1);
-    for (let x = 0; x < width; x++) {
-      const head = (x - width / 2) ** 2 + (y - height * 0.38) ** 2 < (height * 0.2) ** 2;
-      const shoulders = ((x - width / 2) / (width * 0.3)) ** 2 + ((y - height * 1.05) / (height * 0.42)) ** 2 < 1;
-      const tone = head || shoulders ? [58, 58, 58] : [196, 190, 178];
-      raw.set(tone, row + 1 + x * 3);
-    }
-  }
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const chunk = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-    let crc = 0xffffffff;
-    for (const byte of body) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE((crc ^ 0xffffffff) >>> 0, body.length + 4);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    chunk('IDAT', deflateSync(raw)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
 
 async function login(page: Page, email: string) {
   await page.goto('/ingresar');

@@ -7,13 +7,14 @@ dentro de la misma plataforma, y una administradora o empresa de seguridad puede
 
 ## Estado
 
-Fase 1, entrega 5 de 7, primera parte: la guardia consulta al lote por el portal y el residente
-aprueba o rechaza desde su teléfono. La app, las notificaciones y WhatsApp son la segunda parte.
+Fase 1, entrega 6 de 7: libro de novedades con traspaso de turno, comunicados, reportes,
+auditoría, reglas de acceso y revisión de seguridad. De la entrega 5 está la primera parte (la
+consulta al lote por el portal); la app, las notificaciones y WhatsApp son la segunda.
 
 | Listo | Qué hace |
 | --- | --- |
 | Base de datos | Organizaciones, barrios, usuarios, roles, accesos, puestos, padrón y auditoría, con aislamiento por barrio en la propia base |
-| Ingreso | Correo y contraseña, sesión de 12 horas. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña |
+| Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña |
 | Roles y permisos | 13 roles en tres ámbitos (plataforma, organización, barrio) y la matriz de permisos de la fase 1 |
 | Padrón | Lotes, personas, vínculo con el lote (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas |
 | Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
@@ -24,10 +25,16 @@ aprueba o rechaza desde su teléfono. La app, las notificaciones y WhatsApp son 
 | Página del invitado | Sin cuenta ni instalación: abre el enlace, completa su documento y recibe un código QR firmado |
 | Puesto de guardia | Turnos por puesto, búsqueda por nombre, DNI, patente o lote, lectura del código de barras del DNI y del QR de una invitación, ingresos con autorización del padrón, de una invitación o de un residente consultado por el portal o por teléfono, rechazos, egresos, foto, quién está adentro y movimientos en vivo entre puestos |
 | Movimientos | Lista del turno para la guardia y del día para la administración. Correcciones y anulaciones de supervisores, que nunca modifican el registro original |
+| Libro de novedades | La guardia anota novedades, incidentes y mantenimiento con fotos. Al cerrar el turno deja una nota, y quien toma el puesto la lee y deja constancia antes de empezar. La administración lee el libro de todos los puestos |
+| Comunicados | La administración publica o programa un comunicado, ve quién lo leyó y lo retira. El residente lo ve en su portal, con aviso de los que tiene sin leer |
+| Reportes | Movimientos de cualquier período por lote, persona, patente, guardia, sentido y tipo, y descarga como planilla |
+| Auditoría | Quién hizo qué y cuándo, con filtros. La administración ve todo; el jefe de seguridad, lo de la guardia. Nadie la cambia ni la borra |
+| Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-Lo que sigue: la app para iOS y Android, las notificaciones y la consulta por WhatsApp (necesitan
-las cuentas de Apple, Google Play y Meta, y la nube).
+Lo que sigue: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
+notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
+y la nube).
 
 ## Estructura
 
@@ -35,13 +42,17 @@ las cuentas de Apple, Google Play y Meta, y la nube).
 apps/api            API (NestJS + PostgreSQL)
   migrations/       Esquema de la base, en archivos .sql numerados
   src/db            Conexión, transacciones por barrio y migraciones
-  src/auth          Contraseñas, tokens, ingreso y activación de cuentas
+  src/auth          Contraseñas, tokens, ingreso con límite de intentos, cierre de sesión y activación de cuentas
   src/authz         Roles, ámbitos y matriz de permisos
   src/platform      Organizaciones, barrios, accesos, puestos y usuarios
   src/registry      Padrón e importación desde planilla
   src/guard         Puesto de guardia: turnos, búsqueda, lectura del DNI, ingresos, egresos y correcciones
   src/authorizations Invitaciones, autorizaciones permanentes, código QR, portal del residente y página del invitado
-  src/audit         Registro de auditoría
+  src/consultations Consulta al lote por el portal
+  src/logbook       Libro de novedades
+  src/announcements Comunicados y constancias de lectura
+  src/reports       Reporte de movimientos y planilla
+  src/audit         Registro de auditoría, su catálogo de acciones y su lectura
   test/             Pruebas (corren contra un PostgreSQL real)
 apps/web            Panel de administración (Next.js)
   src/server        Sesión y reenvío de pedidos a la API, del lado del servidor
@@ -92,7 +103,24 @@ vacían y reciben las migraciones al empezar.
 El navegador nunca ve el token de la API. Al ingresar, el servidor del panel lo guarda en una
 cookie `HttpOnly` y reenvía cada pedido a la API con ese token. Como la cookie viaja sola, todo
 pedido que cambia datos tiene que venir del propio panel: se compara el encabezado `Origin` con el
-`Host` y lo que llega de otro sitio se rechaza sin tocar la API.
+`Host` y lo que llega de otro sitio se rechaza sin tocar la API. Las lecturas que el navegador
+informa como pedidas desde otro sitio (`Sec-Fetch-Site`) también se rechazan, y nada de lo que
+pasa por el panel queda guardado en el navegador salvo que la API lo marque.
+
+Al salir, el panel le avisa a la API y el token deja de servir, aunque alguien lo haya copiado.
+
+## Seguridad del ingreso
+
+- Cinco contraseñas mal seguidas para el mismo correo frenan el ingreso de ese correo durante 15
+  minutos, aunque después llegue la contraseña correcta. Un ingreso correcto pone la cuenta en
+  cero. El freno vale igual para un correo que no existe, así no revela qué cuentas hay.
+- De cada intento se guarda una huella del correo, nunca lo que se escribió. El freno queda en la
+  auditoría de la plataforma (`auth.login_blocked`).
+- Cada token lleva un identificador de sesión. Salir lo anota en `revoked_sessions` y la API lo
+  consulta en cada pedido; la base no deja borrar un cierre que sigue vigente.
+- Quien conoce el correo de alguien puede frenarle el ingreso insistiendo con contraseñas malas.
+  Una sesión ya abierta no se corta. Queda pendiente sumar el límite por dirección de red cuando
+  haya un proxy de confianza adelante.
 
 ## Cómo se aíslan los barrios
 
@@ -138,6 +166,43 @@ alcanza para cruzar datos entre barrios.
 - El portal pregunta cada 3 segundos si hay consultas. Tiene que estar abierto: el aviso con el
   teléfono bloqueado llega con la app (segunda parte de la entrega).
 
+## Reglas del libro de novedades y del traspaso de turno
+
+- Escribe quien tiene un turno abierto. Cada novedad lleva tipo (novedad, incidente o
+  mantenimiento), texto y hasta 3 fotos, y queda con el puesto, el guardia y la hora.
+- Una novedad no se edita ni se borra: si hay algo que aclarar, se escribe otra.
+- Desde el puesto se leen las novedades de las últimas 48 horas, de todos los puestos del barrio.
+  La administración y el jefe de seguridad leen todo el libro, por fechas, puesto y tipo.
+- Al cerrar el turno, el guardia puede dejar una nota para quien sigue. Quien toma ese puesto ve
+  la nota y las novedades del turno anterior, y deja constancia de que las leyó. La constancia se
+  deja una sola vez y la administración la ve en el libro.
+
+## Reglas de los comunicados
+
+- Publica la administración (`announcements.publish`). Un comunicado sale en el momento o queda
+  programado hasta con un año de anticipación.
+- Lo leen los residentes del barrio con cuenta activa, en su portal. Los guardias no los reciben.
+- Al abrirlo queda como leído; la administración ve quién lo leyó y quién falta, con sus lotes.
+- Un comunicado no se edita. Se puede retirar: deja de verse en el portal y queda en el historial.
+- El aviso llega con el portal abierto. El correo y la notificación en el teléfono son parte de la
+  segunda mitad de la entrega 5.
+
+## Reportes, auditoría y reglas de acceso
+
+- El reporte de movimientos busca por período (hasta un año), lote, persona, patente, guardia,
+  sentido y tipo. Sin fechas trae los últimos 7 días. Muestra la última versión de cada
+  movimiento corregido. En pantalla se ven los 500 más nuevos; la planilla trae hasta 10.000.
+- La planilla es un CSV con punto y coma que Excel abre directo. Lo que empieza con `=`, `+`, `-`
+  o `@` se escribe como texto, para que nadie meta una fórmula por el nombre de una visita. Cada
+  descarga queda en la auditoría con sus filtros y la cantidad de filas.
+- La auditoría se lee de a 100 entradas. La administración la ve entera (`audit.view`); el jefe de
+  seguridad ve solo lo de la guardia (`audit.view_security`). Cada acción que se audita tiene su
+  nombre en castellano en `src/audit/audit-catalog.ts`, y una prueba falla si falta alguna.
+- Las reglas de acceso las cambia quien configura el barrio (`community.configure`): espera antes
+  de llamar por teléfono (15 a 600 s), margen de una invitación (0 a 12 h), largo máximo de una
+  invitación (1 a 365 días) y permanencia máxima de delivery y de servicio. Rigen desde que se
+  guardan, para lo que se registre de ahí en adelante, y el cambio queda en la auditoría.
+
 ## Reglas de las invitaciones
 
 - Hay tres tipos. **Un día:** un solo ingreso, ese día, con 3 horas de margen antes y después.
@@ -176,4 +241,10 @@ alcanza para cruzar datos entre barrios.
 | `consultation_request` | Consulta que la guardia le manda al lote por el portal y espera respuesta |
 | `origin_id` | Primer registro de una cadena de correcciones |
 | `authorization` | Invitación (un día o varios) o autorización permanente de un lote para una persona |
+| `logbook_entry` | Novedad del libro: la escribe un guardia en su turno, o es la nota de traspaso al cerrarlo |
+| `handover` | Traspaso de turno: lo que deja un turno y la constancia de que el siguiente lo leyó |
+| `announcement` | Comunicado de la administración a los residentes |
+| `access rules` | Reglas de acceso del barrio: tiempos y máximos que la administración puede ajustar |
+| `login_attempt` | Intento de ingreso que todavía no terminó bien; con cinco se frena el correo |
+| `revoked_session` | Sesión cerrada con "Salir", cuyo token ya no sirve |
 | `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |

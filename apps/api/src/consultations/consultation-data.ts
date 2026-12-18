@@ -2,9 +2,8 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Tx } from '../db/database';
 import { RESIDENT_KINDS, isEffective, linkIsCurrent } from '../guard/guard-data';
 import { Identity, sameVisitor } from '../guard/visit-data';
+import { readAccessRules } from '../platform/access-rules';
 
-/** Cuánto espera la guardia, de fábrica, antes de llamar por teléfono. El barrio puede cambiarlo. */
-const DEFAULT_TIMEOUT_SECONDS = 60;
 /** Durante cuánto se puede responder una consulta. Después hay que volver a consultar. */
 export const REQUEST_LIFETIME_MINUTES = 10;
 /** Durante cuánto sirve una aprobación para registrar el ingreso. */
@@ -152,14 +151,7 @@ export async function portalRecipients(tx: Tx, communityId: string, lotId: strin
 
 /** Segundos que la guardia espera la respuesta antes de llamar por teléfono. */
 export async function consultationTimeout(tx: Tx, communityId: string): Promise<number> {
-  const { rows } = await tx.query<{ seconds: unknown }>(
-    "select settings -> 'consultationTimeoutSeconds' as seconds from communities where id = $1",
-    [communityId],
-  );
-  const configured = rows[0]?.seconds;
-  return typeof configured === 'number' && Number.isInteger(configured) && configured >= 15 && configured <= 600
-    ? configured
-    : DEFAULT_TIMEOUT_SECONDS;
+  return (await readAccessRules(tx, communityId)).consultationTimeoutSeconds;
 }
 
 /** Pedido que todavía espera respuesta por la misma visita al mismo lote, si lo hay. */

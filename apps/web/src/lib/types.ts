@@ -127,6 +127,8 @@ export interface ShiftSummary {
   exits: number;
   rejections: number;
   inside: number;
+  /** Novedades que el turno dejó escritas en el libro, con la nota de traspaso. */
+  logbookEntries: number;
 }
 export interface PostOption {
   id: string;
@@ -387,4 +389,118 @@ export interface PendingConsultation {
   secondsLeft: number;
   guardPostName: string;
   gateName: string;
+}
+
+// ---- Libro de novedades y traspaso de turno ----
+
+export type LogbookKind = 'general' | 'incident' | 'maintenance' | 'handover';
+
+export interface LogbookEntry {
+  id: string;
+  kind: LogbookKind;
+  body: string;
+  createdAt: string;
+  authorName: string;
+  guardPostId: string;
+  guardPostName: string;
+  gateName: string;
+  shiftId: string;
+  /** Cuántas fotos tiene, de 0 a 3. */
+  photos: number;
+  /** Solo en una nota de traspaso: quién recibió el puesto y dejó constancia de haberla leído. */
+  handover: { readBy: string | null; readAt: string | null } | null;
+}
+export interface LogbookList {
+  entries: LogbookEntry[];
+  /** Cuántas novedades hay en el período, aunque la lista traiga solo las últimas. */
+  total: number;
+  posts: { id: string; name: string; gateName: string }[];
+}
+/** Lo que dejó el turno anterior del puesto, para quien lo toma. */
+export interface Handover {
+  from: { shiftId: string; guardName: string; guardPostName: string; startedAt: string; endedAt: string | null } | null;
+  entries: LogbookEntry[];
+  readAt: string | null;
+}
+
+export type AnnouncementState = 'scheduled' | 'published' | 'withdrawn';
+
+/** Un comunicado como lo ve la administración. */
+export interface ManagedAnnouncement {
+  id: string;
+  title: string;
+  body: string;
+  authorName: string;
+  createdAt: string;
+  /** Desde cuándo lo ven los vecinos. */
+  publishAt: string;
+  state: AnnouncementState;
+  withdrawn: { by: string; at: string } | null;
+  reads: number;
+}
+export interface AnnouncementManage {
+  announcements: ManagedAnnouncement[];
+  /** Vecinos con cuenta en el portal: los que pueden leerlo. */
+  audience: number;
+}
+export interface AnnouncementReads {
+  readers: { name: string; lots: string[]; readAt: string }[];
+  pending: { name: string; lots: string[] }[];
+}
+/** Un comunicado como lo ve el vecino. */
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  publishedAt: string;
+  readAt: string | null;
+}
+export interface AnnouncementFeed {
+  announcements: Announcement[];
+  unread: number;
+}
+export interface AnnouncementSummary {
+  unread: number;
+  latest: Pick<Announcement, 'id' | 'title' | 'publishedAt' | 'readAt'> | null;
+}
+
+/** Reporte de movimientos de un período, con los guardias del barrio para filtrar. */
+export interface MovementReport {
+  movements: Movement[];
+  /** Cuántos hay en el período, aunque la pantalla traiga solo los más nuevos. */
+  total: number;
+  guards: { id: string; name: string }[];
+}
+
+export interface AuditEntry {
+  id: string;
+  at: string;
+  action: string;
+  /** Qué se hizo, dicho en castellano por la API. */
+  label: string;
+  area: string;
+  /** Null cuando lo hizo alguien sin cuenta, como un invitado con su enlace. */
+  actorName: string | null;
+  entity: string;
+  entityId: string | null;
+  detail: Record<string, unknown>;
+}
+export interface AuditList {
+  entries: AuditEntry[];
+  /** Para seguir leyendo hacia atrás; null cuando no hay más. */
+  nextBefore: string | null;
+  areas: { id: string; label: string }[];
+}
+
+export type AccessRuleKey =
+  | 'consultationTimeoutSeconds'
+  | 'invitationMarginHours'
+  | 'maxInvitationDays'
+  | 'deliveryStayMinutes'
+  | 'serviceStayMinutes';
+export type AccessRules = Record<AccessRuleKey, number>;
+export interface AccessRulesView {
+  rules: AccessRules;
+  factory: AccessRules;
+  limits: Record<AccessRuleKey, { min: number; max: number }>;
 }

@@ -1168,6 +1168,337 @@ input[type='radio'] {
   font-size: 0.9375rem;
 }
 
+/* ---- Libro de novedades y traspaso de turno ---- */
+
+.libro {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+/* Cada novedad es un renglón del libro: el color del borde dice de qué tipo es. */
+.novedad {
+  padding: 0.75rem 1rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-left: 4px solid #9a9a9a;
+  border-radius: var(--radio);
+}
+.novedad.incident {
+  border-left-color: var(--rojo);
+}
+.novedad.maintenance {
+  border-left-color: var(--dorado);
+}
+.novedad.handover {
+  border-left-color: var(--negro);
+}
+.novedad-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.875rem;
+}
+.novedad-cabeza time {
+  font-weight: 600;
+}
+.etiqueta.tipo-incident {
+  color: var(--rojo);
+  background: var(--rojo-claro);
+}
+.etiqueta.tipo-maintenance {
+  color: var(--dorado-oscuro);
+  background: var(--dorado-claro);
+}
+.etiqueta.tipo-handover {
+  color: #fff;
+  background: var(--negro);
+}
+.novedad-texto {
+  margin-top: 0.375rem;
+  max-width: 80ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.novedad-fotos,
+.libro-fotos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.novedad-fotos img,
+.libro-fotos img {
+  display: block;
+  width: 7.5rem;
+  height: 5.625rem;
+  object-fit: cover;
+  border-radius: var(--radio);
+  border: 1px solid var(--linea);
+}
+.libro-fotos li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.novedad-traspaso {
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--gris);
+}
+.libro-nueva {
+  margin-bottom: 1.5rem;
+}
+.libro-nueva h2 + p {
+  margin-top: 0.25rem;
+}
+/* En estos paneles los campos van apilados: ocupan su alto natural, no se estiran. */
+.libro-nueva .campo,
+.cierre .campo {
+  flex: none;
+  max-width: 46rem;
+}
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+/* El traspaso se lee antes de empezar: va arriba de todo, con el borde negro del libro. */
+.traspaso,
+.cierre {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+}
+.traspaso {
+  border-top: 4px solid var(--dorado);
+}
+.traspaso .novedad {
+  background: var(--papel);
+}
+.cierre {
+  margin-top: 1rem;
+  border-top: 4px solid var(--rojo);
+}
+
+/* ---- Comunicados ---- */
+
+.comunicado-nuevo {
+  margin-bottom: 1.5rem;
+}
+.comunicado-nuevo h2 + p {
+  margin-top: 0.25rem;
+  max-width: 70ch;
+}
+.comunicado-nuevo .campo {
+  flex: none;
+  max-width: 46rem;
+}
+.comunicados {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 52rem;
+}
+.comunicado {
+  padding: 1rem 1.25rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+}
+.comunicado.withdrawn {
+  background: transparent;
+}
+.comunicado.withdrawn .comunicado-texto,
+.comunicado.withdrawn h3 {
+  color: var(--gris);
+}
+.comunicado-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.comunicado-cabeza h3 {
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+.comunicado-texto {
+  margin-top: 0.625rem;
+  max-width: 70ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.comunicado-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.875rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--linea);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.lecturas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem 2rem;
+  margin-top: 0.875rem;
+}
+.lecturas h4 {
+  font-size: 0.875rem;
+  margin-bottom: 0.375rem;
+}
+.lecturas ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lecturas li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.375rem 0;
+  border-top: 1px solid var(--linea);
+  font-size: 0.9375rem;
+}
+/* Vista del vecino: cada comunicado se abre para leerlo, y abrirlo lo da por leído. */
+details.comunicado {
+  padding: 0;
+}
+details.comunicado summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 1rem 1.25rem;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radio);
+}
+details.comunicado summary::-webkit-details-marker {
+  display: none;
+}
+details.comunicado summary::before {
+  content: '+';
+  flex: none;
+  width: 1rem;
+  font-weight: 700;
+}
+details.comunicado[open] summary::before {
+  content: '\2212';
+}
+details.comunicado.sin-leer {
+  border-left: 4px solid var(--dorado);
+}
+.comunicado-titulo {
+  flex: 1 1 14rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+details.comunicado.sin-leer .comunicado-titulo {
+  font-weight: 700;
+}
+.comunicado-datos {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--gris);
+}
+details.comunicado .comunicado-texto {
+  margin: 0;
+  padding: 0 1.25rem 1.125rem 3.25rem;
+}
+
+/* ---- Reportes, auditoría y reglas de acceso ---- */
+
+.reporte-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
+}
+.auditoria td {
+  vertical-align: top;
+}
+.auditoria-detalle {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--gris);
+  overflow-wrap: anywhere;
+}
+.auditoria-detalle summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.auditoria-paso,
+.auditoria-alcance {
+  margin: 1rem 0;
+}
+.reglas {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 44rem;
+}
+.reglas-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin: 0;
+  min-width: 0;
+}
+/* Flotado, el título deja de cortar el borde de la ficha y queda adentro, como un encabezado. */
+.reglas-grupo legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.regla {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.regla label {
+  font-weight: 600;
+}
+.regla-valor {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.regla-valor input {
+  width: 7rem;
+}
+.regla small {
+  color: var(--gris);
+  font-size: 0.8125rem;
+  max-width: 60ch;
+}
+
 /* ---- Consulta al lote por el portal ---- */
 
 .estado.rojo {
@@ -1332,6 +1663,8 @@ fieldset[disabled] input {
 @media (max-width: 52rem) {
   .marco {
     grid-template-columns: minmax(0, 1fr);
+    /* En una pantalla corta el alto que sobra va al contenido, no a la barra negra. */
+    grid-template-rows: auto 1fr;
   }
   .lateral {
     position: static;

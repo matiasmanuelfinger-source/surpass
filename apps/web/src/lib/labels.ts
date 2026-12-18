@@ -1,4 +1,14 @@
-import type { AuthorizationCategory, AuthorizationState, LinkKind, LotStatus, MovementCategory, Role } from './types';
+import type {
+  AnnouncementState,
+  AuthorizationCategory,
+  AuthorizationState,
+  LinkKind,
+  LogbookKind,
+  LotStatus,
+  Movement,
+  MovementCategory,
+  Role,
+} from './types';
 
 export const ROLE_LABEL: Record<Role, string> = {
   super_admin: 'Super administrador',
@@ -62,6 +72,29 @@ export const formatTime = (iso: string) => timeFormat.format(new Date(iso));
 /** Día de un instante, como AAAA-MM-DD en hora de Argentina. */
 export const dayOf = (date: Date | string) => dayFormat.format(new Date(date));
 
+/** Día y hora de un hecho, en hora de Argentina: 18/12/2026 14:05. */
+export const formatDayTime = (iso: string) => `${formatDate(dayOf(iso))} ${formatTime(iso)}`;
+
+/**
+ * Fecha y hora elegidas en un formulario (AAAA-MM-DDTHH:MM), tomadas como hora de Argentina
+ * aunque el panel se abra desde otro huso. Argentina no cambia la hora: siempre es UTC-3.
+ */
+export function argentinaLocalToIso(local: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) return null;
+  const at = new Date(`${local}:00-03:00`);
+  return Number.isNaN(at.getTime()) ? null : at.toISOString();
+}
+
+/** Cuántos vecinos leyeron un comunicado, sobre los que tienen cuenta en el portal. */
+export function readsText(reads: number, audience: number): string {
+  const neighbours = (n: number) => `${n} ${n === 1 ? 'vecino' : 'vecinos'} con cuenta`;
+  if (reads > audience) return `Lo leyeron ${reads} personas; hoy hay ${neighbours(audience)}`;
+  if (audience === 0) return 'Todavía no hay vecinos con cuenta en el portal';
+  if (reads === 0) return `Todavía no lo leyó nadie, de ${neighbours(audience)}`;
+  if (reads === audience) return audience === 1 ? 'Lo leyó el único vecino con cuenta' : `Lo leyeron los ${neighbours(audience)}`;
+  return `${reads === 1 ? 'Lo leyó' : 'Lo leyeron'} ${reads} de ${neighbours(audience)}`;
+}
+
 /** 95 minutos se leen "1 h 35 min". */
 export function formatMinutes(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
@@ -79,6 +112,32 @@ export function formatCountdown(seconds: number): string {
 export function approvedByText(name: string | null, channel: 'phone' | 'portal' | null): string {
   const where = channel === 'portal' ? ' desde el portal' : channel === 'phone' ? ' por teléfono' : '';
   return `Autorizó ${name}${where}`;
+}
+
+/** Por qué se permitió el ingreso, en palabras del puesto. Un egreso no lleva motivo. */
+export function basisText(
+  movement: Pick<Movement, 'direction' | 'basis' | 'invitedBy' | 'approvedBy' | 'approvalChannel' | 'overrideReason'>,
+): string {
+  if (movement.direction === 'exit') return '';
+  if (movement.basis === 'registry') return 'Padrón';
+  if (movement.basis === 'authorization') return `Invitación de ${movement.invitedBy}`;
+  if (movement.basis === 'consultation') return approvedByText(movement.approvedBy, movement.approvalChannel);
+  return `Supervisor: ${movement.overrideReason}`;
+}
+
+/**
+ * Detalle técnico de una entrada de auditoría, como pares "dato: valor". Lo anidado se lee con
+ * puntos y lo que no tiene valor se omite.
+ */
+export function detailPairs(detail: Record<string, unknown>, prefix = ''): string[] {
+  return Object.entries(detail).flatMap(([key, value]) => {
+    const name = `${prefix}${key}`;
+    if (value === null || value === undefined) return [];
+    if (Array.isArray(value)) return [`${name}: ${value.join(', ')}`];
+    if (typeof value === 'object') return detailPairs(value as Record<string, unknown>, `${name}.`);
+    if (typeof value === 'boolean') return [`${name}: ${value ? 'sí' : 'no'}`];
+    return [`${name}: ${String(value)}`];
+  });
 }
 
 /** 27123456 se lee 27.123.456. Lo que no es un número queda como está. */
@@ -103,6 +162,19 @@ export const AUTHORIZATION_STATE_LABEL: Record<AuthorizationState, string> = {
   expired: 'Vencida',
   used: 'Usada',
   revoked: 'Anulada',
+};
+
+export const ANNOUNCEMENT_STATE_LABEL: Record<AnnouncementState, string> = {
+  scheduled: 'Programado',
+  published: 'Publicado',
+  withdrawn: 'Retirado',
+};
+
+export const LOGBOOK_KIND_LABEL: Record<LogbookKind, string> = {
+  general: 'Novedad',
+  incident: 'Incidente',
+  maintenance: 'Mantenimiento',
+  handover: 'Nota de traspaso',
 };
 
 /** Lo que no coincidió con la invitación al entrar, dicho para el puesto y el supervisor. */
@@ -159,8 +231,21 @@ export const can = {
   grantPortal: (actions: string[]) => actions.includes('users.manage'),
   invite: (actions: string[]) => actions.includes('invitations.create'),
   viewOwnLot: (actions: string[]) => actions.includes('movements.view_own_lot'),
+  /** Leer el libro de novedades: quien lo escribe y quien ve todo lo que pasa en el barrio. */
+  logbook: (actions: string[]) => actions.includes('logbook.write') || actions.includes('movements.view_all'),
+  writeLogbook: (actions: string[]) => actions.includes('logbook.write'),
   /** Responder desde el portal las consultas de la guardia por visitas sin aviso. */
   respondConsultations: (actions: string[]) => actions.includes('guard_queries.respond'),
+  /** Buscar movimientos de cualquier período y descargarlos. */
+  reports: (actions: string[]) => actions.includes('movements.view_all'),
+  /** Leer la auditoría: completa o solo la de la guardia, según lo que diga la API. */
+  audit: (actions: string[]) => actions.includes('audit.view') || actions.includes('audit.view_security'),
+  publishAnnouncements: (actions: string[]) => actions.includes('announcements.publish'),
+  /** Leer los comunicados como vecino. Quien publica los ve en su propia lista, con las lecturas. */
+  readAnnouncements: (actions: string[]) =>
+    actions.includes('movements.view_own_lot') && !actions.includes('announcements.publish'),
+  announcements: (actions: string[]) =>
+    actions.includes('announcements.publish') || actions.includes('movements.view_own_lot'),
 };
 
 /** Primera sección que este usuario puede abrir en un barrio, o null si ninguna. */

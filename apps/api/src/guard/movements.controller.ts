@@ -40,14 +40,12 @@ import {
   requireOpenShift,
 } from './guard-data';
 import { ApprovedRequest, usableApproval } from '../consultations/consultation-data';
+import { stayLimit } from '../platform/access-rules';
 import { parsePhoto } from './photo';
 import { Identity, activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from './visit-data';
 
 /** Quién puede ver movimientos: la guardia los de su turno, la administración los de cualquier día. */
 const VIEW: Action[] = ['movements.view_shift', 'movements.view_all'];
-
-/** Permanencia máxima de fábrica, en minutos. Un barrio puede cambiarla en su configuración. */
-const DEFAULT_STAY_LIMITS: Record<string, number> = { delivery: 60, service: 240 };
 
 const reason = z.string().trim().min(5, 'Escribí el motivo').max(300);
 
@@ -261,7 +259,7 @@ export class MovementsController {
         if (open) await this.insertExit(tx, communityId, open, shift, user.id, 'regularization');
       }
 
-      const maxStay = category in DEFAULT_STAY_LIMITS ? await this.stayLimit(tx, communityId, category) : null;
+      const maxStay = await stayLimit(tx, communityId, category);
       const { rows } = await tx.query<{ id: string }>(
         `with fresh as (select gen_random_uuid() as id)
          insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
@@ -762,14 +760,5 @@ export class MovementsController {
       ],
     );
     return rows[0].id;
-  }
-
-  private async stayLimit(tx: Tx, communityId: string, category: string): Promise<number> {
-    const { rows } = await tx.query<{ minutes: string | null }>(
-      "select settings -> 'stayLimits' ->> $2 as minutes from communities where id = $1",
-      [communityId, category],
-    );
-    const configured = Number(rows[0]?.minutes);
-    return Number.isInteger(configured) && configured > 0 ? configured : DEFAULT_STAY_LIMITS[category];
   }
 }
