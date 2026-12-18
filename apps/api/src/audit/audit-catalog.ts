@@ -37,6 +37,13 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'pet.create': { area: 'registry', label: 'Agregó una mascota' },
   'resident.add': { area: 'registry', label: 'Vinculó a una persona con un lote' },
   'resident.remove': { area: 'registry', label: 'Quitó a una persona de un lote' },
+  'resident.update': { area: 'registry', label: 'Cambió las fechas de un vínculo con el lote' },
+  'person.update': { area: 'registry', label: 'Corrigió los datos de una persona' },
+  'person.delete': { area: 'registry', label: 'Borró a una persona del padrón' },
+  'vehicle.update': { area: 'registry', label: 'Corrigió un vehículo' },
+  'vehicle.delete': { area: 'registry', label: 'Quitó un vehículo' },
+  'pet.update': { area: 'registry', label: 'Corrigió una mascota' },
+  'pet.delete': { area: 'registry', label: 'Quitó una mascota' },
 
   'member.add': { area: 'users', label: 'Dio de alta a un usuario' },
   'member.remove': { area: 'users', label: 'Le quitó un rol a un usuario' },

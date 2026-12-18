@@ -25,10 +25,10 @@ import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
 import { normalizeDocumentNumber } from './normalize';
 
 /** Quién puede consultar el padrón: administración y la guardia, que lo necesita para identificar. */
-const READ: Action[] = ['registry.manage', 'movements.view_all', 'movements.register'];
-const WRITE: Action = 'registry.manage';
+export const READ: Action[] = ['registry.manage', 'movements.view_all', 'movements.register'];
+export const WRITE: Action = 'registry.manage';
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha con formato AAAA-MM-DD');
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha con formato AAAA-MM-DD');
 const lotStatus = z.enum(['occupied', 'vacant', 'under_construction']);
 
 const createLotSchema = z.object({
@@ -99,9 +99,9 @@ interface LotRow {
 }
 const LOT_COLUMNS = 'id, code, block, status, notes';
 
-const PERSON_COLUMNS =
+export const PERSON_COLUMNS =
   "id, full_name, document_number, to_char(birth_date, 'YYYY-MM-DD') as birth_date, phone, email";
-interface PersonRow {
+export interface PersonRow {
   id: string;
   full_name: string;
   document_number: string | null;
@@ -109,7 +109,7 @@ interface PersonRow {
   phone: string | null;
   email: string | null;
 }
-const toPerson = (r: PersonRow) => ({
+export const toPerson = (r: PersonRow) => ({
   id: r.id,
   fullName: r.full_name,
   documentNumber: r.document_number,
@@ -118,7 +118,7 @@ const toPerson = (r: PersonRow) => ({
   email: r.email,
 });
 
-async function requireLot(tx: Tx, lotId: string): Promise<LotRow> {
+export async function requireLot(tx: Tx, lotId: string): Promise<LotRow> {
   const { rows } = await tx.query<LotRow>(`select ${LOT_COLUMNS} from lots where id = $1`, [lotId]);
   if (!rows[0]) throw new NotFoundException('El lote no existe en este barrio');
   return rows[0];
