@@ -223,6 +223,7 @@ describe('API de plataforma', () => {
         email: body.email,
         fullName: 'Persona Nueva',
         role: 'community_staff',
+        activated: false,
       });
     });
 

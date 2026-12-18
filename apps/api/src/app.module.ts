@@ -8,6 +8,7 @@ import { AccessService } from './authz/access.service';
 import { APP_CONFIG, AppConfig } from './config';
 import { Database } from './db/database';
 import { CommunitiesController } from './platform/communities.controller';
+import { MembersController } from './platform/members.controller';
 import { OrganizationsController } from './platform/organizations.controller';
 import { RegistryImportController } from './registry/registry-import.controller';
 import { RegistryController } from './registry/registry.controller';
@@ -23,6 +24,7 @@ export class AppModule implements OnModuleDestroy {
         AuthController,
         OrganizationsController,
         CommunitiesController,
+        MembersController,
         RegistryController,
         RegistryImportController,
       ],

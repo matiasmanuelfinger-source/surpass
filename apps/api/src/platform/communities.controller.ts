@@ -3,8 +3,8 @@ import {
   Body,
   ConflictException,
   Controller,
-  ForbiddenException,
   Get,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
-import { ROLES, Role, scopeOfRole } from '../authz/permissions';
+import { ACTIONS, can, scopeOfRole } from '../authz/permissions';
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database } from '../db/database';
 
@@ -25,14 +25,7 @@ const createCommunitySchema = z.object({
 
 const createGateSchema = z.object({ name: z.string().trim().min(1).max(80) });
 
-const addMemberSchema = z.object({
-  email: z.string().trim().email().max(254),
-  fullName: z.string().trim().min(1).max(120),
-  role: z.enum(ROLES),
-});
-
-/** Roles que puede dar quien solo tiene permiso para gestionar guardias. */
-const GUARD_ROLES: readonly Role[] = ['guard', 'patrol_guard', 'shift_supervisor'];
+const createPostSchema = z.object({ name: z.string().trim().min(1).max(80) });
 
 interface CommunityRow {
   id: string;
@@ -90,7 +83,16 @@ export class CommunitiesController {
         order by name`,
       [everything, communityIds, organizationIds],
     );
-    return rows.map(toCommunity);
+    // Cada barrio va con lo que este usuario puede hacer ahí, para que las pantallas muestren
+    // solo lo que corresponde. La autorización real se sigue verificando en cada ruta.
+    return rows.map((row) => ({
+      ...toCommunity(row),
+      actions: ACTIONS.filter(
+        (action) =>
+          action !== 'platform.manage' &&
+          can(user.assignments, action, { communityId: row.id, organizationId: row.organization_id }),
+      ),
+    }));
   }
 
   @Get(':communityId/gates')
@@ -132,64 +134,48 @@ export class CommunitiesController {
     }
   }
 
-  @Get(':communityId/members')
-  async listMembers(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
-    await this.access.assertAny(user, ['users.manage', 'users.manage_guards'], communityId);
-    const { rows } = await this.db.query<{ user_id: string; email: string; full_name: string; role: Role }>(
-      `select u.id as user_id, u.email, u.full_name, ra.role
-         from role_assignments ra join users u on u.id = ra.user_id
-        where ra.community_id = $1
-        order by u.email, ra.role`,
-      [communityId],
-    );
-    return rows.map((r) => ({ userId: r.user_id, email: r.email, fullName: r.full_name, role: r.role }));
+  @Get(':communityId/guard-posts')
+  async listGuardPosts(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'community.configure', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<{ id: string; name: string; gateId: string }>(
+        `select p.id, p.name, p.gate_id as "gateId"
+           from guard_posts p join gates g on g.id = p.gate_id
+          order by g.name, p.name`,
+      );
+      return rows;
+    });
   }
 
-  /** Da un rol del barrio a una persona. Si el correo no tiene usuario, lo crea sin contraseña. */
-  @Post(':communityId/members')
-  async addMember(
+  @Post(':communityId/gates/:gateId/posts')
+  async createGuardPost(
     @CurrentUser() user: AuthUser,
     @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('gateId', ParseUUIDPipe) gateId: string,
     @Body() body: unknown,
   ) {
-    const granted = await this.access.assertAny(user, ['users.manage', 'users.manage_guards'], communityId);
-    const input = parseBody(addMemberSchema, body);
-    if (scopeOfRole(input.role) !== 'community') {
-      throw new BadRequestException('Ese rol no se asigna dentro de un barrio');
-    }
-    if (!granted.has('users.manage') && !GUARD_ROLES.includes(input.role)) {
-      throw new ForbiddenException('Solo podés dar de alta personal de guardia');
-    }
+    await this.access.assert(user, 'community.configure', communityId);
+    const { name } = parseBody(createPostSchema, body);
     try {
       return await this.db.withCommunity(communityId, async (tx) => {
-        const existing = await tx.query<{ id: string; email: string }>(
-          'select id, email from users where lower(email) = lower($1)',
-          [input.email],
-        );
-        const member =
-          existing.rows[0] ??
-          (
-            await tx.query<{ id: string; email: string }>(
-              'insert into users (email, full_name) values ($1, $2) returning id, email',
-              [input.email, input.fullName],
-            )
-          ).rows[0];
-        await tx.query(
-          "insert into role_assignments (user_id, role, scope, community_id) values ($1, $2, 'community', $3)",
-          [member.id, input.role, communityId],
+        const gate = await tx.query('select 1 from gates where id = $1', [gateId]);
+        if (!gate.rows[0]) throw new NotFoundException('El acceso no existe en este barrio');
+        const { rows } = await tx.query<{ id: string; name: string; gateId: string }>(
+          'insert into guard_posts (community_id, gate_id, name) values ($1, $2, $3) returning id, name, gate_id as "gateId"',
+          [communityId, gateId, name],
         );
         await writeAudit(tx, {
           actorUserId: user.id,
           communityId,
-          action: 'member.add',
-          entity: 'user',
-          entityId: member.id,
-          detail: { role: input.role },
+          action: 'guard_post.create',
+          entity: 'guard_post',
+          entityId: rows[0].id,
+          detail: { name, gateId },
         });
-        return { userId: member.id, email: member.email, role: input.role };
+        return rows[0];
       });
     } catch (err) {
-      if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) throw new ConflictException('Esa persona ya tiene ese rol en el barrio');
+      if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) throw new ConflictException('Ya existe un puesto con ese nombre en ese acceso');
       throw err;
     }
   }
