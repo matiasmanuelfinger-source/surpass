@@ -1,6 +1,6 @@
 import { Pool } from 'pg';
 import { Database } from '../src/db/database';
-import { APP_URL, appDatabase, createCommunity, createGate, ownerPool } from './helpers';
+import { APP_URL, appDatabase, createCommunity, createGate, createUser, ownerPool } from './helpers';
 
 describe('aislamiento de datos por barrio', () => {
   let db: Database;
@@ -158,7 +158,17 @@ describe('integridad entre barrios', () => {
     await expect(attempt).rejects.toThrow(/foreign key/);
   });
 
-  test.each(['lots', 'persons', 'lot_links', 'vehicles', 'pets'])(
+  test.each([
+    'lots',
+    'persons',
+    'lot_links',
+    'vehicles',
+    'pets',
+    'shifts',
+    'consultations',
+    'movements',
+    'movement_photos',
+  ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {
       const owner = ownerPool();
@@ -183,5 +193,178 @@ describe('integridad entre barrios', () => {
     await insertIn(barrioA, sql, [barrioA, 'Ana en A', '30111222']);
     await expect(insertIn(barrioB, sql, [barrioB, 'Ana en B', '30111222'])).resolves.toEqual(expect.any(String));
     await expect(insertIn(barrioA, sql, [barrioA, 'Ana repetida', '30111222'])).rejects.toThrow(/duplicate key/);
+  });
+});
+
+describe('puesto de guardia: integridad y registros que no se tocan', () => {
+  let db: Database;
+  let owner: Pool;
+  let barrioA: string;
+  let barrioB: string;
+  let guardId: string;
+  let a: { postId: string; lotId: string; shiftId: string; movementId: string; consultationId: string };
+  let b: { postId: string; lotId: string; shiftId: string };
+
+  const insertIn = (communityId: string, sql: string, params: unknown[]) =>
+    db.withCommunity(communityId, async (tx) => (await tx.query<{ id: string }>(sql, params)).rows[0]?.id as string);
+
+  /** Corre como dueño del esquema con el barrio en contexto, que es lo máximo que puede intentar alguien. */
+  const asOwnerIn = async (communityId: string, sql: string, params: unknown[] = []) => {
+    const client = await owner.connect();
+    try {
+      await client.query('begin');
+      await client.query("select set_config('app.community_id', $1, true)", [communityId]);
+      return await client.query(sql, params);
+    } finally {
+      await client.query('rollback').catch(() => undefined);
+      client.release();
+    }
+  };
+
+  const seed = async (communityId: string) => {
+    const gateId = await createGate(db, communityId, 'Acceso');
+    const postId = await insertIn(
+      communityId,
+      'insert into guard_posts (community_id, gate_id, name) values ($1, $2, $3) returning id',
+      [communityId, gateId, 'Puesto 1'],
+    );
+    const lotId = await insertIn(communityId, 'insert into lots (community_id, code) values ($1, $2) returning id', [
+      communityId,
+      '10',
+    ]);
+    const shiftId = await insertIn(
+      communityId,
+      'insert into shifts (community_id, guard_post_id, user_id) values ($1, $2, $3) returning id',
+      [communityId, postId, guardId],
+    );
+    return { postId, lotId, shiftId };
+  };
+
+  const MOVEMENT_SQL = `
+    with nuevo as (select gen_random_uuid() as id)
+    insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id,
+                           method, category, full_name, lot_id, basis)
+    select id, id, $1, 'entry', $2, $3, $4, 'manual', 'resident', 'Vecina de Prueba', $5, 'registry' from nuevo
+    returning id`;
+
+  beforeAll(async () => {
+    db = appDatabase();
+    owner = ownerPool();
+    barrioA = await createCommunity(db);
+    barrioB = await createCommunity(db);
+    guardId = (await createUser(db)).id;
+    const seedA = await seed(barrioA);
+    b = await seed(barrioB);
+    const residentId = await insertIn(
+      barrioA,
+      'insert into persons (community_id, full_name) values ($1, $2) returning id',
+      [barrioA, 'Titular del Lote'],
+    );
+    const movementId = await insertIn(barrioA, MOVEMENT_SQL, [
+      barrioA,
+      seedA.shiftId,
+      seedA.postId,
+      guardId,
+      seedA.lotId,
+    ]);
+    const consultationId = await insertIn(
+      barrioA,
+      `insert into consultations (community_id, lot_id, visitor_name, outcome, answered_by_person_id, answered_by_name,
+                                  shift_id, guard_user_id)
+       values ($1, $2, 'Visita Rechazada', 'rejected', $3, 'Titular del Lote', $4, $5) returning id`,
+      [barrioA, seedA.lotId, residentId, seedA.shiftId, guardId],
+    );
+    await db.withCommunity(barrioA, (tx) =>
+      tx.query('insert into movement_photos (movement_id, community_id, content) values ($1, $2, $3)', [
+        movementId,
+        barrioA,
+        Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+      ]),
+    );
+    a = { ...seedA, movementId, consultationId };
+  });
+
+  afterAll(async () => {
+    await db.close();
+    await owner.end();
+  });
+
+  test('un turno no puede abrirse en un puesto de otro barrio', async () => {
+    const attempt = insertIn(
+      barrioA,
+      'insert into shifts (community_id, guard_post_id, user_id) values ($1, $2, $3) returning id',
+      [barrioA, b.postId, (await createUser(db)).id],
+    );
+    await expect(attempt).rejects.toThrow(/foreign key/);
+  });
+
+  test('una misma persona no puede tener dos turnos abiertos en un barrio', async () => {
+    const attempt = insertIn(
+      barrioA,
+      'insert into shifts (community_id, guard_post_id, user_id) values ($1, $2, $3) returning id',
+      [barrioA, a.postId, guardId],
+    );
+    await expect(attempt).rejects.toThrow(/duplicate key/);
+  });
+
+  test('un movimiento no puede apuntar a un lote ni a un turno de otro barrio', async () => {
+    await expect(insertIn(barrioA, MOVEMENT_SQL, [barrioA, a.shiftId, a.postId, guardId, b.lotId])).rejects.toThrow(
+      /foreign key/,
+    );
+    await expect(insertIn(barrioA, MOVEMENT_SQL, [barrioA, b.shiftId, a.postId, guardId, a.lotId])).rejects.toThrow(
+      /foreign key/,
+    );
+  });
+
+  test.each([
+    ['movements', 'update movements set full_name = $2 where id = $1'],
+    ['movements', 'delete from movements where id = $1 and $2 <> $2'],
+    ['consultations', "update consultations set outcome = 'approved' where id = $1 and $2 = $2"],
+    ['movement_photos', 'delete from movement_photos where movement_id = $1 and $2 = $2'],
+  ])('la API no tiene permiso para cambiar ni borrar en %s', async (table, sql) => {
+    const id = table === 'consultations' ? a.consultationId : a.movementId;
+    await expect(db.withCommunity(barrioA, (tx) => tx.query(sql, [id, 'Otro Nombre']))).rejects.toThrow(
+      /permission denied/,
+    );
+  });
+
+  test.each([
+    ['movements', 'update movements set full_name = $2 where id = $1'],
+    ['movements', 'delete from movements where id = $1 and $2 = $2'],
+    ['consultations', "update consultations set outcome = 'approved' where id = $1 and $2 = $2"],
+    ['consultations', 'delete from consultations where id = $1 and $2 = $2'],
+    ['movement_photos', 'update movement_photos set content = $2::bytea where movement_id = $1'],
+    ['movement_photos', 'delete from movement_photos where movement_id = $1 and $2 = $2'],
+  ])('ni el dueño del esquema puede cambiar o borrar una fila de %s', async (table, sql) => {
+    const id = table === 'consultations' ? a.consultationId : a.movementId;
+    await expect(asOwnerIn(barrioA, sql, [id, 'Otro Nombre'])).rejects.toThrow(/solo agregado/);
+  });
+
+  test.each(['movements', 'consultations', 'movement_photos'])('%s no se puede vaciar de un golpe', async (table) => {
+    await expect(asOwnerIn(barrioA, `truncate ${table} cascade`)).rejects.toThrow(/solo agregado/);
+  });
+
+  test('un movimiento admite una sola corrección directa', async () => {
+    const correction = `
+      insert into movements (origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
+                             category, full_name, lot_id, basis, corrects_movement_id, correction_reason,
+                             corrected_by_user_id)
+      values ($1, $2, 'entry', $3, $4, $5, 'manual', 'resident', 'Vecina Corregida', $6, 'registry', $1,
+              'Nombre mal escrito', $5)
+      returning id`;
+    const params = [a.movementId, barrioA, a.shiftId, a.postId, guardId, a.lotId];
+    await expect(insertIn(barrioA, correction, params)).resolves.toEqual(expect.any(String));
+    await expect(insertIn(barrioA, correction, params)).rejects.toThrow(/duplicate key/);
+  });
+
+  test('una corrección necesita motivo y quién la hizo', async () => {
+    const attempt = insertIn(
+      barrioA,
+      `insert into movements (origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
+                              category, full_name, lot_id, basis, corrects_movement_id)
+       values ($1, $2, 'entry', $3, $4, $5, 'manual', 'resident', 'Sin Motivo', $6, 'registry', $1) returning id`,
+      [a.movementId, barrioA, a.shiftId, a.postId, guardId, a.lotId],
+    );
+    await expect(attempt).rejects.toThrow(/check constraint/);
   });
 });

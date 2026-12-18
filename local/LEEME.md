@@ -32,6 +32,23 @@ una red de confianza, como la de tu casa. No hay que abrirla a internet tal como
   La IP se ve con `ipconfig` en la PC donde corre SurPass. La primera vez, Windows puede preguntar
   si permite el acceso por la red: hay que aceptarlo para redes privadas.
 
+## Probar el puesto de guardia (entrega 3)
+
+1. Entrá como administrador. En **Accesos y puestos** cargá un acceso y al menos un puesto.
+2. En **Usuarios** dá de alta a un guardia y generale el enlace de activación. Abrí ese enlace en
+   otra computadora o en una ventana de incógnito y fijale la contraseña.
+3. Con la cuenta del guardia, tomá el puesto y probá: buscar a un vecino del padrón, pasar un DNI
+   por el lector, cargar una visita sin aviso, registrar la salida desde **Adentro ahora**.
+4. Para ver dos puestos a la vez, abrí el panel en dos computadoras con dos guardias distintos:
+   lo que registra uno aparece en el otro en un par de segundos.
+
+**El lector de DNI** tiene que estar configurado como teclado (así vienen casi todos). Si al pasar
+un DNI el sistema no lo reconoce, avisanos qué modelo es.
+
+**La cámara** funciona en la PC donde corre SurPass (`http://localhost:8080`). Desde otra
+computadora de la red el navegador no deja usar la cámara sin HTTPS, así que el botón cambia a
+**Elegir foto** y se usa una imagen guardada. En un teléfono ese botón abre la cámara igual.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

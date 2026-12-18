@@ -271,6 +271,25 @@ describe('pedidos del panel a la API', () => {
     expect(api.calls[0].url).toBe(`${API}/communities/a%2Fb%3Fc%3D1%23d`);
   });
 
+  test('una foto llega byte por byte, como imagen y sin quedar guardada en el navegador', async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x80, 0xc3, 0x28, 0xff, 0xd9]);
+    const photoApi = (async () =>
+      new Response(jpeg, {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, no-store' },
+      })) as unknown as typeof fetch;
+    const res = await handleProxy(
+      browserRequest('/api/backend/communities/c1/movements/m1/photo', { cookie: sessionCookie }),
+      ['communities', 'c1', 'movements', 'm1', 'photo'],
+      config(photoApi),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('image/jpeg');
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(jpeg);
+  });
+
   test('si la API no responde devuelve 502', async () => {
     const down = (async () => {
       throw new Error('ECONNREFUSED');

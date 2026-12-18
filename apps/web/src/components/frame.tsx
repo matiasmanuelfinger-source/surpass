@@ -18,6 +18,8 @@ export function Frame({
 }) {
   const links = community
     ? [
+        can.guardPost(community.actions) && { href: `/b/${community.id}/guardia`, label: 'Puesto de guardia' },
+        can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },
         can.readRegistry(community.actions) && { href: `/b/${community.id}/padron`, label: 'Padrón' },
         can.manageUsers(community.actions) && { href: `/b/${community.id}/usuarios`, label: 'Usuarios' },
         can.configure(community.actions) && { href: `/b/${community.id}/accesos`, label: 'Accesos y puestos' },

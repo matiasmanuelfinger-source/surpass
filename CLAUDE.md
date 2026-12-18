@@ -45,6 +45,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 ## Decisiones tomadas
 
+- El día de los movimientos se cuenta en hora de Argentina (`America/Argentina/Buenos_Aires`).
+- Las fotos del puesto se guardan en la base como JPEG de hasta 400 KB (el panel las achica a 640 px)
+  y se sirven solo por la API con `Cache-Control: private, no-store`.
+
 - SQL escrito a mano con `pg`, sin ORM, para tener control total sobre las políticas por fila.
 - Validación de entradas con zod (`parseBody`).
 - Contraseñas con scrypt de Node; tokens JWT HS256 de 12 horas. El usuario y sus roles se leen de
@@ -64,6 +68,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Recuperación de contraseña para cuentas ya activadas, y envío del enlace de activación por
   correo o WhatsApp en lugar de entregarlo a mano.
 - Editar y dar de baja personas, vehículos, mascotas, accesos y puestos (hoy solo alta).
+- Libro de novedades del turno y traspaso de turno (entrega 6).
+- Consulta al propietario por la app o WhatsApp con cuenta regresiva (entrega 5); hoy el guardia
+  llama por teléfono y asienta la respuesta.
+- La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
+  computadora de la red la foto se elige como archivo.
+- Marcar para el supervisor cuando la patente o el DNI no coinciden con la autorización (llega con
+  las autorizaciones de la entrega 4).
 - Leer planillas .xlsx directamente (hoy CSV).
 - Política de contenido (CSP) estricta en el panel.
 - Doble factor obligatorio para administradores y super admin.

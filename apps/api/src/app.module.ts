@@ -7,6 +7,9 @@ import { UsersRepository } from './auth/users.repository';
 import { AccessService } from './authz/access.service';
 import { APP_CONFIG, AppConfig } from './config';
 import { Database } from './db/database';
+import { LookupController } from './guard/lookup.controller';
+import { MovementsController } from './guard/movements.controller';
+import { ShiftsController } from './guard/shifts.controller';
 import { CommunitiesController } from './platform/communities.controller';
 import { MembersController } from './platform/members.controller';
 import { OrganizationsController } from './platform/organizations.controller';
@@ -27,6 +30,9 @@ export class AppModule implements OnModuleDestroy {
         MembersController,
         RegistryController,
         RegistryImportController,
+        ShiftsController,
+        LookupController,
+        MovementsController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },

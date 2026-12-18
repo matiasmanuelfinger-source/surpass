@@ -96,6 +96,7 @@ test.describe('con la sesión de la administradora del barrio', () => {
   test('entra directo a su barrio y no ve la gestión de la plataforma', async ({ page }) => {
     await expect(page.locator('.lateral-barrio')).toContainText('Solar del Bosque');
     await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link')).toHaveText([
+      'Movimientos',
       'Padrón',
       'Usuarios',
       'Accesos y puestos',
