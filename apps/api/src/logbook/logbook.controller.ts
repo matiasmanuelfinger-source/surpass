@@ -125,7 +125,10 @@ export class LogbookController {
       const condition = where.join(' and ');
       const entries = await findEntries(tx, condition, params, `order by e.created_at desc, e.id desc limit ${MAX_LISTED}`);
       const total = await tx.query<{ n: number }>(`select count(*)::int as n from logbook_entries e where ${condition}`, params);
-      return { entries, total: total.rows[0].n };
+      const posts = await tx.query(
+        `select p.id, p.name, g.name as "gateName" from guard_posts p join gates g on g.id = p.gate_id order by g.name, p.name, p.id`,
+      );
+      return { entries, total: total.rows[0].n, posts: posts.rows };
     });
   }
 

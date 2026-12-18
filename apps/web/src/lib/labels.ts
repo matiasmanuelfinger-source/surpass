@@ -1,4 +1,4 @@
-import type { AuthorizationCategory, AuthorizationState, LinkKind, LotStatus, MovementCategory, Role } from './types';
+import type { AuthorizationCategory, AuthorizationState, LinkKind, LogbookKind, LotStatus, MovementCategory, Role } from './types';
 
 export const ROLE_LABEL: Record<Role, string> = {
   super_admin: 'Super administrador',
@@ -62,6 +62,9 @@ export const formatTime = (iso: string) => timeFormat.format(new Date(iso));
 /** Día de un instante, como AAAA-MM-DD en hora de Argentina. */
 export const dayOf = (date: Date | string) => dayFormat.format(new Date(date));
 
+/** Día y hora de un hecho, en hora de Argentina: 18/12/2026 14:05. */
+export const formatDayTime = (iso: string) => `${formatDate(dayOf(iso))} ${formatTime(iso)}`;
+
 /** 95 minutos se leen "1 h 35 min". */
 export function formatMinutes(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
@@ -103,6 +106,13 @@ export const AUTHORIZATION_STATE_LABEL: Record<AuthorizationState, string> = {
   expired: 'Vencida',
   used: 'Usada',
   revoked: 'Anulada',
+};
+
+export const LOGBOOK_KIND_LABEL: Record<LogbookKind, string> = {
+  general: 'Novedad',
+  incident: 'Incidente',
+  maintenance: 'Mantenimiento',
+  handover: 'Nota de traspaso',
 };
 
 /** Lo que no coincidió con la invitación al entrar, dicho para el puesto y el supervisor. */
@@ -159,6 +169,9 @@ export const can = {
   grantPortal: (actions: string[]) => actions.includes('users.manage'),
   invite: (actions: string[]) => actions.includes('invitations.create'),
   viewOwnLot: (actions: string[]) => actions.includes('movements.view_own_lot'),
+  /** Leer el libro de novedades: quien lo escribe y quien ve todo lo que pasa en el barrio. */
+  logbook: (actions: string[]) => actions.includes('logbook.write') || actions.includes('movements.view_all'),
+  writeLogbook: (actions: string[]) => actions.includes('logbook.write'),
   /** Responder desde el portal las consultas de la guardia por visitas sin aviso. */
   respondConsultations: (actions: string[]) => actions.includes('guard_queries.respond'),
 };

@@ -1,4 +1,4 @@
-import { approvedByText, can, describeValidity, formatCountdown, weekdaysText } from '../src/lib/labels';
+import { approvedByText, can, describeValidity, formatCountdown, formatDayTime, weekdaysText } from '../src/lib/labels';
 
 describe('días de una autorización permanente', () => {
   test.each([
@@ -71,5 +71,28 @@ describe('qué ve un vecino en el panel', () => {
   test('quien puede responder consultas de la guardia recibe los avisos', () => {
     expect(can.respondConsultations(['guard_queries.respond', 'invitations.create'])).toBe(true);
     expect(can.respondConsultations(['movements.register'])).toBe(false);
+  });
+});
+
+describe('quién ve y quién escribe el libro de novedades', () => {
+  test('la guardia lo escribe y lo lee', () => {
+    expect(can.writeLogbook(['logbook.write', 'movements.register'])).toBe(true);
+    expect(can.logbook(['logbook.write', 'movements.register'])).toBe(true);
+  });
+
+  test('la administración lo lee sin escribirlo', () => {
+    expect(can.logbook(['movements.view_all', 'registry.manage'])).toBe(true);
+    expect(can.writeLogbook(['movements.view_all', 'registry.manage'])).toBe(false);
+  });
+
+  test('un vecino no lo ve', () => {
+    expect(can.logbook(['invitations.create', 'movements.view_own_lot', 'guard_queries.respond'])).toBe(false);
+  });
+});
+
+describe('fecha y hora de una novedad', () => {
+  test('se lee con el día y la hora de Argentina', () => {
+    expect(formatDayTime('2026-12-18T17:05:00.000Z')).toBe('18/12/2026 14:05');
+    expect(formatDayTime('2026-12-19T02:30:00.000Z')).toBe('18/12/2026 23:30');
   });
 });

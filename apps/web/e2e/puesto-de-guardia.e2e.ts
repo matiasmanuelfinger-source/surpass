@@ -420,7 +420,7 @@ test('al cerrar el turno se muestra el resumen y el guardia sale del sistema', a
   await page.getByRole('button', { name: 'Sí, cerrar el turno' }).click();
   await expect(page.getByRole('heading', { name: 'Turno cerrado', level: 1 })).toBeVisible();
   // Gabi registró: Ana, Beto, Valentín y Dani (segunda vez) como ingresos; la salida no registrada de Dani; un rechazo.
-  await expect(page.locator('.resumen dd')).toHaveText(['4', '1', '1', '2']);
+  await expect(page.locator('.resumen dd')).toHaveText(['4', '1', '1', '2', '0']);
   await shot(page, '07-turno-cerrado');
 
   await page.getByRole('button', { name: 'Salir del sistema' }).click();

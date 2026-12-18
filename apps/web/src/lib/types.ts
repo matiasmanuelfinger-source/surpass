@@ -127,6 +127,8 @@ export interface ShiftSummary {
   exits: number;
   rejections: number;
   inside: number;
+  /** Novedades que el turno dejó escritas en el libro, con la nota de traspaso. */
+  logbookEntries: number;
 }
 export interface PostOption {
   id: string;
@@ -387,4 +389,36 @@ export interface PendingConsultation {
   secondsLeft: number;
   guardPostName: string;
   gateName: string;
+}
+
+// ---- Libro de novedades y traspaso de turno ----
+
+export type LogbookKind = 'general' | 'incident' | 'maintenance' | 'handover';
+
+export interface LogbookEntry {
+  id: string;
+  kind: LogbookKind;
+  body: string;
+  createdAt: string;
+  authorName: string;
+  guardPostId: string;
+  guardPostName: string;
+  gateName: string;
+  shiftId: string;
+  /** Cuántas fotos tiene, de 0 a 3. */
+  photos: number;
+  /** Solo en una nota de traspaso: quién recibió el puesto y dejó constancia de haberla leído. */
+  handover: { readBy: string | null; readAt: string | null } | null;
+}
+export interface LogbookList {
+  entries: LogbookEntry[];
+  /** Cuántas novedades hay en el período, aunque la lista traiga solo las últimas. */
+  total: number;
+  posts: { id: string; name: string; gateName: string }[];
+}
+/** Lo que dejó el turno anterior del puesto, para quien lo toma. */
+export interface Handover {
+  from: { shiftId: string; guardName: string; guardPostName: string; startedAt: string; endedAt: string | null } | null;
+  entries: LogbookEntry[];
+  readAt: string | null;
 }

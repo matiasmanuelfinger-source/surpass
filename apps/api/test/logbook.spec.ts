@@ -267,6 +267,16 @@ describe('libro de novedades y traspaso de turno', () => {
       expect(idsOf(await book('adminA', { postId: post2, kind: 'maintenance' }).expect(200))).toEqual([]);
     });
 
+    test('el libro trae los puestos del barrio, para elegir cuál mirar', async () => {
+      const res = await book('adminA').expect(200);
+      expect(res.body.posts.slice(0, 3)).toEqual([
+        { id: post1, name: 'Puesto 1', gateName: 'Acceso principal' },
+        { id: post2, name: 'Puesto 2', gateName: 'Acceso principal' },
+        { id: post3, name: 'Puesto 3', gateName: 'Acceso principal' },
+      ]);
+      expect((await book('adminB', {}, barrioB).expect(200)).body.posts).toEqual([{ id: postB, name: 'Puesto B', gateName: 'Acceso B' }]);
+    });
+
     test('el libro de un barrio no se ve desde otro', async () => {
       const entry = await written('guardA', { body: 'Solo del barrio A', photos: [photoOf(jpeg(7))] });
       expect((await book('ownerA')).status).toBe(403);

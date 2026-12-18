@@ -23,6 +23,7 @@ export function Frame({
         can.invite(community.actions) && { href: `/b/${community.id}/invitaciones`, label: 'Invitaciones' },
         can.viewOwnLot(community.actions) && { href: `/b/${community.id}/mi-lote`, label: 'Movimientos de mi lote' },
         can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },
+        can.logbook(community.actions) && { href: `/b/${community.id}/novedades`, label: 'Libro de novedades' },
         can.readRegistry(community.actions) && { href: `/b/${community.id}/padron`, label: 'Padrón' },
         can.manageUsers(community.actions) && { href: `/b/${community.id}/usuarios`, label: 'Usuarios' },
         can.configure(community.actions) && { href: `/b/${community.id}/accesos`, label: 'Accesos y puestos' },
