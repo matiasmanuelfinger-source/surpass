@@ -11,6 +11,7 @@ import { PublicInvitationsController } from './authorizations/public-invitations
 import { APP_CONFIG, AppConfig } from './config';
 import { AnnouncementsController } from './announcements/announcements.controller';
 import { LogbookController } from './logbook/logbook.controller';
+import { ReportsController } from './reports/reports.controller';
 import { ConsultationRequestsController } from './consultations/consultation-requests.controller';
 import { PortalConsultationsController } from './consultations/portal-consultations.controller';
 import { Database } from './db/database';
@@ -46,6 +47,7 @@ export class AppModule implements OnModuleDestroy {
         PortalConsultationsController,
         LogbookController,
         AnnouncementsController,
+        ReportsController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
