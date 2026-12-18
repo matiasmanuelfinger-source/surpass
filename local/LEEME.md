@@ -72,6 +72,30 @@ buscá al invitado por su nombre: funciona igual.
 `http://localhost:8080` solo abre en esa misma PC: para probar con teléfonos, entrá al panel por
 `http://IP-DE-LA-PC:8080` antes de invitar. Fuera de tu red no abre; para eso hace falta la nube.
 
+## Probar la consulta al lote por el portal (entrega 5, primera parte)
+
+Hace falta un lote con un residente que ya tenga su portal (el paso 1 y 2 de la entrega 4) y un
+guardia con el puesto tomado.
+
+1. En un teléfono del mismo wifi, entrá al portal con la cuenta del residente y dejalo abierto en
+   cualquier pantalla.
+2. Con la cuenta del guardia, buscá un nombre que no esté en el padrón y tocá **Cargar visita sin
+   aviso**. Completá nombre, lote, observaciones y, si querés, la foto.
+3. Tocá **Consultar al lote por el portal**. Empieza la cuenta regresiva.
+4. En el teléfono aparece el aviso en un par de segundos, con el nombre, la foto y el motivo.
+   Tocá **Aprobar el ingreso**.
+5. En el puesto la ficha pasa a **Aprobado** y queda el botón **Registrar ingreso**, sin llamar.
+6. Probá también: **Rechazar** desde el portal, dejar pasar la cuenta regresiva (aparecen los
+   teléfonos del lote), **Retirar la consulta** y volver a la búsqueda mientras esperás (la
+   consulta queda a la derecha, en **Consultas al lote**, con el botón **Retomar**).
+
+**El aviso llega solo con el portal abierto.** Con el teléfono bloqueado o el portal cerrado no
+suena nada: eso llega con la app, en la segunda parte de esta entrega. Mientras tanto, pasada la
+cuenta regresiva el guardia llama por teléfono.
+
+**La espera antes de llamar** es de 60 segundos. Si para tu barrio conviene otra, avisanos y la
+cambiamos.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

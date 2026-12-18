@@ -264,7 +264,8 @@ export class PortalController {
         `select m.id, m.direction, m.occurred_at as "occurredAt", m.category, m.full_name as "fullName", m.plate,
                 m.companions, g.name as "gateName", m.basis,
                 case m.basis when 'consultation' then q.answered_by_name
-                             when 'authorization' then a.created_by_name end as "authorizedBy"
+                             when 'authorization' then a.created_by_name end as "authorizedBy",
+                case when m.basis = 'consultation' then q.channel end as "approvalChannel"
            from movements m
            join guard_posts gp on gp.id = m.guard_post_id
            join gates g on g.id = gp.gate_id

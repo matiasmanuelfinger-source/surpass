@@ -17,6 +17,7 @@ import {
 } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type {
+  ConsultationRequest,
   InsideEntry,
   LookupAuthorization,
   LookupPerson,
@@ -51,18 +52,39 @@ const authorizationDraft = (authorization: LookupAuthorization, over: Partial<En
     ...over,
   });
 
+/** Ficha de una visita por la que ya se consultó al lote: se retoma con los datos que vio el residente. */
+const consultationDraft = (request: ConsultationRequest): EntryDraft =>
+  blankDraft({
+    person: request.personId
+      ? { personId: request.personId, fullName: request.fullName, documentNumber: request.documentNumber, links: [], inside: null }
+      : null,
+    fullName: request.fullName,
+    documentNumber: request.documentNumber ?? '',
+    lot: { lotId: request.lotId, code: request.lotCode },
+    plate: request.plate ?? '',
+    consultation: request,
+  });
+
+const CONSULTATION_STATE_TEXT: Partial<Record<ConsultationRequest['state'], string>> = {
+  waiting: 'Esperando respuesta',
+  approved: 'Aprobó',
+  rejected: 'Rechazó',
+};
+
 /** Mesa de trabajo del guardia: buscar, registrar el ingreso o la salida y ver quién está adentro. */
 export function GuardDesk({
   communityId,
   shift,
   initialInside,
   initialList,
+  initialConsultations,
   canOverride,
 }: {
   communityId: string;
   shift: Shift;
   initialInside: InsideEntry[];
   initialList: MovementList;
+  initialConsultations: ConsultationRequest[];
   canOverride: boolean;
 }) {
   const router = useRouter();
@@ -80,6 +102,7 @@ export function GuardDesk({
   const closed = summary !== null;
   const inside = useLive<InsideEntry[]>(closed ? null : `${base}/movements/inside`, initialInside);
   const list = useLive<MovementList>(closed ? null : `${base}/movements?limit=${LATEST_SHOWN}`, initialList);
+  const consultations = useLive<ConsultationRequest[]>(closed ? null : `${base}/consultation-requests`, initialConsultations);
 
   // Al volver a la búsqueda el cursor queda en el campo, listo para el próximo.
   useEffect(() => {
@@ -106,6 +129,7 @@ export function GuardDesk({
     setNotice(message);
     void inside.refresh();
     void list.refresh();
+    void consultations.refresh();
   };
 
   function lookup() {
@@ -239,12 +263,15 @@ export function GuardDesk({
 
           {draft ? (
             <EntryForm
-              key={`${draft.authorization?.authorizationId ?? draft.person?.personId ?? draft.documentNumber}-${draft.lot?.lotId ?? ''}`}
+              key={`${draft.consultation?.id ?? draft.authorization?.authorizationId ?? draft.person?.personId ?? draft.documentNumber}-${draft.lot?.lotId ?? ''}`}
               communityId={communityId}
               draft={draft}
               canOverride={canOverride}
               onDone={backToSearch}
-              onCancel={() => setDraft(null)}
+              onCancel={() => {
+                setDraft(null);
+                void consultations.refresh();
+              }}
             />
           ) : (
             <>
@@ -295,10 +322,46 @@ export function GuardDesk({
         </div>
 
         <aside className="puesto-lateral">
-          {(inside.stale || list.stale) && (
+          {(inside.stale || list.stale || consultations.stale) && (
             <p className="aviso nota" role="status">
               Sin conexión con el servidor. Lo que ves puede estar desactualizado.
             </p>
+          )}
+          {consultations.data.length > 0 && (
+            <section aria-labelledby="consultas-titulo">
+              <h2 id="consultas-titulo">
+                Consultas al lote <span className="cuenta">{consultations.data.length}</span>
+              </h2>
+              <ul className="adentro">
+                {consultations.data.map((request) => (
+                  <li key={request.id} className={request.state === 'rejected' ? 'excedido' : undefined}>
+                    <div>
+                      <strong>{request.fullName}</strong>
+                      <span className="apagado">
+                        {CATEGORY_LABEL[request.category]} · Lote {request.lotCode} · desde las {formatTime(request.createdAt)}
+                      </span>
+                      <span
+                        className={`etiqueta ${request.state === 'approved' ? 'verde' : request.state === 'rejected' ? 'roja' : 'dorada'}`}
+                      >
+                        {CONSULTATION_STATE_TEXT[request.state]}
+                        {request.answeredBy ? ` ${request.answeredBy}` : ''}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className={`boton chico ${request.state === 'approved' ? 'dorado' : 'secundario'}`}
+                      aria-label={`Retomar la consulta por ${request.fullName}`}
+                      onClick={() => {
+                        setNotice(null);
+                        setDraft(consultationDraft(request));
+                      }}
+                    >
+                      Retomar
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
           <section aria-labelledby="adentro-titulo">
             <h2 id="adentro-titulo">

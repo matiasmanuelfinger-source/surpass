@@ -1168,6 +1168,167 @@ input[type='radio'] {
   font-size: 0.9375rem;
 }
 
+/* ---- Consulta al lote por el portal ---- */
+
+.estado.rojo {
+  color: var(--rojo);
+  background: var(--rojo-claro);
+}
+
+/* Puesto de guardia: elegir cómo consultar y esperar la respuesta. */
+.consultar,
+.espera {
+  padding: 1rem;
+  border: 1px solid var(--linea);
+  border-left: 4px solid var(--dorado);
+  border-radius: var(--radio);
+  background: var(--papel);
+}
+.consultar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.espera {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+.espera .boton {
+  grid-column: 2;
+  justify-self: start;
+}
+.espera-reloj {
+  min-width: 4.5ch;
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.espera-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+.espera-texto strong {
+  font-size: 1.0625rem;
+}
+.espera-texto span {
+  color: var(--gris);
+}
+.espera.vencida {
+  border-left-color: var(--rojo);
+  background: var(--rojo-claro);
+}
+.espera.vencida .espera-reloj,
+.espera.vencida .espera-texto strong {
+  color: var(--rojo);
+}
+.espera.vencida .espera-texto span {
+  color: var(--tinta);
+}
+fieldset[disabled] input,
+fieldset[disabled] label {
+  cursor: default;
+}
+fieldset[disabled] input {
+  color: var(--gris);
+  background: var(--papel);
+}
+
+/* Portal: el llamado de la guardia. Es lo único del portal sobre negro, para que no se confunda con nada. */
+.consultas-guardia {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.aviso.con-cierre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.aviso.con-cierre .enlace-boton {
+  margin-top: 0;
+  color: inherit;
+  font-weight: 600;
+}
+.llamado {
+  display: flex;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  color: #fff;
+  background: var(--negro);
+  border-radius: var(--radio);
+  border-top: 4px solid var(--dorado);
+  animation: llamar 1.4s ease-out 2;
+}
+@keyframes llamar {
+  from {
+    box-shadow: 0 0 0 0 rgba(214, 170, 74, 0.7);
+  }
+  to {
+    box-shadow: 0 0 0 1rem rgba(214, 170, 74, 0);
+  }
+}
+.llamado-foto {
+  flex: none;
+  width: 9rem;
+  height: 9rem;
+  object-fit: cover;
+  border-radius: var(--radio);
+  background: #2a2a2a;
+}
+.llamado-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.llamado-origen {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--dorado);
+}
+.llamado h2 {
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.llamado-datos .patente {
+  box-shadow: inset 0 0 0 1px var(--negro), 0 0 0 1px #fff;
+  color: var(--negro);
+  background: #fff;
+}
+.llamado-motivo {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--dorado);
+}
+.llamado .acciones {
+  margin-top: 0.5rem;
+}
+.llamado-tiempo {
+  font-size: 0.875rem;
+  color: #c8c8c8;
+}
+.llamado-tiempo strong {
+  color: #fff;
+}
+.boton.claro {
+  color: #fff;
+  background: transparent;
+  border-color: #fff;
+}
+.boton.claro:hover {
+  background: #2a2a2a;
+}
+.llamado .boton:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 @media (max-width: 52rem) {
   .marco {
     grid-template-columns: minmax(0, 1fr);
@@ -1234,6 +1395,24 @@ input[type='radio'] {
   .compartir {
     padding: 1rem;
   }
+  .llamado {
+    flex-direction: column;
+    padding: 1rem;
+  }
+  .llamado-foto {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+  .llamado .boton {
+    flex: 1 1 100%;
+  }
+  .espera .boton {
+    grid-column: 1 / -1;
+  }
+  .consultar .boton.grande {
+    width: 100%;
+  }
   .invitar .boton.grande,
   .compartir .boton {
     width: 100%;
@@ -1244,5 +1423,6 @@ input[type='radio'] {
   * {
     scroll-behavior: auto !important;
     transition: none !important;
+    animation: none !important;
   }
 }

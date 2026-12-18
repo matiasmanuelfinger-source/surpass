@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { CATEGORY_LABEL, can, dayOf, formatDate, formatTime } from '@/lib/labels';
+import { CATEGORY_LABEL, approvedByText, can, dayOf, formatDate, formatTime } from '@/lib/labels';
 import type { LotMovement, Portal } from '@/lib/types';
 import { apiGet, getCommunity } from '@/server/api';
 
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: 'Movimientos de mi lote' };
 function reason(movement: LotMovement): string {
   if (movement.direction === 'exit') return '';
   if (movement.basis === 'authorization') return `Invitación de ${movement.authorizedBy}`;
-  if (movement.basis === 'consultation') return `Autorizó ${movement.authorizedBy} por teléfono`;
+  if (movement.basis === 'consultation') return approvedByText(movement.authorizedBy, movement.approvalChannel);
   if (movement.basis === 'registry') return 'Figura en el padrón del lote';
   return 'Autorizó un supervisor de la guardia';
 }

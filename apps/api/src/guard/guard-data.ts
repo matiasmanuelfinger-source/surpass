@@ -77,6 +77,7 @@ export const MOVEMENT_SELECT = `
          m.lot_id as "lotId", l.code as "lotCode", m.plate, m.companions, m.notes,
          m.basis,
          case when m.basis = 'consultation' then q.answered_by_name end as "approvedBy",
+         case when m.basis = 'consultation' then q.channel end as "approvalChannel",
          m.authorization_id as "authorizationId", a.created_by_name as "invitedBy",
          m.review_flags as "reviewFlags",
          m.override_reason as "overrideReason", m.max_stay_minutes as "maxStayMinutes",
@@ -101,7 +102,7 @@ export const MOVEMENT_SELECT = `
 export const REJECTION_SELECT = `
   select q.id, q.created_at as "createdAt", q.lot_id as "lotId", l.code as "lotCode",
          q.visitor_name as "visitorName", q.visitor_document as "visitorDocument",
-         q.answered_by_name as "answeredBy", u.full_name as "guardName", gp.name as "guardPostName"
+         q.answered_by_name as "answeredBy", q.channel, u.full_name as "guardName", gp.name as "guardPostName"
     from consultations q
     join lots l on l.id = q.lot_id
     join users u on u.id = q.guard_user_id

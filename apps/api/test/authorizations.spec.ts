@@ -1165,6 +1165,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
           gateName: 'Acceso principal',
           basis: 'consultation',
           authorizedBy: 'Hilda Historial',
+          approvalChannel: 'phone',
         },
         {
           id: exit.body.id,
@@ -1177,6 +1178,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
           gateName: 'Acceso principal',
           basis: null,
           authorizedBy: null,
+          approvalChannel: null,
         },
         {
           id: entry.body.id,
@@ -1189,6 +1191,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
           gateName: 'Acceso principal',
           basis: 'authorization',
           authorizedBy: 'Hilda Historial',
+          approvalChannel: null,
         },
       ]);
       expect(JSON.stringify(res.body)).not.toContain(document);

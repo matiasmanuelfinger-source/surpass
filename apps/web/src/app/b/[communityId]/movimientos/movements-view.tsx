@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useId, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { CATEGORY_LABEL, REVIEW_FLAG_LABEL, formatDate, formatDocument, formatTime } from '@/lib/labels';
+import { CATEGORY_LABEL, REVIEW_FLAG_LABEL, approvedByText, formatDate, formatDocument, formatTime } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type { Movement, MovementList, Shift } from '@/lib/types';
 
@@ -13,7 +13,7 @@ function basisText(movement: Movement): string {
   if (movement.direction === 'exit') return '';
   if (movement.basis === 'registry') return 'Padrón';
   if (movement.basis === 'authorization') return `Invitación de ${movement.invitedBy}`;
-  if (movement.basis === 'consultation') return `Autorizó ${movement.approvedBy}`;
+  if (movement.basis === 'consultation') return approvedByText(movement.approvedBy, movement.approvalChannel);
   return `Supervisor: ${movement.overrideReason}`;
 }
 
@@ -227,7 +227,10 @@ export function MovementsView({
                       )}
                     </td>
                     <td>{rejection.lotCode}</td>
-                    <td>{rejection.answeredBy}</td>
+                    <td>
+                      {rejection.answeredBy}
+                      <span className="apagado bloque">{rejection.channel === 'portal' ? 'Desde el portal' : 'Por teléfono'}</span>
+                    </td>
                     <td>
                       {rejection.guardPostName}
                       <span className="apagado bloque">{rejection.guardName}</span>

@@ -58,6 +58,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`hostIsCurrent`). No hay que anularlas al quitar a alguien del padrón.
 - El lote de un residente no sale del rol: sale de `persons.user_id` y sus vínculos vigentes
   (`residentLink`). El rol da la acción en el barrio; el vínculo dice sobre qué lote.
+- Consulta al lote por el portal: el pedido de la guardia es `consultation_requests` y la respuesta
+  es una fila de `consultations` con `channel = 'portal'` y `request_id` único, así vale una sola.
+  El estado del pedido no se guarda: sale de sus fechas y de su respuesta, con el reloj de la base.
+- Tiempos de la consulta: 60 s antes de llamar (`consultationTimeoutSeconds` del barrio), 10 min
+  para responder, 30 min para usar una aprobación. El portal y el puesto se enteran preguntando
+  cada 2 o 3 segundos (`useLive`), sin conexiones abiertas.
 - La página del invitado (`/i/<token>`) y `public/invitations` son las únicas rutas sin sesión
   además del ingreso y la activación. Devuelven lo mínimo y nunca el documento completo.
 - El archivo `apps/web/e2e/panel.e2e.ts` corre primero (orden alfabético) porque empieza con la
@@ -82,8 +88,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   correo o WhatsApp en lugar de entregarlo a mano.
 - Editar y dar de baja personas, vehículos, mascotas, accesos y puestos (hoy solo alta).
 - Libro de novedades del turno y traspaso de turno (entrega 6).
-- Consulta al propietario por la app o WhatsApp con cuenta regresiva (entrega 5); hoy el guardia
-  llama por teléfono y asienta la respuesta.
+- Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
+  bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
+- Pantalla para que la administración cambie los ajustes del barrio (espera antes de llamar,
+  margen de las invitaciones, permanencias máximas). Hoy se cambian en `communities.settings`.
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
 - Que el titular habilite a un conviviente a crear autorizaciones permanentes (hoy solo el titular).

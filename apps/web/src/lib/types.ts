@@ -155,6 +155,8 @@ export interface Movement {
   notes: string | null;
   basis: 'registry' | 'consultation' | 'override' | 'authorization' | null;
   approvedBy: string | null;
+  /** Por dónde respondió el lote cuando el ingreso fue con consulta. */
+  approvalChannel: 'phone' | 'portal' | null;
   authorizationId: string | null;
   /** Residente que creó la invitación o la autorización con la que entró. */
   invitedBy: string | null;
@@ -178,6 +180,7 @@ export interface Rejection {
   visitorName: string;
   visitorDocument: string | null;
   answeredBy: string;
+  channel: 'phone' | 'portal';
   guardName: string;
   guardPostName: string;
 }
@@ -242,6 +245,8 @@ export interface GuardLot {
   code: string;
   block: string | null;
   residents: { personId: string; fullName: string; kind: LinkKind; phone: string | null; canApprove: boolean }[];
+  /** Residentes que responden desde el portal. Si no hay ninguno, la consulta es por teléfono. */
+  portalRecipients: string[];
 }
 
 // ---- Invitaciones y autorizaciones ----
@@ -336,4 +341,50 @@ export interface LotMovement {
   gateName: string;
   basis: 'registry' | 'consultation' | 'override' | 'authorization' | null;
   authorizedBy: string | null;
+  approvalChannel: 'phone' | 'portal' | null;
+}
+
+// ---- Consulta al lote por el portal ----
+
+export type ConsultationState = 'waiting' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'used';
+
+/** Consulta al lote como la ve la guardia mientras espera la respuesta. */
+export interface ConsultationRequest {
+  id: string;
+  state: ConsultationState;
+  lotId: string;
+  lotCode: string;
+  personId: string | null;
+  fullName: string;
+  documentNumber: string | null;
+  category: VisitCategory;
+  plate: string | null;
+  companions: number;
+  notes: string | null;
+  hasPhoto: boolean;
+  createdAt: string;
+  /** Segundos que faltan para llamar por teléfono, y para que el pedido venza. */
+  secondsUntilCall: number;
+  secondsUntilExpiry: number;
+  answeredBy: string | null;
+  answeredAt: string | null;
+  recipients: string[];
+  guardPostName: string;
+}
+
+/** Consulta de la guardia como la ve el residente en su portal: sin el documento de la visita. */
+export interface PendingConsultation {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  fullName: string;
+  category: VisitCategory;
+  plate: string | null;
+  companions: number;
+  notes: string | null;
+  hasPhoto: boolean;
+  createdAt: string;
+  secondsLeft: number;
+  guardPostName: string;
+  gateName: string;
 }

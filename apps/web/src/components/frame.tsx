@@ -3,6 +3,7 @@ import { can } from '@/lib/labels';
 import type { Community, Me } from '@/lib/types';
 import { Mark } from './brand';
 import { LogoutButton, NavLinks } from './frame-client';
+import { PendingConsultations } from './pending-consultations';
 
 /** Marco de todas las pantallas con sesión: marca, barrio en uso, secciones y usuario. */
 export function Frame({
@@ -47,7 +48,10 @@ export function Frame({
           <LogoutButton />
         </div>
       </aside>
-      <main className="contenido">{children}</main>
+      <main className="contenido">
+        {community && can.respondConsultations(community.actions) && <PendingConsultations communityId={community.id} />}
+        {children}
+      </main>
     </div>
   );
 }

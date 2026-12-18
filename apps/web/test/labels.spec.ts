@@ -1,4 +1,4 @@
-import { describeValidity, weekdaysText } from '../src/lib/labels';
+import { approvedByText, can, describeValidity, formatCountdown, weekdaysText } from '../src/lib/labels';
 
 describe('días de una autorización permanente', () => {
   test.each([
@@ -37,5 +37,39 @@ describe('vigencia de una autorización en palabras', () => {
   test('una permanente de día completo no muestra un horario', () => {
     const allDay = { ...base, kind: 'permanent' as const, validFrom: '2026-12-18', weekdays: [6, 7], timeFrom: '00:00', timeUntil: '23:59' };
     expect(describeValidity(allDay)).toBe('Sábado y domingo, a cualquier hora');
+  });
+});
+
+describe('cuenta regresiva de una consulta al lote', () => {
+  test.each([
+    [75, '1:15'],
+    [60, '1:00'],
+    [9, '0:09'],
+    [0, '0:00'],
+    [-4, '0:00'],
+    [600, '10:00'],
+  ])('%i segundos se leen %s', (seconds, expected) => {
+    expect(formatCountdown(seconds)).toBe(expected);
+  });
+});
+
+describe('quién autorizó una visita y por dónde', () => {
+  test('una respuesta del portal lo dice', () => {
+    expect(approvedByText('Olga Titular', 'portal')).toBe('Autorizó Olga Titular desde el portal');
+  });
+
+  test('una respuesta por teléfono lo dice', () => {
+    expect(approvedByText('Olga Titular', 'phone')).toBe('Autorizó Olga Titular por teléfono');
+  });
+
+  test('sin el dato del canal dice solo quién', () => {
+    expect(approvedByText('Olga Titular', null)).toBe('Autorizó Olga Titular');
+  });
+});
+
+describe('qué ve un vecino en el panel', () => {
+  test('quien puede responder consultas de la guardia recibe los avisos', () => {
+    expect(can.respondConsultations(['guard_queries.respond', 'invitations.create'])).toBe(true);
+    expect(can.respondConsultations(['movements.register'])).toBe(false);
   });
 });

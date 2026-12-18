@@ -7,7 +7,8 @@ dentro de la misma plataforma, y una administradora o empresa de seguridad puede
 
 ## Estado
 
-Fase 1, entrega 4 de 7: invitaciones con QR, autorizaciones permanentes y portal del propietario.
+Fase 1, entrega 5 de 7, primera parte: la guardia consulta al lote por el portal y el residente
+aprueba o rechaza desde su teléfono. La app, las notificaciones y WhatsApp son la segunda parte.
 
 | Listo | Qué hace |
 | --- | --- |
@@ -19,12 +20,14 @@ Fase 1, entrega 4 de 7: invitaciones con QR, autorizaciones permanentes y portal
 | Panel web | Ingreso, activación de cuenta, barrios, padrón, importación, usuarios, accesos y puestos de guardia |
 | Portal del propietario | El residente invita por un día o por varios, comparte el enlace por WhatsApp, ve si su invitado ya entró, anula o repite una invitación y consulta los movimientos de su lote. La administración le da el acceso desde la ficha del lote |
 | Autorizaciones permanentes | El titular autoriza a personal de la casa, proveedores o visitas frecuentes con días y horarios, con o sin fecha de fin |
+| Consulta al lote por el portal | Por una visita sin invitación, el guardia consulta al lote con nombre, foto y motivo. El residente lo ve en cualquier pantalla de su portal y aprueba o rechaza. Si nadie responde a tiempo, el puesto muestra los teléfonos |
 | Página del invitado | Sin cuenta ni instalación: abre el enlace, completa su documento y recibe un código QR firmado |
-| Puesto de guardia | Turnos por puesto, búsqueda por nombre, DNI, patente o lote, lectura del código de barras del DNI y del QR de una invitación, ingresos con autorización del padrón, de una invitación o de un residente consultado por teléfono, rechazos, egresos, foto, quién está adentro y movimientos en vivo entre puestos |
+| Puesto de guardia | Turnos por puesto, búsqueda por nombre, DNI, patente o lote, lectura del código de barras del DNI y del QR de una invitación, ingresos con autorización del padrón, de una invitación o de un residente consultado por el portal o por teléfono, rechazos, egresos, foto, quién está adentro y movimientos en vivo entre puestos |
 | Movimientos | Lista del turno para la guardia y del día para la administración. Correcciones y anulaciones de supervisores, que nunca modifican el registro original |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-Lo que sigue: la app para iOS y Android, las notificaciones y la consulta al propietario por la app o por WhatsApp.
+Lo que sigue: la app para iOS y Android, las notificaciones y la consulta por WhatsApp (necesitan
+las cuentas de Apple, Google Play y Meta, y la nube).
 
 ## Estructura
 
@@ -115,6 +118,26 @@ alcanza para cruzar datos entre barrios.
   corrección o una anulación es un registro nuevo que apunta al anterior.
 - El puesto se actualiza solo cada 2 segundos, así lo que registra un puesto aparece en los demás.
 
+## Reglas de la consulta al lote
+
+- Por una visita sin invitación el guardia consulta al lote. Si algún residente vigente del lote usa
+  el portal, puede consultar por ahí; si no, llama por teléfono como siempre.
+- La consulta lleva nombre, tipo de ingreso, patente, acompañantes, observaciones y foto. El
+  documento de la visita no viaja al portal.
+- Responde cualquier residente vigente del lote (titular, conviviente o inquilino) con su cuenta
+  activa. Vale la primera respuesta; el resto se entera de quién respondió.
+- La guardia espera 60 segundos antes de llamar por teléfono (`consultationTimeoutSeconds` en la
+  configuración del barrio, entre 15 y 600). La consulta se puede responder desde el portal
+  durante 10 minutos; al asentar una respuesta por teléfono, el puesto la retira.
+- Una aprobación sirve para un solo ingreso, de esa visita a ese lote, durante 30 minutos. El
+  ingreso guarda la foto y el tipo con los que se consultó.
+- Un rechazo desde el portal vale lo mismo que uno por teléfono: frena a esa visita 12 horas y solo
+  un supervisor lo pasa por alto. El puesto lo sigue viendo 10 minutos entre sus consultas.
+- La respuesta queda asentada como una consulta más, con el canal (portal o teléfono), y se ve en
+  Movimientos y en los movimientos del lote.
+- El portal pregunta cada 3 segundos si hay consultas. Tiene que estar abierto: el aviso con el
+  teléfono bloqueado llega con la app (segunda parte de la entrega).
+
 ## Reglas de las invitaciones
 
 - Hay tres tipos. **Un día:** un solo ingreso, ese día, con 3 horas de margen antes y después.
@@ -149,7 +172,8 @@ alcanza para cruzar datos entre barrios.
 | `role_assignment` | Rol de un usuario en un ámbito |
 | `shift` | Turno de un guardia en un puesto |
 | `movement` | Ingreso o egreso registrado en un puesto |
-| `consultation` | Consulta al lote por una visita sin aviso, con quién respondió y qué dijo |
+| `consultation` | Respuesta del lote por una visita sin aviso: quién respondió, qué dijo y por dónde (teléfono o portal) |
+| `consultation_request` | Consulta que la guardia le manda al lote por el portal y espera respuesta |
 | `origin_id` | Primer registro de una cadena de correcciones |
 | `authorization` | Invitación (un día o varios) o autorización permanente de un lote para una persona |
 | `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |
