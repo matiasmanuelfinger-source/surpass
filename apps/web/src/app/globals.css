@@ -1759,3 +1759,85 @@ fieldset[disabled] input {
     animation: none !important;
   }
 }
+
+/* ---- Correcciones del padrón ---- */
+.acciones.al-fin {
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+.fila-entera {
+  flex-basis: 100%;
+}
+/* Borrar va aparte y abajo: es lo que menos se usa y lo único que no tiene vuelta. */
+.borrar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--linea);
+}
+.borrar p {
+  flex: 1 1 18rem;
+  color: var(--gris);
+  font-size: 0.8125rem;
+}
+
+/* ---- Accesos y puestos ---- */
+.accesos {
+  display: grid;
+  gap: 1rem;
+}
+.acceso {
+  display: grid;
+  gap: 0.875rem;
+  padding: 1rem 1.25rem 1.25rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-top: 4px solid var(--negro);
+  border-radius: var(--radio);
+}
+.acceso.de-baja {
+  border-top-color: #bdbdbd;
+}
+.acceso-cabeza,
+.acceso-puestos li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+.acceso-nombre {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+}
+.acceso-puestos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--linea);
+}
+.acceso-puestos li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--linea);
+}
+.acceso .de-baja > .acceso-nombre strong,
+.acceso.de-baja h2 {
+  color: var(--gris);
+}
+.renombrar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  flex: 1 1 16rem;
+}
+.renombrar input {
+  flex: 1 1 10rem;
+  width: auto;
+}

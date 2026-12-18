@@ -224,11 +224,11 @@ test.describe('con la sesión de la administradora del barrio', () => {
     await page.getByLabel('Nombre del acceso').fill('Portería principal');
     await page.getByRole('button', { name: 'Agregar acceso' }).click();
 
-    const gate = page.getByRole('row', { name: /Portería principal/ });
+    const gate = page.getByRole('region', { name: 'Acceso Portería principal' });
     await expect(gate).toContainText('Sin puestos');
     await gate.getByLabel('Nombre del puesto nuevo en Portería principal').fill('Garita 1');
     await gate.getByRole('button', { name: 'Agregar puesto' }).click();
-    await expect(gate.locator('.etiqueta')).toHaveText('Garita 1');
+    await expect(gate.getByRole('listitem')).toContainText('Garita 1');
     await shot(page, '07-accesos');
   });
 
