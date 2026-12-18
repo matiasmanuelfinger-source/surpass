@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
 import { KIND_LABEL, STATUS_LABEL, formatDate } from '@/lib/labels';
-import type { LinkKind, LotDetail, Person, Resident } from '@/lib/types';
+import type { LinkKind, LotDetail, Person, Pet, Resident, Vehicle } from '@/lib/types';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
@@ -33,6 +33,37 @@ export function LotView({
   const portal = useSubmit();
   const [granting, setGranting] = useState<Resident | null>(null);
   const [portalLink, setPortalLink] = useState<PortalLink | null>(null);
+  const opening = useSubmit();
+  const [editing, setEditing] = useState<{ resident: Resident; person: Person } | null>(null);
+  const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
+  const [editingPet, setEditingPet] = useState<Pet | null>(null);
+  const vehicleRemoval = useSubmit();
+  const petRemoval = useSubmit();
+
+  /** El lote muestra lo justo de cada persona: para corregirla se traen todos sus datos. */
+  function editPerson(resident: Resident) {
+    setEditing(null);
+    void opening.run(async () => {
+      const person = await api<Person>('GET', `${base}/persons/${resident.personId}`);
+      setEditing({ resident, person });
+    });
+  }
+
+  function removeVehicle(vehicle: Vehicle) {
+    setEditingVehicle(null);
+    void vehicleRemoval.run(async () => {
+      await api('DELETE', `${base}/vehicles/${vehicle.id}`);
+      router.refresh();
+    });
+  }
+
+  function removePet(pet: Pet) {
+    setEditingPet(null);
+    void petRemoval.run(async () => {
+      await api('DELETE', `${base}/lots/${lot.id}/pets/${pet.id}`);
+      router.refresh();
+    });
+  }
 
   async function activationLink(userId: string, fullName: string) {
     const result = await api<{ token: string; expiresAt: string }>('POST', `${base}/members/${userId}/activation-link`);
@@ -154,12 +185,25 @@ export function LotView({
                       )}
                       {canWrite && (
                         <td className="fin">
-                          <ConfirmButton
-                            label="Quitar del lote"
-                            confirmLabel={`Sí, quitar a ${r.fullName}`}
-                            disabled={removal.pending}
-                            onConfirm={() => removeResident(r.linkId)}
-                          />
+                          <span className="acciones al-fin">
+                            <button
+                              type="button"
+                              className="boton chico secundario"
+                              disabled={opening.pending}
+                              onClick={() => editPerson(r)}
+                            >
+                              Corregir datos
+                            </button>
+                            <ConfirmButton
+                              label="Quitar del lote"
+                              confirmLabel={`Sí, quitar a ${r.fullName}`}
+                              disabled={removal.pending}
+                              onConfirm={() => {
+                                setEditing(null);
+                                removeResident(r.linkId);
+                              }}
+                            />
+                          </span>
                         </td>
                       )}
                     </tr>
@@ -169,6 +213,17 @@ export function LotView({
             </div>
           )}
           <ErrorNote message={removal.error} />
+          <ErrorNote message={opening.error} />
+          {editing && (
+            <PersonEditForm
+              key={editing.resident.linkId}
+              communityId={communityId}
+              lot={lot}
+              resident={editing.resident}
+              person={editing.person}
+              onDone={() => setEditing(null)}
+            />
+          )}
           {granting && (
             <form
               className="formulario"
@@ -224,11 +279,35 @@ export function LotView({
                           <span className="patente">{v.plate}</span>
                         </td>
                         <td>{[v.brand, v.model, v.color].filter(Boolean).join(' ')}</td>
+                        {canWrite && (
+                          <td className="fin">
+                            <span className="acciones al-fin">
+                              <button type="button" className="boton chico secundario" onClick={() => setEditingVehicle(v)}>
+                                Corregir
+                              </button>
+                              <ConfirmButton
+                                label="Quitar"
+                                confirmLabel={`Sí, quitar ${v.plate}`}
+                                disabled={vehicleRemoval.pending}
+                                onConfirm={() => removeVehicle(v)}
+                              />
+                            </span>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+            )}
+            <ErrorNote message={vehicleRemoval.error} />
+            {editingVehicle && (
+              <VehicleEditForm
+                key={editingVehicle.id}
+                communityId={communityId}
+                vehicle={editingVehicle}
+                onDone={() => setEditingVehicle(null)}
+              />
             )}
             {canWrite && <AddVehicleForm communityId={communityId} lotId={lot.id} />}
           </div>
@@ -247,11 +326,36 @@ export function LotView({
                       <tr key={p.id}>
                         <td>{p.name}</td>
                         <td>{[p.species, p.notes].filter(Boolean).join('. ')}</td>
+                        {canWrite && (
+                          <td className="fin">
+                            <span className="acciones al-fin">
+                              <button type="button" className="boton chico secundario" onClick={() => setEditingPet(p)}>
+                                Corregir
+                              </button>
+                              <ConfirmButton
+                                label="Quitar"
+                                confirmLabel={`Sí, quitar a ${p.name}`}
+                                disabled={petRemoval.pending}
+                                onConfirm={() => removePet(p)}
+                              />
+                            </span>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+            )}
+            <ErrorNote message={petRemoval.error} />
+            {editingPet && (
+              <PetEditForm
+                key={editingPet.id}
+                communityId={communityId}
+                lotId={lot.id}
+                pet={editingPet}
+                onDone={() => setEditingPet(null)}
+              />
             )}
             {canWrite && <AddPetForm communityId={communityId} lotId={lot.id} />}
           </div>
@@ -307,6 +411,224 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
           Cambios guardados
         </span>
       )}
+      <ErrorNote message={error} />
+    </form>
+  );
+}
+
+/**
+ * Corrige los datos de una persona y, si no es propietaria, la vigencia de su vínculo con este
+ * lote. Solo viaja lo que cambió, así la auditoría dice qué se tocó.
+ */
+function PersonEditForm({
+  communityId,
+  lot,
+  resident,
+  person,
+  onDone,
+}: {
+  communityId: string;
+  lot: LotDetail;
+  resident: Resident;
+  person: Person;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+  const base = `/communities/${communityId}`;
+  const hasDates = resident.kind !== 'owner';
+  const otherLots = person.lots.filter((l) => l.lotId !== lot.id).map((l) => l.code);
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const typed = {
+      fullName: text(data, 'fullName'),
+      documentNumber: text(data, 'documentNumber') || null,
+      birthDate: text(data, 'birthDate') || null,
+      phone: text(data, 'phone') || null,
+      email: text(data, 'email') || null,
+    };
+    const changed = Object.fromEntries(
+      (Object.keys(typed) as (keyof typeof typed)[]).filter((k) => typed[k] !== person[k]).map((k) => [k, typed[k]]),
+    );
+    const dates = { validFrom: text(data, 'validFrom') || null, validUntil: text(data, 'validUntil') || null };
+    const datesChanged = hasDates && (dates.validFrom !== resident.validFrom || dates.validUntil !== resident.validUntil);
+    void run(async () => {
+      if (Object.keys(changed).length > 0) await api('PATCH', `${base}/persons/${person.id}`, changed);
+      if (datesChanged) await api('PATCH', `${base}/lots/${lot.id}/residents/${resident.linkId}`, dates);
+      onDone();
+      router.refresh();
+    });
+  }
+
+  function remove() {
+    void run(async () => {
+      await api('DELETE', `${base}/persons/${person.id}`);
+      onDone();
+      router.refresh();
+    });
+  }
+
+  return (
+    <form className="formulario" onSubmit={submit} aria-label={`Corregir los datos de ${person.fullName}`}>
+      <h3 className="fila-entera">Corregir los datos de {person.fullName}</h3>
+      {otherLots.length > 0 && (
+        <p className="aviso nota fila-entera">
+          También figura en {otherLots.length === 1 ? `el lote ${otherLots[0]}` : `los lotes ${otherLots.join(', ')}`}: sus
+          datos cambian en todos.{hasDates ? ' La vigencia cambia solo en este lote.' : ''}
+        </p>
+      )}
+      <label className="campo">
+        <span>Nombre y apellido</span>
+        <input name="fullName" required maxLength={120} defaultValue={person.fullName} autoFocus />
+      </label>
+      <label className="campo angosto">
+        <span>Documento</span>
+        <input name="documentNumber" inputMode="numeric" maxLength={20} defaultValue={person.documentNumber ?? ''} />
+      </label>
+      <label className="campo angosto">
+        <span>Fecha de nacimiento</span>
+        <input name="birthDate" type="date" defaultValue={person.birthDate ?? ''} />
+      </label>
+      <label className="campo angosto">
+        <span>Teléfono</span>
+        <input name="phone" type="tel" maxLength={40} defaultValue={person.phone ?? ''} />
+      </label>
+      <label className="campo">
+        <span>Correo</span>
+        <input name="email" type="email" maxLength={254} defaultValue={person.email ?? ''} />
+      </label>
+      {hasDates && (
+        <>
+          <label className="campo angosto">
+            <span>Vigente desde</span>
+            <input name="validFrom" type="date" defaultValue={resident.validFrom ?? ''} />
+          </label>
+          <label className="campo angosto">
+            <span>{resident.kind === 'tenant' ? 'Fin del alquiler' : 'Vigente hasta'}</span>
+            <input name="validUntil" type="date" required={resident.kind === 'tenant'} defaultValue={resident.validUntil ?? ''} />
+          </label>
+        </>
+      )}
+      <div className="acciones fila-entera">
+        <button className="boton" disabled={pending}>
+          {pending ? 'Guardando…' : 'Guardar cambios'}
+        </button>
+        <button type="button" className="boton secundario" onClick={onDone}>
+          Cancelar
+        </button>
+      </div>
+      <ErrorNote message={error} />
+      <div className="borrar fila-entera">
+        <p>
+          Si se cargó por error, podés borrarla del padrón. Si se mudó o dejó de trabajar en el lote, quitala del lote:
+          así queda su historia.
+        </p>
+        <ConfirmButton
+          label="Borrar del padrón"
+          confirmLabel={`Sí, borrar a ${person.fullName}`}
+          disabled={pending}
+          onConfirm={remove}
+        />
+      </div>
+    </form>
+  );
+}
+
+function VehicleEditForm({ communityId, vehicle, onDone }: { communityId: string; vehicle: Vehicle; onDone: () => void }) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+  const brandAndModel = [vehicle.brand, vehicle.model].filter(Boolean).join(' ');
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const changed: Record<string, string | null> = {};
+    if (text(data, 'plate') !== vehicle.plate) changed.plate = text(data, 'plate');
+    // Marca y modelo se cargan juntos: al corregirlos quedan en un solo dato.
+    if (text(data, 'brand') !== brandAndModel) Object.assign(changed, { brand: text(data, 'brand') || null, model: null });
+    if (text(data, 'color') !== (vehicle.color ?? '')) changed.color = text(data, 'color') || null;
+    void run(async () => {
+      if (Object.keys(changed).length > 0) await api('PATCH', `/communities/${communityId}/vehicles/${vehicle.id}`, changed);
+      onDone();
+      router.refresh();
+    });
+  }
+
+  return (
+    <form className="formulario" onSubmit={submit} aria-label={`Corregir el vehículo ${vehicle.plate}`}>
+      <label className="campo angosto">
+        <span>Patente</span>
+        <input name="plate" required maxLength={12} defaultValue={vehicle.plate} style={{ textTransform: 'uppercase' }} autoFocus />
+      </label>
+      <label className="campo angosto">
+        <span>Marca y modelo</span>
+        <input name="brand" maxLength={40} defaultValue={brandAndModel} />
+      </label>
+      <label className="campo angosto">
+        <span>Color</span>
+        <input name="color" maxLength={40} defaultValue={vehicle.color ?? ''} />
+      </label>
+      <button className="boton" disabled={pending}>
+        {pending ? 'Guardando…' : 'Guardar cambios'}
+      </button>
+      <button type="button" className="boton secundario" onClick={onDone}>
+        Cancelar
+      </button>
+      <ErrorNote message={error} />
+    </form>
+  );
+}
+
+function PetEditForm({
+  communityId,
+  lotId,
+  pet,
+  onDone,
+}: {
+  communityId: string;
+  lotId: string;
+  pet: Pet;
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const changed: Record<string, string | null> = {};
+    if (text(data, 'name') !== pet.name) changed.name = text(data, 'name');
+    if (text(data, 'species') !== (pet.species ?? '')) changed.species = text(data, 'species') || null;
+    if (text(data, 'notes') !== (pet.notes ?? '')) changed.notes = text(data, 'notes') || null;
+    void run(async () => {
+      if (Object.keys(changed).length > 0) await api('PATCH', `/communities/${communityId}/lots/${lotId}/pets/${pet.id}`, changed);
+      onDone();
+      router.refresh();
+    });
+  }
+
+  return (
+    <form className="formulario" onSubmit={submit} aria-label={`Corregir la mascota ${pet.name}`}>
+      <label className="campo angosto">
+        <span>Nombre</span>
+        <input name="name" required maxLength={60} defaultValue={pet.name} autoFocus />
+      </label>
+      <label className="campo angosto">
+        <span>Especie o raza</span>
+        <input name="species" maxLength={40} defaultValue={pet.species ?? ''} />
+      </label>
+      <label className="campo">
+        <span>Notas</span>
+        <input name="notes" maxLength={300} defaultValue={pet.notes ?? ''} />
+      </label>
+      <button className="boton" disabled={pending}>
+        {pending ? 'Guardando…' : 'Guardar cambios'}
+      </button>
+      <button type="button" className="boton secundario" onClick={onDone}>
+        Cancelar
+      </button>
       <ErrorNote message={error} />
     </form>
   );

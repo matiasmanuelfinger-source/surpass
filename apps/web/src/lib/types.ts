@@ -91,11 +91,15 @@ export interface Member {
 export interface Gate {
   id: string;
   name: string;
+  /** Falso si el acceso está dado de baja. */
+  active: boolean;
 }
 export interface GuardPost {
   id: string;
   name: string;
   gateId: string;
+  /** Falso si el puesto está dado de baja: no se ofrece a la guardia. */
+  active: boolean;
 }
 
 export interface Tally {

@@ -16,9 +16,9 @@ consulta al lote por el portal); la app, las notificaciones y WhatsApp son la se
 | Base de datos | Organizaciones, barrios, usuarios, roles, accesos, puestos, padrón y auditoría, con aislamiento por barrio en la propia base |
 | Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña |
 | Roles y permisos | 13 roles en tres ámbitos (plataforma, organización, barrio) y la matriz de permisos de la fase 1 |
-| Padrón | Lotes, personas, vínculo con el lote (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas |
+| Padrón | Lotes, personas, vínculo con el lote (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas. Todo se corrige y se da de baja desde la ficha del lote |
 | Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
-| Panel web | Ingreso, activación de cuenta, barrios, padrón, importación, usuarios, accesos y puestos de guardia |
+| Panel web | Ingreso, activación de cuenta, barrios, padrón, importación, usuarios, accesos y puestos de guardia (con cambio de nombre, baja y reactivación) |
 | Portal del propietario | El residente invita por un día o por varios, comparte el enlace por WhatsApp, ve si su invitado ya entró, anula o repite una invitación y consulta los movimientos de su lote. La administración le da el acceso desde la ficha del lote |
 | Autorizaciones permanentes | El titular autoriza a personal de la casa, proveedores o visitas frecuentes con días y horarios, con o sin fecha de fin |
 | Consulta al lote por el portal | Por una visita sin invitación, el guardia consulta al lote con nombre, foto y motivo. El residente lo ve en cualquier pantalla de su portal y aprueba o rechaza. Si nadie responde a tiempo, el puesto muestra los teléfonos |
@@ -186,6 +186,22 @@ alcanza para cruzar datos entre barrios.
 - Un comunicado no se edita. Se puede retirar: deja de verse en el portal y queda en el historial.
 - El aviso llega con el portal abierto. El correo y la notificación en el teléfono son parte de la
   segunda mitad de la entrega 5.
+
+## Correcciones del padrón, accesos y puestos
+
+- Los datos de una persona (nombre, documento, nacimiento, teléfono, correo) los corrige quien
+  administra el padrón (`registry.manage`). La auditoría anota qué datos cambiaron, no sus valores.
+- La vigencia de un vínculo se corrige sin quitar a la persona del lote. Un inquilino no puede
+  quedar sin fecha de fin.
+- Borrar a una persona es para una carga hecha por error: no se puede si tiene cuenta del portal
+  (primero se le quita el acceso en Usuarios) ni si tiene movimientos, consultas o invitaciones.
+  En ese caso se la quita del lote y su historia queda.
+- Un vehículo o una mascota se corrigen o se quitan. Los movimientos ya registrados guardan su
+  propia patente, así que no cambian.
+- Un acceso o un puesto no se borran: se dan de baja (`retired_at`) y se pueden reactivar. Dado de
+  baja, un puesto deja de ofrecerse a la guardia y no admite turnos nuevos. No se da de baja un
+  puesto con un guardia de turno ni un acceso con puestos activos. Lo hace quien configura el
+  barrio (`community.configure`).
 
 ## Reportes, auditoría y reglas de acceso
 

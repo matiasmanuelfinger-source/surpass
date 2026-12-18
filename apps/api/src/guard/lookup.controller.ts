@@ -55,6 +55,7 @@ export class LookupController {
                     where s.guard_post_id = p.id and s.ended_at is null),
                   '[]'::json) as "onDuty"
            from guard_posts p join gates g on g.id = p.gate_id
+          where p.retired_at is null
           order by g.name, p.name`,
       );
       return rows;

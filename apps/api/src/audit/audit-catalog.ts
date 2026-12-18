@@ -37,6 +37,13 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'pet.create': { area: 'registry', label: 'Agregó una mascota' },
   'resident.add': { area: 'registry', label: 'Vinculó a una persona con un lote' },
   'resident.remove': { area: 'registry', label: 'Quitó a una persona de un lote' },
+  'resident.update': { area: 'registry', label: 'Cambió las fechas de un vínculo con el lote' },
+  'person.update': { area: 'registry', label: 'Corrigió los datos de una persona' },
+  'person.delete': { area: 'registry', label: 'Borró a una persona del padrón' },
+  'vehicle.update': { area: 'registry', label: 'Corrigió un vehículo' },
+  'vehicle.delete': { area: 'registry', label: 'Quitó un vehículo' },
+  'pet.update': { area: 'registry', label: 'Corrigió una mascota' },
+  'pet.delete': { area: 'registry', label: 'Quitó una mascota' },
 
   'member.add': { area: 'users', label: 'Dio de alta a un usuario' },
   'member.remove': { area: 'users', label: 'Le quitó un rol a un usuario' },
@@ -54,6 +61,8 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
 
   'gate.create': { area: 'settings', label: 'Agregó un acceso' },
   'guard_post.create': { area: 'settings', label: 'Agregó un puesto de guardia' },
+  'gate.update': { area: 'settings', label: 'Cambió un acceso: nombre, baja o reactivación' },
+  'guard_post.update': { area: 'settings', label: 'Cambió un puesto de guardia: nombre, baja o reactivación' },
   'community.rules_update': { area: 'settings', label: 'Cambió las reglas de acceso del barrio' },
 
   'report.export': { area: 'reports', label: 'Descargó una planilla de movimientos' },

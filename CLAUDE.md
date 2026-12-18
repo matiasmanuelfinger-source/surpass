@@ -83,6 +83,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `announcement_withdrawals`. Los leen los residentes, no la guardia.
 - Auditoría: toda acción que se audita tiene su entrada en `src/audit/audit-catalog.ts` (área y
   nombre en castellano). Una prueba recorre `src` y falla si falta alguna.
+- Correcciones del padrón: una actualización parcial manda solo lo que cambia y la API mira qué
+  claves llegaron (`sentFields`), porque `optionalText` convierte lo ausente en nulo. Una persona
+  con cuenta o con historia no se borra: se la quita del lote.
+- Accesos y puestos no se borran: se dan de baja con `retired_at` y se reactivan. Un puesto dado
+  de baja no se ofrece en `guard/posts` ni admite turnos nuevos.
 - Reglas de acceso del barrio: se leen y se escriben solo por `src/platform/access-rules.ts`
   (valores de fábrica, mínimos y máximos). Viven en `communities.settings`.
 - Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
@@ -105,7 +110,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 - Recuperación de contraseña para cuentas ya activadas, y envío del enlace de activación por
   correo o WhatsApp en lugar de entregarlo a mano.
-- Editar y dar de baja personas, vehículos, mascotas, accesos y puestos (hoy solo alta).
+- Editar o dar de baja un lote entero, y unir dos personas duplicadas que ya tienen historia.
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
 - Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y

@@ -131,6 +131,20 @@ en **Reglas de acceso**.
 durante 15 minutos, aunque después escriba la correcta. Y **Salir** ahora cierra la sesión del
 todo. Al actualizar a esta entrega, todos tienen que ingresar de nuevo una vez.
 
+## Probar las correcciones del padrón, los accesos y los puestos
+
+Con la cuenta de la administración.
+
+1. En **Padrón**, abrí un lote. En la fila de una persona tocá **Corregir datos**: cambiá el
+   nombre, el documento o el teléfono y guardá. Si es inquilino, ahí mismo se cambia el fin del
+   alquiler.
+2. Cargá una persona de prueba, tocá **Corregir datos** y después **Borrar del padrón**. Sirve
+   para lo que se cargó por error. A quien ya tiene movimientos o cuenta del portal el sistema no
+   lo borra y te dice qué hacer.
+3. En **Vehículos** y **Mascotas**, probá **Corregir** y **Quitar**.
+4. En **Accesos y puestos**, probá **Cambiar nombre** y **Dar de baja** en un puesto. Entrá con un
+   guardia: ese puesto ya no aparece para tomar. Volvé y tocá **Reactivar**.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

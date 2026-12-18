@@ -7,6 +7,7 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -26,6 +27,15 @@ const createCommunitySchema = z.object({
 const createGateSchema = z.object({ name: z.string().trim().min(1).max(80) });
 
 const createPostSchema = z.object({ name: z.string().trim().min(1).max(80) });
+
+// Renombrar, dar de baja o reactivar. Llega al menos uno de los dos datos.
+const updatePlaceSchema = z
+  .object({ name: z.string().trim().min(1).max(80).optional(), active: z.boolean().optional() })
+  .strict()
+  .refine((v) => v.name !== undefined || v.active !== undefined, { message: 'Indicá al menos un dato para cambiar' });
+
+const GATE_NOT_FOUND = 'El acceso no existe en este barrio';
+const POST_NOT_FOUND = 'El puesto no existe en este barrio';
 
 interface CommunityRow {
   id: string;
@@ -99,7 +109,9 @@ export class CommunitiesController {
   async listGates(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assert(user, 'community.configure', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query<{ id: string; name: string }>('select id, name from gates order by name');
+      const { rows } = await tx.query<{ id: string; name: string; active: boolean }>(
+        'select id, name, retired_at is null as active from gates order by name',
+      );
       return rows;
     });
   }
@@ -115,7 +127,7 @@ export class CommunitiesController {
     try {
       return await this.db.withCommunity(communityId, async (tx) => {
         const { rows } = await tx.query<{ id: string; name: string }>(
-          'insert into gates (community_id, name) values ($1, $2) returning id, name',
+          'insert into gates (community_id, name) values ($1, $2) returning id, name, true as active',
           [communityId, name],
         );
         await writeAudit(tx, {
@@ -138,8 +150,8 @@ export class CommunitiesController {
   async listGuardPosts(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assert(user, 'community.configure', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query<{ id: string; name: string; gateId: string }>(
-        `select p.id, p.name, p.gate_id as "gateId"
+      const { rows } = await tx.query<{ id: string; name: string; gateId: string; active: boolean }>(
+        `select p.id, p.name, p.gate_id as "gateId", p.retired_at is null as active
            from guard_posts p join gates g on g.id = p.gate_id
           order by g.name, p.name`,
       );
@@ -158,10 +170,11 @@ export class CommunitiesController {
     const { name } = parseBody(createPostSchema, body);
     try {
       return await this.db.withCommunity(communityId, async (tx) => {
-        const gate = await tx.query('select 1 from gates where id = $1', [gateId]);
-        if (!gate.rows[0]) throw new NotFoundException('El acceso no existe en este barrio');
+        const gate = await tx.query<{ active: boolean }>('select retired_at is null as active from gates where id = $1', [gateId]);
+        if (!gate.rows[0]) throw new NotFoundException(GATE_NOT_FOUND);
+        if (!gate.rows[0].active) throw new ConflictException('Ese acceso está dado de baja. Reactivalo para agregarle puestos.');
         const { rows } = await tx.query<{ id: string; name: string; gateId: string }>(
-          'insert into guard_posts (community_id, gate_id, name) values ($1, $2, $3) returning id, name, gate_id as "gateId"',
+          'insert into guard_posts (community_id, gate_id, name) values ($1, $2, $3) returning id, name, gate_id as "gateId", true as active',
           [communityId, gateId, name],
         );
         await writeAudit(tx, {
@@ -171,6 +184,90 @@ export class CommunitiesController {
           entity: 'guard_post',
           entityId: rows[0].id,
           detail: { name, gateId },
+        });
+        return rows[0];
+      });
+    } catch (err) {
+      if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) throw new ConflictException('Ya existe un puesto con ese nombre en ese acceso');
+      throw err;
+    }
+  }
+
+  /** Renombra un acceso, lo da de baja o lo reactiva. No se borra: su historia apunta a él. */
+  @Patch(':communityId/gates/:gateId')
+  async updateGate(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('gateId', ParseUUIDPipe) gateId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'community.configure', communityId);
+    const input = parseBody(updatePlaceSchema, body);
+    try {
+      return await this.db.withCommunity(communityId, async (tx) => {
+        const found = await tx.query('select 1 from gates where id = $1 for update', [gateId]);
+        if (!found.rows[0]) throw new NotFoundException(GATE_NOT_FOUND);
+        if (input.active === false) {
+          const open = await tx.query('select 1 from guard_posts where gate_id = $1 and retired_at is null limit 1', [gateId]);
+          if (open.rows[0]) throw new ConflictException('Ese acceso tiene puestos activos. Dalos de baja primero.');
+        }
+        const { rows } = await tx.query<{ id: string; name: string; active: boolean }>(
+          `update gates
+              set name = coalesce($2, name),
+                  retired_at = case when $3::boolean is null then retired_at when $3 then null else coalesce(retired_at, now()) end
+            where id = $1 returning id, name, retired_at is null as active`,
+          [gateId, input.name ?? null, input.active ?? null],
+        );
+        await writeAudit(tx, { actorUserId: user.id, communityId, action: 'gate.update', entity: 'gate', entityId: gateId, detail: input });
+        return rows[0];
+      });
+    } catch (err) {
+      if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) throw new ConflictException('Ya existe un acceso con ese nombre');
+      throw err;
+    }
+  }
+
+  /** Renombra un puesto, lo da de baja o lo reactiva. Dado de baja, la guardia ya no lo puede tomar. */
+  @Patch(':communityId/guard-posts/:postId')
+  async updateGuardPost(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'community.configure', communityId);
+    const input = parseBody(updatePlaceSchema, body);
+    try {
+      return await this.db.withCommunity(communityId, async (tx) => {
+        const found = await tx.query<{ gate_active: boolean }>(
+          `select g.retired_at is null as gate_active
+             from guard_posts p join gates g on g.id = p.gate_id where p.id = $1 for update of p`,
+          [postId],
+        );
+        if (!found.rows[0]) throw new NotFoundException(POST_NOT_FOUND);
+        if (input.active === false) {
+          const onDuty = await tx.query('select 1 from shifts where guard_post_id = $1 and ended_at is null limit 1', [postId]);
+          if (onDuty.rows[0]) {
+            throw new ConflictException('Hay un guardia de turno en ese puesto. Tiene que cerrar el turno antes de darlo de baja.');
+          }
+        }
+        if (input.active === true && !found.rows[0].gate_active) {
+          throw new ConflictException('El acceso de ese puesto está dado de baja. Reactivá primero el acceso.');
+        }
+        const { rows } = await tx.query<{ id: string; name: string; gateId: string; active: boolean }>(
+          `update guard_posts
+              set name = coalesce($2, name),
+                  retired_at = case when $3::boolean is null then retired_at when $3 then null else coalesce(retired_at, now()) end
+            where id = $1 returning id, name, gate_id as "gateId", retired_at is null as active`,
+          [postId, input.name ?? null, input.active ?? null],
+        );
+        await writeAudit(tx, {
+          actorUserId: user.id,
+          communityId,
+          action: 'guard_post.update',
+          entity: 'guard_post',
+          entityId: postId,
+          detail: input,
         });
         return rows[0];
       });

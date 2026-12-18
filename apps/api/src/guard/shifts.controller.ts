@@ -68,8 +68,13 @@ export class ShiftsController {
     const input = parseBody(openShiftSchema, body);
     try {
       return await this.db.withCommunity(communityId, async (tx) => {
-        const post = await tx.query('select 1 from guard_posts where id = $1', [input.guardPostId]);
+        // Se toma con candado compartido: no se puede dar de baja el puesto mientras se abre el turno.
+        const post = await tx.query<{ active: boolean }>(
+          'select retired_at is null as active from guard_posts where id = $1 for share',
+          [input.guardPostId],
+        );
         if (!post.rows[0]) throw new NotFoundException('El puesto no existe en este barrio');
+        if (!post.rows[0].active) throw new ConflictException('Ese puesto está dado de baja.');
         const { rows } = await tx.query<{ id: string }>(
           'insert into shifts (community_id, guard_post_id, user_id) values ($1, $2, $3) returning id',
           [communityId, input.guardPostId, user.id],
