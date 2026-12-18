@@ -19,7 +19,7 @@ consulta al lote por el portal); la app, las notificaciones y WhatsApp son la se
 | Padrón | Lotes, personas, vínculo con el lote (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas. Todo se corrige y se da de baja desde la ficha del lote |
 | Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
 | Panel web | Ingreso, activación de cuenta, barrios, padrón, importación, usuarios, accesos y puestos de guardia (con cambio de nombre, baja y reactivación) |
-| Portal del propietario | El residente invita por un día o por varios, comparte el enlace por WhatsApp, ve si su invitado ya entró, anula o repite una invitación y consulta los movimientos de su lote. La administración le da el acceso desde la ficha del lote |
+| Portal del propietario | El residente invita por un día o por varios, comparte el enlace por WhatsApp, ve si su invitado ya entró, anula o repite una invitación y consulta los movimientos de su lote. La administración le da el acceso desde la ficha del lote. El titular (o el inquilino, si la UF está alquilada) arma su grupo familiar: suma a su familia y al personal de la casa, y le da portal a su familia |
 | Autorizaciones permanentes | El titular autoriza a personal de la casa, proveedores o visitas frecuentes con días y horarios, con o sin fecha de fin |
 | Consulta al lote por el portal | Por una visita sin invitación, el guardia consulta al lote con nombre, foto y motivo. El residente lo ve en cualquier pantalla de su portal y aprueba o rechaza. Mientras espera, el guardia puede avisarle por WhatsApp desde el teléfono del puesto. Si nadie responde a tiempo, el puesto muestra los teléfonos |
 | Página del invitado | Sin cuenta ni instalación: abre el enlace, completa su documento y recibe un código QR firmado |
@@ -250,6 +250,26 @@ alcanza para cruzar datos entre barrios.
 - Con una autorización vigente no hace falta consultar al lote. Si el documento o la patente no
   coinciden con lo declarado, el ingreso sigue y queda marcado para el supervisor en Movimientos.
 - El residente ve los movimientos de su lote de los últimos 60 días, sin números de documento.
+
+## Reglas del grupo familiar de la UF
+
+- El grupo lo arma el titular de hoy: el propietario, o el inquilino mientras la UF está alquilada.
+  Suma a su familia (conviviente) y al personal de la casa (empleado); los dos entran por padrón,
+  sin consulta. A su familia le puede dar portal: crea la cuenta y recibe el enlace de activación
+  para mandárselo. El personal de la casa no tiene portal.
+- Cada miembro queda con un vínculo que apunta al de su titular (`lot_links.household_link_id`).
+  Los dos propietarios de una UF comparten el grupo; del lado del inquilino se ve solo el de los
+  contratos que rigen hoy.
+- Si el titular deja de regir, su grupo también. El grupo del inquilino dura lo que dura su
+  contrato: si la administración lo extiende, el grupo lo acompaña.
+- Mientras rige un contrato de alquiler, el propietario y su grupo no figuran como residentes: no
+  entran por padrón, no invitan, no reciben consultas y sus invitaciones dejan de valer. Vuelven
+  solos cuando vence el contrato. Quien cargó la administración sin grupo sigue con sus fechas.
+- La regla vive en la base, en `lot_link_current` (migración 013), y la usa toda consulta que
+  pregunta si un vínculo rige (`linkIsCurrent`).
+- Desde el portal no se suma a alguien que ya está en el padrón del barrio (lo hace la
+  administración), ni se usa un correo que ya tiene cuenta. El titular genera un enlace nuevo solo
+  para cuentas sin activar que no tienen otro rol.
 
 ## Glosario del código
 

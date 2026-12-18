@@ -110,6 +110,7 @@ export class PortalController {
   async portal(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assertAny(user, RESIDENT, communityId);
     const mayPermanent = await this.access.has(user, 'authorizations.create_permanent', communityId);
+    const mayHousehold = await this.access.has(user, 'household.manage', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       const rules = {
         today: localToday(),
@@ -133,7 +134,12 @@ export class PortalController {
       );
       return {
         person: person.rows[0],
-        lots: lots.rows.map((lot) => ({ ...lot, canAuthorizePermanent: mayPermanent && lot.kind === 'owner' })),
+        lots: lots.rows.map((lot) => ({
+          ...lot,
+          canAuthorizePermanent: mayPermanent && lot.kind === 'owner',
+          // El grupo familiar lo arma quien es titular hoy: el propietario, o el inquilino si la UF está alquilada.
+          canManageHousehold: mayHousehold && (lot.kind === 'owner' || lot.kind === 'tenant'),
+        })),
         rules,
       };
     });

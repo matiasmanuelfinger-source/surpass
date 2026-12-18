@@ -184,6 +184,10 @@ export class RegistryController {
         `select k.id as "linkId", p.id as "personId", p.full_name as "fullName",
                 p.document_number as "documentNumber", p.email, p.phone, k.kind,
                 to_char(k.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(k.valid_until, 'YYYY-MM-DD') as "validUntil",
+                ${linkIsCurrent('k')} as current,
+                -- Grupo familiar al que lo sumó su titular desde el portal.
+                (select hp.full_name from lot_links h join persons hp on hp.id = h.person_id
+                  where h.id = k.household_link_id) as "householdOf",
                 -- Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta.
                 json_build_object(
                   'eligible', k.kind = any($2::text[]) and ${linkIsCurrent('k')},

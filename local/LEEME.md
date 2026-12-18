@@ -158,6 +158,19 @@ Con la cuenta de la administración.
 3. Abrí el enlace, elegí una contraseña nueva y entrá con ella. Si el guardia tenía la sesión
    abierta en otra computadora, ahí le pide ingresar de nuevo.
 
+## Probar el grupo familiar de la UF
+
+1. Entrá al portal con un propietario y abrí **Mi grupo familiar**. Sumá a alguien de tu familia
+   con su teléfono y a alguien del personal de la casa.
+2. En la fila del familiar tocá **Darle acceso al portal**, cargá su correo y mandale el enlace con
+   **Enviar por WhatsApp**. Abrilo en otro teléfono, elegí la contraseña y entrá: ve la misma UF.
+3. Con la administración, abrí la ficha de esa UF en el **Padrón**: cada uno dice **Grupo de** y
+   el nombre del titular.
+4. Para probar un alquiler: en la ficha de otra UF, sumá un inquilino con fecha de fin y dale
+   acceso al portal. Mientras dure el contrato, el propietario no figura (la ficha lo dice) y el
+   grupo lo arma el inquilino desde su portal. Si le ponés al contrato una fecha de fin pasada,
+   el grupo del inquilino deja de figurar y el propietario vuelve solo.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

@@ -1850,3 +1850,8 @@ fieldset[disabled] input {
   align-items: center;
   grid-column: 2;
 }
+
+/* Grupo familiar: el estado del portal va como etiqueta, del ancho de su texto. */
+.invitacion > .etiqueta {
+  align-self: flex-start;
+}

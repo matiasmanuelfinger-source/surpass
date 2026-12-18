@@ -236,6 +236,8 @@ describe('padrón de un barrio', () => {
           kind: 'owner',
           validFrom: null,
           validUntil: null,
+          current: true,
+          householdOf: null,
           portal: { eligible: true, state: 'none', userId: null },
         },
       ]);

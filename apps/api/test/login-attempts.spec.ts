@@ -1,8 +1,9 @@
 import { INestApplication } from '@nestjs/common';
 import { Pool } from 'pg';
 import request from 'supertest';
+import { loginKey } from '../src/auth/login-attempts';
 import { Database } from '../src/db/database';
-import { TestUser, appDatabase, createCommunity, createTestApp, createUser, ownerPool, unique } from './helpers';
+import { TEST_JWT_SECRET, TestUser, appDatabase, createCommunity, createTestApp, createUser, ownerPool, unique } from './helpers';
 
 /**
  * Límite de intentos de ingreso: cinco contraseñas mal seguidas para el mismo correo frenan el
@@ -24,7 +25,13 @@ describe('límite de intentos de ingreso', () => {
   /** Hace de cuenta que pasó el tiempo: corre hacia atrás los intentos guardados. */
   const letPass = (minutes: number) =>
     owner.query(`update login_attempts set at = at - make_interval(mins => $1)`, [minutes]);
-  const attemptsStored = async () => (await owner.query('select count(*)::int as n from login_attempts')).rows[0].n as number;
+  // Se cuentan solo los de ese correo: otras suites corren a la vez y también anotan intentos.
+  const attemptsStored = async (email: string) =>
+    (
+      await owner.query('select count(*)::int as n from login_attempts where email_hash = $1', [
+        loginKey(email, TEST_JWT_SECRET),
+      ])
+    ).rows[0].n as number;
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -76,9 +83,9 @@ describe('límite de intentos de ingreso', () => {
   test('insistir mientras está frenado no alarga la espera', async () => {
     const guard = await newGuard();
     await fail(guard.email, 5);
-    const before = await attemptsStored();
+    expect(await attemptsStored(guard.email)).toBe(5);
     for (let i = 0; i < 3; i++) expect((await attempt(guard.email, 'clave-equivocada')).status).toBe(429);
-    expect(await attemptsStored()).toBe(before);
+    expect(await attemptsStored(guard.email)).toBe(5);
     await letPass(16);
     expect((await attempt(guard.email, guard.password)).status).toBe(200);
   });
@@ -133,19 +140,19 @@ describe('límite de intentos de ingreso', () => {
     const old = `${unique('viejo')}@example.com`;
     await fail(old, 2);
     await letPass(25 * 60);
-    const before = await attemptsStored();
+    expect(await attemptsStored(old)).toBe(2);
     await fail(`${unique('nuevo')}@example.com`, 1);
-    expect(await attemptsStored()).toBeLessThan(before);
+    expect(await attemptsStored(old)).toBe(0);
   });
 
   test.each([
     ['una contraseña de más de 200 caracteres', { email: 'alguien@example.com', password: 'x'.repeat(201) }],
     ['un correo de más de 320 caracteres', { email: `${'x'.repeat(320)}@example.com`, password: 'una-clave' }],
   ])('rechaza %s sin contarlo como intento', async (_what, body) => {
-    const before = await attemptsStored();
+    const before = await attemptsStored(body.email);
     const res = await request(app.getHttpServer()).post('/auth/login').send(body);
     expect(res.status).toBe(400);
-    expect(await attemptsStored()).toBe(before);
+    expect(await attemptsStored(body.email)).toBe(before);
   });
 
   test('la API no puede cambiar la fecha de un intento guardado', async () => {

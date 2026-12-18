@@ -230,6 +230,8 @@ export const can = {
   /** Dar a un residente su acceso al portal del propietario. */
   grantPortal: (actions: string[]) => actions.includes('users.manage'),
   invite: (actions: string[]) => actions.includes('invitations.create'),
+  /** Armar el grupo familiar desde el portal. La administración lo hace desde la ficha de la UF. */
+  manageHousehold: (actions: string[]) => actions.includes('household.manage') && actions.includes('invitations.create'),
   viewOwnLot: (actions: string[]) => actions.includes('movements.view_own_lot'),
   /** Leer el libro de novedades: quien lo escribe y quien ve todo lo que pasa en el barrio. */
   logbook: (actions: string[]) => actions.includes('logbook.write') || actions.includes('movements.view_all'),

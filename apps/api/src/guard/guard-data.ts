@@ -10,9 +10,12 @@ export const RESIDENT_KINDS = ['owner', 'cohabitant', 'tenant'];
 const KIND_ORDER = "array['owner', 'cohabitant', 'tenant', 'employee', 'provider']";
 export const orderByKind = (alias: string) => `array_position(${KIND_ORDER}, ${alias}.kind)`;
 
-/** El vínculo `alias` rige hoy. */
-export const linkIsCurrent = (alias: string) =>
-  `(${alias}.valid_from is null or ${alias}.valid_from <= ${TODAY}) and (${alias}.valid_until is null or ${alias}.valid_until >= ${TODAY})`;
+/**
+ * El vínculo `alias` (una fila de `lot_links`) rige hoy: sus fechas, las del titular de su grupo y,
+ * del lado del propietario, que la UF no esté alquilada. La regla vive en la base
+ * (`lot_link_current`, migración 013) para que toda consulta la aplique igual.
+ */
+export const linkIsCurrent = (alias: string) => `lot_link_current(${alias})`;
 
 /** `alias` es la última versión de su cadena: nadie la corrigió. */
 export const isLatest = (alias: string) =>

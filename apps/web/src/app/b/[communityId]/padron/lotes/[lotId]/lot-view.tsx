@@ -118,6 +118,11 @@ export function LotView({
     void portal.run(() => activationLink(resident.portal.userId as string, resident.fullName, resident.phone));
   }
 
+  // Lo que muestra la ficha; la regla de quién rige la aplica la API (`current`).
+  const rented = lot.residents.some((r) => r.kind === 'tenant' && !r.householdOf && r.current);
+  const owners = new Set(lot.residents.filter((r) => r.kind === 'owner').map((r) => r.fullName));
+  const isOwnerSide = (r: Resident) => r.kind === 'owner' || (r.householdOf !== null && owners.has(r.householdOf));
+
   function removeResident(linkId: string) {
     void removal.run(async () => {
       await api('DELETE', `${base}/lots/${lot.id}/residents/${linkId}`);
@@ -165,13 +170,21 @@ export function LotView({
                     <tr key={r.linkId}>
                       <td>{r.fullName}</td>
                       <td>{r.documentNumber ?? <span className="apagado">Sin documento</span>}</td>
-                      <td>{KIND_LABEL[r.kind]}</td>
+                      <td>
+                        {KIND_LABEL[r.kind]}
+                        {r.householdOf && <span className="apagado bloque">Grupo de {r.householdOf}</span>}
+                      </td>
                       <td>
                         {r.validUntil
                           ? `${r.validFrom ? `Del ${formatDate(r.validFrom)} al` : 'Hasta el'} ${formatDate(r.validUntil)}`
                           : r.validFrom
                             ? `Desde el ${formatDate(r.validFrom)}`
                             : ''}
+                        {!r.current && (
+                          <span className="bloque">
+                            <span className="etiqueta">{rented && isOwnerSide(r) ? 'No figura: la UF está alquilada' : 'No rige hoy'}</span>
+                          </span>
+                        )}
                       </td>
                       {canGrantPortal && (
                         <td>

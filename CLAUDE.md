@@ -109,6 +109,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Entorno de pruebas de Matías: una PC propia con Docker (`docker-compose.local.yml`), sin HTTPS
   y solo dentro de su red. La nube queda para cuando el piloto necesite acceso desde afuera.
 
+- Grupo familiar de la UF: el titular de hoy (propietario, o inquilino si la UF está alquilada)
+  arma su grupo desde el portal (`household.manage`). Cada miembro apunta al vínculo de su titular
+  (`household_link_id`). Mientras rige un alquiler, el propietario y su grupo no figuran como
+  residentes (decisión de Matías). Si un vínculo rige lo dice solo `lot_link_current` en la base,
+  vía `linkIsCurrent`: no repetir la regla de fechas en otro lado.
 - WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
   con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
   dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
@@ -134,6 +139,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
 - Que el titular habilite a un conviviente a crear autorizaciones permanentes (hoy solo el titular).
+- Grupo familiar: la administración todavía no asigna a un grupo a quien cargó por planilla o desde
+  la ficha (queda sin grupo y no lo afecta el alquiler), y el titular no corrige los datos de su
+  grupo: lo quita y lo vuelve a cargar.
 - Límite de pedidos por minuto en las rutas públicas de la página del invitado.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
   residente comparte el enlace desde su propio WhatsApp.

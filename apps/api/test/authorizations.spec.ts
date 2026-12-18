@@ -181,7 +181,8 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
     await resident('ownerA', { lotId: lot10, kind: 'owner', fullName: 'Olga Titular' });
     await resident('cohabA', { lotId: lot10, kind: 'cohabitant', fullName: 'Carlos Conviviente' });
     await resident('tenantA', { lotId: lot20, kind: 'tenant', fullName: 'Tina Inquilina', validUntil: addDays(today, 200) });
-    await resident('owner20', { lotId: lot20, kind: 'owner', fullName: 'Dora Dueña' });
+    // Con el lote 20 alquilado, la propietaria no figura: quien vive ahí además de la inquilina es una conviviente.
+    await resident('cohab20', { lotId: lot20, kind: 'cohabitant', fullName: 'Dora Conviviente' });
     await resident('exTenant', { lotId: lot20, kind: 'tenant', fullName: 'Ema Exinquilina', validUntil: addDays(today, -10) });
     await resident('ownerB', { barrio: barrioB, lotId: lotB, kind: 'owner', fullName: 'Vecina de Otro Barrio' });
     for (const [name, user] of Object.entries(users)) tokens[name] = await login(app, user);
@@ -254,7 +255,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       expect(portal.status).toBe(200);
       expect(portal.body).toEqual({
         person: { id: personId, fullName: expect.stringMatching(/^Vecino /) },
-        lots: [{ lotId, code: 'P-77', block: null, kind: 'cohabitant', canAuthorizePermanent: false }],
+        lots: [{ lotId, code: 'P-77', block: null, kind: 'cohabitant', canAuthorizePermanent: false, canManageHousehold: false }],
         rules: expect.any(Object),
       });
     });
@@ -352,7 +353,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
         person: { id: persons.ownerA, fullName: 'Olga Titular' },
-        lots: [{ lotId: lot10, code: '10', block: null, kind: 'owner', canAuthorizePermanent: true }],
+        lots: [{ lotId: lot10, code: '10', block: null, kind: 'owner', canAuthorizePermanent: true, canManageHousehold: true }],
         rules: expect.any(Object),
       });
     });
@@ -373,7 +374,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
 
     test('un conviviente ve su lote pero no puede crear permanentes', async () => {
       const res = await portal('cohabA');
-      expect(res.body.lots).toEqual([{ lotId: lot10, code: '10', block: null, kind: 'cohabitant', canAuthorizePermanent: false }]);
+      expect(res.body.lots).toEqual([{ lotId: lot10, code: '10', block: null, kind: 'cohabitant', canAuthorizePermanent: false, canManageHousehold: false }]);
     });
 
     test('un vínculo vencido deja de dar acceso al lote', async () => {
@@ -555,7 +556,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
     test('trae las del lote, la más nueva primero, y no las de otros lotes', async () => {
       const first = await invited();
       const second = await invited();
-      const foreign = await invited(single(), 'owner20', lot20);
+      const foreign = await invited(single(), 'cohab20', lot20);
       const ids = (await listOf('ownerA')).map((a) => a.id);
       expect(ids.indexOf(second.id)).toBeLessThan(ids.indexOf(first.id));
       expect(ids).not.toContain(foreign.id);
@@ -574,7 +575,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       });
     });
 
-    test.each(['owner20', 'exTenant', 'guardA', 'adminA', 'ownerB'])('%s no ve las autorizaciones del lote 10', async (who) => {
+    test.each(['cohab20', 'exTenant', 'guardA', 'adminA', 'ownerB'])('%s no ve las autorizaciones del lote 10', async (who) => {
       expect((await api().get(`${base()}/lots/${lot10}/authorizations`).set(as(who))).status).toBe(403);
     });
   });
@@ -614,7 +615,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       expect((await revoke('ownerA', fromCohabitant.id)).status).toBe(200);
     });
 
-    test.each(['owner20', 'guardA', 'adminA'])('%s no puede anular una invitación del lote 10', async (who) => {
+    test.each(['cohab20', 'guardA', 'adminA'])('%s no puede anular una invitación del lote 10', async (who) => {
       const created = await invited();
       expect((await revoke(who, created.id)).status).toBe(403);
     });
@@ -634,10 +635,10 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
     beforeAll(async () => {
       lotId = await newLot(barrioA);
       await resident('tenantGone', { lotId, kind: 'tenant', fullName: 'Ivo Inquilino', validUntil: addDays(today, 60) });
-      await resident('ownerStays', { lotId, kind: 'owner', fullName: 'Delia Dueña' });
-      for (const name of ['tenantGone', 'ownerStays']) tokens[name] = await login(app, users[name]);
+      await resident('cohabStays', { lotId, kind: 'cohabitant', fullName: 'Delia Conviviente' });
+      for (const name of ['tenantGone', 'cohabStays']) tokens[name] = await login(app, users[name]);
       fromTenant = await invited(single({ guestDocument: dni() }), 'tenantGone', lotId);
-      fromOwner = await invited(single({ guestDocument: dni() }), 'ownerStays', lotId);
+      fromOwner = await invited(single({ guestDocument: dni() }), 'cohabStays', lotId);
       tenantQr = await qrOf(fromTenant.link);
 
       // La administración lo quita del lote: terminó el alquiler.
@@ -668,7 +669,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
     });
 
     test('quien sigue en el lote la ve anulada en el portal', async () => {
-      const seen = (await listOf('ownerStays', lotId)).find((a) => a.id === fromTenant.id);
+      const seen = (await listOf('cohabStays', lotId)).find((a) => a.id === fromTenant.id);
       expect(seen).toMatchObject({ state: 'revoked', canRevoke: false });
     });
 
@@ -1212,7 +1213,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       expect(res.body.map((m: Body) => m.fullName)).toEqual(['Nombre Corregido']);
     });
 
-    test.each(['owner20', 'exTenant', 'guardA', 'adminA', 'ownerB'])('%s no ve los movimientos del lote 10', async (who) => {
+    test.each(['cohab20', 'exTenant', 'guardA', 'adminA', 'ownerB'])('%s no ve los movimientos del lote 10', async (who) => {
       expect((await history(who, lot10)).status).toBe(403);
     });
   });

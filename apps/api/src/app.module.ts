@@ -18,6 +18,7 @@ import { ConsultationRequestsController } from './consultations/consultation-req
 import { PortalConsultationsController } from './consultations/portal-consultations.controller';
 import { Database } from './db/database';
 import { LookupController } from './guard/lookup.controller';
+import { HouseholdController } from './household/household.controller';
 import { MovementsController } from './guard/movements.controller';
 import { ShiftsController } from './guard/shifts.controller';
 import { CommunitiesController } from './platform/communities.controller';
@@ -42,6 +43,7 @@ export class AppModule implements OnModuleDestroy {
         RegistryController,
         RegistryEditController,
         RegistryImportController,
+        HouseholdController,
         ShiftsController,
         LookupController,
         MovementsController,

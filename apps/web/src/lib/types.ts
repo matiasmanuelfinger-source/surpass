@@ -51,6 +51,10 @@ export interface Resident {
   validUntil: string | null;
   email: string | null;
   phone: string | null;
+  /** Si el vínculo rige hoy: sus fechas, las de su titular y, del lado del propietario, que la UF no esté alquilada. */
+  current: boolean;
+  /** Titular que lo sumó a su grupo familiar desde el portal. */
+  householdOf: string | null;
   /** Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta. */
   portal: { eligible: boolean; state: 'none' | 'pending' | 'active'; userId: string | null };
 }
@@ -322,6 +326,20 @@ export interface PortalLot {
   block: string | null;
   kind: LinkKind;
   canAuthorizePermanent: boolean;
+  /** Es titular hoy (propietario, o inquilino si la UF está alquilada) y arma su grupo familiar. */
+  canManageHousehold: boolean;
+}
+
+/** Alguien que el titular sumó a su grupo familiar desde el portal. */
+export interface HouseholdMember {
+  linkId: string;
+  personId: string;
+  fullName: string;
+  documentNumber: string | null;
+  phone: string | null;
+  kind: 'cohabitant' | 'employee';
+  addedBy: string;
+  portal: { state: 'none' | 'pending' | 'active'; userId: string | null };
 }
 /** Reglas del barrio con las que el portal arma el formulario de invitación. */
 export interface PortalRules {

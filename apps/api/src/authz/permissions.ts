@@ -122,7 +122,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
   patrol_guard: [],
   owner: [...RESIDENT, 'authorizations.create_permanent', 'household.manage'],
   cohabitant: RESIDENT,
-  tenant: RESIDENT,
+  // El inquilino arma el grupo familiar de la UF mientras dura su contrato.
+  tenant: [...RESIDENT, 'household.manage'],
 };
 
 export function scopeOfRole(role: Role): Scope {

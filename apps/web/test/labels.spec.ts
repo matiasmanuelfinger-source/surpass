@@ -201,3 +201,17 @@ describe('detalle de una entrada de auditoría', () => {
     expect(detailPairs({})).toEqual([]);
   });
 });
+
+describe('quién ve "Mi grupo familiar"', () => {
+  test('el titular de la UF, propietario o inquilino', () => {
+    expect(can.manageHousehold(['invitations.create', 'movements.view_own_lot', 'household.manage'])).toBe(true);
+  });
+
+  test('un conviviente no', () => {
+    expect(can.manageHousehold(['invitations.create', 'movements.view_own_lot', 'guard_queries.respond'])).toBe(false);
+  });
+
+  test('la administración tampoco: arma el padrón desde la ficha de la UF', () => {
+    expect(can.manageHousehold(['household.manage', 'registry.manage', 'users.manage'])).toBe(false);
+  });
+});
