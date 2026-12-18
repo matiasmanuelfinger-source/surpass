@@ -31,11 +31,12 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Auditoría | Quién hizo qué y cuándo, con filtros. La administración ve todo; el jefe de seguridad, lo de la guardia. Nadie la cambia ni la borra |
 | Lista de bloqueo | La administración y el jefe de seguridad bloquean a una persona por documento o a un vehículo por patente, con motivo y, si quieren, fecha de fin. El puesto la ve en rojo al buscarla y SurPass no deja registrarle el ingreso. Un bloqueo se levanta con motivo y queda en la historia |
 | Botón de emergencias | El residente avisa desde el portal una emergencia médica, un robo, un incendio u otra, en su UF. El puesto la ve en rojo arriba de todo (con un pitido), un guardia de turno la toma y el vecino ve quién va en camino. Se cierra contando qué pasó, o la cancela el vecino si fue sin querer. La administración y el jefe de seguridad leen el historial |
+| Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-La fase 2 empezó con la lista de bloqueo y el botón de emergencias; siguen obras y contratistas,
-eventos, el puesto sin internet y los equipos (barreras, patentes, facial y TAG).
+La fase 2 empezó con la lista de bloqueo, el botón de emergencias y las obras con su personal;
+siguen los eventos, el puesto sin internet y los equipos (barreras, patentes, facial y TAG).
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -306,6 +307,22 @@ alcanza para cruzar datos entre barrios.
 - El aviso llega mientras el puesto tiene el panel abierto. Sin app ni notificaciones todavía,
   el portal recuerda llamar también al 107, al 911 o al 100.
 
+## Reglas de obras y contratistas
+
+- La cargan la administración y su personal (`works.manage`): una obra por UF, con empresa,
+  responsable opcional, plazo (hasta dos años), días de la semana y horario. Se le cambia el plazo,
+  el horario y el responsable; no se borra: se da por terminada, con motivo, y ya no entra nadie.
+- El personal de la obra va con documento (obligatorio, no se repite en la misma obra) y la fecha
+  hasta la que tiene seguro. El seguro se renueva; a quien deja de trabajar se lo quita y queda en
+  la historia.
+- El puesto encuentra al obrero por nombre o documento. Entra solo si la obra está en curso, es
+  día y hora de trabajo en hora de Argentina y su seguro no venció. Si no, la API rechaza el
+  ingreso con el motivo (`usableWorker` en `src/works/work-data.ts`), y la lista de bloqueo
+  también lo frena.
+- El ingreso queda como movimiento de proveedor con `basis = 'work'` y apunta al obrero
+  (`work_worker_id`); una corrección conserva ese vínculo. Tablas `works` y `work_workers`,
+  migración 016.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -336,4 +353,6 @@ alcanza para cruzar datos entre barrios.
 | `emergency` | Emergencia avisada por un residente desde el portal |
 | `emergency_acknowledgement` | Un guardia de turno tomó la emergencia y va en camino |
 | `emergency_closure` | Cierre de una emergencia: atendida, falsa alarma o cancelada por quien avisó |
+| `work` | Obra de una UF, con empresa, plazo, días y horario de trabajo |
+| `work_worker` | Persona del personal de una obra, con su documento y el vencimiento del seguro |
 | `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |

@@ -14,6 +14,7 @@ import { parseBody } from '../common/http';
 import { portalRecipients } from '../consultations/consultation-data';
 import { Database, Tx } from '../db/database';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
+import { GUARD_WORKER_SELECT } from '../works/work-data';
 import { parseDniScan } from './dni-scan';
 import { GUARD_BLOCK_COLUMNS, blockIsActive } from './block-list';
 import { RESIDENT_KINDS, TODAY, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
@@ -174,10 +175,21 @@ export class LookupController {
           order by b.created_at desc limit 10`,
         [name, documentPrefix, exactDocument, platePrefix, persons.rows.map((p) => p.personId as string)],
       );
+      // Personal de obras que coincide: el puesto ve si hoy puede entrar y, si no, por qué.
+      const workers = await tx.query(
+        `${GUARD_WORKER_SELECT}
+          where k.removed_at is null and w.closed_at is null
+            and (($1 <> '' and position(search_text($1) in search_text(k.full_name)) > 0)
+              or ($2 <> '' and k.document_number like $2 || '%')
+              or ($3 <> '' and k.document_number = $3))
+          order by lower(k.full_name), k.id limit 20`,
+        [name, documentPrefix, exactDocument],
+      );
       return {
         scan,
         qr: null,
         blocks: blocks.rows,
+        workers: workers.rows,
         persons: persons.rows,
         vehicles: vehicles.rows,
         lots: lots.rows,
@@ -192,7 +204,16 @@ export class LookupController {
    * autorización en la base, que es lo que manda: un código auténtico puede estar anulado o usado.
    */
   private async lookupQr(tx: Tx, communityId: string, text: string) {
-    const empty = { scan: null, blocks: [], persons: [], vehicles: [], lots: [], inside: [], authorizations: [] };
+    const empty = {
+      scan: null,
+      blocks: [],
+      workers: [],
+      persons: [],
+      vehicles: [],
+      lots: [],
+      inside: [],
+      authorizations: [],
+    };
     const payload = this.codes.readQr(text);
     if (!payload) return { ...empty, qr: 'invalid' };
     if (payload.communityId !== communityId) return { ...empty, qr: 'other_community' };

@@ -125,6 +125,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   a la vez y un segundo aviso devuelve esa (se ordenan con `pg_advisory_xact_lock` por UF). Se
   toma una vez, con turno abierto, y se cierra una vez; el estado sale de
   `emergency_acknowledgements` y `emergency_closures`. Puesto y portal preguntan cada 3 segundos.
+- Obras y contratistas: la administración (`works.manage`) carga la obra de una UF y su personal
+  con el vencimiento del seguro. Un obrero entra solo si la obra está en curso, es día y hora de
+  trabajo y su seguro rige (`usableWorker` en `src/works/work-data.ts`, que da el motivo si no). Una
+  obra no se borra: se da por terminada con motivo; a un obrero se lo quita (`removed_at`).
 - WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
   con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
   dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
@@ -163,6 +167,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   patente sigue siendo por búsqueda.
 - El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
+- Obras: el propietario todavía no ve ni carga la obra de su UF desde el portal, y no hay aviso
+  al vencer un seguro (hoy se ve en la pantalla Obras y el puesto lo frena).
 - Leer planillas .xlsx directamente (hoy CSV).
 - Política de contenido (CSP) estricta en el panel.
 - Doble factor obligatorio para administradores y super admin.

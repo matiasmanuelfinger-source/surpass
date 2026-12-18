@@ -82,6 +82,7 @@ export const MOVEMENT_SELECT = `
          case when m.basis = 'consultation' then q.answered_by_name end as "approvedBy",
          case when m.basis = 'consultation' then q.channel end as "approvalChannel",
          m.authorization_id as "authorizationId", a.created_by_name as "invitedBy",
+         m.work_worker_id as "workerId",
          m.review_flags as "reviewFlags",
          m.override_reason as "overrideReason", m.max_stay_minutes as "maxStayMinutes",
          (select e.id from movements e where e.origin_id = m.entry_origin_id and ${isLatest('e')}) as "entryId",

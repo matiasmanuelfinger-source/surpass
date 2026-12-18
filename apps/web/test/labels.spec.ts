@@ -1,4 +1,5 @@
 import {
+  WORKER_STATE_LABEL,
   EMERGENCY_KIND_LABEL,
   EMERGENCY_OUTCOME_LABEL,
   approvedByText,
@@ -252,5 +253,19 @@ describe('botón de emergencias', () => {
     expect(EMERGENCY_KIND_LABEL.other).toBe('Otra emergencia');
     expect(EMERGENCY_OUTCOME_LABEL.false_alarm).toBe('Falsa alarma');
     expect(EMERGENCY_OUTCOME_LABEL.cancelled).toBe('Cancelada por quien avisó');
+  });
+});
+
+describe('obras y contratistas', () => {
+  test('las administra la administración y su personal', () => {
+    expect(can.manageWorks(['works.manage', 'registry.manage'])).toBe(true);
+    expect(can.manageWorks(['movements.register', 'blocklist.manage'])).toBe(false);
+  });
+
+  test('el puesto lee por qué un obrero no puede entrar hoy', () => {
+    expect(WORKER_STATE_LABEL.insurance_expired).toBe('Seguro vencido');
+    expect(WORKER_STATE_LABEL.out_of_schedule).toBe('Fuera del día u horario de la obra');
+    expect(WORKER_STATE_LABEL.upcoming).toBe('La obra todavía no empezó');
+    expect(WORKER_STATE_LABEL.ended).toBe('La obra venció');
   });
 });

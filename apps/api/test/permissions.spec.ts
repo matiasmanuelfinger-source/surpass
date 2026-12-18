@@ -41,6 +41,7 @@ const MATRIX: Record<Action, Role[]> = {
   'authorizations.create_permanent': ['owner'],
   'household.manage': ['community_admin', 'community_staff', 'owner', 'tenant'],
   'blocklist.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
+  'works.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
   'guard_queries.respond': ['owner', 'cohabitant', 'tenant'],
   'emergencies.raise': ['owner', 'cohabitant', 'tenant'],
   'emergencies.respond': ['security_chief', 'shift_supervisor', 'guard'],

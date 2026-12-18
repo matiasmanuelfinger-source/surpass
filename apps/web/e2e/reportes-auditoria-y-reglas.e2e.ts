@@ -163,6 +163,7 @@ test('la administración encuentra reportes, reglas y auditoría en el menú', a
     'Comunicados',
     'Reportes',
     'Padrón',
+    'Obras',
     'Bloqueos',
     'Emergencias',
     'Usuarios',

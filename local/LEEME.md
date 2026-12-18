@@ -193,6 +193,18 @@ Con la cuenta de la administración.
 5. Probá también avisar y tocar **Fue sin querer: cancelar el aviso**.
 6. Con la administración o el jefe de seguridad, abrí **Emergencias** para ver el historial.
 
+## Probar obras y contratistas
+
+1. Entrá con la administración y abrí **Obras**. Cargá una obra para una UF con plazo, días y
+   horario, y sumá a una persona con su documento y la fecha hasta la que tiene seguro.
+2. En otra computadora o ventana, entrá con un guardia, tomá un puesto y buscá a esa persona por
+   nombre o documento. Si es día y hora de obra, aparece en verde: tocá **Registrar ingreso** y
+   queda adentro como proveedor de esa UF.
+3. Para ver un rechazo, cargá otra obra sin el día de hoy, o sumá a alguien y después cambiá el
+   horario. En el puesto aparece en dorado con el motivo y sin botón para dejarlo entrar.
+4. Volvé a **Obras**: renová un seguro, quitá a alguien y tocá **Dar por terminada** con el
+   motivo. La obra pasa a **Vencidas y terminadas** y su personal ya no aparece en el puesto.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

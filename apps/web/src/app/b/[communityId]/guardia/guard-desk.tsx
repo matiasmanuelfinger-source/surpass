@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { ApiError, api, panel, useSubmit } from '@/lib/client';
 import {
+  WORKER_STATE_LABEL,
+  weekdaysText,
   AUTHORIZATION_CATEGORY_LABEL,
   AUTHORIZATION_STATE_LABEL,
   CATEGORY_LABEL,
@@ -18,6 +20,7 @@ import {
 } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type {
+  LookupWorker,
   Emergency,
   ConsultationRequest,
   Handover,
@@ -180,6 +183,21 @@ export function GuardDesk({
       }),
     );
   }
+
+  /** Un obrero con su obra en regla entra en un toque: la obra ya dice a qué UF va y en qué horario. */
+  const registerWorker = (worker: LookupWorker) =>
+    action.run(() =>
+      guard(async () => {
+        await api<Movement>('POST', `${base}/movements/entries`, {
+          visitor: { fullName: worker.fullName, documentNumber: worker.documentNumber },
+          lotId: worker.lotId,
+          workerId: worker.workerId,
+          plate: plateFromSearch,
+          method: result?.scan ? 'dni_scan' : 'manual',
+        });
+        backToSearch(`Ingreso registrado: ${worker.fullName}, obra de la UF ${worker.lotCode}.`);
+      }),
+    );
 
   const registerExit = (body: Record<string, unknown>, who: string) =>
     action.run(() =>
@@ -399,6 +417,7 @@ export function GuardDesk({
                   pending={action.pending}
                   onEntry={(person, lot) => setDraft(blankDraft({ person, lot, plate: plateFromSearch }))}
                   onAuthorizedEntry={(authorization) => setDraft(fromAuthorization(authorization))}
+                  onWorkerEntry={(worker) => void registerWorker(worker)}
                   onExitEntry={(entryId, who) => registerExit({ entryId }, who)}
                   onResidentExit={(person, lotId) =>
                     registerExit({ personId: person.personId, lotId, plate: plateFromSearch }, person.fullName)
@@ -528,6 +547,7 @@ function Results({
   pending,
   onEntry,
   onAuthorizedEntry,
+  onWorkerEntry,
   onExitEntry,
   onResidentExit,
   onVisit,
@@ -537,6 +557,7 @@ function Results({
   pending: boolean;
   onEntry: (person: LookupPerson, lot: { lotId: string; code: string } | null) => void;
   onAuthorizedEntry: (authorization: LookupAuthorization) => void;
+  onWorkerEntry: (worker: LookupWorker) => void;
   onExitEntry: (entryId: string, who: string) => void;
   onResidentExit: (person: LookupPerson, lotId: string) => void;
   onVisit: (lot: { lotId: string; code: string } | null) => void;
@@ -544,6 +565,7 @@ function Results({
   const nothing =
     result.qr === null &&
     result.blocks.length === 0 &&
+    result.workers.length === 0 &&
     result.inside.length === 0 &&
     result.persons.length === 0 &&
     result.lots.length === 0 &&
@@ -635,6 +657,37 @@ function Results({
                 className="boton dorado"
                 aria-label={`Registrar ingreso de ${authorization.guestName} con su invitación`}
                 onClick={() => onAuthorizedEntry(authorization)}
+              >
+                Registrar ingreso
+              </button>
+            )}
+          </article>
+        );
+      })}
+
+      {result.workers.map((worker) => {
+        const valid = worker.state === 'valid';
+        return (
+          <article key={worker.workerId} className={`resultado ${valid ? 'autorizado' : 'a-consultar'}`}>
+            <div>
+              <h3>{worker.fullName}</h3>
+              <p>
+                DNI {formatDocument(worker.documentNumber)} · obra de la UF {worker.lotCode}: {worker.description} (
+                {worker.contractor})
+              </p>
+              <p>
+                {weekdaysText(worker.weekdays)}, de {worker.timeFrom} a {worker.timeUntil} · seguro hasta el{' '}
+                {formatDate(worker.insuranceUntil)}
+              </p>
+              {!valid && <p className="etiqueta roja">{WORKER_STATE_LABEL[worker.state]}: hoy no puede entrar</p>}
+            </div>
+            {valid && (
+              <button
+                type="button"
+                className="boton dorado"
+                disabled={pending}
+                aria-label={`Registrar ingreso de ${worker.fullName} a la obra`}
+                onClick={() => onWorkerEntry(worker)}
               >
                 Registrar ingreso
               </button>

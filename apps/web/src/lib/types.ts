@@ -248,6 +248,46 @@ export interface Emergency {
   repeated?: boolean;
 }
 
+export type WorkerState = 'valid' | 'upcoming' | 'ended' | 'closed' | 'insurance_expired' | 'out_of_schedule';
+/** Obrero de una obra, como lo ve el puesto al buscarlo. */
+export interface LookupWorker {
+  workerId: string;
+  fullName: string;
+  documentNumber: string;
+  insuranceUntil: string;
+  workId: string;
+  lotId: string;
+  lotCode: string;
+  description: string;
+  contractor: string;
+  weekdays: number[];
+  timeFrom: string;
+  timeUntil: string;
+  validUntil: string;
+  state: WorkerState;
+}
+/** Obra de una UF, como la ve la administración. */
+export interface Work {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  description: string;
+  contractor: string;
+  managerName: string | null;
+  managerPhone: string | null;
+  validFrom: string;
+  validUntil: string;
+  weekdays: number[];
+  timeFrom: string;
+  timeUntil: string;
+  createdByName: string;
+  createdAt: string;
+  closedAt: string | null;
+  closeReason: string | null;
+  state: 'upcoming' | 'active' | 'ended' | 'closed';
+  workers: { id: string; fullName: string; documentNumber: string; insuranceUntil: string; state: WorkerState }[];
+}
+
 /** Bloqueo vigente, como lo ve el puesto. */
 export interface GuardBlock {
   id: string;
@@ -271,6 +311,8 @@ export interface LookupResult {
   scan: { fullName: string; documentNumber: string; birthDate: string | null } | null;
   /** Bloqueos vigentes que coinciden con lo buscado. */
   blocks: GuardBlock[];
+  /** Personal de obras que coincide, con lo que dice su obra hoy. */
+  workers: LookupWorker[];
   persons: LookupPerson[];
   vehicles: {
     plate: string;

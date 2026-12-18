@@ -42,6 +42,7 @@ import {
 import { ApprovedRequest, usableApproval } from '../consultations/consultation-data';
 import { stayLimit } from '../platform/access-rules';
 import { parsePhoto } from './photo';
+import { usableWorker } from '../works/work-data';
 import { refuseIfBlocked } from './block-list';
 import { Identity, activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from './visit-data';
 
@@ -62,6 +63,8 @@ const entrySchema = z
     category: z.enum(['visit', 'delivery', 'service']).default('visit'),
     // Invitación o autorización permanente con la que entra: no hace falta consultar a la UF.
     authorizationId: z.string().uuid().optional(),
+    // Obrero de una obra de la UF: entra según la obra y su seguro, sin consultar.
+    workerId: z.string().uuid().optional(),
     approval: z.object({ answeredByPersonId: z.string().uuid() }).optional(),
     // Consulta por el portal que un residente de la UF ya aprobó.
     consultationRequestId: z.string().uuid().optional(),
@@ -191,9 +194,12 @@ export class MovementsController {
       const authorization = input.authorizationId
         ? await this.usableAuthorization(tx, communityId, input.authorizationId, lot.id)
         : null;
-      const linkKind = !authorization && who.personId ? await this.currentLinkKind(tx, who.personId, lot.id) : null;
+      const worker =
+        !authorization && input.workerId ? await usableWorker(tx, input.workerId, lot.id, who.documentNumber) : null;
+      const linkKind =
+        !authorization && !worker && who.personId ? await this.currentLinkKind(tx, who.personId, lot.id) : null;
       let category: string;
-      let basis: 'registry' | 'consultation' | 'override' | 'authorization';
+      let basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work';
       let consultationId: string | null = null;
       let approvedRequest: ApprovedRequest | null = null;
       const reviewFlags: string[] = [];
@@ -207,6 +213,9 @@ export class MovementsController {
         if (authorization.plate && input.plate && authorization.plate !== input.plate) {
           reviewFlags.push('plate_mismatch');
         }
+      } else if (worker) {
+        category = 'provider';
+        basis = 'work';
       } else if (linkKind) {
         category = RESIDENT_KINDS.includes(linkKind) ? 'resident' : linkKind;
         basis = 'registry';
@@ -268,8 +277,8 @@ export class MovementsController {
          insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
                                 category, person_id, full_name, document_number, lot_id, plate, companions, notes,
                                 basis, consultation_id, override_reason, max_stay_minutes, authorization_id,
-                                review_flags)
-         select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+                                review_flags, work_worker_id)
+         select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20
            from fresh
          returning id`,
         [
@@ -292,6 +301,7 @@ export class MovementsController {
           maxStay,
           authorization?.id ?? null,
           reviewFlags,
+          worker?.id ?? null,
         ],
       );
       const id = rows[0].id;
@@ -320,6 +330,7 @@ export class MovementsController {
           category,
           basis,
           ...(authorization ? { authorizationId: authorization.id } : {}),
+          ...(worker ? { workerId: worker.id } : {}),
           ...(approvedRequest ? { consultationRequestId: approvedRequest.id } : {}),
         },
       });
@@ -544,12 +555,12 @@ export class MovementsController {
           `insert into movements (origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,
                                   method, category, person_id, full_name, document_number, lot_id, plate, companions,
                                   notes, basis, consultation_id, override_reason, max_stay_minutes, entry_origin_id,
-                                  authorization_id, review_flags,
+                                  authorization_id, review_flags, work_worker_id,
                                   corrects_movement_id, correction_reason, corrected_by_user_id, voided)
            select origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,
                   method, category, person_id, $2, $3, lot_id, $4, $5,
                   $6, basis, consultation_id, override_reason, max_stay_minutes, entry_origin_id,
-                  authorization_id, review_flags,
+                  authorization_id, review_flags, work_worker_id,
                   id, $7, $8, $9
              from movements where id = $1
            returning id`,

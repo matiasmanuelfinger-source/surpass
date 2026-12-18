@@ -2008,3 +2008,60 @@ fieldset[disabled] input {
 .boton.urgente:hover {
   background: #861b15;
 }
+
+/* Obras: cada una con su personal y lo que se puede hacer con ella. */
+.obra {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 0.75rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-left: 6px solid var(--verde);
+  border-radius: var(--radio);
+}
+.obra.upcoming {
+  border-left-color: var(--dorado);
+}
+.obra.ended,
+.obra.closed {
+  border-left-color: var(--linea);
+}
+.obra-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+.obra-personal {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 0.25rem;
+}
+.obra-personal th,
+.obra-personal td {
+  padding: 0.375rem 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid var(--linea);
+  vertical-align: middle;
+}
+.obra-personal th {
+  font-size: 0.8125rem;
+  color: var(--gris);
+}
+.obra-personal .etiqueta {
+  margin-left: 0.5rem;
+}
+.obra-sumar {
+  align-items: flex-end;
+  margin-top: 0.25rem;
+}
+.obra > .acciones {
+  align-self: flex-start;
+}
+.opciones.dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}

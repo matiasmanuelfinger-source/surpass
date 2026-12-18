@@ -4,6 +4,7 @@ import type {
   AuthorizationState,
   EmergencyKind,
   EmergencyOutcome,
+  WorkerState,
   LinkKind,
   LogbookKind,
   LotStatus,
@@ -47,6 +48,15 @@ export const STATUS_LABEL: Record<LotStatus, string> = {
 };
 
 export const COMMUNITY_KIND_LABEL = { barrio: 'Barrio', country: 'Country', club: 'Club' } as const;
+
+export const WORKER_STATE_LABEL: Record<WorkerState, string> = {
+  valid: 'Puede entrar',
+  upcoming: 'La obra todavía no empezó',
+  ended: 'La obra venció',
+  closed: 'La obra está terminada',
+  insurance_expired: 'Seguro vencido',
+  out_of_schedule: 'Fuera del día u horario de la obra',
+};
 
 export const EMERGENCY_KIND_LABEL: Record<EmergencyKind, string> = {
   medical: 'Emergencia médica',
@@ -247,6 +257,8 @@ export const can = {
   invite: (actions: string[]) => actions.includes('invitations.create'),
   /** Cargar y levantar bloqueos. El puesto los ve en la búsqueda, sin esta pantalla. */
   manageBlocks: (actions: string[]) => actions.includes('blocklist.manage'),
+  /** Cargar obras de las UF y su personal. */
+  manageWorks: (actions: string[]) => actions.includes('works.manage'),
   /** Avisar una emergencia desde el portal. */
   raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
   /** Ver, tomar y cerrar emergencias desde el puesto. */
