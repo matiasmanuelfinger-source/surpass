@@ -1,4 +1,14 @@
-import type { AnnouncementState, AuthorizationCategory, AuthorizationState, LinkKind, LogbookKind, LotStatus, MovementCategory, Role } from './types';
+import type {
+  AnnouncementState,
+  AuthorizationCategory,
+  AuthorizationState,
+  LinkKind,
+  LogbookKind,
+  LotStatus,
+  Movement,
+  MovementCategory,
+  Role,
+} from './types';
 
 export const ROLE_LABEL: Record<Role, string> = {
   super_admin: 'Super administrador',
@@ -104,6 +114,32 @@ export function approvedByText(name: string | null, channel: 'phone' | 'portal' 
   return `Autorizó ${name}${where}`;
 }
 
+/** Por qué se permitió el ingreso, en palabras del puesto. Un egreso no lleva motivo. */
+export function basisText(
+  movement: Pick<Movement, 'direction' | 'basis' | 'invitedBy' | 'approvedBy' | 'approvalChannel' | 'overrideReason'>,
+): string {
+  if (movement.direction === 'exit') return '';
+  if (movement.basis === 'registry') return 'Padrón';
+  if (movement.basis === 'authorization') return `Invitación de ${movement.invitedBy}`;
+  if (movement.basis === 'consultation') return approvedByText(movement.approvedBy, movement.approvalChannel);
+  return `Supervisor: ${movement.overrideReason}`;
+}
+
+/**
+ * Detalle técnico de una entrada de auditoría, como pares "dato: valor". Lo anidado se lee con
+ * puntos y lo que no tiene valor se omite.
+ */
+export function detailPairs(detail: Record<string, unknown>, prefix = ''): string[] {
+  return Object.entries(detail).flatMap(([key, value]) => {
+    const name = `${prefix}${key}`;
+    if (value === null || value === undefined) return [];
+    if (Array.isArray(value)) return [`${name}: ${value.join(', ')}`];
+    if (typeof value === 'object') return detailPairs(value as Record<string, unknown>, `${name}.`);
+    if (typeof value === 'boolean') return [`${name}: ${value ? 'sí' : 'no'}`];
+    return [`${name}: ${String(value)}`];
+  });
+}
+
 /** 27123456 se lee 27.123.456. Lo que no es un número queda como está. */
 export function formatDocument(value: string | null): string {
   if (!value) return '';
@@ -200,6 +236,10 @@ export const can = {
   writeLogbook: (actions: string[]) => actions.includes('logbook.write'),
   /** Responder desde el portal las consultas de la guardia por visitas sin aviso. */
   respondConsultations: (actions: string[]) => actions.includes('guard_queries.respond'),
+  /** Buscar movimientos de cualquier período y descargarlos. */
+  reports: (actions: string[]) => actions.includes('movements.view_all'),
+  /** Leer la auditoría: completa o solo la de la guardia, según lo que diga la API. */
+  audit: (actions: string[]) => actions.includes('audit.view') || actions.includes('audit.view_security'),
   publishAnnouncements: (actions: string[]) => actions.includes('announcements.publish'),
   /** Leer los comunicados como vecino. Quien publica los ve en su propia lista, con las lecturas. */
   readAnnouncements: (actions: string[]) =>

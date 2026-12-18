@@ -42,7 +42,7 @@ async function send<T>(url: string, method: string, body?: unknown): Promise<T> 
 }
 
 /** Pedido a la API de SurPass a través del panel. Si la sesión venció, lleva a ingresar. */
-export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   try {
     return await send<T>(`/api/backend${path}`, method, body);
   } catch (err) {

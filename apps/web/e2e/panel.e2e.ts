@@ -99,9 +99,12 @@ test.describe('con la sesión de la administradora del barrio', () => {
       'Movimientos',
       'Libro de novedades',
       'Comunicados',
+      'Reportes',
       'Padrón',
       'Usuarios',
       'Accesos y puestos',
+      'Reglas de acceso',
+      'Auditoría',
     ]);
     await page.goto('/barrios');
     await expect(page.getByRole('heading', { name: 'Agregar un barrio' })).toHaveCount(0);

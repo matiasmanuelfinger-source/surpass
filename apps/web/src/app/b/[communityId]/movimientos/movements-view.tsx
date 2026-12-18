@@ -4,18 +4,9 @@ import { useRouter } from 'next/navigation';
 import { Fragment, useId, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { CATEGORY_LABEL, REVIEW_FLAG_LABEL, approvedByText, formatDate, formatDocument, formatTime } from '@/lib/labels';
+import { CATEGORY_LABEL, REVIEW_FLAG_LABEL, basisText, formatDate, formatDocument, formatTime } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type { Movement, MovementList, Shift } from '@/lib/types';
-
-/** Por qué se permitió el ingreso, en palabras del puesto. */
-function basisText(movement: Movement): string {
-  if (movement.direction === 'exit') return '';
-  if (movement.basis === 'registry') return 'Padrón';
-  if (movement.basis === 'authorization') return `Invitación de ${movement.invitedBy}`;
-  if (movement.basis === 'consultation') return approvedByText(movement.approvedBy, movement.approvalChannel);
-  return `Supervisor: ${movement.overrideReason}`;
-}
 
 export function MovementsView({
   communityId,

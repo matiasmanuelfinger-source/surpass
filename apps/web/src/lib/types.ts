@@ -463,3 +463,44 @@ export interface AnnouncementSummary {
   unread: number;
   latest: Pick<Announcement, 'id' | 'title' | 'publishedAt' | 'readAt'> | null;
 }
+
+/** Reporte de movimientos de un período, con los guardias del barrio para filtrar. */
+export interface MovementReport {
+  movements: Movement[];
+  /** Cuántos hay en el período, aunque la pantalla traiga solo los más nuevos. */
+  total: number;
+  guards: { id: string; name: string }[];
+}
+
+export interface AuditEntry {
+  id: string;
+  at: string;
+  action: string;
+  /** Qué se hizo, dicho en castellano por la API. */
+  label: string;
+  area: string;
+  /** Null cuando lo hizo alguien sin cuenta, como un invitado con su enlace. */
+  actorName: string | null;
+  entity: string;
+  entityId: string | null;
+  detail: Record<string, unknown>;
+}
+export interface AuditList {
+  entries: AuditEntry[];
+  /** Para seguir leyendo hacia atrás; null cuando no hay más. */
+  nextBefore: string | null;
+  areas: { id: string; label: string }[];
+}
+
+export type AccessRuleKey =
+  | 'consultationTimeoutSeconds'
+  | 'invitationMarginHours'
+  | 'maxInvitationDays'
+  | 'deliveryStayMinutes'
+  | 'serviceStayMinutes';
+export type AccessRules = Record<AccessRuleKey, number>;
+export interface AccessRulesView {
+  rules: AccessRules;
+  factory: AccessRules;
+  limits: Record<AccessRuleKey, { min: number; max: number }>;
+}

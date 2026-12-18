@@ -253,7 +253,7 @@ describe('pedidos del panel a la API', () => {
     expect(api.calls[0].headers.get('content-type')).toBe('application/json');
   });
 
-  test.each(['POST', 'PATCH', 'DELETE'])('un %s que viene de otro sitio se rechaza sin llamar a la API', async (method) => {
+  test.each(['POST', 'PUT', 'PATCH', 'DELETE'])('un %s que viene de otro sitio se rechaza sin llamar a la API', async (method) => {
     const api = fakeApi(200, {});
     const res = await handleProxy(
       browserRequest('/api/backend/communities/c1/lots', {
@@ -336,6 +336,26 @@ describe('pedidos del panel a la API', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(jpeg);
+  });
+
+  test('una planilla llega como descarga, con el nombre de archivo que le puso la API', async () => {
+    const csv = new Uint8Array(Buffer.from('\uFEFFFecha;Hora\r\n05/03/2021;23:30\r\n', 'utf8'));
+    const disposition = 'attachment; filename="movimientos_2021-03-01_a_2021-03-31.csv"';
+    const sheetApi = (async () =>
+      new Response(csv, {
+        status: 200,
+        headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': disposition, 'cache-control': 'private, no-store' },
+      })) as unknown as typeof fetch;
+    const res = await handleProxy(
+      browserRequest('/api/backend/communities/c1/reports/movements/export?from=2021-03-01&to=2021-03-31', { cookie: sessionCookie }),
+      ['communities', 'c1', 'reports', 'movements', 'export'],
+      config(sheetApi),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(res.headers.get('content-disposition')).toBe(disposition);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(csv);
   });
 
   test('si la API no responde devuelve 502', async () => {

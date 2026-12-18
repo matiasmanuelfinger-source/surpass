@@ -1,7 +1,9 @@
 import {
   approvedByText,
   argentinaLocalToIso,
+  basisText,
   can,
+  detailPairs,
   describeValidity,
   formatCountdown,
   formatDayTime,
@@ -150,5 +152,52 @@ describe('fecha y hora para programar un comunicado', () => {
   test('sin fecha completa no hay nada que programar', () => {
     expect(argentinaLocalToIso('')).toBeNull();
     expect(argentinaLocalToIso('2026-12-20')).toBeNull();
+  });
+});
+
+describe('quién ve los reportes, la auditoría y las reglas de acceso', () => {
+  const admin = ['community.configure', 'registry.manage', 'movements.view_all', 'audit.view', 'audit.view_security'];
+  const chief = ['movements.register', 'movements.view_all', 'audit.view_security', 'logbook.write'];
+  const guard = ['movements.register', 'movements.view_shift', 'logbook.write'];
+
+  test('la administración ve las tres cosas', () => {
+    expect([can.reports(admin), can.audit(admin), can.configure(admin)]).toEqual([true, true, true]);
+  });
+
+  test('el jefe de seguridad ve reportes y auditoría, pero no cambia las reglas', () => {
+    expect([can.reports(chief), can.audit(chief), can.configure(chief)]).toEqual([true, true, false]);
+  });
+
+  test('un guardia no ve ninguna', () => {
+    expect([can.reports(guard), can.audit(guard), can.configure(guard)]).toEqual([false, false, false]);
+  });
+});
+
+describe('por qué se permitió un ingreso', () => {
+  const entry = { direction: 'entry' as const, basis: null, invitedBy: null, approvedBy: null, approvalChannel: null, overrideReason: null };
+
+  test.each([
+    [{ ...entry, basis: 'registry' as const }, 'Padrón'],
+    [{ ...entry, basis: 'authorization' as const, invitedBy: 'Ana Gómez' }, 'Invitación de Ana Gómez'],
+    [{ ...entry, basis: 'consultation' as const, approvedBy: 'Beto Gómez', approvalChannel: 'portal' as const }, 'Autorizó Beto Gómez desde el portal'],
+    [{ ...entry, basis: 'override' as const, overrideReason: 'Es el plomero de siempre' }, 'Supervisor: Es el plomero de siempre'],
+    [{ ...entry, direction: 'exit' as const }, ''],
+  ])('%j se lee "%s"', (movement, expected) => {
+    expect(basisText(movement)).toBe(expected);
+  });
+});
+
+describe('detalle de una entrada de auditoría', () => {
+  test('se lee como pares de dato y valor, también lo que viene anidado', () => {
+    expect(detailPairs({ kind: 'incident', photos: 2, scheduled: false })).toEqual(['kind: incident', 'photos: 2', 'scheduled: no']);
+    expect(detailPairs({ changed: { consultationTimeoutSeconds: { from: 60, to: 90 } } })).toEqual([
+      'changed.consultationTimeoutSeconds.from: 60',
+      'changed.consultationTimeoutSeconds.to: 90',
+    ]);
+    expect(detailPairs({ roles: ['guard', 'owner'], note: null })).toEqual(['roles: guard, owner']);
+  });
+
+  test('sin detalle no hay nada que mostrar', () => {
+    expect(detailPairs({})).toEqual([]);
   });
 });

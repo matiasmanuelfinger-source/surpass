@@ -23,6 +23,29 @@ export async function apiGet<T>(path: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/**
+ * Como `apiGet`, para una búsqueda con filtros que escribió la persona: si la API dice que un
+ * filtro no vale (400), devuelve su explicación para mostrarla en la pantalla.
+ */
+export async function apiSearch<T>(path: string): Promise<{ data: T; error: null } | { data: null; error: string }> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) redirect('/ingresar');
+  const res = await fetch(`${bffConfig().apiUrl}${path}`, {
+    headers: { authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  if (res.status === 401) redirect('/ingresar');
+  if (res.status === 403 || res.status === 404) notFound();
+  if (res.status === 400) {
+    const body = (await res.json().catch(() => null)) as { message?: unknown; errors?: { message?: string }[] } | null;
+    const fields = (body?.errors ?? []).map((e) => e.message).filter(Boolean);
+    const error = fields.length > 0 ? fields.join('. ') : typeof body?.message === 'string' ? body.message : 'Revisá los filtros';
+    return { data: null, error: `${error}.`.replace(/\.\.$/, '.') };
+  }
+  if (!res.ok) throw new Error(`La API respondió ${res.status} en ${path}`);
+  return { data: (await res.json()) as T, error: null };
+}
+
 /** Se piden una sola vez por página aunque los usen el marco y el contenido. */
 export const getMe = cache(() => apiGet<Me>('/me'));
 export const getCommunities = cache(() => apiGet<Community[]>('/communities'));

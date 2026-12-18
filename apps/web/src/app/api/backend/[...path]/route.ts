@@ -7,5 +7,6 @@ const forward = async (req: Request, { params }: Context) => handleProxy(req, (a
 
 export const GET = forward;
 export const POST = forward;
+export const PUT = forward;
 export const PATCH = forward;
 export const DELETE = forward;

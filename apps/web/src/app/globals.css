@@ -1429,6 +1429,76 @@ details.comunicado .comunicado-texto {
   padding: 0 1.25rem 1.125rem 3.25rem;
 }
 
+/* ---- Reportes, auditoría y reglas de acceso ---- */
+
+.reporte-resumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
+}
+.auditoria td {
+  vertical-align: top;
+}
+.auditoria-detalle {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--gris);
+  overflow-wrap: anywhere;
+}
+.auditoria-detalle summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.auditoria-paso,
+.auditoria-alcance {
+  margin: 1rem 0;
+}
+.reglas {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  max-width: 44rem;
+}
+.reglas-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin: 0;
+  min-width: 0;
+}
+/* Flotado, el título deja de cortar el borde de la ficha y queda adentro, como un encabezado. */
+.reglas-grupo legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.regla {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.regla label {
+  font-weight: 600;
+}
+.regla-valor {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+.regla-valor input {
+  width: 7rem;
+}
+.regla small {
+  color: var(--gris);
+  font-size: 0.8125rem;
+  max-width: 60ch;
+}
+
 /* ---- Consulta al lote por el portal ---- */
 
 .estado.rojo {
