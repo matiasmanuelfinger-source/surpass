@@ -1,0 +1,120 @@
+import { ACTIONS, Action, Assignment, ROLES, Role, can, scopeOfRole } from '../src/authz/permissions';
+
+const ORG_X = '11111111-1111-1111-1111-111111111111';
+const ORG_Y = '22222222-2222-2222-2222-222222222222';
+const BARRIO_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'; // pertenece a ORG_X
+const BARRIO_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'; // pertenece a ORG_Y
+const BARRIO_C = 'cccccccc-cccc-cccc-cccc-cccccccccccc'; // independiente
+
+const targetA = { communityId: BARRIO_A, organizationId: ORG_X };
+const targetB = { communityId: BARRIO_B, organizationId: ORG_Y };
+const targetC = { communityId: BARRIO_C, organizationId: null };
+
+/** Asignación del rol en su ámbito natural, apuntando al barrio A o a su organización. */
+function assignmentInA(role: Role): Assignment {
+  const scope = scopeOfRole(role);
+  return {
+    role,
+    scope,
+    organizationId: scope === 'organization' ? ORG_X : null,
+    communityId: scope === 'community' ? BARRIO_A : null,
+  };
+}
+
+/**
+ * Matriz de permisos de fábrica de la fase 1, tal como figura en la especificación.
+ * Cada acción lista los roles que la tienen; cualquier otro rol no la tiene.
+ */
+const MATRIX: Record<Action, Role[]> = {
+  'platform.manage': ['super_admin'],
+  'community.configure': ['super_admin', 'org_admin', 'community_admin'],
+  'registry.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
+  'users.manage': ['super_admin', 'org_admin', 'community_admin'],
+  'users.manage_guards': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
+  'movements.register': ['security_chief', 'shift_supervisor', 'guard'],
+  'movements.correct': ['security_chief', 'shift_supervisor'],
+  'rejection.override': ['security_chief', 'shift_supervisor'],
+  'movements.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],
+  'movements.view_shift': ['security_chief', 'shift_supervisor', 'guard'],
+  'movements.view_own_lot': ['owner', 'cohabitant', 'tenant'],
+  'invitations.create': ['owner', 'cohabitant', 'tenant'],
+  'authorizations.create_permanent': ['owner'],
+  'household.manage': ['community_admin', 'community_staff', 'owner'],
+  'guard_queries.respond': ['owner', 'cohabitant', 'tenant'],
+  'announcements.publish': ['org_admin', 'community_admin', 'community_staff'],
+  'logbook.write': ['security_chief', 'shift_supervisor', 'guard'],
+  'audit.view': ['super_admin', 'org_admin', 'community_admin'],
+  'audit.view_security': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
+};
+
+describe('matriz de permisos por rol', () => {
+  test('la matriz de la prueba cubre todas las acciones definidas', () => {
+    expect(Object.keys(MATRIX).sort()).toEqual([...ACTIONS].sort());
+  });
+
+  describe.each(ACTIONS.map((a) => [a] as const))('%s', (action) => {
+    test.each(ROLES.map((r) => [r] as const))('%s', (role) => {
+      const expected = MATRIX[action].includes(role);
+      const target = action === 'platform.manage' ? undefined : targetA;
+      expect(can([assignmentInA(role)], action, target)).toBe(expected);
+    });
+  });
+});
+
+describe('alcance de los roles', () => {
+  test('un administrador de barrio no tiene permisos en otro barrio', () => {
+    const admin = [assignmentInA('community_admin')];
+    expect(can(admin, 'community.configure', targetA)).toBe(true);
+    expect(can(admin, 'community.configure', targetB)).toBe(false);
+    expect(can(admin, 'community.configure', targetC)).toBe(false);
+  });
+
+  test('un admin de organización alcanza solo a los barrios de su organización', () => {
+    const orgAdmin = [assignmentInA('org_admin')];
+    expect(can(orgAdmin, 'users.manage', targetA)).toBe(true);
+    expect(can(orgAdmin, 'users.manage', targetB)).toBe(false);
+    expect(can(orgAdmin, 'users.manage', targetC)).toBe(false);
+  });
+
+  test('el super admin alcanza a cualquier barrio', () => {
+    const superAdmin = [assignmentInA('super_admin')];
+    expect(can(superAdmin, 'community.configure', targetA)).toBe(true);
+    expect(can(superAdmin, 'community.configure', targetB)).toBe(true);
+    expect(can(superAdmin, 'community.configure', targetC)).toBe(true);
+  });
+
+  test('una acción de barrio sin barrio de destino se niega', () => {
+    expect(can([assignmentInA('community_admin')], 'community.configure')).toBe(false);
+  });
+
+  test('sin asignaciones no hay permisos', () => {
+    expect(can([], 'platform.manage')).toBe(false);
+    expect(can([], 'invitations.create', targetA)).toBe(false);
+  });
+
+  test('los permisos de varios roles se suman, cada uno en su ámbito', () => {
+    const guardInAOwnerInC: Assignment[] = [
+      assignmentInA('guard'),
+      { role: 'owner', scope: 'community', organizationId: null, communityId: BARRIO_C },
+    ];
+    expect(can(guardInAOwnerInC, 'movements.register', targetA)).toBe(true);
+    expect(can(guardInAOwnerInC, 'invitations.create', targetA)).toBe(false);
+    expect(can(guardInAOwnerInC, 'invitations.create', targetC)).toBe(true);
+    expect(can(guardInAOwnerInC, 'movements.register', targetC)).toBe(false);
+  });
+
+  test('una asignación en un ámbito que no corresponde al rol no otorga nada', () => {
+    const guardAtPlatform: Assignment[] = [
+      { role: 'guard', scope: 'platform', organizationId: null, communityId: null },
+    ];
+    expect(can(guardAtPlatform, 'movements.register', targetA)).toBe(false);
+  });
+
+  test('cada rol tiene un único ámbito válido', () => {
+    expect(scopeOfRole('super_admin')).toBe('platform');
+    expect(scopeOfRole('platform_support')).toBe('platform');
+    expect(scopeOfRole('org_admin')).toBe('organization');
+    expect(scopeOfRole('guard')).toBe('community');
+    expect(scopeOfRole('owner')).toBe('community');
+  });
+});

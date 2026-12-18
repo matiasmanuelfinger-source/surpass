@@ -1,0 +1,13 @@
+# PostgreSQL para desarrollo local: `docker compose up -d`
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./apps/api/scripts/dev-db.sql:/docker-entrypoint-initdb.d/dev-db.sql:ro
+      - surpass-db:/var/lib/postgresql/data
+volumes:
+  surpass-db:
