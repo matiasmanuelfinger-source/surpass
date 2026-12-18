@@ -18,6 +18,7 @@ import {
 } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type {
+  Emergency,
   ConsultationRequest,
   Handover,
   InsideEntry,
@@ -30,6 +31,7 @@ import type {
   ShiftSummary,
 } from '@/lib/types';
 import { LogbookItem } from '../novedades/logbook-view';
+import { EmergencyAlerts } from './emergency-alerts';
 import { EntryDraft, EntryForm } from './entry-form';
 import { LATEST_SHOWN } from './settings';
 
@@ -82,6 +84,7 @@ export function GuardDesk({
   initialList,
   initialConsultations,
   initialHandover,
+  initialEmergencies,
   canOverride,
   communityName,
 }: {
@@ -91,6 +94,7 @@ export function GuardDesk({
   initialList: MovementList;
   initialConsultations: ConsultationRequest[];
   initialHandover: Handover;
+  initialEmergencies: Emergency[];
   canOverride: boolean;
   communityName: string;
 }) {
@@ -283,6 +287,8 @@ export function GuardDesk({
           )}
         </div>
       </header>
+
+      <EmergencyAlerts communityId={communityId} initial={initialEmergencies} />
 
       {closing && (
         <section className="cierre" aria-labelledby="cierre-titulo">

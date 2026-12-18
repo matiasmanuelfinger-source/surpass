@@ -76,7 +76,12 @@ describe('administración de un barrio', () => {
     };
 
     test('el guardia ve las acciones de la guardia en su barrio', async () => {
-      expect(await actionsIn('guardA', barrioA)).toEqual(['movements.register', 'movements.view_shift', 'logbook.write']);
+      expect(await actionsIn('guardA', barrioA)).toEqual([
+        'movements.register',
+        'movements.view_shift',
+        'emergencies.respond',
+        'logbook.write',
+      ]);
     });
 
     test('el administrador ve que puede configurar, cargar el padrón y gestionar usuarios', async () => {

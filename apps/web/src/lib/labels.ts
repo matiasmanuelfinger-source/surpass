@@ -2,6 +2,8 @@ import type {
   AnnouncementState,
   AuthorizationCategory,
   AuthorizationState,
+  EmergencyKind,
+  EmergencyOutcome,
   LinkKind,
   LogbookKind,
   LotStatus,
@@ -45,6 +47,19 @@ export const STATUS_LABEL: Record<LotStatus, string> = {
 };
 
 export const COMMUNITY_KIND_LABEL = { barrio: 'Barrio', country: 'Country', club: 'Club' } as const;
+
+export const EMERGENCY_KIND_LABEL: Record<EmergencyKind, string> = {
+  medical: 'Emergencia médica',
+  security: 'Robo o intrusión',
+  fire: 'Incendio',
+  other: 'Otra emergencia',
+};
+
+export const EMERGENCY_OUTCOME_LABEL: Record<EmergencyOutcome, string> = {
+  attended: 'Atendida',
+  false_alarm: 'Falsa alarma',
+  cancelled: 'Cancelada por quien avisó',
+};
 
 /** 2027-02-28 se muestra como 28/02/2027. */
 export function formatDate(iso: string | null): string {
@@ -232,6 +247,12 @@ export const can = {
   invite: (actions: string[]) => actions.includes('invitations.create'),
   /** Cargar y levantar bloqueos. El puesto los ve en la búsqueda, sin esta pantalla. */
   manageBlocks: (actions: string[]) => actions.includes('blocklist.manage'),
+  /** Avisar una emergencia desde el portal. */
+  raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
+  /** Ver, tomar y cerrar emergencias desde el puesto. */
+  respondEmergencies: (actions: string[]) => actions.includes('emergencies.respond'),
+  /** Historial de emergencias del barrio. */
+  emergencyHistory: (actions: string[]) => actions.includes('emergencies.view_all'),
   /** Armar el grupo familiar desde el portal. La administración lo hace desde la ficha de la UF. */
   manageHousehold: (actions: string[]) => actions.includes('household.manage') && actions.includes('invitations.create'),
   viewOwnLot: (actions: string[]) => actions.includes('movements.view_own_lot'),

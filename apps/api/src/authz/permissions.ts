@@ -41,6 +41,9 @@ export const ACTIONS = [
   'household.manage',
   'blocklist.manage',
   'guard_queries.respond',
+  'emergencies.raise',
+  'emergencies.respond',
+  'emergencies.view_all',
   'announcements.publish',
   'logbook.write',
   'audit.view',
@@ -77,8 +80,8 @@ const SCOPE_OF_ROLE: Record<Role, Scope> = {
   tenant: 'community',
 };
 
-const RESIDENT: Action[] = ['movements.view_own_lot', 'invitations.create', 'guard_queries.respond'];
-const GUARD_DUTY: Action[] = ['movements.register', 'movements.view_shift', 'logbook.write'];
+const RESIDENT: Action[] = ['movements.view_own_lot', 'invitations.create', 'guard_queries.respond', 'emergencies.raise'];
+const GUARD_DUTY: Action[] = ['movements.register', 'movements.view_shift', 'logbook.write', 'emergencies.respond'];
 const SUPERVISION: Action[] = [...GUARD_DUTY, 'movements.correct', 'rejection.override'];
 
 const GRANTS: Record<Role, readonly Action[]> = {
@@ -90,6 +93,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'users.manage_guards',
     'movements.view_all',
     'blocklist.manage',
+    'emergencies.view_all',
     'audit.view',
     'audit.view_security',
   ],
@@ -103,6 +107,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'movements.view_all',
     'announcements.publish',
     'blocklist.manage',
+    'emergencies.view_all',
     'audit.view',
     'audit.view_security',
   ],
@@ -115,12 +120,20 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'household.manage',
     'announcements.publish',
     'blocklist.manage',
+    'emergencies.view_all',
     'audit.view',
     'audit.view_security',
   ],
   community_staff: ['registry.manage', 'movements.view_all', 'household.manage', 'announcements.publish'],
   maintenance: [],
-  security_chief: [...SUPERVISION, 'users.manage_guards', 'movements.view_all', 'blocklist.manage', 'audit.view_security'],
+  security_chief: [
+    ...SUPERVISION,
+    'users.manage_guards',
+    'movements.view_all',
+    'blocklist.manage',
+    'emergencies.view_all',
+    'audit.view_security',
+  ],
   shift_supervisor: SUPERVISION,
   guard: GUARD_DUTY,
   patrol_guard: [],

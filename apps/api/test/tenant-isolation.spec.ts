@@ -178,6 +178,9 @@ describe('integridad entre barrios', () => {
     'announcement_withdrawals',
     'block_list_entries',
     'block_list_lifts',
+    'emergencies',
+    'emergency_acknowledgements',
+    'emergency_closures',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {

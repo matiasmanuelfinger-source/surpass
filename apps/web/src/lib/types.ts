@@ -225,6 +225,29 @@ export interface LookupPerson {
   links: { lotId: string; lotCode: string; kind: LinkKind; current: boolean; resident: boolean }[];
   inside: { entryId: string; since: string; lotCode: string } | null;
 }
+export type EmergencyKind = 'medical' | 'security' | 'fire' | 'other';
+export type EmergencyOutcome = 'attended' | 'false_alarm' | 'cancelled';
+/** Emergencia avisada desde el portal. El estado sale de quién la tomó y de cómo se cerró. */
+export interface Emergency {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  kind: EmergencyKind;
+  note: string | null;
+  raisedByName: string;
+  raisedByPhone: string | null;
+  createdAt: string;
+  state: 'open' | 'attending' | 'closed';
+  attendedByName: string | null;
+  attendedAt: string | null;
+  closedByName: string | null;
+  closedAt: string | null;
+  outcome: EmergencyOutcome | null;
+  closingNotes: string | null;
+  /** Al avisar: la UF ya tenía una abierta y se devolvió esa. */
+  repeated?: boolean;
+}
+
 /** Bloqueo vigente, como lo ve el puesto. */
 export interface GuardBlock {
   id: string;

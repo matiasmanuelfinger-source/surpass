@@ -121,6 +121,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   patente o persona del padrón, nunca por nombre solo. La API la mira al registrar un ingreso y al
   pedir la consulta (`refuseIfBlocked` en `src/guard/block-list.ts`), y cada intento frenado se
   audita aparte, aunque el ingreso se rechace. Un bloqueo no se edita: se levanta con motivo.
+- Emergencias: avisa un residente vigente de la UF (`residentLink`); una UF tiene una sola abierta
+  a la vez y un segundo aviso devuelve esa (se ordenan con `pg_advisory_xact_lock` por UF). Se
+  toma una vez, con turno abierto, y se cierra una vez; el estado sale de
+  `emergency_acknowledgements` y `emergency_closures`. Puesto y portal preguntan cada 3 segundos.
 - WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
   con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
   dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
@@ -132,6 +136,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Editar o dar de baja un lote entero, y unir dos personas duplicadas que ya tienen historia.
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
+  Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, y la app de guardia
+  móvil (fase 3) tiene que recibirlas también.
 - Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y
   adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
 - Reportes: hoy hay uno, el de movimientos. Faltan los rechazos, las permanencias excedidas y los

@@ -1906,3 +1906,105 @@ fieldset[disabled] input {
 .bloqueo .etiqueta {
   align-self: center;
 }
+
+/* Emergencias: en el puesto van arriba de todo, en rojo, hasta que alguien las cierra. */
+.emergencias-puesto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 1rem 0 1.25rem;
+}
+.emergencia {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  background: var(--rojo-claro);
+  border: 2px solid var(--rojo);
+  border-radius: var(--radio);
+}
+.emergencias-puesto .emergencia {
+  margin-bottom: 0;
+}
+.emergencia.attending {
+  background: var(--blanco);
+}
+.emergencia-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+.emergencia h2 {
+  color: var(--rojo);
+  font-size: 1.375rem;
+}
+.emergencia-hora {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.emergencia-nota {
+  font-style: italic;
+}
+.emergencia .acciones {
+  align-self: flex-start;
+}
+.emergencia > .boton,
+.emergencia > span.acciones {
+  align-self: flex-start;
+}
+.tipos-emergencia {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+.tipo-emergencia {
+  min-height: 5.5rem;
+  padding: 1rem;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--blanco);
+  background: var(--rojo);
+  border: none;
+  border-radius: var(--radio);
+  cursor: pointer;
+}
+.tipo-emergencia:hover {
+  filter: brightness(0.9);
+}
+.tipo-emergencia:focus-visible {
+  outline: 3px solid var(--negro);
+  outline-offset: 2px;
+}
+.emergencia-confirmar {
+  font-size: 1.125rem;
+}
+.emergencias-anteriores {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.emergencias-anteriores li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+}
+.boton.urgente {
+  color: var(--blanco);
+  background: var(--rojo);
+  border-color: var(--rojo);
+}
+.boton.urgente:hover {
+  background: #861b15;
+}

@@ -1,4 +1,6 @@
 import {
+  EMERGENCY_KIND_LABEL,
+  EMERGENCY_OUTCOME_LABEL,
   approvedByText,
   argentinaLocalToIso,
   basisText,
@@ -224,5 +226,31 @@ describe('quién ve la lista de bloqueo', () => {
 
   test('el guardia no: ve los bloqueos en la búsqueda del puesto', () => {
     expect(can.manageBlocks(['movements.register', 'movements.view_shift', 'logbook.write'])).toBe(false);
+  });
+});
+
+describe('botón de emergencias', () => {
+  test('lo ve el residente, en el portal', () => {
+    expect(can.raiseEmergency(['movements.view_own_lot', 'invitations.create', 'emergencies.raise'])).toBe(true);
+    expect(can.raiseEmergency(['movements.register', 'emergencies.respond'])).toBe(false);
+  });
+
+  test('la guardia las atiende desde el puesto', () => {
+    expect(can.respondEmergencies(['movements.register', 'emergencies.respond'])).toBe(true);
+    expect(can.respondEmergencies(['emergencies.raise'])).toBe(false);
+  });
+
+  test('el historial es de la administración y del jefe de seguridad', () => {
+    expect(can.emergencyHistory(['emergencies.view_all', 'registry.manage'])).toBe(true);
+    expect(can.emergencyHistory(['emergencies.respond', 'movements.register'])).toBe(false);
+  });
+
+  test('cada tipo y cada cierre se leen en castellano', () => {
+    expect(EMERGENCY_KIND_LABEL.medical).toBe('Emergencia médica');
+    expect(EMERGENCY_KIND_LABEL.security).toBe('Robo o intrusión');
+    expect(EMERGENCY_KIND_LABEL.fire).toBe('Incendio');
+    expect(EMERGENCY_KIND_LABEL.other).toBe('Otra emergencia');
+    expect(EMERGENCY_OUTCOME_LABEL.false_alarm).toBe('Falsa alarma');
+    expect(EMERGENCY_OUTCOME_LABEL.cancelled).toBe('Cancelada por quien avisó');
   });
 });

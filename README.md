@@ -30,10 +30,11 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Reportes | Movimientos de cualquier período por UF, persona, patente, guardia, sentido y tipo, y descarga como planilla |
 | Auditoría | Quién hizo qué y cuándo, con filtros. La administración ve todo; el jefe de seguridad, lo de la guardia. Nadie la cambia ni la borra |
 | Lista de bloqueo | La administración y el jefe de seguridad bloquean a una persona por documento o a un vehículo por patente, con motivo y, si quieren, fecha de fin. El puesto la ve en rojo al buscarla y SurPass no deja registrarle el ingreso. Un bloqueo se levanta con motivo y queda en la historia |
+| Botón de emergencias | El residente avisa desde el portal una emergencia médica, un robo, un incendio u otra, en su UF. El puesto la ve en rojo arriba de todo (con un pitido), un guardia de turno la toma y el vecino ve quién va en camino. Se cierra contando qué pasó, o la cancela el vecino si fue sin querer. La administración y el jefe de seguridad leen el historial |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-La fase 2 empezó con la lista de bloqueo; siguen el botón de emergencias, obras y contratistas,
+La fase 2 empezó con la lista de bloqueo y el botón de emergencias; siguen obras y contratistas,
 eventos, el puesto sin internet y los equipos (barreras, patentes, facial y TAG).
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
@@ -289,6 +290,22 @@ alcanza para cruzar datos entre barrios.
   con quién lo cargó y quién lo levantó (`block_list_entries` y `block_list_lifts`, de solo
   agregado, migración 014).
 
+## Reglas del botón de emergencias
+
+- Avisa un residente vigente de la UF (`emergencies.raise`, con `residentLink`): el propietario,
+  su familia o el inquilino. Mientras la UF está alquilada, el propietario no avisa por ella.
+- Una UF tiene una sola emergencia abierta a la vez. Si alguien de la casa vuelve a apretar, o
+  aprietan dos a la vez, la API devuelve la que ya está (`repeated`) en lugar de crear otra.
+- La guardia (`emergencies.respond`) ve las que no están cerradas en el puesto, que pregunta cada
+  3 segundos. La toma una sola persona, con turno abierto ("Voy en camino"); antes de tomarla no
+  se cierra. Al cerrarla se elige si fue atendida o falsa alarma y se cuenta qué pasó.
+- El residente la cancela mientras no esté cerrada; queda como "Cancelada por quien avisó".
+- Nada se edita ni se borra: el estado sale de `emergency_acknowledgements` y
+  `emergency_closures`, de solo agregado (migración 015). La administración y el jefe de seguridad
+  ven el historial (`emergencies.view_all`).
+- El aviso llega mientras el puesto tiene el panel abierto. Sin app ni notificaciones todavía,
+  el portal recuerda llamar también al 107, al 911 o al 100.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -316,4 +333,7 @@ alcanza para cruzar datos entre barrios.
 | `revoked_session` | Sesión cerrada con "Salir", cuyo token ya no sirve |
 | `block_list_entry` | Bloqueo: persona o vehículo que no puede entrar al barrio |
 | `block_list_lift` | Levantamiento de un bloqueo, con su motivo |
+| `emergency` | Emergencia avisada por un residente desde el portal |
+| `emergency_acknowledgement` | Un guardia de turno tomó la emergencia y va en camino |
+| `emergency_closure` | Cierre de una emergencia: atendida, falsa alarma o cancelada por quien avisó |
 | `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |

@@ -181,6 +181,18 @@ Con la cuenta de la administración.
 3. Volvé a **Bloqueos**, tocá **Levantar el bloqueo** y escribí por qué. Pasa a **Levantados y
    vencidos**, y en el puesto la persona ya no aparece en rojo.
 
+## Probar el botón de emergencias
+
+1. En una computadora, entrá con un guardia y tomá un puesto.
+2. En un teléfono o en otra ventana, entrá al portal con un propietario, abrí **Emergencia** y
+   tocá, por ejemplo, **Emergencia médica**. Escribí una indicación y tocá **Avisar a la guardia**.
+3. En el puesto aparece arriba de todo un cartel rojo, con un pitido, el nombre y el teléfono de
+   quien avisó. Tocá **Voy en camino**: en el portal se ve quién va.
+4. Tocá **Terminó: cerrar la emergencia**, elegí **Atendida**, contá qué pasó y cerrala. El cartel
+   desaparece del puesto y el vecino lo ve en **Avisos anteriores**.
+5. Probá también avisar y tocar **Fue sin querer: cancelar el aviso**.
+6. Con la administración o el jefe de seguridad, abrí **Emergencias** para ver el historial.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.
