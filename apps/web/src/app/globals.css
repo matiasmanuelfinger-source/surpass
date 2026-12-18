@@ -2117,3 +2117,26 @@ fieldset[disabled] input {
   max-width: 14rem;
   font-size: 0.8125rem;
 }
+
+/* ---- Puesto sin internet ---- */
+
+/* Franja fija arriba del puesto: el guardia tiene que saber siempre que trabaja con datos bajados. */
+.aviso.sin-conexion {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-bottom: calc(var(--paso) * 2);
+  color: var(--blanco);
+  background: var(--negro);
+  border-color: var(--dorado);
+}
+.aviso.sin-conexion strong {
+  color: var(--dorado);
+}
+.aviso.con-cierre ul {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.25rem;
+}
+.aviso.con-cierre p {
+  margin: 0;
+}

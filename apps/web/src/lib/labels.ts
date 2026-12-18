@@ -166,6 +166,7 @@ export function basisText(
   if (movement.basis === 'consultation') return approvedByText(movement.approvedBy, movement.approvalChannel);
   if (movement.basis === 'work') return 'Obra de la UF';
   if (movement.basis === 'event') return `Evento de ${movement.invitedBy}`;
+  if (movement.basis === 'offline') return 'Sin conexión, sin verificar';
   return `Supervisor: ${movement.overrideReason}`;
 }
 
@@ -225,6 +226,8 @@ export const LOGBOOK_KIND_LABEL: Record<LogbookKind, string> = {
 export const REVIEW_FLAG_LABEL: Record<string, string> = {
   document_mismatch: 'el documento no coincide con el de la invitación',
   plate_mismatch: 'la patente no coincide con la de la invitación',
+  offline_unverified: 'se registró sin conexión y no se pudo verificar',
+  offline_blocked: 'se registró sin conexión y tenía prohibido el ingreso',
 };
 
 const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];

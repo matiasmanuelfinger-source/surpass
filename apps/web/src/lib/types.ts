@@ -164,7 +164,7 @@ export interface Movement {
   plate: string | null;
   companions: number;
   notes: string | null;
-  basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | null;
+  basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | 'offline' | null;
   approvedBy: string | null;
   /** Por dónde respondió la UF cuando el ingreso fue con consulta. */
   approvalChannel: 'phone' | 'portal' | null;
@@ -172,7 +172,9 @@ export interface Movement {
   /** Residente que creó la invitación o la autorización con la que entró. */
   invitedBy: string | null;
   /** Lo que no coincidió con la invitación y queda para que lo mire el supervisor. */
-  reviewFlags: ('document_mismatch' | 'plate_mismatch')[];
+  reviewFlags: ('document_mismatch' | 'plate_mismatch' | 'offline_unverified' | 'offline_blocked')[];
+  /** Lo registró el puesto sin conexión y lo subió al volver. */
+  recordedOffline: boolean;
   overrideReason: string | null;
   maxStayMinutes: number | null;
   entryId: string | null;
@@ -497,7 +499,7 @@ export interface LotMovement {
   plate: string | null;
   companions: number;
   gateName: string;
-  basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | null;
+  basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | 'offline' | null;
   authorizedBy: string | null;
   approvalChannel: 'phone' | 'portal' | null;
 }

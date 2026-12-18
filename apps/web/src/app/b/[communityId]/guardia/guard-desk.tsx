@@ -20,6 +20,7 @@ import {
   formatTime,
 } from '@/lib/labels';
 import { useLive } from '@/lib/live';
+import { SyncReport, forgetOfflineData, useOfflinePost } from '@/lib/offline-client';
 import type {
   CommunityEvent,
   LookupEventGuest,
@@ -39,6 +40,7 @@ import type {
 import { LogbookItem } from '../novedades/logbook-view';
 import { EmergencyAlerts } from './emergency-alerts';
 import { EntryDraft, EntryForm } from './entry-form';
+import { OfflineDesk } from './offline-desk';
 import { LATEST_SHOWN } from './settings';
 
 const blankDraft = (over: Partial<EntryDraft> = {}): EntryDraft => ({
@@ -128,6 +130,18 @@ export function GuardDesk({
   const consultations = useLive<ConsultationRequest[]>(closed ? null : `${base}/consultation-requests`, initialConsultations);
   // Los eventos cambian poco: alcanza con mirar cada medio minuto quién va llegando.
   const events = useLive<CommunityEvent[]>(closed ? null : `${base}/guard/events`, initialEvents, 30_000);
+  // Sin conexión con el servidor el puesto sigue con los datos bajados y anota lo que registra.
+  const offline = useOfflinePost(communityId, !closed && inside.stale);
+  const workingOffline = !closed && !offline.connected && offline.pkg !== null;
+  const recordedOffline = offline.report?.recorded ?? 0;
+
+  // Lo que se subió al volver la conexión aparece enseguida en las listas.
+  useEffect(() => {
+    if (recordedOffline === 0) return;
+    void inside.refresh();
+    void list.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordedOffline]);
 
   // Al volver a la búsqueda el cursor queda en el campo, listo para el próximo.
   useEffect(() => {
@@ -248,6 +262,7 @@ export function GuardDesk({
     );
 
   async function logout() {
+    forgetOfflineData();
     await panel('DELETE', '/api/session').catch(() => undefined);
     window.location.assign('/ingresar');
   }
@@ -311,6 +326,27 @@ export function GuardDesk({
     return /\d/.test(searched) ? {} : { fullName: searched };
   };
 
+  if (workingOffline && offline.pkg) {
+    return (
+      <div className="puesto">
+        <header className="puesto-barra">
+          <div>
+            <h1>{shift.guardPostName}</h1>
+            <span>
+              {shift.gateName} · turno desde las {formatTime(shift.startedAt)}
+            </span>
+          </div>
+        </header>
+        <p className="aviso sin-conexion" role="status">
+          <strong>Sin conexión con el servidor.</strong> Trabajás con los datos bajados a las{' '}
+          {formatTime(offline.pkg.generatedAt)}. Lo que registres queda anotado en esta computadora y se sube solo cuando
+          vuelva la conexión. No cierres el navegador ni salgas del sistema.
+        </p>
+        <OfflineDesk pkg={offline.pkg} queue={offline.queue} onRecord={offline.record} />
+      </div>
+    );
+  }
+
   return (
     <div className="puesto">
       <header className="puesto-barra">
@@ -325,7 +361,13 @@ export function GuardDesk({
             Libro de novedades
           </Link>
           {!closing && (
-            <button type="button" className="boton chico secundario" onClick={() => setClosing(true)} disabled={action.pending}>
+            <button
+              type="button"
+              className="boton chico secundario"
+              onClick={() => setClosing(true)}
+              disabled={action.pending || offline.queue.length > 0}
+              title={offline.queue.length > 0 ? 'Esperá a que se suba lo anotado sin conexión.' : undefined}
+            >
               Cerrar turno
             </button>
           )}
@@ -368,6 +410,18 @@ export function GuardDesk({
             </p>
           )}
           <ErrorNote message={action.error} />
+          {!closed && !offline.connected && offline.pkg === null && (
+            <p className="aviso error" role="alert">
+              Sin conexión con el servidor, y esta computadora todavía no bajó los datos para trabajar sin conexión.
+              Registrá a mano en papel hasta que vuelva.
+            </p>
+          )}
+          {offline.queue.length > 0 && offline.connected && (
+            <p className="aviso nota" role="status">
+              Subiendo lo anotado sin conexión: {offline.queue.length === 1 ? 'queda 1 registro' : `quedan ${offline.queue.length} registros`}.
+            </p>
+          )}
+          {offline.report && <SyncNotice report={offline.report} onClose={offline.dismissReport} />}
 
           {handover.from && !handover.readAt && (
             <section className="traspaso" aria-labelledby="traspaso-titulo">
@@ -912,3 +966,47 @@ function TodayEvents({ events }: { events: CommunityEvent[] }) {
   );
 }
 
+/** Lo que pasó al subir lo anotado sin conexión: lo marcado para revisar y lo que no se pudo subir. */
+function SyncNotice({ report, onClose }: { report: SyncReport; onClose: () => void }) {
+  return (
+    <section className={`aviso con-cierre ${report.rejected.length > 0 || report.error ? 'error' : 'exito'}`} role="status">
+      <div>
+        {report.recorded > 0 && (
+          <p>
+            {report.recorded === 1
+              ? 'Se subió 1 registro anotado sin conexión.'
+              : `Se subieron ${report.recorded} registros anotados sin conexión.`}
+          </p>
+        )}
+        {report.flagged.length > 0 && (
+          <>
+            <p>Quedaron marcados para que los revise el supervisor:</p>
+            <ul>
+              {report.flagged.map((note, i) => (
+                <li key={i}>
+                  <strong>{note.fullName}</strong>: {note.message}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {report.rejected.length > 0 && (
+          <>
+            <p>No se pudieron subir (registralos a mano con el supervisor):</p>
+            <ul>
+              {report.rejected.map((note, i) => (
+                <li key={i}>
+                  <strong>{note.fullName}</strong>: {note.message}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {report.error && <p>No se pudo subir lo anotado sin conexión: {report.error}</p>}
+      </div>
+      <button type="button" className="enlace-boton" onClick={onClose}>
+        Entendido
+      </button>
+    </section>
+  );
+}

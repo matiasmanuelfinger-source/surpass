@@ -217,6 +217,22 @@ Con la cuenta de la administración.
 3. En el portal se ve a qué hora llegó cada uno. Sumá y quitá invitados, y al final tocá
    **Cancelar el evento**: el puesto deja de ofrecerlo.
 
+## Probar el puesto sin internet
+
+1. En la computadora del puesto, con un guardia y un puesto tomado, esperá unos segundos: el
+   puesto baja solo los datos para trabajar sin conexión.
+2. Cortá la conexión: si el puesto es otra computadora o un teléfono, apagale el wifi o
+   desenchufale el cable de red. Si es la misma PC donde corre SurPass, hacé doble clic en
+   `detener.bat` sin cerrar el navegador. Arriba aparece la franja negra **Sin conexión con el
+   servidor**. No recargues la página.
+3. Buscá a un residente y tocá **Entra a la UF**. Buscá a alguien bloqueado: aparece en rojo y no
+   se puede anotar. Buscá un nombre que no figura, tocá **Anotar visita autorizada por teléfono**,
+   elegí la UF y quién atendió. Registrá la salida de alguien desde **Adentro ahora**. Todo queda
+   en **Para subir**.
+4. Volvé a conectar (o doble clic en `iniciar.bat`). En unos segundos
+   el puesto dice cuántos registros subió y cuáles quedaron marcados para revisar. En
+   **Movimientos** se ven con la hora en que pasaron y la etiqueta **Sin conexión**.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

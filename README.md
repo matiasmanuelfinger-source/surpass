@@ -33,12 +33,13 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Botón de emergencias | El residente avisa desde el portal una emergencia médica, un robo, un incendio u otra, en su UF. El puesto la ve en rojo arriba de todo (con un pitido), un guardia de turno la toma y el vecino ve quién va en camino. Se cierra contando qué pasó, o la cancela el vecino si fue sin querer. La administración y el jefe de seguridad leen el historial |
 | Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido |
 | Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó |
+| Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-La fase 2 empezó con la lista de bloqueo, el botón de emergencias, las obras con su personal y
-los eventos con lista de invitados; siguen el puesto sin internet y los equipos (barreras,
-patentes, facial y TAG).
+La fase 2 empezó con la lista de bloqueo, el botón de emergencias, las obras con su personal, los
+eventos con lista de invitados y el puesto sin internet; siguen los equipos (barreras, patentes,
+facial y TAG).
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -343,6 +344,36 @@ alcanza para cruzar datos entre barrios.
 - Tablas `events` y `event_guests` (migración 017). El ingreso apunta al invitado
   (`event_guest_id`) y en movimientos y planillas se lee "Evento de" quien lo armó.
 
+## Reglas del puesto sin internet
+
+- Con el turno abierto, el puesto baja el paquete del puesto (`GET guard/offline-package`, con
+  `movements.register` y `Cache-Control: private, no-store`): UF, personas con un vínculo vigente
+  (con teléfono), sus vehículos, las invitaciones vigentes o por empezar (de ayer a mañana) con las
+  credenciales de su QR, el personal de obras en plazo, los invitados de los eventos de hoy, los
+  bloqueos vigentes y quién está adentro. Cada descarga se audita (`guard.offline_package`). El
+  panel lo renueva cada 30 minutos y lo guarda en `localStorage`, por barrio.
+- Sin conexión, el panel busca en el paquete (`src/lib/offline.ts`), lee el DNI y el QR igual que
+  la API (sin verificar la firma del QR) y anota cada ingreso o salida con un `clientId` (UUID) y la
+  hora de la computadora. No deja anotar a alguien bloqueado. La visita que no figura entra con la
+  autorización telefónica de un residente vigente de la UF, como en línea.
+- Al volver la conexión, sube lo anotado (`POST movements/offline`, hasta 200 por envío). La API
+  procesa cada registro aparte (un punto de guardado por registro) y contesta por cada uno:
+  `recorded`, `flagged` (registrado y marcado para revisar), `already` (ya subido: reintentar no
+  duplica, por `movements.offline_client_id` único), `skipped` (una salida que ya estaba) o
+  `rejected` (con el motivo).
+- Lo que la API no puede verificar al subirlo (por ejemplo, una invitación anulada mientras
+  tanto) se registra igual, porque la persona ya entró: `basis = 'offline'`, revisión
+  `offline_unverified` y el motivo en las notas. Si tenía un bloqueo, revisión `offline_blocked` y
+  el intento en la auditoría (`block.hit` con `offline: true`). Las reglas de horario se miran a la
+  hora de la subida, así que un ingreso en regla puede quedar marcado.
+- Se rechaza lo que tiene una hora posterior a la subida (más de 2 minutos), lo de hace más de 72
+  horas y lo registrado fuera de un turno de quien lo sube. Mientras hay algo por subir no se
+  cierra el turno.
+- Al salir del sistema se borra todo lo guardado sin conexión (`forgetOfflineData`).
+- Sin un service worker, la página no se puede volver a abrir sin conexión: hay que dejarla
+  abierta. Lo anotado sí sobrevive a cerrar el navegador.
+- Migración 018. En movimientos se ve la etiqueta "Sin conexión" (`recordedOffline`).
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -378,3 +409,5 @@ alcanza para cruzar datos entre barrios.
 | `event` | Evento de una UF que arma un residente, con día, horario y lista de invitados |
 | `event_guest` | Invitado de la lista de un evento; entra sin consulta mientras el evento está abierto |
 | `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |
+| `offline package` | Datos que el puesto guarda en la computadora para trabajar sin conexión |
+| `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |

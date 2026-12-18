@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { panel } from '@/lib/client';
+import { forgetOfflineData } from '@/lib/offline-client';
 
 export function NavLinks({ links }: { links: { href: string; label: string }[] }) {
   const pathname = usePathname();
@@ -19,6 +20,7 @@ export function NavLinks({ links }: { links: { href: string; label: string }[] }
 
 export function LogoutButton() {
   async function logout() {
+    forgetOfflineData();
     await panel('DELETE', '/api/session').catch(() => undefined);
     window.location.assign('/ingresar');
   }

@@ -2,7 +2,13 @@ import { Body, Controller, Get, Header, HttpException, Param, ParseUUIDPipe, Pos
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
-import { AUTHORIZATION_SELECT, AuthorizationRow, communityRules, stateOf, toGuardView } from '../authorizations/authorization-data';
+import {
+  AUTHORIZATION_SELECT,
+  AuthorizationRow,
+  communityRules,
+  stateOf,
+  toGuardView,
+} from '../authorizations/authorization-data';
 import { AccessService } from '../authz/access.service';
 import { blankAsNull, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
@@ -93,14 +99,19 @@ const exitSchema = z
   .strict()
   .refine(
     (v) =>
-      [v.entryId !== undefined, v.entryClientId !== undefined, v.personId !== undefined && v.lotId !== undefined].filter(
-        Boolean,
-      ).length === 1,
+      [
+        v.entryId !== undefined,
+        v.entryClientId !== undefined,
+        v.personId !== undefined && v.lotId !== undefined,
+      ].filter(Boolean).length === 1,
     { message: 'Indicá el ingreso que cierra la salida, o el residente y su UF' },
   );
 
 const syncSchema = z.object({
-  records: z.array(z.union([entrySchema, exitSchema])).min(1).max(MAX_RECORDS),
+  records: z
+    .array(z.union([entrySchema, exitSchema]))
+    .min(1)
+    .max(MAX_RECORDS),
 });
 type EntryRecord = z.output<typeof entrySchema>;
 type ExitRecord = z.output<typeof exitSchema>;
@@ -169,9 +180,19 @@ export class OfflineController {
             and a.valid_from <= ${TODAY} + 1 and (a.valid_until is null or a.valid_until >= ${TODAY} - 1)`,
       );
       const rules = await communityRules(tx, communityId);
-      const authorizations = candidates.rows
+      const live = candidates.rows
         .map((row) => toGuardView(row, stateOf(row, rules)))
         .filter((a) => a.state === 'valid' || a.state === 'upcoming' || a.state === 'out_of_schedule');
+      // Sin conexión, el QR se reconoce por su credencial. La firma no se puede verificar en el
+      // puesto: lo registrado con un QR se verifica igual que una invitación al subirlo.
+      const credentials = await tx.query<{ id: string; authorizationId: string }>(
+        'select id, authorization_id as "authorizationId" from credentials where authorization_id = any($1::uuid[]) order by created_at',
+        [live.map((a) => a.authorizationId)],
+      );
+      const authorizations = live.map((a) => ({
+        ...a,
+        credentialIds: credentials.rows.filter((c) => c.authorizationId === a.authorizationId).map((c) => c.id),
+      }));
       const workers = await tx.query(
         `${GUARD_WORKER_SELECT} where k.removed_at is null and w.closed_at is null and w.valid_until >= ${TODAY}`,
       );
@@ -253,7 +274,9 @@ export class OfflineController {
 
   /** Lo ya subido no se vuelve a registrar: el puesto puede reintentar sin miedo. */
   private async already(tx: Tx, clientId: string): Promise<string | null> {
-    const { rows } = await tx.query<{ id: string }>('select id from movements where offline_client_id = $1', [clientId]);
+    const { rows } = await tx.query<{ id: string }>('select id from movements where offline_client_id = $1', [
+      clientId,
+    ]);
     return rows[0]?.id ?? null;
   }
 
@@ -304,7 +327,11 @@ export class OfflineController {
     let basis: string = r.basis === 'phone' ? 'consultation' : r.basis;
     let category: string = r.category;
     let consultationId: string | null = null;
-    const ids = { authorizationId: null as string | null, workerId: null as string | null, eventGuestId: null as string | null };
+    const ids = {
+      authorizationId: null as string | null,
+      workerId: null as string | null,
+      eventGuestId: null as string | null,
+    };
     try {
       if (r.basis === 'registry') {
         const kind = r.personId ? await currentLinkKind(tx, r.personId, lot.id) : null;
@@ -351,7 +378,10 @@ export class OfflineController {
       // Si figuraba adentro desde antes, esa estadía se cierra como cuando se registra en línea.
       const open = await openStayOf(tx, who);
       if (open && open.occurred_at.getTime() < new Date(r.occurredAt).getTime()) {
-        await insertExit(tx, communityId, open, shift, user.id, 'regularization', { occurredAt: r.occurredAt, clientId: null });
+        await insertExit(tx, communityId, open, shift, user.id, 'regularization', {
+          occurredAt: r.occurredAt,
+          clientId: null,
+        });
       }
     }
 
@@ -429,7 +459,18 @@ export class OfflineController {
                                 offline_client_id)
          select id, id, $1, 'exit', $2, $3, $4, $5, 'manual', 'resident', $6, $7, $8, $9, $10 from fresh
          returning id`,
-        [communityId, r.occurredAt, shift.id, shift.guardPostId, user.id, who.personId, who.fullName, who.documentNumber, lot.id, r.clientId],
+        [
+          communityId,
+          r.occurredAt,
+          shift.id,
+          shift.guardPostId,
+          user.id,
+          who.personId,
+          who.fullName,
+          who.documentNumber,
+          lot.id,
+          r.clientId,
+        ],
       );
       id = rows[0].id;
     } else {

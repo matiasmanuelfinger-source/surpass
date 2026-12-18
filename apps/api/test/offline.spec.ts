@@ -93,8 +93,14 @@ describe('puesto sin internet', () => {
     db = appDatabase();
     barrioA = await createCommunity(db, { name: 'Barrio Sin Señal' });
     barrioB = await createCommunity(db);
-    [{ id: uf40 }] = await sql(barrioA, 'insert into lots (community_id, code) values ($1, $2) returning id', [barrioA, '40']);
-    [{ id: uf41 }] = await sql(barrioA, 'insert into lots (community_id, code) values ($1, $2) returning id', [barrioA, '41']);
+    [{ id: uf40 }] = await sql(barrioA, 'insert into lots (community_id, code) values ($1, $2) returning id', [
+      barrioA,
+      '40',
+    ]);
+    [{ id: uf41 }] = await sql(barrioA, 'insert into lots (community_id, code) values ($1, $2) returning id', [
+      barrioA,
+      '41',
+    ]);
     Object.assign(users, {
       adminA: await createUser(db, { role: 'community_admin', communityId: barrioA }),
       chiefA: await createUser(db, { role: 'security_chief', communityId: barrioA }),
@@ -176,6 +182,14 @@ describe('puesto sin internet', () => {
       );
       expect(body.vehicles).toContainEqual(expect.objectContaining({ plate: 'AB123CD', personId: olgaId }));
       expect(body.authorizations.map((a: Body) => a.authorizationId)).toContain(invitation.body.id);
+      // Sin conexión, el QR se reconoce por su credencial: la firma la verifica la API al subirlo.
+      const credentials = await sql(barrioA, 'select id from credentials where authorization_id = $1', [
+        invitation.body.id,
+      ]);
+      expect(credentials).toHaveLength(1);
+      expect(body.authorizations.find((a: Body) => a.authorizationId === invitation.body.id).credentialIds).toEqual([
+        credentials[0].id,
+      ]);
       expect(body.blocks.map((b: Body) => b.documentNumber)).toContain(blocked);
       for (const key of ['workers', 'eventGuests', 'inside']) expect(Array.isArray(body[key])).toBe(true);
       expect((await auditOf('guard.offline_package')).at(-1)).toMatchObject({
@@ -236,7 +250,9 @@ describe('puesto sin internet', () => {
     });
 
     test('una visita que autorizó la UF por teléfono queda asentada con quien atendió', async () => {
-      const [result] = await syncOk([entry({ visitor: visitor('Pepe Plomero'), basis: 'phone', answeredByPersonId: olgaId, category: 'service' })]);
+      const [result] = await syncOk([
+        entry({ visitor: visitor('Pepe Plomero'), basis: 'phone', answeredByPersonId: olgaId, category: 'service' }),
+      ]);
       expect(result.status).toBe('recorded');
       expect(await movement(result.movementId!)).toMatchObject({
         basis: 'consultation',
@@ -253,7 +269,13 @@ describe('puesto sin internet', () => {
         await api()
           .post(`${base()}/lots/${uf40}/authorizations`)
           .set(as('ownerA'))
-          .send({ kind: 'range', guestName: 'Rita Rango', guestDocument: guestDoc, validFrom: today, validUntil: addDays(today, 2) })
+          .send({
+            kind: 'range',
+            guestName: 'Rita Rango',
+            guestDocument: guestDoc,
+            validFrom: today,
+            validUntil: addDays(today, 2),
+          })
           .expect(201)
       ).body;
       const work = (
@@ -284,16 +306,36 @@ describe('puesto sin internet', () => {
         await api()
           .post(`${base()}/lots/${uf40}/events`)
           .set(as('ownerA'))
-          .send({ title: 'Asado', date: addDays(today, 1), timeFrom: '20:00', timeUntil: '23:00', guests: [{ fullName: 'Eli Evento' }] })
+          .send({
+            title: 'Asado',
+            date: addDays(today, 1),
+            timeFrom: '20:00',
+            timeUntil: '23:00',
+            guests: [{ fullName: 'Eli Evento' }],
+          })
           .expect(201)
       ).body;
-      await sql(barrioA, "update events set starts_at = now() - interval '1 hour', ends_at = now() + interval '3 hours' where id = $1", [
-        event.id,
-      ]);
+      await sql(
+        barrioA,
+        "update events set starts_at = now() - interval '1 hour', ends_at = now() + interval '3 hours' where id = $1",
+        [event.id],
+      );
       const results = await syncOk([
-        entry({ visitor: { fullName: 'Rita Rango', documentNumber: guestDoc }, basis: 'authorization', authorizationId: invitation.id }),
-        entry({ visitor: { fullName: 'Walter Obrero', documentNumber: workerDoc }, basis: 'work', workerId: worker.id }),
-        entry({ visitor: { fullName: 'Eli Evento', documentNumber: dni() }, basis: 'event', eventGuestId: event.guests[0].id }),
+        entry({
+          visitor: { fullName: 'Rita Rango', documentNumber: guestDoc },
+          basis: 'authorization',
+          authorizationId: invitation.id,
+        }),
+        entry({
+          visitor: { fullName: 'Walter Obrero', documentNumber: workerDoc },
+          basis: 'work',
+          workerId: worker.id,
+        }),
+        entry({
+          visitor: { fullName: 'Eli Evento', documentNumber: dni() },
+          basis: 'event',
+          eventGuestId: event.guests[0].id,
+        }),
       ]);
       expect(results.map((r) => r.status)).toEqual(['recorded', 'recorded', 'recorded']);
       const [a, w, e] = await Promise.all(results.map((r) => movement(r.movementId!)));
@@ -337,7 +379,11 @@ describe('puesto sin internet', () => {
       ).body;
       await api().post(`${base()}/authorizations/${invitation.id}/revoke`).set(as('ownerA')).expect(200);
       const [result] = await syncOk([
-        entry({ visitor: { fullName: 'Ana Anulada', documentNumber: invitation.guestDocument }, basis: 'authorization', authorizationId: invitation.id }),
+        entry({
+          visitor: { fullName: 'Ana Anulada', documentNumber: invitation.guestDocument },
+          basis: 'authorization',
+          authorizationId: invitation.id,
+        }),
       ]);
       expect(result).toMatchObject({ status: 'flagged', message: 'Esa invitación fue anulada por quien la creó.' });
     });
@@ -350,7 +396,11 @@ describe('puesto sin internet', () => {
         .send({ fullName: 'Beto Bloqueado', documentNumber: doc, reason: 'Amenazó al guardia' })
         .expect(201);
       const [result] = await syncOk([
-        entry({ visitor: { fullName: 'Beto Bloqueado', documentNumber: doc }, basis: 'phone', answeredByPersonId: olgaId }),
+        entry({
+          visitor: { fullName: 'Beto Bloqueado', documentNumber: doc },
+          basis: 'phone',
+          answeredByPersonId: olgaId,
+        }),
       ]);
       expect(result.status).toBe('flagged');
       expect(result.message).toBe('Tenía prohibido el ingreso: Amenazó al guardia.');
@@ -359,7 +409,12 @@ describe('puesto sin internet', () => {
     });
 
     test('la salida de un ingreso registrado sin conexión se sube en el mismo envío', async () => {
-      const first = entry({ visitor: visitor('Sole Salida'), basis: 'phone', answeredByPersonId: olgaId, occurredAt: minutesAgo(40) });
+      const first = entry({
+        visitor: visitor('Sole Salida'),
+        basis: 'phone',
+        answeredByPersonId: olgaId,
+        occurredAt: minutesAgo(40),
+      });
       const exit = { clientId: randomUUID(), kind: 'exit', occurredAt: minutesAgo(5), entryClientId: first.clientId };
       const [, out] = await syncOk([first, exit]);
       expect(out.status).toBe('recorded');
@@ -370,9 +425,13 @@ describe('puesto sin internet', () => {
     });
 
     test('si ya salió por otro puesto, la salida no se duplica', async () => {
-      const [{ movementId }] = await syncOk([entry({ visitor: visitor(), basis: 'phone', answeredByPersonId: olgaId })]);
+      const [{ movementId }] = await syncOk([
+        entry({ visitor: visitor(), basis: 'phone', answeredByPersonId: olgaId }),
+      ]);
       await api().post(`${base()}/movements/exits`).set(as('guard2A')).send({ entryId: movementId }).expect(201);
-      const [result] = await syncOk([{ clientId: randomUUID(), kind: 'exit', occurredAt: minutesAgo(1), entryId: movementId }]);
+      const [result] = await syncOk([
+        { clientId: randomUUID(), kind: 'exit', occurredAt: minutesAgo(1), entryId: movementId },
+      ]);
       expect(result).toMatchObject({ status: 'skipped', movementId: null, message: 'Ya tenía la salida registrada.' });
     });
 
@@ -381,13 +440,21 @@ describe('puesto sin internet', () => {
         { clientId: randomUUID(), kind: 'exit', occurredAt: minutesAgo(3), personId: olgaId, lotId: uf40 },
       ]);
       expect(result.status).toBe('recorded');
-      expect(await movement(result.movementId!)).toMatchObject({ direction: 'exit', category: 'resident', personId: olgaId });
+      expect(await movement(result.movementId!)).toMatchObject({
+        direction: 'exit',
+        category: 'resident',
+        personId: olgaId,
+      });
     });
 
     test('el ingreso de alguien que figuraba adentro cierra su estadía anterior', async () => {
       const who = visitor();
-      const [first] = await syncOk([entry({ visitor: who, basis: 'phone', answeredByPersonId: olgaId, occurredAt: minutesAgo(50) })]);
-      const [second] = await syncOk([entry({ visitor: who, basis: 'phone', answeredByPersonId: olgaId, occurredAt: minutesAgo(20) })]);
+      const [first] = await syncOk([
+        entry({ visitor: who, basis: 'phone', answeredByPersonId: olgaId, occurredAt: minutesAgo(50) }),
+      ]);
+      const [second] = await syncOk([
+        entry({ visitor: who, basis: 'phone', answeredByPersonId: olgaId, occurredAt: minutesAgo(20) }),
+      ]);
       expect(second.status).toBe('recorded');
       const closing = await sql<{ method: string }>(
         barrioA,
@@ -405,15 +472,22 @@ describe('puesto sin internet', () => {
         entry({ personId: olgaId, occurredAt: minutesAgo(2) }),
       ]);
       expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected', 'rejected', 'recorded']);
-      expect(results[0].message).toBe('La hora es posterior a este momento: revisá el reloj de la computadora del puesto.');
+      expect(results[0].message).toBe(
+        'La hora es posterior a este momento: revisá el reloj de la computadora del puesto.',
+      );
       expect(results[1].message).toBe('Pasaron más de 72 horas: registralo a mano con el supervisor.');
       expect(results[2].message).toBe('No tenías un turno abierto a esa hora.');
       expect(results[0].movementId).toBeNull();
     });
 
     test('un ingreso o una UF de otro barrio no existen acá', async () => {
-      const [{ id: lotB }] = await sql(barrioB, 'insert into lots (community_id, code) values ($1, $2) returning id', [barrioB, '99']);
-      const [result] = await syncOk([entry({ visitor: visitor(), lotId: lotB, basis: 'phone', answeredByPersonId: olgaId })]);
+      const [{ id: lotB }] = await sql(barrioB, 'insert into lots (community_id, code) values ($1, $2) returning id', [
+        barrioB,
+        '99',
+      ]);
+      const [result] = await syncOk([
+        entry({ visitor: visitor(), lotId: lotB, basis: 'phone', answeredByPersonId: olgaId }),
+      ]);
       expect(result).toMatchObject({ status: 'rejected', message: 'La UF no existe en este barrio' });
     });
 

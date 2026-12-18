@@ -136,7 +136,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
   con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
   dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
-
+- Puesto sin internet: con el turno abierto el puesto guarda el paquete del puesto en
+  `localStorage` y, sin conexión, busca y anota ahí (`src/lib/offline.ts`). Al volver sube lo
+  anotado a `movements/offline`; la API verifica cada registro y lo que no puede verificar lo
+  registra igual con `basis = 'offline'` y una revisión, nunca lo pierde. Reintentar no duplica
+  (`offline_client_id`). Las reglas que se comparten con el puesto en línea viven en
+  `src/guard/movement-rules.ts`.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -179,3 +184,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Política de contenido (CSP) estricta en el panel.
 - Doble factor obligatorio para administradores y super admin.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
+- Puesto sin internet: la página no se vuelve a abrir sin conexión (haría falta un service worker,
+  que pide HTTPS o `localhost`); el QR se reconoce sin verificar la firma; las reglas de horario se
+  miran al subir, y un ingreso en regla puede quedar marcado para revisar.

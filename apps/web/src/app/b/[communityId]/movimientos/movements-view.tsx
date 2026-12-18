@@ -121,6 +121,7 @@ export function MovementsView({
                         <span className="apagado bloque">DNI {formatDocument(movement.documentNumber)}</span>
                       )}
                       {movement.voided && <span className="etiqueta roja">Anulado</span>}
+                      {movement.recordedOffline && <span className="etiqueta dorada">Sin conexión</span>}
                       {movement.correction && !movement.voided && <span className="etiqueta dorada">Corregido</span>}
                       {movement.correction && (
                         <span className="apagado bloque">

@@ -103,7 +103,11 @@ export async function usableAuthorization(
     (await communityRules(tx, communityId)).marginHours,
   );
   if (state !== 'valid') {
-    throw new ConflictException({ code: 'authorization_invalid', reason: state, message: INVALID_AUTHORIZATION[state] });
+    throw new ConflictException({
+      code: 'authorization_invalid',
+      reason: state,
+      message: INVALID_AUTHORIZATION[state],
+    });
   }
   return { id: a.id, category: a.category, guestDocument: a.guest_document, plate: a.plate };
 }

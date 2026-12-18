@@ -5,6 +5,7 @@ import {
   approvedByText,
   argentinaLocalToIso,
   basisText,
+  REVIEW_FLAG_LABEL,
   can,
   detailPairs,
   describeValidity,
@@ -186,6 +187,7 @@ describe('por qué se permitió un ingreso', () => {
     [{ ...entry, basis: 'override' as const, overrideReason: 'Es el plomero de siempre' }, 'Supervisor: Es el plomero de siempre'],
     [{ ...entry, basis: 'work' as const }, 'Obra de la UF'],
     [{ ...entry, basis: 'event' as const, invitedBy: 'Olga Díaz' }, 'Evento de Olga Díaz'],
+    [{ ...entry, basis: 'offline' as const }, 'Sin conexión, sin verificar'],
     [{ ...entry, direction: 'exit' as const }, ''],
   ])('%j se lee "%s"', (movement, expected) => {
     expect(basisText(movement)).toBe(expected);
@@ -269,5 +271,12 @@ describe('obras y contratistas', () => {
     expect(WORKER_STATE_LABEL.out_of_schedule).toBe('Fuera del día u horario de la obra');
     expect(WORKER_STATE_LABEL.upcoming).toBe('La obra todavía no empezó');
     expect(WORKER_STATE_LABEL.ended).toBe('La obra venció');
+  });
+});
+
+describe('lo que se marca para que revise el supervisor', () => {
+  test('lo registrado sin conexión dice por qué se marcó', () => {
+    expect(REVIEW_FLAG_LABEL.offline_unverified).toBe('se registró sin conexión y no se pudo verificar');
+    expect(REVIEW_FLAG_LABEL.offline_blocked).toBe('se registró sin conexión y tenía prohibido el ingreso');
   });
 });
