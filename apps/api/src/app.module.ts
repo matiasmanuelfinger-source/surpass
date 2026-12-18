@@ -9,6 +9,7 @@ import { CredentialCodes } from './authorizations/credential-codes';
 import { PortalController } from './authorizations/portal.controller';
 import { PublicInvitationsController } from './authorizations/public-invitations.controller';
 import { APP_CONFIG, AppConfig } from './config';
+import { AnnouncementsController } from './announcements/announcements.controller';
 import { LogbookController } from './logbook/logbook.controller';
 import { ConsultationRequestsController } from './consultations/consultation-requests.controller';
 import { PortalConsultationsController } from './consultations/portal-consultations.controller';
@@ -44,6 +45,7 @@ export class AppModule implements OnModuleDestroy {
         ConsultationRequestsController,
         PortalConsultationsController,
         LogbookController,
+        AnnouncementsController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
