@@ -1,0 +1,34 @@
+import { DynamicModule, Module, OnModuleDestroy } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { Pool } from 'pg';
+import { AuthController } from './auth/auth.controller';
+import { AuthGuard } from './auth/auth.guard';
+import { UsersRepository } from './auth/users.repository';
+import { AccessService } from './authz/access.service';
+import { APP_CONFIG, AppConfig } from './config';
+import { Database } from './db/database';
+import { CommunitiesController } from './platform/communities.controller';
+import { OrganizationsController } from './platform/organizations.controller';
+
+@Module({})
+export class AppModule implements OnModuleDestroy {
+  constructor(private readonly db: Database) {}
+
+  static register(config: AppConfig): DynamicModule {
+    return {
+      module: AppModule,
+      controllers: [AuthController, OrganizationsController, CommunitiesController],
+      providers: [
+        { provide: APP_CONFIG, useValue: config },
+        { provide: Database, useFactory: () => new Database(new Pool({ connectionString: config.databaseUrl })) },
+        { provide: APP_GUARD, useClass: AuthGuard },
+        UsersRepository,
+        AccessService,
+      ],
+    };
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.db.close();
+  }
+}

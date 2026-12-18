@@ -1,0 +1,151 @@
+/**
+ * Roles, ámbitos y permisos de fábrica de la fase 1.
+ *
+ * Un usuario tiene asignaciones: un rol dentro de un ámbito (toda la plataforma, una organización
+ * o un barrio). `can` responde si alguna de sus asignaciones le da una acción sobre un barrio.
+ */
+
+export const ROLES = [
+  'super_admin',
+  'platform_support',
+  'org_admin',
+  'community_admin',
+  'community_staff',
+  'maintenance',
+  'security_chief',
+  'shift_supervisor',
+  'guard',
+  'patrol_guard',
+  'owner',
+  'cohabitant',
+  'tenant',
+] as const;
+export type Role = (typeof ROLES)[number];
+
+export type Scope = 'platform' | 'organization' | 'community';
+
+export const ACTIONS = [
+  'platform.manage',
+  'community.configure',
+  'registry.manage',
+  'users.manage',
+  'users.manage_guards',
+  'movements.register',
+  'movements.correct',
+  'rejection.override',
+  'movements.view_all',
+  'movements.view_shift',
+  'movements.view_own_lot',
+  'invitations.create',
+  'authorizations.create_permanent',
+  'household.manage',
+  'guard_queries.respond',
+  'announcements.publish',
+  'logbook.write',
+  'audit.view',
+  'audit.view_security',
+] as const;
+export type Action = (typeof ACTIONS)[number];
+
+export interface Assignment {
+  role: Role;
+  scope: Scope;
+  organizationId: string | null;
+  communityId: string | null;
+}
+
+/** Barrio sobre el que se quiere actuar, con la organización a la que pertenece (si tiene). */
+export interface Target {
+  communityId: string;
+  organizationId: string | null;
+}
+
+const SCOPE_OF_ROLE: Record<Role, Scope> = {
+  super_admin: 'platform',
+  platform_support: 'platform',
+  org_admin: 'organization',
+  community_admin: 'community',
+  community_staff: 'community',
+  maintenance: 'community',
+  security_chief: 'community',
+  shift_supervisor: 'community',
+  guard: 'community',
+  patrol_guard: 'community',
+  owner: 'community',
+  cohabitant: 'community',
+  tenant: 'community',
+};
+
+const RESIDENT: Action[] = ['movements.view_own_lot', 'invitations.create', 'guard_queries.respond'];
+const GUARD_DUTY: Action[] = ['movements.register', 'movements.view_shift', 'logbook.write'];
+const SUPERVISION: Action[] = [...GUARD_DUTY, 'movements.correct', 'rejection.override'];
+
+const GRANTS: Record<Role, readonly Action[]> = {
+  super_admin: [
+    'platform.manage',
+    'community.configure',
+    'registry.manage',
+    'users.manage',
+    'users.manage_guards',
+    'movements.view_all',
+    'audit.view',
+    'audit.view_security',
+  ],
+  // Soporte, intendencia y rondín no tienen acciones propias en la fase 1.
+  platform_support: [],
+  org_admin: [
+    'community.configure',
+    'registry.manage',
+    'users.manage',
+    'users.manage_guards',
+    'movements.view_all',
+    'announcements.publish',
+    'audit.view',
+    'audit.view_security',
+  ],
+  community_admin: [
+    'community.configure',
+    'registry.manage',
+    'users.manage',
+    'users.manage_guards',
+    'movements.view_all',
+    'household.manage',
+    'announcements.publish',
+    'audit.view',
+    'audit.view_security',
+  ],
+  community_staff: ['registry.manage', 'movements.view_all', 'household.manage', 'announcements.publish'],
+  maintenance: [],
+  security_chief: [...SUPERVISION, 'users.manage_guards', 'movements.view_all', 'audit.view_security'],
+  shift_supervisor: SUPERVISION,
+  guard: GUARD_DUTY,
+  patrol_guard: [],
+  owner: [...RESIDENT, 'authorizations.create_permanent', 'household.manage'],
+  cohabitant: RESIDENT,
+  tenant: RESIDENT,
+};
+
+export function scopeOfRole(role: Role): Scope {
+  return SCOPE_OF_ROLE[role];
+}
+
+function covers(assignment: Assignment, target: Target | undefined): boolean {
+  if (assignment.scope !== SCOPE_OF_ROLE[assignment.role]) return false;
+  switch (assignment.scope) {
+    case 'platform':
+      return true;
+    case 'organization':
+      return target !== undefined && target.organizationId !== null && target.organizationId === assignment.organizationId;
+    case 'community':
+      return target !== undefined && target.communityId === assignment.communityId;
+  }
+}
+
+/**
+ * ¿Alguna asignación da `action` sobre `target`?
+ * `platform.manage` es la única acción que no necesita barrio de destino.
+ */
+export function can(assignments: readonly Assignment[], action: Action, target?: Target): boolean {
+  if (action !== 'platform.manage' && target === undefined) return false;
+  return assignments.some((a) => GRANTS[a.role].includes(action) && covers(a, target));
+}
