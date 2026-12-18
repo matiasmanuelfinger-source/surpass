@@ -268,7 +268,7 @@ export class RegistryController {
     });
   }
 
-  /** Busca por parte del nombre o por comienzo del documento. Devuelve hasta 50 personas. */
+  /** Busca por parte del nombre o por comienzo del documento. Devuelve hasta 50 personas con sus lotes. */
   @Get('persons')
   async searchPersons(
     @CurrentUser() user: AuthUser,
@@ -279,15 +279,21 @@ export class RegistryController {
     const term = (search ?? '').trim();
     const asDocument = normalizeDocumentNumber(term);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query<PersonRow>(
-        `select ${PERSON_COLUMNS} from persons
+      const { rows } = await tx.query<PersonRow & { lots: { lotId: string; code: string; kind: string }[] }>(
+        `select ${PERSON_COLUMNS},
+                coalesce(
+                  (select json_agg(json_build_object('lotId', l.id, 'code', l.code, 'kind', k.kind) order by l.code, k.kind)
+                     from lot_links k join lots l on l.id = k.lot_id
+                    where k.person_id = persons.id),
+                  '[]'::json) as lots
+           from persons
           where $1 = ''
              or position(lower($1) in lower(full_name)) > 0
              or ($2 <> '' and document_number like $2 || '%')
           order by lower(full_name), id limit 50`,
         [term, asDocument],
       );
-      return rows.map(toPerson);
+      return rows.map((row) => ({ ...toPerson(row), lots: row.lots }));
     });
   }
 

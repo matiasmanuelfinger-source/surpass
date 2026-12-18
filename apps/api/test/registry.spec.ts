@@ -187,6 +187,27 @@ describe('padrón de un barrio', () => {
       expect(res.body.map((p: { documentNumber: string }) => p.documentNumber)).toEqual([number]);
     });
 
+    test('la búsqueda indica en qué lotes figura cada persona y con qué vínculo', async () => {
+      const marker = unique('Vinculada');
+      const code = unique('L');
+      const lotId = await newLot(code);
+      const person = await api().post(`${base()}/persons`).set(as('staffA')).send({ fullName: marker }).expect(201);
+      await api()
+        .post(`${base()}/lots/${lotId}/residents`)
+        .set(as('staffA'))
+        .send({ personId: person.body.id, kind: 'cohabitant' })
+        .expect(201);
+      const res = await api().get(`${base()}/persons`).query({ search: marker }).set(as('staffA'));
+      expect(res.body).toEqual([{ ...person.body, lots: [{ lotId, code, kind: 'cohabitant' }] }]);
+    });
+
+    test('una persona sin lote aparece en la búsqueda con la lista de lotes vacía', async () => {
+      const marker = unique('Suelta');
+      await api().post(`${base()}/persons`).set(as('staffA')).send({ fullName: marker }).expect(201);
+      const res = await api().get(`${base()}/persons`).query({ search: marker }).set(as('staffA'));
+      expect(res.body[0].lots).toEqual([]);
+    });
+
     test('la búsqueda no devuelve personas de otro barrio', async () => {
       const marker = unique('Ajena');
       await api().post(`${base(barrioB)}/persons`).set(as('staffB')).send({ fullName: marker }).expect(201);
