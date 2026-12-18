@@ -77,6 +77,8 @@ export const MOVEMENT_SELECT = `
          m.lot_id as "lotId", l.code as "lotCode", m.plate, m.companions, m.notes,
          m.basis,
          case when m.basis = 'consultation' then q.answered_by_name end as "approvedBy",
+         m.authorization_id as "authorizationId", a.created_by_name as "invitedBy",
+         m.review_flags as "reviewFlags",
          m.override_reason as "overrideReason", m.max_stay_minutes as "maxStayMinutes",
          (select e.id from movements e where e.origin_id = m.entry_origin_id and ${isLatest('e')}) as "entryId",
          u.full_name as "guardName", gp.name as "guardPostName", g.name as "gateName",
@@ -93,6 +95,7 @@ export const MOVEMENT_SELECT = `
     join guard_posts gp on gp.id = m.guard_post_id
     join gates g on g.id = gp.gate_id
     left join consultations q on q.id = m.consultation_id
+    left join authorizations a on a.id = m.authorization_id
     left join users cu on cu.id = m.corrected_by_user_id`;
 
 export const REJECTION_SELECT = `

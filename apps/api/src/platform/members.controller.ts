@@ -20,11 +20,17 @@ import { AccessService } from '../authz/access.service';
 import { Action, ROLES, Role, can, scopeOfRole } from '../authz/permissions';
 import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database } from '../db/database';
+import { RESIDENT_KINDS, linkIsCurrent, orderByKind } from '../guard/guard-data';
 
 const addMemberSchema = z.object({
   email: z.string().trim().email().max(254),
   fullName: z.string().trim().min(1).max(120),
   role: z.enum(ROLES),
+});
+
+const residentAccessSchema = z.object({
+  personId: z.string().uuid(),
+  email: z.string().trim().email().max(254).optional(),
 });
 
 /** Con cualquiera de estas acciones se gestionan usuarios; la segunda alcanza solo a la guardia. */
@@ -112,6 +118,83 @@ export class MembersController {
       if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) throw new ConflictException('Esa persona ya tiene ese rol en el barrio');
       throw err;
     }
+  }
+
+  /**
+   * Da acceso al portal a un residente del padrón: crea su cuenta (o usa la que ya tiene ese
+   * correo), la une a su ficha y le da el rol de cada vínculo de residencia vigente. Sobre qué
+   * lotes puede actuar lo deciden siempre sus vínculos del padrón, no el rol.
+   */
+  @Post('residents')
+  async addResident(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'users.manage', communityId);
+    const input = parseBody(residentAccessSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const found = await tx.query<{ full_name: string; email: string | null; user_id: string | null }>(
+        'select full_name, email, user_id from persons where id = $1 for update',
+        [input.personId],
+      );
+      const person = found.rows[0];
+      if (!person) throw new NotFoundException('La persona no existe en este barrio');
+      if (person.user_id) throw new ConflictException('Esa persona ya tiene acceso al portal.');
+      const links = await tx.query<{ kind: Role }>(
+        `select kind from (
+           select distinct k.kind from lot_links k
+            where k.person_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')}) k
+         order by ${orderByKind('k')}`,
+        [input.personId, RESIDENT_KINDS],
+      );
+      const roles = links.rows.map((l) => l.kind);
+      if (roles.length === 0) throw new ConflictException('Esa persona no es residente vigente de ningún lote.');
+      const email = input.email ?? person.email;
+      if (!email) {
+        throw new BadRequestException({
+          message: 'Datos inválidos',
+          errors: [{ field: 'email', message: 'Indicá el correo con el que la persona va a ingresar' }],
+        });
+      }
+
+      const existing = await tx.query<{ id: string; email: string; activated: boolean }>(
+        'select id, email, password_hash is not null as activated from users where lower(email) = lower($1)',
+        [email],
+      );
+      const account =
+        existing.rows[0] ??
+        (
+          await tx.query<{ id: string; email: string; activated: boolean }>(
+            'insert into users (email, full_name) values ($1, $2) returning id, email, false as activated',
+            [email, person.full_name],
+          )
+        ).rows[0];
+      const taken = await tx.query('select 1 from persons where user_id = $1', [account.id]);
+      if (taken.rows[0]) throw new ConflictException('Ese correo ya es de otra persona del padrón de este barrio.');
+
+      await tx.query('update persons set user_id = $2, email = coalesce(email, $3) where id = $1', [
+        input.personId,
+        account.id,
+        email,
+      ]);
+      for (const role of roles) {
+        await tx.query(
+          `insert into role_assignments (user_id, role, scope, community_id) values ($1, $2, 'community', $3)
+           on conflict on constraint role_assignments_unique do nothing`,
+          [account.id, role, communityId],
+        );
+      }
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'member.portal_access',
+        entity: 'user',
+        entityId: account.id,
+        detail: { personId: input.personId, roles },
+      });
+      return { userId: account.id, email: account.email, roles, activated: account.activated };
+    });
   }
 
   /** Quita un rol. Como los roles se leen en cada pedido, la baja corta también las sesiones abiertas. */
