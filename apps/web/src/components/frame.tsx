@@ -1,0 +1,49 @@
+import Link from 'next/link';
+import { can } from '@/lib/labels';
+import type { Community, Me } from '@/lib/types';
+import { Mark } from './brand';
+import { LogoutButton, NavLinks } from './frame-client';
+
+/** Marco de todas las pantallas con sesión: marca, barrio en uso, secciones y usuario. */
+export function Frame({
+  me,
+  community,
+  manyCommunities,
+  children,
+}: {
+  me: Me;
+  community?: Community;
+  manyCommunities: boolean;
+  children: React.ReactNode;
+}) {
+  const links = community
+    ? [
+        can.readRegistry(community.actions) && { href: `/b/${community.id}/padron`, label: 'Padrón' },
+        can.manageUsers(community.actions) && { href: `/b/${community.id}/usuarios`, label: 'Usuarios' },
+        can.configure(community.actions) && { href: `/b/${community.id}/accesos`, label: 'Accesos y puestos' },
+      ].filter((link): link is { href: string; label: string } => Boolean(link))
+    : [];
+  return (
+    <div className="marco">
+      <aside className="lateral">
+        <Link href="/" className="marca">
+          <Mark />
+          SurPass
+        </Link>
+        {community && (
+          <div className="lateral-barrio">
+            <strong>{community.name}</strong>
+            {manyCommunities && <Link href="/barrios">Cambiar de barrio</Link>}
+          </div>
+        )}
+        {links.length > 0 && <NavLinks links={links} />}
+        <div className="lateral-pie">
+          <strong>{me.fullName}</strong>
+          <span>{me.email}</span>
+          <LogoutButton />
+        </div>
+      </aside>
+      <main className="contenido">{children}</main>
+    </div>
+  );
+}

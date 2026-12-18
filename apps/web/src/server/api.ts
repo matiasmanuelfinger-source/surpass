@@ -1,0 +1,34 @@
+import 'server-only';
+import { cookies } from 'next/headers';
+import { notFound, redirect } from 'next/navigation';
+import { cache } from 'react';
+import type { Community, Me } from '@/lib/types';
+import { SESSION_COOKIE } from './bff';
+import { bffConfig } from './config';
+
+/**
+ * Consulta la API desde el servidor del panel con la sesión de quien mira la página.
+ * Sin sesión válida manda a ingresar; si la API niega el acceso o no encuentra, muestra "no existe".
+ */
+export async function apiGet<T>(path: string): Promise<T> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) redirect('/ingresar');
+  const res = await fetch(`${bffConfig().apiUrl}${path}`, {
+    headers: { authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  if (res.status === 401) redirect('/ingresar');
+  if (res.status === 400 || res.status === 403 || res.status === 404) notFound();
+  if (!res.ok) throw new Error(`La API respondió ${res.status} en ${path}`);
+  return (await res.json()) as T;
+}
+
+/** Se piden una sola vez por página aunque los usen el marco y el contenido. */
+export const getMe = cache(() => apiGet<Me>('/me'));
+export const getCommunities = cache(() => apiGet<Community[]>('/communities'));
+
+export async function getCommunity(communityId: string): Promise<Community> {
+  const community = (await getCommunities()).find((c) => c.id === communityId);
+  if (!community) notFound();
+  return community;
+}

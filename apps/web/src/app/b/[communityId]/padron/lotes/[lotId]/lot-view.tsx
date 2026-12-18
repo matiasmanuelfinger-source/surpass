@@ -1,0 +1,358 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ApiError, api, useSubmit } from '@/lib/client';
+import { KIND_LABEL, STATUS_LABEL, formatDate } from '@/lib/labels';
+import type { LinkKind, LotDetail, Person } from '@/lib/types';
+
+const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
+
+export function LotView({ communityId, lot, canWrite }: { communityId: string; lot: LotDetail; canWrite: boolean }) {
+  const router = useRouter();
+  const base = `/communities/${communityId}`;
+  const removal = useSubmit();
+
+  function removeResident(linkId: string) {
+    void removal.run(async () => {
+      await api('DELETE', `${base}/lots/${lot.id}/residents/${linkId}`);
+      router.refresh();
+    });
+  }
+
+  return (
+    <>
+      <div className="encabezado">
+        <div>
+          <h1>Lote {lot.code}</h1>
+          <p>
+            {[lot.block, STATUS_LABEL[lot.status]].filter(Boolean).join(', ')}
+            {lot.notes ? `. ${lot.notes}` : ''}
+          </p>
+        </div>
+      </div>
+
+      {canWrite && <LotDataForm communityId={communityId} lot={lot} />}
+
+      <section className="seccion">
+        <h2>Personas</h2>
+        <div className="pila">
+          {lot.residents.length === 0 ? (
+            <div className="vacio">
+              <strong>Este lote no tiene personas vinculadas</strong>
+              {canWrite ? 'Agregá al propietario con el formulario de abajo.' : null}
+            </div>
+          ) : (
+            <div className="tabla-caja">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nombre</th>
+                    <th>Documento</th>
+                    <th>Vínculo</th>
+                    <th>Vigencia</th>
+                    {canWrite && <th className="fin">Acciones</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {lot.residents.map((r) => (
+                    <tr key={r.linkId}>
+                      <td>{r.fullName}</td>
+                      <td>{r.documentNumber ?? <span className="apagado">Sin documento</span>}</td>
+                      <td>{KIND_LABEL[r.kind]}</td>
+                      <td>
+                        {r.validUntil
+                          ? `${r.validFrom ? `Del ${formatDate(r.validFrom)} al` : 'Hasta el'} ${formatDate(r.validUntil)}`
+                          : r.validFrom
+                            ? `Desde el ${formatDate(r.validFrom)}`
+                            : ''}
+                      </td>
+                      {canWrite && (
+                        <td className="fin">
+                          <ConfirmButton
+                            label="Quitar del lote"
+                            confirmLabel={`Sí, quitar a ${r.fullName}`}
+                            disabled={removal.pending}
+                            onConfirm={() => removeResident(r.linkId)}
+                          />
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <ErrorNote message={removal.error} />
+          {canWrite && <AddResidentForm communityId={communityId} lotId={lot.id} />}
+        </div>
+      </section>
+
+      <div className="dos-columnas">
+        <section className="seccion">
+          <h2>Vehículos</h2>
+          <div className="pila">
+            {lot.vehicles.length === 0 ? (
+              <p className="apagado">Sin vehículos cargados.</p>
+            ) : (
+              <div className="tabla-caja">
+                <table>
+                  <tbody>
+                    {lot.vehicles.map((v) => (
+                      <tr key={v.id}>
+                        <td>
+                          <span className="patente">{v.plate}</span>
+                        </td>
+                        <td>{[v.brand, v.model, v.color].filter(Boolean).join(' ')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {canWrite && <AddVehicleForm communityId={communityId} lotId={lot.id} />}
+          </div>
+        </section>
+
+        <section className="seccion">
+          <h2>Mascotas</h2>
+          <div className="pila">
+            {lot.pets.length === 0 ? (
+              <p className="apagado">Sin mascotas cargadas.</p>
+            ) : (
+              <div className="tabla-caja">
+                <table>
+                  <tbody>
+                    {lot.pets.map((p) => (
+                      <tr key={p.id}>
+                        <td>{p.name}</td>
+                        <td>{[p.species, p.notes].filter(Boolean).join('. ')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {canWrite && <AddPetForm communityId={communityId} lotId={lot.id} />}
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail }) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+  const [saved, setSaved] = useState(false);
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    setSaved(false);
+    void run(async () => {
+      await api('PATCH', `/communities/${communityId}/lots/${lot.id}`, {
+        block: text(data, 'block'),
+        status: data.get('status'),
+        notes: text(data, 'notes'),
+      });
+      setSaved(true);
+      router.refresh();
+    });
+  }
+
+  return (
+    <form className="formulario" onSubmit={submit} aria-label="Datos del lote">
+      <label className="campo angosto">
+        <span>Manzana</span>
+        <input name="block" defaultValue={lot.block ?? ''} maxLength={40} />
+      </label>
+      <label className="campo angosto">
+        <span>Estado</span>
+        <select name="status" defaultValue={lot.status}>
+          <option value="occupied">Ocupado</option>
+          <option value="vacant">Desocupado</option>
+          <option value="under_construction">En obra</option>
+        </select>
+      </label>
+      <label className="campo">
+        <span>Notas</span>
+        <input name="notes" defaultValue={lot.notes ?? ''} maxLength={500} />
+      </label>
+      <button className="boton secundario" disabled={pending}>
+        {pending ? 'Guardando…' : 'Guardar cambios'}
+      </button>
+      {saved && (
+        <span className="etiqueta verde" role="status">
+          Cambios guardados
+        </span>
+      )}
+      <ErrorNote message={error} />
+    </form>
+  );
+}
+
+function AddResidentForm({ communityId, lotId }: { communityId: string; lotId: string }) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+  const [kind, setKind] = useState<LinkKind>('owner');
+  const [note, setNote] = useState<string | null>(null);
+  const base = `/communities/${communityId}`;
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const documentNumber = text(data, 'documentNumber');
+    setNote(null);
+    void run(async () => {
+      let personId: string;
+      try {
+        const person = await api<Person>('POST', `${base}/persons`, {
+          fullName: text(data, 'fullName'),
+          documentNumber: documentNumber || null,
+          phone: text(data, 'phone') || null,
+        });
+        personId = person.id;
+      } catch (err) {
+        // El documento ya está en el padrón: se vincula a esa persona en lugar de duplicarla.
+        if (!(err instanceof ApiError) || err.status !== 409 || !documentNumber) throw err;
+        const found = await api<Person[]>('GET', `${base}/persons?search=${encodeURIComponent(documentNumber)}`);
+        const digits = documentNumber.replace(/[\s.\-]/g, '').toUpperCase();
+        const existing = found.find((p) => p.documentNumber === digits);
+        if (!existing) throw err;
+        personId = existing.id;
+        setNote(`Ese documento ya estaba en el padrón como ${existing.fullName}. Se vinculó a esa persona.`);
+      }
+      await api('POST', `${base}/lots/${lotId}/residents`, {
+        personId,
+        kind,
+        validUntil: text(data, 'validUntil') || null,
+      });
+      form.reset();
+      setKind('owner');
+      router.refresh();
+    });
+  }
+
+  return (
+    <form className="formulario" onSubmit={submit} aria-label="Agregar persona">
+      <label className="campo">
+        <span>Nombre y apellido</span>
+        <input name="fullName" required maxLength={120} />
+      </label>
+      <label className="campo angosto">
+        <span>Documento</span>
+        <input name="documentNumber" inputMode="numeric" maxLength={20} />
+      </label>
+      <label className="campo angosto">
+        <span>Teléfono</span>
+        <input name="phone" type="tel" maxLength={40} />
+      </label>
+      <label className="campo angosto">
+        <span>Vínculo</span>
+        <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as LinkKind)}>
+          {(Object.keys(KIND_LABEL) as LinkKind[]).map((k) => (
+            <option key={k} value={k}>
+              {KIND_LABEL[k]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {kind !== 'owner' && (
+        <label className="campo angosto">
+          <span>{kind === 'tenant' ? 'Fin del alquiler' : 'Vigente hasta'}</span>
+          <input name="validUntil" type="date" required={kind === 'tenant'} />
+        </label>
+      )}
+      <button className="boton" disabled={pending}>
+        {pending ? 'Agregando…' : 'Agregar persona'}
+      </button>
+      {note && (
+        <p className="aviso nota" role="status" style={{ flexBasis: '100%' }}>
+          {note}
+        </p>
+      )}
+      <ErrorNote message={error} />
+    </form>
+  );
+}
+
+function AddVehicleForm({ communityId, lotId }: { communityId: string; lotId: string }) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    void run(async () => {
+      await api('POST', `/communities/${communityId}/vehicles`, {
+        lotId,
+        plate: text(data, 'plate'),
+        brand: text(data, 'brand'),
+        color: text(data, 'color'),
+      });
+      form.reset();
+      router.refresh();
+    });
+  }
+
+  return (
+    <form className="formulario" onSubmit={submit} aria-label="Agregar vehículo">
+      <label className="campo angosto">
+        <span>Patente</span>
+        <input name="plate" required maxLength={12} style={{ textTransform: 'uppercase' }} />
+      </label>
+      <label className="campo angosto">
+        <span>Marca y modelo</span>
+        <input name="brand" maxLength={40} />
+      </label>
+      <label className="campo angosto">
+        <span>Color</span>
+        <input name="color" maxLength={40} />
+      </label>
+      <button className="boton secundario" disabled={pending}>
+        {pending ? 'Agregando…' : 'Agregar vehículo'}
+      </button>
+      <ErrorNote message={error} />
+    </form>
+  );
+}
+
+function AddPetForm({ communityId, lotId }: { communityId: string; lotId: string }) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    void run(async () => {
+      await api('POST', `/communities/${communityId}/lots/${lotId}/pets`, {
+        name: text(data, 'name'),
+        species: text(data, 'species'),
+      });
+      form.reset();
+      router.refresh();
+    });
+  }
+
+  return (
+    <form className="formulario" onSubmit={submit} aria-label="Agregar mascota">
+      <label className="campo angosto">
+        <span>Nombre</span>
+        <input name="name" required maxLength={60} />
+      </label>
+      <label className="campo angosto">
+        <span>Especie o raza</span>
+        <input name="species" maxLength={40} />
+      </label>
+      <button className="boton secundario" disabled={pending}>
+        {pending ? 'Agregando…' : 'Agregar mascota'}
+      </button>
+      <ErrorNote message={error} />
+    </form>
+  );
+}
