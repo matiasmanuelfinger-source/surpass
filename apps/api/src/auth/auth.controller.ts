@@ -16,7 +16,7 @@ import { parseBody } from '../common/http';
 import { APP_CONFIG, AppConfig } from '../config';
 import { Database } from '../db/database';
 import { MIN_PASSWORD_LENGTH, hashActivationToken } from './activation';
-import { AuthUser, CurrentUser, Public } from './current-user';
+import { AuthUser, CurrentSession, CurrentUser, Public } from './current-user';
 import {
   LOGIN_BLOCKED,
   LOGIN_WINDOW_MINUTES,
@@ -26,7 +26,8 @@ import {
   reserveLoginAttempt,
 } from './login-attempts';
 import { hashPassword, verifyPassword } from './password';
-import { signAccessToken } from './tokens';
+import { revokeSession } from './sessions';
+import { Session, signAccessToken } from './tokens';
 import { UsersRepository } from './users.repository';
 
 // Los máximos evitan gastar una verificación, que es cara, en algo que no puede ser una cuenta.
@@ -87,6 +88,13 @@ export class AuthController {
     }
     await clearLoginAttempts(this.db, key);
     return { accessToken: signAccessToken(user.id, this.config.jwtSecret) };
+  }
+
+  /** Salir: el token de esta sesión deja de servir. Las otras sesiones de la persona siguen. */
+  @Post('auth/logout')
+  @HttpCode(204)
+  async logout(@CurrentSession() session: Session): Promise<void> {
+    await revokeSession(this.db, session);
   }
 
   /**

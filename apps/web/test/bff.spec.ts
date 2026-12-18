@@ -129,21 +129,49 @@ describe('ingreso desde el panel', () => {
 });
 
 describe('cierre de sesión', () => {
-  test('borra la cookie de sesión', () => {
-    const res = handleLogout(browserRequest('/api/session', { method: 'DELETE', cookie: sessionCookie }), config(fetch));
+  const leave = (opts: { cookie?: string; origin?: string } = { cookie: sessionCookie }) =>
+    browserRequest('/api/session', { method: 'DELETE', ...opts });
+
+  test('borra la cookie de sesión', async () => {
+    const res = await handleLogout(leave(), config(fakeApi(204).fetchFn));
     expect(res.status).toBe(204);
     const cookie = res.headers.get('set-cookie') ?? '';
     expect(cookie).toContain(`${SESSION_COOKIE}=;`);
     expect(cookie).toContain('Max-Age=0');
   });
 
-  test('rechaza un pedido que viene de otro sitio', () => {
-    const res = handleLogout(
-      browserRequest('/api/session', { method: 'DELETE', cookie: sessionCookie, origin: 'https://otro.test' }),
-      config(fetch),
-    );
+  test('avisa a la API, así el token deja de servir aunque alguien lo haya copiado', async () => {
+    const api = fakeApi(204);
+    await handleLogout(leave(), config(api.fetchFn));
+    expect(api.calls).toHaveLength(1);
+    expect(api.calls[0]).toMatchObject({ url: `${API}/auth/logout`, method: 'POST' });
+    expect(api.calls[0].headers.get('authorization')).toBe('Bearer token-de-prueba');
+  });
+
+  test('si la API no responde o ya no reconoce la sesión, igual borra la cookie', async () => {
+    const down = (async () => {
+      throw new Error('ECONNREFUSED');
+    }) as unknown as typeof fetch;
+    for (const api of [down, fakeApi(401, { message: 'Sesión inválida o vencida' }).fetchFn]) {
+      const res = await handleLogout(leave(), config(api));
+      expect(res.status).toBe(204);
+      expect(res.headers.get('set-cookie')).toContain('Max-Age=0');
+    }
+  });
+
+  test('sin sesión no hay nada que avisar', async () => {
+    const api = fakeApi(204);
+    const res = await handleLogout(leave({}), config(api.fetchFn));
+    expect(res.status).toBe(204);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  test('rechaza un pedido que viene de otro sitio, sin cerrar nada', async () => {
+    const api = fakeApi(204);
+    const res = await handleLogout(leave({ cookie: sessionCookie, origin: 'https://otro.test' }), config(api.fetchFn));
     expect(res.status).toBe(403);
     expect(res.headers.get('set-cookie')).toBeNull();
+    expect(api.calls).toHaveLength(0);
   });
 });
 
@@ -356,6 +384,44 @@ describe('pedidos del panel a la API', () => {
     expect(res.headers.get('content-disposition')).toBe(disposition);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(csv);
+  });
+
+  describe('una lectura pedida desde otro sitio', () => {
+    const exportPath = ['communities', 'c1', 'reports', 'movements', 'export'];
+    const ask = (site: string | null) => {
+      const req = browserRequest('/api/backend/communities/c1/reports/movements/export', { cookie: sessionCookie, origin: null });
+      if (site !== null) req.headers.set('sec-fetch-site', site);
+      return req;
+    };
+
+    // Un enlace en otra página no puede bajar una planilla ni dejar a la persona en la auditoría.
+    test.each(['cross-site', 'same-site'])('se rechaza sin llegar a la API (%s)', async (site) => {
+      const api = fakeApi(200, {});
+      const res = await handleProxy(ask(site), exportPath, config(api.fetchFn));
+      expect(res.status).toBe(403);
+      expect(api.calls).toHaveLength(0);
+    });
+
+    test.each([
+      ['desde el propio panel', 'same-origin'],
+      ['escribiendo la dirección', 'none'],
+      ['con un navegador que no informa el origen', null],
+    ])('pasa %s', async (_what, site) => {
+      const api = fakeApi(200, {});
+      const res = await handleProxy(ask(site), exportPath, config(api.fetchFn));
+      expect(res.status).toBe(200);
+      expect(api.calls).toHaveLength(1);
+    });
+  });
+
+  test('lo que la API no marca para guardar, el navegador no lo guarda', async () => {
+    const res = await handleProxy(
+      browserRequest('/api/backend/communities/c1/persons', { cookie: sessionCookie }),
+      ['communities', 'c1', 'persons'],
+      config(fakeApi(200, [{ fullName: 'Ana Gómez', documentNumber: '30123456' }]).fetchFn),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toBe('private, no-store');
   });
 
   test('si la API no responde devuelve 502', async () => {

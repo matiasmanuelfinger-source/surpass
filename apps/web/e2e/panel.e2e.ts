@@ -1,5 +1,6 @@
 import { Page, expect, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
+import { E2E_API_URL } from '../playwright.config';
 
 /**
  * Recorrido completo de la entrega 2, en el orden en que se pone en marcha un barrio:
@@ -267,10 +268,16 @@ test.describe('con la sesión de la administradora del barrio', () => {
     }
   });
 
-  test('al salir, la sesión deja de servir', async ({ page }) => {
+  test('al salir, la sesión deja de servir', async ({ page, request }) => {
+    // El token que guardaba la cookie: alguien que lo hubiera copiado tampoco puede seguir.
+    const token = (await page.context().cookies()).find((cookie) => cookie.name === 'surpass_session')?.value;
+    const me = () => request.get(`${E2E_API_URL}/me`, { headers: { Authorization: `Bearer ${token}` } });
+    expect((await me()).status()).toBe(200);
+
     await page.getByRole('button', { name: 'Salir' }).click();
     await expect(page).toHaveURL(/\/ingresar$/);
     await page.goto('/barrios');
     await expect(page).toHaveURL(/\/ingresar$/);
+    expect((await me()).status()).toBe(401);
   });
 });

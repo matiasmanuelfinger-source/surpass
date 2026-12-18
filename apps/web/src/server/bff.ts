@@ -4,6 +4,7 @@
  * El token de la API vive en una cookie HttpOnly, así el código de la página nunca lo ve. Como
  * esa cookie viaja sola, todo pedido que cambia algo debe venir del propio panel: se compara el
  * encabezado Origin con el Host, y lo que viene de otro sitio se rechaza antes de tocar la API.
+ * Las lecturas que el navegador marca como pedidas desde otro sitio (Sec-Fetch-Site) también.
  *
  * Estas funciones reciben y devuelven Request/Response estándar para poder probarlas sin Next.
  */
@@ -93,8 +94,19 @@ export async function handleLogin(req: Request, config: BffConfig): Promise<Resp
   });
 }
 
-export function handleLogout(req: Request, config: BffConfig): Response {
+/**
+ * Salir: le avisa a la API para que el token deje de servir y borra la cookie. La cookie se borra
+ * siempre, también si la API no responde: en ese caso el token vence solo.
+ */
+export async function handleLogout(req: Request, config: BffConfig): Promise<Response> {
   if (!isSameOrigin(req)) return forbidden();
+  const token = readSessionToken(req.headers.get('cookie'));
+  if (token) {
+    await (config.fetch ?? fetch)(`${config.apiUrl}/auth/logout`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+    }).catch(() => undefined);
+  }
   return new Response(null, { status: 204, headers: { 'set-cookie': sessionCookie('', 0, config) } });
 }
 
@@ -122,6 +134,10 @@ export async function handleProxy(req: Request, path: string[], config: BffConfi
   if (!token) return json(401, { message: 'Tu sesión venció. Ingresá de nuevo.' });
   const reads = req.method === 'GET' || req.method === 'HEAD';
   if (!reads && !isSameOrigin(req)) return forbidden();
+  // Una lectura no trae Origin, pero el navegador avisa desde dónde se pidió. Otro sitio no
+  // puede leer la respuesta; igual se frena, porque una descarga deja rastro en la auditoría.
+  const site = req.headers.get('sec-fetch-site');
+  if (site !== null && site !== 'same-origin' && site !== 'none') return forbidden();
 
   const headers: Record<string, string> = { authorization: `Bearer ${token}` };
   let body: string | undefined;
@@ -141,7 +157,8 @@ export async function handleProxy(req: Request, path: string[], config: BffConfi
   const extra: Record<string, string> = res.status === 401 ? { 'set-cookie': sessionCookie('', 0, config) } : {};
   if (res.status === 204) return new Response(null, { status: 204, headers: extra });
   // El cuerpo pasa como bytes: además de JSON, la API devuelve fotos y planillas.
-  const cacheControl = res.headers.get('cache-control');
+  // Casi todo lo que pasa por acá son datos de personas: si la API no dice otra cosa, no se guarda.
+  const cacheControl = res.headers.get('cache-control') ?? 'private, no-store';
   // Una planilla para descargar trae su nombre de archivo.
   const disposition = res.headers.get('content-disposition');
   return new Response(await res.arrayBuffer(), {
@@ -149,7 +166,7 @@ export async function handleProxy(req: Request, path: string[], config: BffConfi
     headers: {
       'content-type': res.headers.get('content-type') ?? 'application/json',
       'x-content-type-options': 'nosniff',
-      ...(cacheControl ? { 'cache-control': cacheControl } : {}),
+      'cache-control': cacheControl,
       ...(disposition ? { 'content-disposition': disposition } : {}),
       ...extra,
     },
