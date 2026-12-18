@@ -14,7 +14,7 @@ consulta al lote por el portal); la app, las notificaciones y WhatsApp son la se
 | Listo | Qué hace |
 | --- | --- |
 | Base de datos | Organizaciones, barrios, usuarios, roles, accesos, puestos, padrón y auditoría, con aislamiento por barrio en la propia base |
-| Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña |
+| Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña, y otro si después se la olvida |
 | Roles y permisos | 13 roles en tres ámbitos (plataforma, organización, barrio) y la matriz de permisos de la fase 1 |
 | Padrón | Lotes, personas, vínculo con el lote (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas. Todo se corrige y se da de baja desde la ficha del lote |
 | Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
@@ -121,6 +121,19 @@ Al salir, el panel le avisa a la API y el token deja de servir, aunque alguien l
 - Quien conoce el correo de alguien puede frenarle el ingreso insistiendo con contraseñas malas.
   Una sesión ya abierta no se corta. Queda pendiente sumar el límite por dirección de red cuando
   haya un proxy de confianza adelante.
+
+## Recuperar la contraseña
+
+- Quien administra a una persona genera, desde Usuarios o desde la ficha del lote, un enlace de un
+  solo uso que vence en 24 horas, y se lo hace llegar. Con el enlace (`/cambiar-clave`) la persona
+  elige una contraseña nueva.
+- Valen los mismos límites que para activar una cuenta (el jefe de seguridad solo para la guardia;
+  quien tiene roles en otro barrio, solo el soporte). Además, nadie genera el de su propia cuenta.
+- Hasta que se usa, la contraseña anterior sigue sirviendo. Al usarlo, sube la versión de sesión de
+  la persona (`users.session_version`, que viaja en el token) y se cierran todas sus sesiones;
+  también se levanta el freno por intentos fallidos.
+- Los enlaces de activación y de cambio viven en `account_activations` con su `purpose`: uno no
+  sirve por el otro.
 
 ## Cómo se aíslan los barrios
 

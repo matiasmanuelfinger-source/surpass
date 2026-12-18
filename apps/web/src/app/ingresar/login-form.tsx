@@ -33,6 +33,9 @@ export function LoginForm() {
       <p className="apagado" style={{ fontSize: '0.8125rem' }}>
         Si todavía no tenés contraseña, pedile el enlace de activación a la administración de tu barrio.
       </p>
+      <p className="apagado" style={{ fontSize: '0.8125rem' }}>
+        Si te olvidaste la contraseña, pedile a la administración de tu barrio un enlace para cambiarla.
+      </p>
     </form>
   );
 }

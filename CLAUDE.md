@@ -101,6 +101,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   Textos de pantalla en español rioplatense, botones que dicen lo que hacen.
 - Un administrador activa cuentas con un enlace de un solo uso (72 h) que él mismo hace llegar.
   Solo para cuentas sin contraseña y sin roles fuera de su barrio.
+- Contraseña olvidada: el administrador genera un enlace de un solo uso (24 h, `purpose =
+  'password_reset'`), nunca para su propia cuenta. Usarlo sube `users.session_version`, que va en
+  el token (`sv`), y cierra todas las sesiones de la persona. Un token sin `sv` vale como versión 0.
 - Desde el panel se dan de alta solo roles de personal y guardia. Los vecinos llegan con el portal
   de propietarios.
 - Entorno de pruebas de Matías: una PC propia con Docker (`docker-compose.local.yml`), sin HTTPS
@@ -108,8 +111,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 ## Pendiente conocido de esta base
 
-- Recuperación de contraseña para cuentas ya activadas, y envío del enlace de activación por
-  correo o WhatsApp en lugar de entregarlo a mano.
+- Envío de los enlaces de activación y de cambio de contraseña por correo o WhatsApp en lugar de
+  entregarlos a mano, y que la persona pida el suyo sola desde la pantalla de ingreso.
 - Editar o dar de baja un lote entero, y unir dos personas duplicadas que ya tienen historia.
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
@@ -122,8 +125,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Límite de intentos de ingreso por dirección de red, además del que hay por correo: hace falta
   un proxy de confianza adelante que informe la dirección. Hoy, quien conoce un correo puede
   frenarle el ingreso 15 minutos insistiendo.
-- Cerrar todas las sesiones de una persona de una vez (hoy cada "Salir" cierra la suya), y cerrar
-  la sesión del guardia al cerrar el turno.
+- Un botón para cerrar todas las sesiones de una persona sin cambiarle la contraseña, y cerrar la
+  sesión del guardia al cerrar el turno.
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
 - Que el titular habilite a un conviviente a crear autorizaciones permanentes (hoy solo el titular).
