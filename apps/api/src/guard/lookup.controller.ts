@@ -83,7 +83,8 @@ export class LookupController {
         `select p.id as "personId", p.full_name as "fullName", p.document_number as "documentNumber",
                 coalesce(
                   (select json_agg(json_build_object('lotId', l.id, 'lotCode', l.code, 'kind', k.kind,
-                                                     'current', ${linkIsCurrent('k')})
+                                                     'current', ${linkIsCurrent('k')},
+                                                     'resident', ${linkIsCurrent('k')} and k.kind = any($5::text[]))
                                    order by l.code, ${orderByKind('k')})
                      from lot_links k join lots l on l.id = k.lot_id
                     where k.person_id = p.id),
@@ -98,7 +99,7 @@ export class LookupController {
              or ($3 <> '' and p.document_number = $3)
              or p.id = any($4::uuid[])
           order by lower(p.full_name), p.id limit 20`,
-        [name, documentPrefix, exactDocument, vehicleOwners],
+        [name, documentPrefix, exactDocument, vehicleOwners, RESIDENT_KINDS],
       );
 
       const lots = await tx.query(

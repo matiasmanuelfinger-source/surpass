@@ -7,7 +7,7 @@ dentro de la misma plataforma, y una administradora o empresa de seguridad puede
 
 ## Estado
 
-Fase 1, entrega 2 de 7: padrón y panel de administración.
+Fase 1, entrega 3 de 7: puesto de guardia.
 
 | Listo | Qué hace |
 | --- | --- |
@@ -17,9 +17,11 @@ Fase 1, entrega 2 de 7: padrón y panel de administración.
 | Padrón | Lotes, personas, vínculo con el lote (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas |
 | Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
 | Panel web | Ingreso, activación de cuenta, barrios, padrón, importación, usuarios, accesos y puestos de guardia |
+| Puesto de guardia | Turnos por puesto, búsqueda por nombre, DNI, patente o lote, lectura del código de barras del DNI, ingresos con autorización del padrón o de un residente consultado por teléfono, rechazos, egresos, foto, quién está adentro y movimientos en vivo entre puestos |
+| Movimientos | Lista del turno para la guardia y del día para la administración. Correcciones y anulaciones de supervisores, que nunca modifican el registro original |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-Lo que sigue: el puesto de guardia, con el registro de ingresos y egresos.
+Lo que sigue: invitaciones con código QR, autorizaciones permanentes y el portal de propietarios.
 
 ## Estructura
 
@@ -31,6 +33,7 @@ apps/api            API (NestJS + PostgreSQL)
   src/authz         Roles, ámbitos y matriz de permisos
   src/platform      Organizaciones, barrios, accesos, puestos y usuarios
   src/registry      Padrón e importación desde planilla
+  src/guard         Puesto de guardia: turnos, búsqueda, lectura del DNI, ingresos, egresos y correcciones
   src/audit         Registro de auditoría
   test/             Pruebas (corren contra un PostgreSQL real)
 apps/web            Panel de administración (Next.js)
@@ -92,6 +95,22 @@ de una transacción (`Database.withCommunity`). Sin barrio en contexto esas tabl
 la base rechaza escribir una fila a nombre de otro barrio. Un error de programación en la API no
 alcanza para cruzar datos entre barrios.
 
+## Reglas del puesto de guardia
+
+- Sin turno abierto en un puesto no se registra nada. Todo movimiento guarda puesto, guardia y hora.
+- Un vínculo vigente con el lote (propietario, conviviente, inquilino, empleado, proveedor) alcanza
+  para entrar a ese lote. Sin vínculo vigente, decide un residente del lote: el guardia lo llama y
+  deja asentado quién atendió y si aprobó o rechazó.
+- Un rechazo frena nuevos intentos de la misma visita al mismo lote durante 12 horas, aunque otro
+  residente diga que sí. Solo un supervisor lo pasa por alto, con motivo escrito.
+- Si quien entra figura adentro sin salida, el sistema avisa. Si el guardia confirma, se cierra la
+  permanencia anterior con una salida marcada como no registrada en su momento.
+- Delivery y servicio tienen permanencia máxima (60 y 240 minutos de fábrica, ajustables en la
+  configuración del barrio). Las excedidas aparecen primero en "Adentro ahora".
+- Movimientos, consultas y fotos son de solo agregado en la base, también para su dueño. Una
+  corrección o una anulación es un registro nuevo que apunta al anterior.
+- El puesto se actualiza solo cada 2 segundos, así lo que registra un puesto aparece en los demás.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -105,3 +124,7 @@ alcanza para cruzar datos entre barrios.
 | `lot_link` | Vínculo de una persona con un lote |
 | `member` | Usuario con un rol en el barrio |
 | `role_assignment` | Rol de un usuario en un ámbito |
+| `shift` | Turno de un guardia en un puesto |
+| `movement` | Ingreso o egreso registrado en un puesto |
+| `consultation` | Consulta al lote por una visita sin aviso, con quién respondió y qué dijo |
+| `origin_id` | Primer registro de una cadena de correcciones |

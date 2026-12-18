@@ -8,6 +8,8 @@ const API_PORT = 3100;
 const WEB_PORT = 3101;
 export const E2E_OWNER_URL =
   process.env.E2E_MIGRATION_DATABASE_URL ?? 'postgres://surpass:surpass@localhost:5432/surpass_e2e';
+/** Dirección de la API bajo prueba, para preparar datos antes de un recorrido. */
+export const E2E_API_URL = `http://localhost:${API_PORT}`;
 const E2E_APP_URL = process.env.E2E_DATABASE_URL ?? 'postgres://surpass_api:surpass_api@localhost:5432/surpass_e2e';
 
 export default defineConfig({
@@ -24,11 +26,14 @@ export default defineConfig({
     timezoneId: 'America/Argentina/Buenos_Aires',
     trace: 'off',
     screenshot: 'only-on-failure',
+    // El puesto de guardia saca fotos: el navegador de prueba usa una cámara simulada.
+    permissions: ['camera'],
+    launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
   webServer: [
     {
       command: 'node ../api/dist/main.js',
-      url: `http://localhost:${API_PORT}/health`,
+      url: `${E2E_API_URL}/health`,
       env: {
         DATABASE_URL: E2E_APP_URL,
         JWT_SECRET: 'secreto-solo-para-pruebas-de-punta-a-punta',
@@ -39,7 +44,7 @@ export default defineConfig({
     {
       command: `pnpm exec next start -p ${WEB_PORT}`,
       url: `http://localhost:${WEB_PORT}/ingresar`,
-      env: { API_URL: `http://localhost:${API_PORT}` },
+      env: { API_URL: E2E_API_URL },
       reuseExistingServer: false,
     },
   ],

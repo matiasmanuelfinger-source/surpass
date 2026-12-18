@@ -1,0 +1,443 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ApiError, api, panel, useSubmit } from '@/lib/client';
+import { CATEGORY_LABEL, KIND_LABEL, formatDocument, formatMinutes, formatTime } from '@/lib/labels';
+import { useLive } from '@/lib/live';
+import type { InsideEntry, LookupPerson, LookupResult, Movement, MovementList, Shift, ShiftSummary } from '@/lib/types';
+import { EntryDraft, EntryForm } from './entry-form';
+import { LATEST_SHOWN } from './settings';
+
+const blankDraft = (over: Partial<EntryDraft> = {}): EntryDraft => ({
+  person: null,
+  fullName: '',
+  documentNumber: '',
+  lot: null,
+  plate: '',
+  method: 'manual',
+  ...over,
+});
+
+/** Mesa de trabajo del guardia: buscar, registrar el ingreso o la salida y ver quién está adentro. */
+export function GuardDesk({
+  communityId,
+  shift,
+  initialInside,
+  initialList,
+  canOverride,
+}: {
+  communityId: string;
+  shift: Shift;
+  initialInside: InsideEntry[];
+  initialList: MovementList;
+  canOverride: boolean;
+}) {
+  const router = useRouter();
+  const base = `/communities/${communityId}`;
+  const [query, setQuery] = useState('');
+  const [result, setResult] = useState<LookupResult | null>(null);
+  const [searched, setSearched] = useState('');
+  const [draft, setDraft] = useState<EntryDraft | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [summary, setSummary] = useState<ShiftSummary | null>(null);
+  const search = useSubmit();
+  const action = useSubmit();
+  const input = useRef<HTMLInputElement>(null);
+
+  const closed = summary !== null;
+  const inside = useLive<InsideEntry[]>(closed ? null : `${base}/movements/inside`, initialInside);
+  const list = useLive<MovementList>(closed ? null : `${base}/movements?limit=${LATEST_SHOWN}`, initialList);
+
+  // Al volver a la búsqueda el cursor queda en el campo, listo para el próximo.
+  useEffect(() => {
+    if (draft === null && !closed) input.current?.focus();
+  }, [draft, closed]);
+
+  /** Si el turno se cerró desde otro lado, la pantalla vuelve a pedir que se tome un puesto. */
+  const guard = async (fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (err) {
+      if (err instanceof ApiError && (err.detail as { code?: string } | null)?.code === 'no_shift') {
+        window.location.reload();
+        return;
+      }
+      throw err;
+    }
+  };
+
+  const backToSearch = (message: string | null) => {
+    setDraft(null);
+    setQuery('');
+    setResult(null);
+    setNotice(message);
+    void inside.refresh();
+    void list.refresh();
+  };
+
+  function lookup() {
+    const text = query.trim();
+    if (text === '') return;
+    setNotice(null);
+    void search.run(() =>
+      guard(async () => {
+        const found = await api<LookupResult>('POST', `${base}/guard/lookup`, { query: text });
+        setSearched(text);
+        // Una lectura de DNI va directo a la ficha: es una sola persona y no hay nada que elegir.
+        if (found.scan && found.inside.length === 0) {
+          const person = found.persons.length === 1 ? found.persons[0] : null;
+          setDraft(
+            blankDraft({
+              person,
+              fullName: found.scan.fullName,
+              documentNumber: found.scan.documentNumber,
+              method: 'dni_scan',
+            }),
+          );
+          setResult(null);
+          return;
+        }
+        setResult(found);
+      }),
+    );
+  }
+
+  const registerExit = (body: Record<string, unknown>, who: string) =>
+    action.run(() =>
+      guard(async () => {
+        await api<Movement>('POST', `${base}/movements/exits`, body);
+        backToSearch(`Salida registrada: ${who}.`);
+      }),
+    );
+
+  const closeShift = () =>
+    action.run(async () => {
+      const done = await api<Shift & { summary: ShiftSummary }>('POST', `${base}/shifts/current/close`);
+      setSummary(done.summary);
+    });
+
+  async function logout() {
+    await panel('DELETE', '/api/session').catch(() => undefined);
+    window.location.assign('/ingresar');
+  }
+
+  if (summary) {
+    return (
+      <>
+        <div className="encabezado">
+          <div>
+            <h1>Turno cerrado</h1>
+            <p>
+              {shift.guardPostName}, {shift.gateName}. Empezó a las {formatTime(shift.startedAt)}.
+            </p>
+          </div>
+        </div>
+        <dl className="resumen">
+          <div>
+            <dt>Ingresos</dt>
+            <dd>{summary.entries}</dd>
+          </div>
+          <div>
+            <dt>Egresos</dt>
+            <dd>{summary.exits}</dd>
+          </div>
+          <div>
+            <dt>Visitas rechazadas</dt>
+            <dd>{summary.rejections}</dd>
+          </div>
+          <div>
+            <dt>Quedan adentro</dt>
+            <dd>{summary.inside}</dd>
+          </div>
+        </dl>
+        <div className="acciones" style={{ marginTop: '1.5rem' }}>
+          <button type="button" className="boton" onClick={logout}>
+            Salir del sistema
+          </button>
+          <button type="button" className="boton secundario" onClick={() => router.refresh()}>
+            Tomar otro puesto
+          </button>
+        </div>
+      </>
+    );
+  }
+
+  const plateFromSearch = result?.vehicles.length === 1 ? result.vehicles[0].plate : '';
+  const scannedOrTyped = (): Partial<EntryDraft> => {
+    if (result?.scan) return { fullName: result.scan.fullName, documentNumber: result.scan.documentNumber, method: 'dni_scan' };
+    const digits = searched.replace(/[\s.]/g, '');
+    if (/^\d{6,9}$/.test(digits)) return { documentNumber: digits };
+    return /\d/.test(searched) ? {} : { fullName: searched };
+  };
+
+  return (
+    <div className="puesto">
+      <header className="puesto-barra">
+        <div>
+          <h1>{shift.guardPostName}</h1>
+          <span>
+            {shift.gateName} · turno desde las {formatTime(shift.startedAt)}
+          </span>
+        </div>
+        <ConfirmButton label="Cerrar turno" confirmLabel="Sí, cerrar el turno" onConfirm={closeShift} disabled={action.pending} />
+      </header>
+
+      <div className="puesto-cuerpo">
+        <div className="puesto-principal">
+          {notice && (
+            <p className="aviso exito" role="status">
+              {notice}
+            </p>
+          )}
+          <ErrorNote message={action.error} />
+
+          {draft ? (
+            <EntryForm
+              key={`${draft.person?.personId ?? draft.documentNumber}-${draft.lot?.lotId ?? ''}`}
+              communityId={communityId}
+              draft={draft}
+              canOverride={canOverride}
+              onDone={backToSearch}
+              onCancel={() => setDraft(null)}
+            />
+          ) : (
+            <>
+              <form
+                className="buscador"
+                role="search"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  lookup();
+                }}
+              >
+                <label htmlFor="buscar-en-puesto">Quién entra o sale</label>
+                <div className="buscador-fila">
+                  <input
+                    id="buscar-en-puesto"
+                    ref={input}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Nombre, DNI, patente o lote"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={500}
+                  />
+                  <button type="submit" className="boton grande" disabled={search.pending}>
+                    Buscar
+                  </button>
+                </div>
+                <small>Pasá el DNI por el lector, o escribí y apretá Enter.</small>
+              </form>
+              <ErrorNote message={search.error} />
+
+              {result && (
+                <Results
+                  result={result}
+                  searched={searched}
+                  pending={action.pending}
+                  onEntry={(person, lot) => setDraft(blankDraft({ person, lot, plate: plateFromSearch }))}
+                  onExitEntry={(entryId, who) => registerExit({ entryId }, who)}
+                  onResidentExit={(person, lotId) =>
+                    registerExit({ personId: person.personId, lotId, plate: plateFromSearch }, person.fullName)
+                  }
+                  onVisit={(lot) => setDraft(blankDraft({ ...scannedOrTyped(), lot, plate: plateFromSearch }))}
+                />
+              )}
+            </>
+          )}
+        </div>
+
+        <aside className="puesto-lateral">
+          {(inside.stale || list.stale) && (
+            <p className="aviso nota" role="status">
+              Sin conexión con el servidor. Lo que ves puede estar desactualizado.
+            </p>
+          )}
+          <section aria-labelledby="adentro-titulo">
+            <h2 id="adentro-titulo">
+              Adentro ahora <span className="cuenta">{inside.data.length}</span>
+            </h2>
+            {inside.data.length === 0 ? (
+              <p className="apagado">No hay visitas adentro.</p>
+            ) : (
+              <ul className="adentro">
+                {inside.data.map((entry) => (
+                  <li key={entry.entryId} className={entry.overdue ? 'excedido' : undefined}>
+                    <div>
+                      <strong>{entry.fullName}</strong>
+                      <span className="apagado">
+                        {CATEGORY_LABEL[entry.category]} · Lote {entry.lotCode} · desde las {formatTime(entry.since)}
+                      </span>
+                      {entry.overdue && entry.maxStayMinutes !== null && (
+                        <span className="etiqueta roja">
+                          Lleva {formatMinutes(entry.minutesInside)}; el máximo es {formatMinutes(entry.maxStayMinutes)}
+                        </span>
+                      )}
+                      {entry.plate && <span className="patente">{entry.plate}</span>}
+                    </div>
+                    <button
+                      type="button"
+                      className="boton chico secundario"
+                      disabled={action.pending}
+                      aria-label={`Registrar salida de ${entry.fullName}`}
+                      onClick={() => registerExit({ entryId: entry.entryId }, entry.fullName)}
+                    >
+                      Registrar salida
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section aria-labelledby="ultimos-titulo">
+            <h2 id="ultimos-titulo">Últimos movimientos</h2>
+            {list.data.movements.length === 0 ? (
+              <p className="apagado">Todavía no hay movimientos en este turno.</p>
+            ) : (
+              <ol className="ultimos">
+                {list.data.movements.map((movement) => (
+                  <li key={movement.id} className={movement.voided ? 'anulado' : undefined}>
+                    <time dateTime={movement.occurredAt}>{formatTime(movement.occurredAt)}</time>
+                    <span className={`sentido ${movement.direction === 'entry' ? 'entro' : 'salio'}`}>
+                      {movement.direction === 'entry' ? 'Entró' : 'Salió'}
+                    </span>
+                    <span>
+                      {movement.fullName}
+                      <span className="apagado">
+                        {' '}
+                        · Lote {movement.lotCode} · {movement.guardPostName}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <Link href={`/b/${communityId}/movimientos`} className="enlace">
+              Ver todos los movimientos
+            </Link>
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function Results({
+  result,
+  searched,
+  pending,
+  onEntry,
+  onExitEntry,
+  onResidentExit,
+  onVisit,
+}: {
+  result: LookupResult;
+  searched: string;
+  pending: boolean;
+  onEntry: (person: LookupPerson, lot: { lotId: string; code: string } | null) => void;
+  onExitEntry: (entryId: string, who: string) => void;
+  onResidentExit: (person: LookupPerson, lotId: string) => void;
+  onVisit: (lot: { lotId: string; code: string } | null) => void;
+}) {
+  const nothing = result.inside.length === 0 && result.persons.length === 0 && result.lots.length === 0;
+  return (
+    <div className="resultados" aria-live="polite">
+      {nothing && (
+        <p className="apagado">
+          No hay nadie en el padrón ni adentro que coincida con <strong>{searched.slice(0, 40)}</strong>.
+        </p>
+      )}
+
+      {result.inside.map((entry) => (
+        <article key={entry.entryId} className="resultado adentro-ahora">
+          <div>
+            <h3>{entry.fullName}</h3>
+            <p>
+              {entry.documentNumber && <>DNI {formatDocument(entry.documentNumber)} · </>}
+              {CATEGORY_LABEL[entry.category]} · adentro desde las {formatTime(entry.since)} · Lote {entry.lotCode}
+            </p>
+            {entry.plate && <span className="patente">{entry.plate}</span>}
+          </div>
+          <button
+            type="button"
+            className="boton"
+            disabled={pending}
+            aria-label={`Registrar salida de ${entry.fullName}`}
+            onClick={() => onExitEntry(entry.entryId, entry.fullName)}
+          >
+            Registrar salida
+          </button>
+        </article>
+      ))}
+
+      {result.persons.map((person) => {
+        const current = person.links.filter((l) => l.current);
+        const residentLink = person.links.find((l) => l.resident);
+        return (
+          <article key={person.personId} className={`resultado ${current.length > 0 ? 'autorizado' : 'a-consultar'}`}>
+            <div>
+              <h3>{person.fullName}</h3>
+              <p>
+                {person.documentNumber && <>DNI {formatDocument(person.documentNumber)} · </>}
+                {person.links.length === 0
+                  ? 'Sin lote asociado'
+                  : person.links
+                      .map((l) => `${KIND_LABEL[l.kind]} del lote ${l.lotCode}${l.current ? '' : ' (vencido)'}`)
+                      .join(' · ')}
+              </p>
+              {person.inside && (
+                <p className="etiqueta dorada">
+                  Figura adentro desde las {formatTime(person.inside.since)}, lote {person.inside.lotCode}
+                </p>
+              )}
+            </div>
+            <div className="acciones">
+              <button
+                type="button"
+                className="boton dorado"
+                aria-label={`Registrar ingreso de ${person.fullName}`}
+                onClick={() => onEntry(person, null)}
+              >
+                Registrar ingreso
+              </button>
+              {residentLink && (
+                <button
+                  type="button"
+                  className="boton secundario"
+                  disabled={pending}
+                  aria-label={`Registrar salida de ${person.fullName}`}
+                  onClick={() => onResidentExit(person, residentLink.lotId)}
+                >
+                  Registrar salida
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
+
+      {result.lots.map((lot) => (
+        <article key={lot.lotId} className="resultado a-consultar">
+          <div>
+            <h3>Lote {lot.code}</h3>
+            {lot.block && <p>{lot.block}</p>}
+          </div>
+          <button type="button" className="boton secundario" onClick={() => onVisit({ lotId: lot.lotId, code: lot.code })}>
+            Cargar visita para el lote {lot.code}
+          </button>
+        </article>
+      ))}
+
+      <div className="resultado suelto">
+        <p>¿No está en el padrón?</p>
+        <button type="button" className="boton secundario" onClick={() => onVisit(null)}>
+          Cargar visita sin aviso
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -130,8 +130,15 @@ export async function handleProxy(req: Request, path: string[], config: BffConfi
 
   const extra: Record<string, string> = res.status === 401 ? { 'set-cookie': sessionCookie('', 0, config) } : {};
   if (res.status === 204) return new Response(null, { status: 204, headers: extra });
-  return new Response(await res.text(), {
+  // El cuerpo pasa como bytes: además de JSON, la API devuelve las fotos tomadas en el puesto.
+  const cacheControl = res.headers.get('cache-control');
+  return new Response(await res.arrayBuffer(), {
     status: res.status,
-    headers: { 'content-type': res.headers.get('content-type') ?? 'application/json', ...extra },
+    headers: {
+      'content-type': res.headers.get('content-type') ?? 'application/json',
+      'x-content-type-options': 'nosniff',
+      ...(cacheControl ? { 'cache-control': cacheControl } : {}),
+      ...extra,
+    },
   });
 }

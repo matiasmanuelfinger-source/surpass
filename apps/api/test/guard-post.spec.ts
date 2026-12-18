@@ -92,6 +92,7 @@ describe('puesto de guardia', () => {
     (await api().get(`${base()}/movements${query}`).set(as(who)).expect(200)).body as {
       movements: Record<string, unknown>[];
       rejections: Record<string, unknown>[];
+      total: number;
     };
   const lookup = (who: string, query: string, barrio = barrioA) =>
     api().post(`${base(barrio)}/guard/lookup`).set(as(who)).send({ query });
@@ -277,7 +278,7 @@ describe('puesto de guardia', () => {
           personId: ana,
           fullName: 'Ana Gómez',
           documentNumber: anaDni,
-          links: [{ lotId: lot10, lotCode: '10', kind: 'owner', current: true }],
+          links: [{ lotId: lot10, lotCode: '10', kind: 'owner', current: true, resident: true }],
           inside: null,
         },
       ]);
@@ -308,7 +309,16 @@ describe('puesto de guardia', () => {
 
     test('un vínculo vencido se informa como no vigente', async () => {
       const res = await lookup('guardA', 'Tito Vencido');
-      expect(res.body.persons[0].links).toEqual([{ lotId: lot20, lotCode: '20', kind: 'tenant', current: false }]);
+      expect(res.body.persons[0].links).toEqual([
+        { lotId: lot20, lotCode: '20', kind: 'tenant', current: false, resident: false },
+      ]);
+    });
+
+    test('una empleada vigente no cuenta como residente', async () => {
+      const res = await lookup('guardA', 'Emilia Ruiz');
+      expect(res.body.persons[0].links).toEqual([
+        { lotId: lot10, lotCode: '10', kind: 'employee', current: true, resident: false },
+      ]);
     });
 
     test('por patente devuelve el vehículo con su lote y la persona a la que pertenece', async () => {
@@ -948,7 +958,7 @@ describe('puesto de guardia', () => {
       const explicit = await list('adminA', `?date=${today}`);
       expect(explicit.movements.map((m) => m.id)).toContain(visit.id);
       const past = await list('adminA', '?date=2020-01-01');
-      expect(past).toEqual({ movements: [], rejections: [] });
+      expect(past).toEqual({ movements: [], rejections: [], total: 0 });
     });
 
     test('el día se cuenta con la hora de Argentina', async () => {
@@ -972,6 +982,21 @@ describe('puesto de guardia', () => {
       expect(eleventh).toEqual([]);
     });
 
+    test('se puede pedir solo lo último, y el total dice cuántos movimientos hay en realidad', async () => {
+      const last = await visitorIn();
+      const all = await list('guardA');
+      const short = await list('guardA', '?limit=2');
+      expect(short.movements.map((m) => m.id)).toEqual(all.movements.slice(0, 2).map((m) => m.id));
+      expect(short.movements[0].id).toBe(last.id);
+      expect(short.total).toBe(all.total);
+      expect(all.total).toBe(all.movements.length);
+      expect(all.total).toBeGreaterThan(2);
+    });
+
+    test.each(['0', '501', 'muchos', '2.5'])('un límite de %s responde 400', async (limit) => {
+      expect((await api().get(`${base()}/movements?limit=${limit}`).set(as('guardA'))).status).toBe(400);
+    });
+
     test('una fecha mal escrita responde 400', async () => {
       expect((await api().get(`${base()}/movements?date=ayer`).set(as('adminA'))).status).toBe(400);
     });
@@ -992,7 +1017,7 @@ describe('puesto de guardia', () => {
 
     test('un guardia de otro barrio no ve movimientos de este en el suyo', async () => {
       const res = await api().get(`${base(barrioB)}/movements`).set(as('guardB'));
-      expect(res.body).toEqual({ movements: [], rejections: [] });
+      expect(res.body).toEqual({ movements: [], rejections: [], total: 0 });
     });
   });
 

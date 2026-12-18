@@ -112,6 +112,9 @@ const correctionSchema = z
     message: 'Indicá qué dato corregir o anulá el movimiento, una de las dos cosas',
   });
 
+/** Máximo de movimientos por consulta. El total real viaja aparte para que el panel avise si hay más. */
+const MAX_LISTED = 500;
+
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 interface Identity {
@@ -376,15 +379,20 @@ export class MovementsController {
 
   /**
    * Con fecha: los movimientos de ese día (solo quien ve todo el barrio). Sin fecha: los de hoy
-   * para quien ve todo el barrio, y los de su turno para la guardia.
+   * para quien ve todo el barrio, y los de su turno para la guardia. Lo más nuevo va primero.
    */
   @Get('movements')
   async list(
     @CurrentUser() user: AuthUser,
     @Param('communityId', ParseUUIDPipe) communityId: string,
     @Query('date') date?: string,
+    @Query('limit') limitText?: string,
   ) {
     const granted = await this.access.assertAny(user, VIEW, communityId);
+    const limit = limitText === undefined ? MAX_LISTED : Number(limitText);
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LISTED) {
+      throw new BadRequestException(`El límite va de 1 a ${MAX_LISTED}`);
+    }
     const seesAll = granted.has('movements.view_all');
     if (date !== undefined) {
       if (!dateSchema.safeParse(date).success) throw new BadRequestException('Fecha con formato AAAA-MM-DD');
@@ -407,14 +415,18 @@ export class MovementsController {
       }
       const movements = await tx.query(
         `${MOVEMENT_SELECT} where ${range.movements} and ${isLatest('m')}
-          order by m.occurred_at desc, m.created_at desc limit 500`,
+          order by m.occurred_at desc, m.created_at desc limit ${limit}`,
+        range.params,
+      );
+      const total = await tx.query<{ n: number }>(
+        `select count(*)::int as n from movements m where ${range.movements} and ${isLatest('m')}`,
         range.params,
       );
       const rejections = await tx.query(
         `${REJECTION_SELECT} where q.outcome = 'rejected' and ${range.rejections} order by q.created_at desc limit 200`,
         range.params,
       );
-      return { movements: movements.rows, rejections: rejections.rows };
+      return { movements: movements.rows, rejections: rejections.rows, total: total.rows[0].n };
     });
   }
 

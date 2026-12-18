@@ -108,3 +108,127 @@ export interface ImportResult {
   warnings: { row: number; message: string }[];
   ignoredColumns: string[];
 }
+
+// ---- Puesto de guardia ----
+
+export interface Shift {
+  id: string;
+  guardPostId: string;
+  guardPostName: string;
+  gateName: string;
+  startedAt: string;
+  endedAt: string | null;
+}
+export interface ShiftSummary {
+  entries: number;
+  exits: number;
+  rejections: number;
+  inside: number;
+}
+export interface PostOption {
+  id: string;
+  name: string;
+  gateName: string;
+  onDuty: string[];
+}
+
+export type MovementCategory = 'resident' | 'employee' | 'provider' | 'visit' | 'delivery' | 'service';
+export type VisitCategory = 'visit' | 'delivery' | 'service';
+
+export interface Movement {
+  id: string;
+  originId: string;
+  direction: 'entry' | 'exit';
+  occurredAt: string;
+  category: MovementCategory;
+  method: 'manual' | 'dni_scan' | 'regularization';
+  personId: string | null;
+  fullName: string;
+  documentNumber: string | null;
+  lotId: string;
+  lotCode: string;
+  plate: string | null;
+  companions: number;
+  notes: string | null;
+  basis: 'registry' | 'consultation' | 'override' | null;
+  approvedBy: string | null;
+  overrideReason: string | null;
+  maxStayMinutes: number | null;
+  entryId: string | null;
+  guardName: string;
+  guardPostName: string;
+  gateName: string;
+  hasPhoto: boolean;
+  correction: { correctsMovementId: string; reason: string; by: string; at: string } | null;
+  voided: boolean;
+}
+export interface Rejection {
+  id: string;
+  createdAt: string;
+  lotId: string;
+  lotCode: string;
+  visitorName: string;
+  visitorDocument: string | null;
+  answeredBy: string;
+  guardName: string;
+  guardPostName: string;
+}
+export interface MovementList {
+  movements: Movement[];
+  rejections: Rejection[];
+  /** Cuántos movimientos hay en el período, aunque la lista traiga solo los últimos. */
+  total: number;
+}
+export interface InsideEntry {
+  entryId: string;
+  fullName: string;
+  documentNumber: string | null;
+  category: MovementCategory;
+  lotId: string;
+  lotCode: string;
+  plate: string | null;
+  companions: number;
+  since: string;
+  minutesInside: number;
+  maxStayMinutes: number | null;
+  overdue: boolean;
+  hasPhoto: boolean;
+}
+
+export interface LookupPerson {
+  personId: string;
+  fullName: string;
+  documentNumber: string | null;
+  /** `current`: el vínculo rige hoy. `resident`: además le permite entrar y salir como residente. */
+  links: { lotId: string; lotCode: string; kind: LinkKind; current: boolean; resident: boolean }[];
+  inside: { entryId: string; since: string; lotCode: string } | null;
+}
+export interface LookupResult {
+  scan: { fullName: string; documentNumber: string; birthDate: string | null } | null;
+  persons: LookupPerson[];
+  vehicles: {
+    plate: string;
+    brand: string | null;
+    model: string | null;
+    color: string | null;
+    lotId: string | null;
+    lotCode: string | null;
+    personId: string | null;
+  }[];
+  lots: { lotId: string; code: string; block: string | null }[];
+  inside: {
+    entryId: string;
+    fullName: string;
+    documentNumber: string | null;
+    plate: string | null;
+    category: MovementCategory;
+    lotCode: string;
+    since: string;
+  }[];
+}
+export interface GuardLot {
+  lotId: string;
+  code: string;
+  block: string | null;
+  residents: { personId: string; fullName: string; kind: LinkKind; phone: string | null; canApprove: boolean }[];
+}
