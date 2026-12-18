@@ -9,8 +9,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 - `pnpm test` corre toda la suite (Jest, contra PostgreSQL real en `surpass_test`).
 - `pnpm typecheck` y `pnpm build`.
+- `pnpm --filter @surpass/web e2e` recorre el panel en un navegador real (Playwright) contra la API
+  compilada y la base `surpass_e2e`. Necesita `pnpm build` antes.
 - En `apps/api`: `pnpm migrate`, `pnpm create-super-admin`, `pnpm dev`.
+- En `apps/web`: `pnpm dev` (puerto 3001, con `API_URL` apuntando a la API).
 - Base local: `docker compose up -d`, o un PostgreSQL 16 con `apps/api/scripts/dev-db.sql` aplicado.
+- Sistema completo como lo prueba Matías: `pwsh local/iniciar.ps1` (ver `local/LEEME.md`).
 
 ## Reglas que no se negocian
 
@@ -32,6 +36,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 7. **Migraciones solo hacia adelante.** No se edita un archivo .sql ya aplicado; se agrega el
    siguiente número.
 
+8. **El panel web no guarda reglas.** Permisos y reglas de negocio viven en la API. El panel solo
+   decide qué mostrar con las `actions` que la API informa por barrio. El navegador nunca recibe el
+   token: va en una cookie HttpOnly y pasa por `apps/web/src/server/bff.ts`, que rechaza todo
+   pedido de escritura que no venga del propio panel.
+9. **Cada pantalla nueva suma su recorrido a `apps/web/e2e`.** Matías valida entregas
+   funcionando: lo que él va a hacer a mano tiene que estar probado antes en un navegador real.
+
 ## Decisiones tomadas
 
 - SQL escrito a mano con `pg`, sin ORM, para tener control total sobre las políticas por fila.
@@ -39,10 +50,22 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Contraseñas con scrypt de Node; tokens JWT HS256 de 12 horas. El usuario y sus roles se leen de
   la base en cada pedido, así una baja tiene efecto inmediato.
 - Hardware soportado: solo ZKTeco, Dahua y Hikvision (fase 2).
+- Panel web en Next.js (App Router), con CSS propio y Montserrat; sin librería de componentes.
+  Textos de pantalla en español rioplatense, botones que dicen lo que hacen.
+- Un administrador activa cuentas con un enlace de un solo uso (72 h) que él mismo hace llegar.
+  Solo para cuentas sin contraseña y sin roles fuera de su barrio.
+- Desde el panel se dan de alta solo roles de personal y guardia. Los vecinos llegan con el portal
+  de propietarios.
+- Entorno de pruebas de Matías: una PC propia con Docker (`docker-compose.local.yml`), sin HTTPS
+  y solo dentro de su red. La nube queda para cuando el piloto necesite acceso desde afuera.
 
 ## Pendiente conocido de esta base
 
-- Activación de cuenta y fijado de contraseña para usuarios dados de alta por un administrador.
+- Recuperación de contraseña para cuentas ya activadas, y envío del enlace de activación por
+  correo o WhatsApp en lugar de entregarlo a mano.
+- Editar y dar de baja personas, vehículos, mascotas, accesos y puestos (hoy solo alta).
+- Leer planillas .xlsx directamente (hoy CSV).
+- Política de contenido (CSP) estricta en el panel.
 - Doble factor obligatorio para administradores y super admin.
 - Límite de intentos de ingreso.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).

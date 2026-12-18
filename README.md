@@ -7,16 +7,19 @@ dentro de la misma plataforma, y una administradora o empresa de seguridad puede
 
 ## Estado
 
-Fase 1, entrega 1 de 7: base de la plataforma.
+Fase 1, entrega 2 de 7: padrón y panel de administración.
 
 | Listo | Qué hace |
 | --- | --- |
-| Base de datos | Organizaciones, barrios, usuarios, roles, accesos, puestos y auditoría, con aislamiento por barrio en la propia base |
-| Ingreso | Correo y contraseña, sesión por token de 12 horas |
+| Base de datos | Organizaciones, barrios, usuarios, roles, accesos, puestos, padrón y auditoría, con aislamiento por barrio en la propia base |
+| Ingreso | Correo y contraseña, sesión de 12 horas. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña |
 | Roles y permisos | 13 roles en tres ámbitos (plataforma, organización, barrio) y la matriz de permisos de la fase 1 |
-| API | Organizaciones, barrios, accesos de un barrio y alta de usuarios con rol |
+| Padrón | Lotes, personas, vínculo con el lote (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas |
+| Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
+| Panel web | Ingreso, activación de cuenta, barrios, padrón, importación, usuarios, accesos y puestos de guardia |
+| Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-Lo que sigue: panel de administración con padrón de lotes y personas, y después el puesto de guardia.
+Lo que sigue: el puesto de guardia, con el registro de ingresos y egresos.
 
 ## Estructura
 
@@ -24,14 +27,26 @@ Lo que sigue: panel de administración con padrón de lotes y personas, y despu�
 apps/api            API (NestJS + PostgreSQL)
   migrations/       Esquema de la base, en archivos .sql numerados
   src/db            Conexión, transacciones por barrio y migraciones
-  src/auth          Contraseñas, tokens e ingreso
+  src/auth          Contraseñas, tokens, ingreso y activación de cuentas
   src/authz         Roles, ámbitos y matriz de permisos
-  src/platform      Organizaciones, barrios, accesos y usuarios
+  src/platform      Organizaciones, barrios, accesos, puestos y usuarios
+  src/registry      Padrón e importación desde planilla
   src/audit         Registro de auditoría
   test/             Pruebas (corren contra un PostgreSQL real)
+apps/web            Panel de administración (Next.js)
+  src/server        Sesión y reenvío de pedidos a la API, del lado del servidor
+  src/app           Pantallas
+  test/             Pruebas del lado servidor del panel
+  e2e/              Recorrido completo en un navegador real (Playwright)
+local/              Instalación en una PC propia con Docker
 ```
 
-## Puesta en marcha local
+## Probarlo en una PC propia
+
+Para ver el sistema funcionando sin instalar herramientas de desarrollo, seguí
+[local/LEEME.md](local/LEEME.md): Docker Desktop, un doble clic y queda en `http://localhost:8080`.
+
+## Puesta en marcha para desarrollo
 
 Requiere Node 22, pnpm 10 y Docker.
 
@@ -46,16 +61,28 @@ pnpm migrate                         # crea o actualiza el esquema
 SUPER_ADMIN_EMAIL=vos@ejemplo.com SUPER_ADMIN_NAME="Tu Nombre" \
   SUPER_ADMIN_PASSWORD="una-clave-de-12-o-mas" pnpm create-super-admin
 pnpm dev                             # API en http://localhost:3000
+
+cd ../web
+pnpm dev                             # panel en http://localhost:3001
 ```
 
 ## Pruebas
 
 ```bash
-pnpm test        # toda la suite
+pnpm test                            # API y lado servidor del panel
 pnpm typecheck
+pnpm build && pnpm --filter @surpass/web e2e   # recorrido del panel en un navegador real
 ```
 
-Las pruebas usan la base `surpass_test`, la vacían y aplican las migraciones al empezar.
+Las pruebas de la API usan la base `surpass_test` y las de punta a punta `surpass_e2e`. Las dos se
+vacían y reciben las migraciones al empezar.
+
+## Cómo guarda la sesión el panel
+
+El navegador nunca ve el token de la API. Al ingresar, el servidor del panel lo guarda en una
+cookie `HttpOnly` y reenvía cada pedido a la API con ese token. Como la cookie viaja sola, todo
+pedido que cambia datos tiene que venir del propio panel: se compara el encabezado `Origin` con el
+`Host` y lo que llega de otro sitio se rechaza sin tocar la API.
 
 ## Cómo se aíslan los barrios
 
@@ -73,4 +100,8 @@ alcanza para cruzar datos entre barrios.
 | `community` | Barrio, country o club |
 | `gate` | Acceso o portería |
 | `guard_post` | Puesto de guardia |
+| `lot` | Lote o unidad funcional |
+| `person` | Persona del padrón (puede no tener usuario) |
+| `lot_link` | Vínculo de una persona con un lote |
+| `member` | Usuario con un rol en el barrio |
 | `role_assignment` | Rol de un usuario en un ámbito |

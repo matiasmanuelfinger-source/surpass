@@ -9,3 +9,5 @@ create role surpass_app nologin;
 create role surpass_api login password 'surpass_api' in role surpass_app;
 create database surpass_dev owner surpass;
 create database surpass_test owner surpass;
+-- Base de las pruebas de punta a punta del panel web: se vacía en cada corrida.
+create database surpass_e2e owner surpass;

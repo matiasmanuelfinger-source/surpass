@@ -1,0 +1,201 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { writeAudit } from '../audit/audit';
+import { ACTIVATION_TTL_HOURS, hashActivationToken, newActivationToken } from '../auth/activation';
+import { AuthUser, CurrentUser } from '../auth/current-user';
+import { AccessService } from '../authz/access.service';
+import { Action, ROLES, Role, can, scopeOfRole } from '../authz/permissions';
+import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
+import { Database } from '../db/database';
+
+const addMemberSchema = z.object({
+  email: z.string().trim().email().max(254),
+  fullName: z.string().trim().min(1).max(120),
+  role: z.enum(ROLES),
+});
+
+/** Con cualquiera de estas acciones se gestionan usuarios; la segunda alcanza solo a la guardia. */
+const MANAGE: Action[] = ['users.manage', 'users.manage_guards'];
+/** Roles que puede dar y quitar quien solo tiene permiso para gestionar guardias. */
+const GUARD_ROLES: readonly Role[] = ['guard', 'patrol_guard', 'shift_supervisor'];
+
+/** Usuarios de un barrio: altas, bajas de rol y enlaces de activación de la cuenta. */
+@Controller('communities/:communityId/members')
+export class MembersController {
+  constructor(
+    private readonly db: Database,
+    private readonly access: AccessService,
+  ) {}
+
+  @Get()
+  async list(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assertAny(user, MANAGE, communityId);
+    const { rows } = await this.db.query<{
+      user_id: string;
+      email: string;
+      full_name: string;
+      role: Role;
+      activated: boolean;
+    }>(
+      `select u.id as user_id, u.email, u.full_name, ra.role, u.password_hash is not null as activated
+         from role_assignments ra join users u on u.id = ra.user_id
+        where ra.community_id = $1
+        order by u.email, ra.role`,
+      [communityId],
+    );
+    return rows.map((r) => ({
+      userId: r.user_id,
+      email: r.email,
+      fullName: r.full_name,
+      role: r.role,
+      activated: r.activated,
+    }));
+  }
+
+  /** Da un rol del barrio a una persona. Si el correo no tiene usuario, lo crea sin contraseña. */
+  @Post()
+  async add(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    const granted = await this.access.assertAny(user, MANAGE, communityId);
+    const input = parseBody(addMemberSchema, body);
+    if (scopeOfRole(input.role) !== 'community') {
+      throw new BadRequestException('Ese rol no se asigna dentro de un barrio');
+    }
+    if (!granted.has('users.manage') && !GUARD_ROLES.includes(input.role)) {
+      throw new ForbiddenException('Solo podés dar de alta personal de guardia');
+    }
+    try {
+      return await this.db.withCommunity(communityId, async (tx) => {
+        const existing = await tx.query<{ id: string; email: string }>(
+          'select id, email from users where lower(email) = lower($1)',
+          [input.email],
+        );
+        const member =
+          existing.rows[0] ??
+          (
+            await tx.query<{ id: string; email: string }>(
+              'insert into users (email, full_name) values ($1, $2) returning id, email',
+              [input.email, input.fullName],
+            )
+          ).rows[0];
+        await tx.query(
+          "insert into role_assignments (user_id, role, scope, community_id) values ($1, $2, 'community', $3)",
+          [member.id, input.role, communityId],
+        );
+        await writeAudit(tx, {
+          actorUserId: user.id,
+          communityId,
+          action: 'member.add',
+          entity: 'user',
+          entityId: member.id,
+          detail: { role: input.role },
+        });
+        return { userId: member.id, email: member.email, role: input.role };
+      });
+    } catch (err) {
+      if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) throw new ConflictException('Esa persona ya tiene ese rol en el barrio');
+      throw err;
+    }
+  }
+
+  /** Quita un rol. Como los roles se leen en cada pedido, la baja corta también las sesiones abiertas. */
+  @Delete(':userId/roles/:role')
+  @HttpCode(204)
+  async removeRole(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Param('role') roleParam: string,
+  ): Promise<void> {
+    const granted = await this.access.assertAny(user, MANAGE, communityId);
+    const role = ROLES.find((r) => r === roleParam);
+    if (!role) throw new BadRequestException('Ese rol no existe');
+    if (!granted.has('users.manage') && !GUARD_ROLES.includes(role)) {
+      throw new ForbiddenException('Solo podés dar de baja personal de guardia');
+    }
+    if (userId === user.id) throw new ConflictException('No podés quitarte tu propio rol');
+    await this.db.withCommunity(communityId, async (tx) => {
+      const { rowCount } = await tx.query(
+        'delete from role_assignments where user_id = $1 and role = $2 and community_id = $3',
+        [userId, role, communityId],
+      );
+      if (rowCount === 0) throw new NotFoundException('Esa persona no tiene ese rol en este barrio');
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'member.remove',
+        entity: 'user',
+        entityId: userId,
+        detail: { role },
+      });
+    });
+  }
+
+  /**
+   * Genera el enlace con el que una persona dada de alta fija su contraseña. Quien lo genera se lo
+   * hace llegar. Solo existe para cuentas sin contraseña, y un administrador de barrio solo puede
+   * pedirlo para quien no tiene roles fuera de su barrio: así el enlace nunca abre más de lo que
+   * ese administrador ya puede otorgar.
+   */
+  @Post(':userId/activation-link')
+  async createActivationLink(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ) {
+    const granted = await this.access.assertAny(user, MANAGE, communityId);
+    const assignments = await this.db.query<{ role: Role; community_id: string | null }>(
+      'select role, community_id from role_assignments where user_id = $1',
+      [userId],
+    );
+    const here = assignments.rows.filter((a) => a.community_id === communityId);
+    if (here.length === 0) throw new NotFoundException('Esa persona no es usuaria de este barrio');
+    if (!granted.has('users.manage') && here.some((a) => !GUARD_ROLES.includes(a.role))) {
+      throw new ForbiddenException('Solo podés activar cuentas del personal de guardia');
+    }
+    const account = await this.db.query<{ activated: boolean }>(
+      'select password_hash is not null as activated from users where id = $1',
+      [userId],
+    );
+    if (account.rows[0]?.activated) throw new ConflictException('Esa cuenta ya está activada');
+    if (assignments.rows.length > here.length && !can(user.assignments, 'platform.manage')) {
+      throw new ConflictException(
+        'Esa persona tiene roles fuera de este barrio. Pedile la activación al soporte de SurPass.',
+      );
+    }
+
+    const token = newActivationToken();
+    return this.db.withCommunity(communityId, async (tx) => {
+      await tx.query('delete from account_activations where user_id = $1 and used_at is null', [userId]);
+      const { rows } = await tx.query<{ expires_at: Date }>(
+        `insert into account_activations (user_id, token_hash, created_by, expires_at)
+         values ($1, $2, $3, now() + make_interval(hours => $4)) returning expires_at`,
+        [userId, hashActivationToken(token), user.id, ACTIVATION_TTL_HOURS],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'member.activation_link',
+        entity: 'user',
+        entityId: userId,
+      });
+      return { token, expiresAt: rows[0].expires_at.toISOString() };
+    });
+  }
+}

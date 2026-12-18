@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  api:
+  # Pruebas de la API contra PostgreSQL real, pruebas del panel y recorrido en navegador.
+  pruebas:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -38,3 +39,68 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Instalar el navegador de las pruebas de punta a punta
+        run: pnpm --filter @surpass/web exec playwright install --with-deps chromium
+      - name: Recorrido del panel en un navegador real
+        run: pnpm --filter @surpass/web e2e
+
+  # La instalación en una PC propia, arrancada con los mismos scripts que usa esa PC.
+  instalacion-local:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Arrancar SurPass
+        shell: pwsh
+        run: ./local/iniciar.ps1
+      - name: Crear el primer usuario
+        shell: pwsh
+        run: |
+          $env:SUPER_ADMIN_EMAIL = 'ci@example.com'
+          $env:SUPER_ADMIN_NAME = 'Prueba de instalacion'
+          $env:SUPER_ADMIN_PASSWORD = -join ((1..24) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
+          Set-Content -Path "$env:RUNNER_TEMP/clave" -Value $env:SUPER_ADMIN_PASSWORD -NoNewline
+          ./local/crear-administrador.ps1
+      - name: Ingresar por el panel y consultar la API
+        run: |
+          set -euo pipefail
+          clave="$(cat "$RUNNER_TEMP/clave")"
+          estado=$(curl -s -o /dev/null -w '%{http_code}' -c "$RUNNER_TEMP/sesion" \
+            -X POST http://localhost:8080/api/session \
+            -H 'Origin: http://localhost:8080' -H 'content-type: application/json' \
+            -d "{\"email\":\"ci@example.com\",\"password\":\"$clave\"}")
+          test "$estado" = 204
+          curl -sf -b "$RUNNER_TEMP/sesion" http://localhost:8080/api/backend/me | grep -q 'ci@example.com'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b "$RUNNER_TEMP/sesion" http://localhost:8080/barrios)" = 200
+      - name: Detener y volver a iniciar conserva los datos
+        shell: pwsh
+        run: |
+          ./local/detener.ps1
+          ./local/iniciar.ps1
+          $me = curl -sf -b "$env:RUNNER_TEMP/sesion" http://localhost:8080/api/backend/me
+          if ($me -notmatch 'ci@example.com') { throw 'La sesion o los datos no sobrevivieron al reinicio' }
+      - name: Registro de los servicios si algo falló
+        if: failure()
+        run: docker compose --env-file local/.env -f docker-compose.local.yml logs --no-color --tail 200
+
+  # Los scripts de la instalación local tienen que ser válidos para el PowerShell 5.1 que trae Windows.
+  scripts-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Revisar la sintaxis con Windows PowerShell
+        shell: powershell
+        run: |
+          $fallas = 0
+          Get-ChildItem local -Filter *.ps1 | ForEach-Object {
+            $errores = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errores) | Out-Null
+            if ($errores.Count -gt 0) { $errores | ForEach-Object { Write-Host "$($_.Extent.File):$($_.Extent.StartLineNumber) $($_.Message)" }; $fallas++ }
+          }
+          if ($fallas -gt 0) { exit 1 }
+      - name: Los .bat y .ps1 se descargan con saltos de línea de Windows
+        shell: powershell
+        run: |
+          Get-ChildItem local -Include *.bat, *.ps1 -Recurse | ForEach-Object {
+            $texto = [System.IO.File]::ReadAllText($_.FullName)
+            if ($texto -match "(?<!`r)`n") { Write-Host "$($_.Name) tiene saltos de linea de Unix"; exit 1 }
+          }

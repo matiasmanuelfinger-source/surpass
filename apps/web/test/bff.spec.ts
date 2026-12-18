@@ -1,0 +1,281 @@
+import { BffConfig, SESSION_COOKIE, handleActivate, handleLogin, handleLogout, handleProxy } from '../src/server/bff';
+
+const ORIGIN = 'https://panel.surpass.test';
+const API = 'http://api.interna:3000';
+
+interface Call {
+  url: string;
+  method: string;
+  headers: Headers;
+  body: string | null;
+}
+
+/** API simulada: registra cada llamada y responde lo que se le indique. */
+function fakeApi(status: number, body?: unknown) {
+  const calls: Call[] = [];
+  const fetchFn = async (url: string | URL | Request, init: RequestInit = {}) => {
+    calls.push({
+      url: String(url),
+      method: init.method ?? 'GET',
+      headers: new Headers(init.headers),
+      body: typeof init.body === 'string' ? init.body : null,
+    });
+    return new Response(body === undefined ? null : JSON.stringify(body), {
+      status,
+      headers: body === undefined ? {} : { 'content-type': 'application/json', 'set-cookie': 'intruso=1' },
+    });
+  };
+  return { calls, fetchFn: fetchFn as typeof fetch };
+}
+
+const config = (fetchFn: typeof fetch, secureCookies = false): BffConfig => ({ apiUrl: API, secureCookies, fetch: fetchFn });
+
+function browserRequest(
+  path: string,
+  opts: { method?: string; body?: unknown; origin?: string | null; cookie?: string; rawBody?: string } = {},
+): Request {
+  const headers = new Headers({ host: 'panel.surpass.test' });
+  if (opts.origin !== null) headers.set('origin', opts.origin ?? ORIGIN);
+  if (opts.cookie) headers.set('cookie', opts.cookie);
+  let body: string | undefined;
+  if (opts.rawBody !== undefined) body = opts.rawBody;
+  else if (opts.body !== undefined) body = JSON.stringify(opts.body);
+  if (body !== undefined) headers.set('content-type', 'application/json');
+  return new Request(`${ORIGIN}${path}`, { method: opts.method ?? 'GET', headers, body });
+}
+
+const sessionCookie = `${SESSION_COOKIE}=token-de-prueba`;
+
+describe('ingreso desde el panel', () => {
+  const credentials = { email: 'ana@example.com', password: 'una-clave-larga' };
+
+  test('con credenciales correctas guarda la sesión en una cookie que el navegador no deja leer a la página', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-123' });
+    const res = await handleLogin(browserRequest('/api/session', { method: 'POST', body: credentials }), config(api.fetchFn));
+    expect(res.status).toBe(204);
+    const cookie = res.headers.get('set-cookie') ?? '';
+    expect(cookie).toContain(`${SESSION_COOKIE}=jwt-123`);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Lax');
+    expect(cookie).toContain('Path=/');
+    expect(cookie).toContain('Max-Age=43200');
+    expect(await res.text()).toBe('');
+    expect(api.calls).toEqual([
+      expect.objectContaining({ url: `${API}/auth/login`, method: 'POST', body: JSON.stringify(credentials) }),
+    ]);
+  });
+
+  test('en producción la cookie viaja solo por HTTPS', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-123' });
+    const dev = await handleLogin(browserRequest('/api/session', { method: 'POST', body: credentials }), config(api.fetchFn));
+    const prod = await handleLogin(
+      browserRequest('/api/session', { method: 'POST', body: credentials }),
+      config(api.fetchFn, true),
+    );
+    expect(dev.headers.get('set-cookie')).not.toContain('Secure');
+    expect(prod.headers.get('set-cookie')).toContain('Secure');
+  });
+
+  test('con credenciales incorrectas devuelve el mensaje de la API y no crea sesión', async () => {
+    const api = fakeApi(401, { message: 'Correo o contraseña incorrectos' });
+    const res = await handleLogin(browserRequest('/api/session', { method: 'POST', body: credentials }), config(api.fetchFn));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ message: 'Correo o contraseña incorrectos' });
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  test('rechaza un pedido que viene de otro sitio sin llamar a la API', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-123' });
+    const res = await handleLogin(
+      browserRequest('/api/session', { method: 'POST', body: credentials, origin: 'https://sitio-malicioso.test' }),
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(403);
+    expect(api.calls).toEqual([]);
+  });
+
+  test('rechaza un pedido sin origen declarado', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-123' });
+    const res = await handleLogin(
+      browserRequest('/api/session', { method: 'POST', body: credentials, origin: null }),
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(403);
+  });
+
+  test('un cuerpo que no es JSON responde 400', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-123' });
+    const res = await handleLogin(browserRequest('/api/session', { method: 'POST', rawBody: 'no es json' }), config(api.fetchFn));
+    expect(res.status).toBe(400);
+    expect(api.calls).toEqual([]);
+  });
+
+  test('si la API no responde devuelve 502 con un mensaje claro', async () => {
+    const down = (async () => {
+      throw new Error('ECONNREFUSED');
+    }) as unknown as typeof fetch;
+    const res = await handleLogin(browserRequest('/api/session', { method: 'POST', body: credentials }), config(down));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ message: 'No se pudo conectar con el servidor. Probá de nuevo en un momento.' });
+  });
+});
+
+describe('cierre de sesión', () => {
+  test('borra la cookie de sesión', () => {
+    const res = handleLogout(browserRequest('/api/session', { method: 'DELETE', cookie: sessionCookie }), config(fetch));
+    expect(res.status).toBe(204);
+    const cookie = res.headers.get('set-cookie') ?? '';
+    expect(cookie).toContain(`${SESSION_COOKIE}=;`);
+    expect(cookie).toContain('Max-Age=0');
+  });
+
+  test('rechaza un pedido que viene de otro sitio', () => {
+    const res = handleLogout(
+      browserRequest('/api/session', { method: 'DELETE', cookie: sessionCookie, origin: 'https://otro.test' }),
+      config(fetch),
+    );
+    expect(res.status).toBe(403);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+});
+
+describe('activación de la cuenta desde el panel', () => {
+  test('envía el enlace y la contraseña a la API y devuelve su respuesta', async () => {
+    const api = fakeApi(200, { email: 'ana@example.com' });
+    const body = { token: 'abc', password: 'una-clave-larga' };
+    const res = await handleActivate(browserRequest('/api/activate', { method: 'POST', body }), config(api.fetchFn));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ email: 'ana@example.com' });
+    expect(api.calls).toEqual([expect.objectContaining({ url: `${API}/auth/activate`, method: 'POST', body: JSON.stringify(body) })]);
+  });
+
+  test('rechaza un pedido que viene de otro sitio', async () => {
+    const api = fakeApi(200, { email: 'ana@example.com' });
+    const res = await handleActivate(
+      browserRequest('/api/activate', { method: 'POST', body: {}, origin: 'https://otro.test' }),
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(403);
+    expect(api.calls).toEqual([]);
+  });
+});
+
+describe('pedidos del panel a la API', () => {
+  test('sin sesión responde 401 y no llama a la API', async () => {
+    const api = fakeApi(200, []);
+    const res = await handleProxy(browserRequest('/api/backend/communities'), ['communities'], config(api.fetchFn));
+    expect(res.status).toBe(401);
+    expect(api.calls).toEqual([]);
+  });
+
+  test('una consulta viaja con el token de la sesión y conserva los parámetros', async () => {
+    const api = fakeApi(200, [{ id: '1' }]);
+    const res = await handleProxy(
+      browserRequest('/api/backend/communities/c1/persons?search=P%C3%A9rez', { cookie: sessionCookie, origin: null }),
+      ['communities', 'c1', 'persons'],
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([{ id: '1' }]);
+    expect(api.calls).toHaveLength(1);
+    expect(api.calls[0].url).toBe(`${API}/communities/c1/persons?search=P%C3%A9rez`);
+    expect(api.calls[0].headers.get('authorization')).toBe('Bearer token-de-prueba');
+  });
+
+  test('la cookie del navegador no se reenvía a la API ni vuelven cookies de la API', async () => {
+    const api = fakeApi(200, []);
+    const res = await handleProxy(
+      browserRequest('/api/backend/communities', { cookie: `otra=1; ${sessionCookie}` }),
+      ['communities'],
+      config(api.fetchFn),
+    );
+    expect(api.calls[0].headers.get('cookie')).toBeNull();
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  test('un alta viaja con su cuerpo', async () => {
+    const api = fakeApi(201, { id: 'l1', code: '12' });
+    const res = await handleProxy(
+      browserRequest('/api/backend/communities/c1/lots', { method: 'POST', body: { code: '12' }, cookie: sessionCookie }),
+      ['communities', 'c1', 'lots'],
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(201);
+    expect(api.calls[0]).toMatchObject({ method: 'POST', body: JSON.stringify({ code: '12' }) });
+    expect(api.calls[0].headers.get('content-type')).toBe('application/json');
+  });
+
+  test.each(['POST', 'PATCH', 'DELETE'])('un %s que viene de otro sitio se rechaza sin llamar a la API', async (method) => {
+    const api = fakeApi(200, {});
+    const res = await handleProxy(
+      browserRequest('/api/backend/communities/c1/lots', {
+        method,
+        body: method === 'DELETE' ? undefined : { code: '12' },
+        cookie: sessionCookie,
+        origin: 'https://sitio-malicioso.test',
+      }),
+      ['communities', 'c1', 'lots'],
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(403);
+    expect(api.calls).toEqual([]);
+  });
+
+  test('una respuesta sin contenido se devuelve sin contenido', async () => {
+    const api = fakeApi(204);
+    const res = await handleProxy(
+      browserRequest('/api/backend/communities/c1/members/u1/roles/guard', { method: 'DELETE', cookie: sessionCookie }),
+      ['communities', 'c1', 'members', 'u1', 'roles', 'guard'],
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+  });
+
+  test('si la API dice que la sesión no vale, se borra la cookie', async () => {
+    const api = fakeApi(401, { message: 'Sesión inválida' });
+    const res = await handleProxy(browserRequest('/api/backend/me', { cookie: sessionCookie }), ['me'], config(api.fetchFn));
+    expect(res.status).toBe(401);
+    expect(res.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  test('un error de la API llega con su estado y su detalle', async () => {
+    const detail = { message: 'Datos inválidos', errors: [{ field: 'code', message: 'Requerido' }] };
+    const api = fakeApi(400, detail);
+    const res = await handleProxy(
+      browserRequest('/api/backend/communities/c1/lots', { method: 'POST', body: {}, cookie: sessionCookie }),
+      ['communities', 'c1', 'lots'],
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual(detail);
+  });
+
+  test.each([[['auth', 'login']], [['health']], [['communities', '..', 'auth']], [[]]])(
+    'la ruta %j no se puede alcanzar por este camino',
+    async (path) => {
+      const api = fakeApi(200, {});
+      const res = await handleProxy(browserRequest('/api/backend/x', { cookie: sessionCookie }), path, config(api.fetchFn));
+      expect(res.status).toBe(404);
+      expect(api.calls).toEqual([]);
+    },
+  );
+
+  test('cada tramo de la ruta se codifica para que no pueda cambiar de destino', async () => {
+    const api = fakeApi(200, {});
+    await handleProxy(
+      browserRequest('/api/backend/x', { cookie: sessionCookie }),
+      ['communities', 'a/b?c=1#d'],
+      config(api.fetchFn),
+    );
+    expect(api.calls[0].url).toBe(`${API}/communities/a%2Fb%3Fc%3D1%23d`);
+  });
+
+  test('si la API no responde devuelve 502', async () => {
+    const down = (async () => {
+      throw new Error('ECONNREFUSED');
+    }) as unknown as typeof fetch;
+    const res = await handleProxy(browserRequest('/api/backend/me', { cookie: sessionCookie }), ['me'], config(down));
+    expect(res.status).toBe(502);
+  });
+});
