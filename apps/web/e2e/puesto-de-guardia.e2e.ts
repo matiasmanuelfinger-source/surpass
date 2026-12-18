@@ -41,7 +41,12 @@ async function login(page: Page, email: string) {
 }
 
 async function session(browser: Browser, email: string) {
-  const context = await browser.newContext();
+  // Las capturas para mostrar se sacan en alta resolución.
+  const context = await browser.newContext({
+    locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    deviceScaleFactor: SHOTS ? 2 : 1,
+  });
   const page = await context.newPage();
   await login(page, email);
   return { context, page };
