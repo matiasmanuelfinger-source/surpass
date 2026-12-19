@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { formatMinutes } from '@/lib/labels';
-import type { AccessRuleKey, AccessRules, AccessRulesView } from '@/lib/types';
+import type { AccessRuleKey, AccessRules, AccessRulesView, CurfewCategory, CurfewRules } from '@/lib/types';
 
 const FIELDS: { key: AccessRuleKey; group: string; label: string; unit: string; help: string }[] = [
   {
@@ -45,23 +45,42 @@ const FIELDS: { key: AccessRuleKey; group: string; label: string; unit: string; 
 ];
 const GROUPS = [...new Set(FIELDS.map((field) => field.group))];
 
+const CURFEW_FIELDS: { key: CurfewCategory; label: string }[] = [
+  { key: 'visit', label: 'Visitas' },
+  { key: 'delivery', label: 'Delivery' },
+  { key: 'service', label: 'Servicios' },
+  { key: 'provider', label: 'Proveedores y personal de obra' },
+  { key: 'employee', label: 'Empleados de las UF' },
+];
+const curfewText = (curfew: CurfewRules) =>
+  Object.fromEntries(CURFEW_FIELDS.map(({ key }) => [key, curfew[key] ?? ''])) as Record<CurfewCategory, string>;
+
 const asText = (rules: AccessRules) =>
   Object.fromEntries(Object.entries(rules).map(([key, value]) => [key, String(value)])) as Record<AccessRuleKey, string>;
 
 export function RulesForm({ communityId, initial }: { communityId: string; initial: AccessRulesView }) {
   const [saved, setSaved] = useState(initial.rules);
   const [values, setValues] = useState(() => asText(initial.rules));
+  const [savedCurfew, setSavedCurfew] = useState(initial.curfew);
+  const [curfew, setCurfew] = useState(() => curfewText(initial.curfew));
   const [notice, setNotice] = useState<string | null>(null);
   const { pending, error, run } = useSubmit();
-  const dirty = FIELDS.some(({ key }) => values[key] !== String(saved[key]));
+  const dirty =
+    FIELDS.some(({ key }) => values[key] !== String(saved[key])) ||
+    CURFEW_FIELDS.some(({ key }) => curfew[key] !== (savedCurfew[key] ?? ''));
 
   const save = () =>
     run(async () => {
       setNotice(null);
       const rules = Object.fromEntries(FIELDS.map(({ key }) => [key, Number(values[key])]));
-      const view = await api<AccessRulesView>('PUT', `/communities/${communityId}/access-rules`, rules);
+      const view = await api<AccessRulesView>('PUT', `/communities/${communityId}/access-rules`, {
+        ...rules,
+        curfew: Object.fromEntries(CURFEW_FIELDS.map(({ key }) => [key, curfew[key] || null])),
+      });
       setSaved(view.rules);
       setValues(asText(view.rules));
+      setSavedCurfew(view.curfew);
+      setCurfew(curfewText(view.curfew));
       setNotice('Reglas guardadas. Rigen desde ahora, para lo que se registre de acá en adelante.');
     });
 
@@ -122,6 +141,47 @@ export function RulesForm({ communityId, initial }: { communityId: string; initi
           </fieldset>
         ))}
 
+        <fieldset className="ficha reglas-grupo">
+          <legend>Toque de queda</legend>
+          <p className="ayuda">
+            Desde qué hora no puede seguir adentro cada tipo de visita. Corre hasta las 6 de la mañana. Quien la pasa
+            figura primero en «Adentro ahora» del puesto, marcado en rojo. Vacío, ese tipo no tiene toque de queda. A
+            una persona del padrón se le puede poner una hora propia desde su ficha.
+          </p>
+          {CURFEW_FIELDS.map(({ key, label }) => (
+            <div key={key} className="regla">
+              <label htmlFor={`toque-${key}`}>{label}</label>
+              <div className="regla-valor">
+                <input
+                  id={`toque-${key}`}
+                  // Texto y no reloj: el selector de hora del navegador cambia según la computadora.
+                  inputMode="numeric"
+                  placeholder="20:00"
+                  maxLength={5}
+                  pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+                  title="Escribí la hora como 20:00"
+                  value={curfew[key]}
+                  onChange={(e) => {
+                    setNotice(null);
+                    setCurfew({ ...curfew, [key]: e.target.value });
+                  }}
+                  aria-describedby="toque-ayuda"
+                />
+                {curfew[key] && (
+                  <button
+                    type="button"
+                    className="boton secundario chico"
+                    onClick={() => setCurfew({ ...curfew, [key]: '' })}
+                  >
+                    Sin toque de queda
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+          <small id="toque-ayuda">Entre las 12:00 y las 05:00. De fábrica: sin toque de queda.</small>
+        </fieldset>
+
         <ErrorNote message={error} />
         {notice && (
           <p className="aviso exito" role="status">
@@ -133,7 +193,14 @@ export function RulesForm({ communityId, initial }: { communityId: string; initi
             Guardar reglas
           </button>
           {dirty && (
-            <button type="button" className="boton secundario" onClick={() => setValues(asText(saved))}>
+            <button
+              type="button"
+              className="boton secundario"
+              onClick={() => {
+                setValues(asText(saved));
+                setCurfew(curfewText(savedCurfew));
+              }}
+            >
               Descartar cambios
             </button>
           )}

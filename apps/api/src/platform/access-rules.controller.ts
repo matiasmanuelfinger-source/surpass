@@ -5,7 +5,21 @@ import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
 import { parseBody } from '../common/http';
 import { Database } from '../db/database';
-import { ACCESS_RULES, ACCESS_RULE_KEYS, AccessRuleKey, AccessRules, accessRulesOf, withAccessRules } from './access-rules';
+import {
+  ACCESS_RULES,
+  ACCESS_RULE_KEYS,
+  AccessRuleKey,
+  AccessRules,
+  CURFEW_CATEGORIES,
+  CurfewCategory,
+  CurfewRules,
+  accessRulesOf,
+  curfewRulesOf,
+  curfewTime,
+  withAccessRules,
+  withCurfewRules,
+} from './access-rules';
+
 
 const rulesSchema = z
   .object(
@@ -20,16 +34,26 @@ const rulesSchema = z
       ]),
     ) as Record<AccessRuleKey, z.ZodNumber>,
   )
+  .extend({
+    // Sin toque de queda en el pedido, queda el que estaba.
+    curfew: z
+      .object(Object.fromEntries(CURFEW_CATEGORIES.map((category) => [category, curfewTime])) as Record<CurfewCategory, typeof curfewTime>)
+      .strict()
+      .optional(),
+  })
   .strict();
 
 const FACTORY = Object.fromEntries(ACCESS_RULE_KEYS.map((key) => [key, ACCESS_RULES[key].factory])) as AccessRules;
 const LIMITS = Object.fromEntries(ACCESS_RULE_KEYS.map((key) => [key, { min: ACCESS_RULES[key].min, max: ACCESS_RULES[key].max }]));
 
-const view = (rules: AccessRules) => ({ rules, factory: FACTORY, limits: LIMITS });
+const view = (rules: AccessRules, curfew: CurfewRules) => ({ rules, factory: FACTORY, limits: LIMITS, curfew });
+
+/** En la auditoría, cada tipo con su nombre: «curfewVisit», «curfewProvider»… */
+const curfewKey = (category: CurfewCategory) => `curfew${category[0].toUpperCase()}${category.slice(1)}`;
 
 /**
  * Reglas de acceso del barrio: espera de la consulta a la UF, margen y largo de las invitaciones
- * y permanencias máximas. Las cambia quien configura el barrio y rigen desde el momento en que
+ * permanencias máximas y toque de queda. Las cambia quien configura el barrio y rigen desde el momento en que
  * se guardan, para lo que se registre de ahí en adelante.
  */
 @Controller('communities/:communityId/access-rules')
@@ -43,22 +67,29 @@ export class AccessRulesController {
   async read(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assert(user, 'community.configure', communityId);
     const { rows } = await this.db.query<{ settings: unknown }>('select settings from communities where id = $1', [communityId]);
-    return view(accessRulesOf(rows[0]?.settings));
+    return view(accessRulesOf(rows[0]?.settings), curfewRulesOf(rows[0]?.settings));
   }
 
   @Put()
   async save(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string, @Body() body: unknown) {
     await this.access.assert(user, 'community.configure', communityId);
-    const rules = parseBody(rulesSchema, body);
+    const { curfew: sentCurfew, ...rules } = parseBody(rulesSchema, body);
 
     return this.db.withCommunity(communityId, async (tx) => {
       // Con la fila tomada, dos cambios a la vez no se pisan.
       const { rows } = await tx.query<{ settings: unknown }>('select settings from communities where id = $1 for update', [communityId]);
       const before = accessRulesOf(rows[0].settings);
-      const changed = Object.fromEntries(
-        ACCESS_RULE_KEYS.filter((key) => before[key] !== rules[key]).map((key) => [key, { from: before[key], to: rules[key] }]),
-      );
-      await tx.query('update communities set settings = $2 where id = $1', [communityId, JSON.stringify(withAccessRules(rows[0].settings, rules))]);
+      const curfewBefore = curfewRulesOf(rows[0].settings);
+      const curfew = (sentCurfew as CurfewRules | undefined) ?? curfewBefore;
+      const changed = Object.fromEntries([
+        ...ACCESS_RULE_KEYS.filter((key) => before[key] !== rules[key]).map((key) => [key, { from: before[key], to: rules[key] }]),
+        ...CURFEW_CATEGORIES.filter((category) => curfewBefore[category] !== curfew[category]).map((category) => [
+          curfewKey(category),
+          { from: curfewBefore[category], to: curfew[category] },
+        ]),
+      ]);
+      const settings = withCurfewRules(withAccessRules(rows[0].settings, rules as AccessRules), curfew);
+      await tx.query('update communities set settings = $2 where id = $1', [communityId, JSON.stringify(settings)]);
       if (Object.keys(changed).length > 0) {
         await writeAudit(tx, {
           actorUserId: user.id,
@@ -69,7 +100,7 @@ export class AccessRulesController {
           detail: { changed },
         });
       }
-      return view(rules);
+      return view(rules as AccessRules, curfew);
     });
   }
 }

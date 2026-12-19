@@ -112,7 +112,7 @@ const LOT_COLUMNS = 'id, code, block, status, notes, retired_at as "retiredAt", 
 const LOT_FIELDS = ['code', 'block', 'status', 'notes'] as const;
 
 export const PERSON_COLUMNS =
-  "id, full_name, document_number, to_char(birth_date, 'YYYY-MM-DD') as birth_date, phone, email";
+  "id, full_name, document_number, to_char(birth_date, 'YYYY-MM-DD') as birth_date, phone, email, to_char(curfew_time, 'HH24:MI') as curfew_time";
 export interface PersonRow {
   id: string;
   full_name: string;
@@ -120,6 +120,7 @@ export interface PersonRow {
   birth_date: string | null;
   phone: string | null;
   email: string | null;
+  curfew_time: string | null;
 }
 export const toPerson = (r: PersonRow) => ({
   id: r.id,
@@ -128,6 +129,8 @@ export const toPerson = (r: PersonRow) => ({
   birthDate: r.birth_date,
   phone: r.phone,
   email: r.email,
+  // Toque de queda propio: desde qué hora no puede seguir adentro, si entra sin ser residente.
+  curfewTime: r.curfew_time,
 });
 
 export async function requireLot(tx: Tx, lotId: string): Promise<LotRow> {
@@ -195,6 +198,7 @@ export class RegistryController {
       const residents = await tx.query(
         `select k.id as "linkId", p.id as "personId", p.full_name as "fullName",
                 p.document_number as "documentNumber", p.email, p.phone, k.kind,
+                to_char(p.curfew_time, 'HH24:MI') as "curfewTime",
                 to_char(k.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(k.valid_until, 'YYYY-MM-DD') as "validUntil",
                 ${linkIsCurrent('k')} as current,
                 -- Grupo familiar al que lo sumó su titular desde el portal.

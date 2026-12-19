@@ -51,6 +51,11 @@ una red de confianza, como la de tu casa. No hay que abrirla a internet tal como
    "En vehículo".
 6. En **Esperados hoy** tocá **Cargar el aviso de un vecino**: buscá al vecino por nombre, UF o
    teléfono y cargá a quien viene, aunque todavía no llegó. Cuando llegue, entra con **Registrar ingreso** desde esa lista.
+7. Toque de queda: con la administración, en **Reglas de acceso**, escribí una hora en
+   **Proveedores y personal de obra** (por ejemplo, la hora de ahora más cinco minutos) y guardá. En
+   el **Padrón**, a un empleado de una UF tocale **Corregir datos** y ponele un **Toque de queda
+   propio**. Con el guardia, al registrar su ingreso la ficha dice la hora. Cuando la hora pasa,
+   en **Adentro ahora** aparece en rojo, arriba, y el contador **Toque de queda** se pone rojo.
 
 **El lector de DNI** tiene que estar configurado como teclado (así vienen casi todos). Si al pasar
 un DNI el sistema no lo reconoce, avisanos qué modelo es.

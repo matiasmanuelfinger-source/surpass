@@ -30,6 +30,7 @@ import type {
   ConsultationRequest,
   Handover,
   InsideEntry,
+  CurfewRules,
   LookupAuthorization,
   LookupPerson,
   LookupResult,
@@ -73,7 +74,7 @@ const authorizationDraft = (authorization: LookupAuthorization, over: Partial<En
 const consultationDraft = (request: ConsultationRequest): EntryDraft =>
   blankDraft({
     person: request.personId
-      ? { personId: request.personId, fullName: request.fullName, documentNumber: request.documentNumber, links: [], inside: null }
+      ? { personId: request.personId, fullName: request.fullName, documentNumber: request.documentNumber, curfewTime: null, links: [], inside: null }
       : null,
     fullName: request.fullName,
     documentNumber: request.documentNumber ?? '',
@@ -109,6 +110,7 @@ export function GuardDesk({
   initialEvents,
   initialBookings,
   initialExpected,
+  curfew,
   devices,
   canOverride,
   communityName,
@@ -123,6 +125,7 @@ export function GuardDesk({
   initialEvents: CommunityEvent[];
   initialBookings: GuardBooking[];
   initialExpected: LookupAuthorization[];
+  curfew: CurfewRules;
   devices: Device[];
   canOverride: boolean;
   communityName: string;
@@ -146,6 +149,7 @@ export function GuardDesk({
 
   const closed = summary !== null;
   const inside = useLive<InsideEntry[]>(closed ? null : `${base}/movements/inside`, initialInside);
+  const pastCurfew = inside.data.filter((entry) => entry.pastCurfew);
   const list = useLive<MovementList>(closed ? null : `${base}/movements?limit=${LATEST_SHOWN}`, initialList);
   const consultations = useLive<ConsultationRequest[]>(closed ? null : `${base}/consultation-requests`, initialConsultations);
   // Los eventos cambian poco: alcanza con mirar cada medio minuto quién va llegando.
@@ -442,6 +446,10 @@ export function GuardDesk({
           <dt>Excedidas</dt>
           <dd>{inside.data.filter((entry) => entry.overdue).length}</dd>
         </div>
+        <div className={pastCurfew.length > 0 ? 'alerta' : undefined}>
+          <dt>Toque de queda</dt>
+          <dd>{pastCurfew.length}</dd>
+        </div>
         <div>
           <dt>Esperados hoy</dt>
           <dd>{expected.data.filter((a) => !a.inside).length}</dd>
@@ -499,6 +507,7 @@ export function GuardDesk({
               communityName={communityName}
               draft={draft}
               canOverride={canOverride}
+              curfew={curfew}
               onDone={backToSearch}
               onCancel={() => {
                 setDraft(null);
@@ -678,12 +687,20 @@ export function GuardDesk({
                 </span>
               </p>
             )}
+            {pastCurfew.length > 0 && (
+              <p className="aviso error" role="alert">
+                {pastCurfew.length === 1
+                  ? `${pastCurfew[0].fullName} pasó el toque de queda y sigue adentro.`
+                  : `${pastCurfew.length} personas pasaron el toque de queda y siguen adentro.`}{' '}
+                Avisale a la UF o registrá la salida.
+              </p>
+            )}
             {inside.data.length === 0 ? (
               <p className="apagado">No hay visitas adentro.</p>
             ) : (
               <ul className="adentro">
                 {inside.data.map((entry) => (
-                  <li key={entry.entryId} className={entry.overdue ? 'excedido' : undefined}>
+                  <li key={entry.entryId} className={entry.overdue || entry.pastCurfew ? 'excedido' : undefined}>
                     <div>
                       <strong>{entry.fullName}</strong>
                       <span className="apagado">
@@ -694,6 +711,15 @@ export function GuardDesk({
                           Lleva {formatMinutes(entry.minutesInside)}; el máximo es {formatMinutes(entry.maxStayMinutes)}
                         </span>
                       )}
+                      {entry.curfewAt &&
+                        (entry.pastCurfew ? (
+                          <span className="etiqueta roja">
+                            Pasó el toque de queda de las {formatTime(entry.curfewAt)}
+                            {entry.minutesPastCurfew ? ` hace ${formatMinutes(entry.minutesPastCurfew)}` : ''}
+                          </span>
+                        ) : (
+                          <span className="apagado">Toque de queda {formatTime(entry.curfewAt)}</span>
+                        ))}
                       {entry.plate ? (
                         <span>
                           <span className="patente">{entry.plate}</span>

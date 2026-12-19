@@ -14,6 +14,7 @@ import { AccessService } from '../authz/access.service';
 import { blankAsNull, documentNumber, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database } from '../db/database';
+import { curfewRulesOf } from '../platform/access-rules';
 import {
   RESIDENT_KINDS,
   TODAY,
@@ -53,6 +54,16 @@ export class GuardDashboardController {
     private readonly db: Database,
     private readonly access: AccessService,
   ) {}
+
+  /** Desde qué hora no puede seguir adentro cada tipo de visita, para avisar antes de registrar. */
+  @Get('curfew')
+  async curfew(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'movements.register', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<{ settings: unknown }>('select settings from communities where id = $1', [communityId]);
+      return curfewRulesOf(rows[0]?.settings);
+    });
+  }
 
   /**
    * Quién puede autorizar una visita: residentes vigentes de una UF activa, buscados por nombre, por

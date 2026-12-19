@@ -16,6 +16,8 @@ import {
 import { useNow } from '@/lib/live';
 import type {
   ConsultationRequest,
+  CurfewCategory,
+  CurfewRules,
   GuardLot,
   LinkKind,
   LookupAuthorization,
@@ -71,6 +73,7 @@ export function EntryForm({
   onDone,
   onCancel,
   onUseAuthorization,
+  curfew,
 }: {
   communityId: string;
   communityName: string;
@@ -80,6 +83,8 @@ export function EntryForm({
   onCancel: () => void;
   /** Pasa a la ficha de una invitación de la UF, con lo que el guardia ya había cargado. */
   onUseAuthorization: (authorization: LookupAuthorization, typed: TypedVisit) => void;
+  /** Hora del toque de queda de cada tipo de visita, según las reglas del barrio. */
+  curfew: CurfewRules;
 }) {
   const id = useId();
   const base = `/communities/${communityId}`;
@@ -211,6 +216,16 @@ export function EntryForm({
   const showPhones = !approved && !rejectedByPortal && (waiting ? timeToCall : !hasPortal || byPhone);
   // Mientras carga el aviso del vecino, el guardia termina eso primero: después entra con la invitación.
   const canRegister = !phoneNotice && (direct || approved || showPhones);
+  // Con qué tipo va a entrar, para avisar el toque de queda que le toca. Quien manda es la API.
+  const enteringAs: string | null = authorization
+    ? authorization.category
+    : goesToOwnLot
+      ? (lot?.kind ?? null)
+      : category;
+  const curfewTime =
+    enteringAs === null || ['owner', 'cohabitant', 'tenant'].includes(enteringAs)
+      ? null
+      : (person?.curfewTime ?? curfew[enteringAs as CurfewCategory] ?? null);
   /** La consulta terminó sin servir para un ingreso: se explica y se vuelve a elegir cómo consultar. */
   const endedNote =
     !request || locked
@@ -815,6 +830,12 @@ export function EntryForm({
           </div>
         )}
 
+        {canRegister && curfewTime && (
+          <p className="aviso nota">
+            <strong>Toque de queda: {curfewTime}.</strong> Desde esa hora no puede seguir adentro; si no salió, el
+            puesto lo marca en rojo.
+          </p>
+        )}
         <div className="acciones">
           {canRegister && (
             <button type="submit" className="boton dorado grande" disabled={pending || !lot} autoFocus={direct}>

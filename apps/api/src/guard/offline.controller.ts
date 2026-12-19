@@ -14,7 +14,7 @@ import { blankAsNull, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { GUARD_EVENT_WINDOW, GUARD_GUEST_SELECT, usableEventGuest } from '../events/event-data';
-import { stayLimit } from '../platform/access-rules';
+import { curfewAt, stayLimit } from '../platform/access-rules';
 import { GUARD_WORKER_SELECT, usableWorker } from '../works/work-data';
 import { GUARD_BLOCK_COLUMNS, activeBlockFor, blockIsActive } from './block-list';
 import {
@@ -387,14 +387,16 @@ export class OfflineController {
     }
 
     const maxStay = await stayLimit(tx, communityId, category);
+    // El toque de queda se cuenta desde la hora en que entró, no desde que se subió.
+    const curfew = await curfewAt(tx, communityId, category, who.personId, r.occurredAt);
     const { rows } = await tx.query<{ id: string }>(
       `with fresh as (select gen_random_uuid() as id)
        insert into movements (id, origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,
                               method, category, person_id, full_name, document_number, lot_id, plate, companions, notes,
                               basis, consultation_id, max_stay_minutes, authorization_id, review_flags, work_worker_id,
-                              event_guest_id, offline_client_id)
+                              event_guest_id, offline_client_id, curfew_at)
        select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
-              $21, $22
+              $21, $22, $23
          from fresh
        returning id`,
       [
@@ -420,6 +422,7 @@ export class OfflineController {
         ids.workerId,
         ids.eventGuestId,
         r.clientId,
+        curfew,
       ],
     );
     const id = rows[0].id;

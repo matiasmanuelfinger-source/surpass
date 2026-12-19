@@ -282,6 +282,7 @@ describe('puesto de guardia', () => {
           personId: ana,
           fullName: 'Ana Gómez',
           documentNumber: anaDni,
+          curfewTime: null,
           links: [{ lotId: lot10, lotCode: '10', kind: 'owner', current: true, resident: true }],
           inside: null,
         },
@@ -434,6 +435,7 @@ describe('puesto de guardia', () => {
         vehicle: null,
         overrideReason: null,
         maxStayMinutes: null,
+        curfewAt: null,
         entryId: null,
         guardName: 'Usuario de Prueba',
         guardPostName: 'Puesto 1',
@@ -897,6 +899,9 @@ describe('puesto de guardia', () => {
         minutesInside: 0,
         maxStayMinutes: null,
         overdue: false,
+        curfewAt: null,
+        pastCurfew: false,
+        minutesPastCurfew: null,
         hasPhoto: false,
       });
       expect(now.map((i) => i.entryId)).not.toContain(resident.body.id);

@@ -37,7 +37,7 @@ import {
   vehicleField,
 } from './guard-data';
 import { ApprovedRequest, usableApproval } from '../consultations/consultation-data';
-import { stayLimit } from '../platform/access-rules';
+import { curfewAt, stayLimit } from '../platform/access-rules';
 import { parsePhoto } from './photo';
 import { usableEventGuest } from '../events/event-data';
 import { usableWorker } from '../works/work-data';
@@ -254,13 +254,15 @@ export class MovementsController {
       }
 
       const maxStay = await stayLimit(tx, communityId, category);
+      const curfew = await curfewAt(tx, communityId, category, who.personId);
       const { rows } = await tx.query<{ id: string }>(
         `with fresh as (select gen_random_uuid() as id)
          insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
                                 category, person_id, full_name, document_number, lot_id, plate, companions, notes,
                                 basis, consultation_id, override_reason, max_stay_minutes, authorization_id,
-                                review_flags, work_worker_id, event_guest_id, vehicle)
-         select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
+                                review_flags, work_worker_id, event_guest_id, vehicle, curfew_at)
+         select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
+                $23
            from fresh
          returning id`,
         [
@@ -286,6 +288,7 @@ export class MovementsController {
           worker?.id ?? null,
           eventGuest?.id ?? null,
           input.vehicle ?? null,
+          curfew,
         ],
       );
       const id = rows[0].id;
@@ -416,7 +419,10 @@ export class MovementsController {
   async inside(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assertAny(user, VIEW, communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query(`${INSIDE_SELECT} order by overdue desc, m.occurred_at, m.id`);
+      // Primero quien pasó el toque de queda o su permanencia máxima.
+      const { rows } = await tx.query(
+        `${INSIDE_SELECT} order by (coalesce(now() >= m.curfew_at, false) or coalesce(now() > m.occurred_at + make_interval(mins => m.max_stay_minutes), false)) desc, m.occurred_at, m.id`,
+      );
       return rows;
     });
   }
@@ -541,12 +547,12 @@ export class MovementsController {
                                   method, category, person_id, full_name, document_number, lot_id, plate, companions,
                                   notes, basis, consultation_id, override_reason, max_stay_minutes, entry_origin_id,
                                   authorization_id, review_flags, work_worker_id, event_guest_id,
-                                  corrects_movement_id, correction_reason, corrected_by_user_id, voided, vehicle)
+                                  corrects_movement_id, correction_reason, corrected_by_user_id, voided, vehicle, curfew_at)
            select origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,
                   method, category, person_id, $2, $3, lot_id, $4, $5,
                   $6, basis, consultation_id, override_reason, max_stay_minutes, entry_origin_id,
                   authorization_id, review_flags, work_worker_id, event_guest_id,
-                  id, $7, $8, $9, case when $4::text is null then null else vehicle end
+                  id, $7, $8, $9, case when $4::text is null then null else vehicle end, curfew_at
              from movements where id = $1
            returning id`,
           [

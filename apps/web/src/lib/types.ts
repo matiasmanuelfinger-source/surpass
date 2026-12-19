@@ -55,6 +55,8 @@ export interface Resident {
   validUntil: string | null;
   email: string | null;
   phone: string | null;
+  /** Hora propia de toque de queda (HH:MM), si tiene. */
+  curfewTime: string | null;
   /** Si el vínculo rige hoy: sus fechas, las de su titular y, del lado del propietario, que la UF no esté alquilada. */
   current: boolean;
   /** Titular que lo sumó a su grupo familiar desde el portal. */
@@ -87,6 +89,8 @@ export interface Person {
   birthDate: string | null;
   phone: string | null;
   email: string | null;
+  /** Hora propia de toque de queda (HH:MM), si tiene. */
+  curfewTime: string | null;
   lots: { lotId: string; code: string; kind: LinkKind }[];
 }
 
@@ -184,6 +188,7 @@ export interface Movement {
   recordedOffline: boolean;
   overrideReason: string | null;
   maxStayMinutes: number | null;
+  curfewAt: string | null;
   entryId: string | null;
   guardName: string;
   guardPostName: string;
@@ -224,6 +229,10 @@ export interface InsideEntry {
   minutesInside: number;
   maxStayMinutes: number | null;
   overdue: boolean;
+  /** Toque de queda fijado al entrar, si tiene; `pastCurfew` dice si ya empezó. */
+  curfewAt: string | null;
+  pastCurfew: boolean;
+  minutesPastCurfew: number | null;
   hasPhoto: boolean;
 }
 
@@ -231,6 +240,8 @@ export interface LookupPerson {
   personId: string;
   fullName: string;
   documentNumber: string | null;
+  /** Hora propia de toque de queda, si la administración le puso una. */
+  curfewTime: string | null;
   /** `current`: el vínculo rige hoy. `resident`: además le permite entrar y salir como residente. */
   links: { lotId: string; lotCode: string; kind: LinkKind; current: boolean; resident: boolean }[];
   inside: { entryId: string; since: string; lotCode: string } | null;
@@ -785,7 +796,12 @@ export interface AccessRulesView {
   rules: AccessRules;
   factory: AccessRules;
   limits: Record<AccessRuleKey, { min: number; max: number }>;
+  curfew: CurfewRules;
 }
+
+/** Tipos de visita que pueden tener toque de queda, con la hora desde la que no pueden seguir adentro. */
+export type CurfewCategory = 'visit' | 'delivery' | 'service' | 'provider' | 'employee';
+export type CurfewRules = Record<CurfewCategory, string | null>;
 
 // ---- Equipos del acceso ----
 

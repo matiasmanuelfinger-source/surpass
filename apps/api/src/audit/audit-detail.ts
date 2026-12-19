@@ -145,6 +145,7 @@ const FIELD_LABEL: Record<string, string> = {
   birthDate: 'Fecha de nacimiento',
   phone: 'Teléfono',
   email: 'Correo',
+  curfewTime: 'Toque de queda propio',
   model: 'Modelo',
   color: 'Color',
   species: 'Especie',
@@ -167,6 +168,11 @@ const RULE_LABEL: Record<string, string> = {
   maxInvitationDays: 'Largo máximo de una invitación por varios días (días)',
   deliveryStayMinutes: 'Permanencia máxima de un delivery (minutos)',
   serviceStayMinutes: 'Permanencia máxima de un servicio (minutos)',
+  curfewVisit: 'Toque de queda de las visitas',
+  curfewDelivery: 'Toque de queda de los delivery',
+  curfewService: 'Toque de queda de los servicios',
+  curfewProvider: 'Toque de queda de los proveedores',
+  curfewEmployee: 'Toque de queda de los empleados de las UF',
 };
 const RULE_ORDER = Object.keys(RULE_LABEL);
 

@@ -236,6 +236,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   por teléfono, la guardia de turno carga una invitación de un día a su nombre (`channel =
   'guard_phone'`, `guard/phone-invitations`); los esperados del día salen de `guard/expected`.
   Los tipos que elige la guardia viven en `VISITOR_CATEGORIES` (`guard-data.ts`).
+- Toque de queda: hora por tipo de visita en `communities.settings.curfew` (vía
+  `src/platform/access-rules.ts`, de fábrica ninguna) y hora propia de una persona del padrón
+  (`persons.curfew_time`), que manda. Nunca para residentes. Empieza entre 12:00 y 05:00 y corre
+  hasta las 6 (`curfew_start` en la base). Queda fija al entrar en `movements.curfew_at` (online, sin
+  conexión y equipos); "Adentro ahora" calcula si ya pasó con el reloj de la base.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
@@ -309,6 +314,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   gasto total, sin intereses por mora, sin aviso al vecino al liquidar y sin que el vecino informe
   un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
+- Toque de queda: todavía no sale en Reportes ni en la planilla, no suena en el puesto y no hay
+  hora por UF ni para un visitante frecuente (falta la ficha de terceros frecuentes).
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
   se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
   se hizo.

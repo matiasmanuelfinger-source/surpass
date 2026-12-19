@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { Tx } from '../db/database';
 
 /**
@@ -65,4 +66,70 @@ export async function stayLimit(tx: Tx, communityId: string, category: string): 
   if (category !== 'delivery' && category !== 'service') return null;
   const rules = await readAccessRules(tx, communityId);
   return category === 'delivery' ? rules.deliveryStayMinutes : rules.serviceStayMinutes;
+}
+
+/**
+ * Toque de queda: desde qué hora no puede seguir adentro cada tipo de visita. Sin hora, ese tipo
+ * no tiene. De fábrica ninguno tiene. Vive en `communities.settings.curfew`.
+ */
+export const CURFEW_CATEGORIES = ['visit', 'delivery', 'service', 'provider', 'employee'] as const;
+export type CurfewCategory = (typeof CURFEW_CATEGORIES)[number];
+export type CurfewRules = Record<CurfewCategory, string | null>;
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** El toque de queda empieza entre las 12:00 y las 05:00: corre hasta las 6 de la mañana. */
+export const isCurfewStart = (value: string): boolean => TIME.test(value) && (value >= '12:00' || value <= '05:00');
+export const CURFEW_TIME_MESSAGE = 'Escribí la hora como 20:00';
+export const CURFEW_WINDOW_MESSAGE = 'El toque de queda empieza entre las 12:00 y las 05:00';
+
+/** Una hora de toque de queda, o nada (vacía o nula) para no tener. */
+export const curfewTime = z.preprocess(
+  (value) => (value === '' ? null : value),
+  z
+    .string()
+    .trim()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: CURFEW_TIME_MESSAGE, abort: true })
+    .refine(isCurfewStart, CURFEW_WINDOW_MESSAGE)
+    .nullable(),
+);
+
+/** Lo que falta o está mal cargado vale "sin toque de queda". */
+export function curfewRulesOf(settings: unknown): CurfewRules {
+  const stored = asObject(asObject(settings).curfew);
+  return Object.fromEntries(
+    CURFEW_CATEGORIES.map((category) => {
+      const value = stored[category];
+      return [category, typeof value === 'string' && isCurfewStart(value) ? value : null];
+    }),
+  ) as CurfewRules;
+}
+
+export function withCurfewRules(settings: unknown, curfew: CurfewRules): Settings {
+  return { ...asObject(settings), curfew };
+}
+
+/**
+ * Cuándo empieza el toque de queda de quien entra: la hora propia de la persona del padrón y, si
+ * no tiene, la de su tipo de visita. Un residente no tiene. `enteredAt` nulo es "ahora".
+ */
+export async function curfewAt(
+  tx: Tx,
+  communityId: string,
+  category: string,
+  personId: string | null,
+  enteredAt: string | null = null,
+): Promise<Date | null> {
+  if (category === 'resident') return null;
+  const { rows } = await tx.query<{ settings: unknown; own: string | null }>(
+    `select settings, (select to_char(curfew_time, 'HH24:MI') from persons where id = $2) as own
+       from communities where id = $1`,
+    [communityId, personId],
+  );
+  const start = rows[0]?.own ?? curfewRulesOf(rows[0]?.settings)[category as CurfewCategory] ?? null;
+  if (!start) return null;
+  const at = await tx.query<{ at: Date }>('select curfew_start(coalesce($1::timestamptz, now()), $2::time) as at', [
+    enteredAt,
+    start,
+  ]);
+  return at.rows[0].at;
 }

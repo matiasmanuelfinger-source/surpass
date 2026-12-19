@@ -18,6 +18,7 @@ import { AccessService } from '../authz/access.service';
 import { blankAsNull, documentNumber, optionalText, plate } from '../common/fields';
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
+import { curfewTime } from '../platform/access-rules';
 import { PERSON_COLUMNS, PersonRow, READ, WRITE, isoDate, requireLot, toPerson } from './registry.controller';
 
 // En una corrección cada campo es opcional: se cambia solo lo que llega. Un dato que llega vacío
@@ -29,9 +30,17 @@ const personPatch = z
     birthDate: blankAsNull(isoDate),
     phone: optionalText(40),
     email: blankAsNull(z.string().trim().email().max(254)),
+    curfewTime: curfewTime.optional(),
   })
   .strict();
-const PERSON_FIELDS = { fullName: 'full_name', documentNumber: 'document_number', birthDate: 'birth_date', phone: 'phone', email: 'email' };
+const PERSON_FIELDS = {
+  fullName: 'full_name',
+  documentNumber: 'document_number',
+  birthDate: 'birth_date',
+  phone: 'phone',
+  email: 'email',
+  curfewTime: 'curfew_time',
+};
 
 const linkPatch = z.object({ validFrom: blankAsNull(isoDate), validUntil: blankAsNull(isoDate) }).strict();
 const LINK_FIELDS = { validFrom: 'valid_from', validUntil: 'valid_until' };

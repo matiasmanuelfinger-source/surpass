@@ -231,6 +231,15 @@ alcanza para cruzar datos entre barrios.
   teléfono (`guard/authorizers`). El vecino la ve en el portal y la
   puede anular. Se audita como `authorization.phone_create`.
 - Carriles y faciales: cada equipo del puesto con lo último que leyó y su botón para abrir.
+- Toque de queda: en Reglas de acceso, la hora desde la que no puede seguir adentro cada tipo
+  (visitas, delivery, servicios, proveedores y personal de obra, empleados de las UF); de fábrica
+  ninguno tiene. La administración le pone una hora propia a un empleado o proveedor del padrón
+  (`persons.curfew_time`), que manda sobre la de su tipo. Un residente nunca tiene. Empieza entre
+  las 12:00 y las 05:00 y corre hasta las 6 de la mañana: lo que entra de madrugada cuenta para la
+  noche anterior (`curfew_start` en la base). La hora queda fija al entrar (`movements.curfew_at`,
+  también sin conexión y desde los equipos); quien la pasó va primero en "Adentro ahora", en rojo,
+  con aviso arriba y su contador. La ficha de ingreso la muestra antes de registrar
+  (`guard/curfew`). Migración 033.
 
 ## Reglas de la consulta a la UF
 
