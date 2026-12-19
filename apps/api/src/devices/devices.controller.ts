@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
+import { plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { requireOpenShift } from '../guard/guard-data';
@@ -27,12 +28,12 @@ const deviceSchema = z.object({
 });
 const simulateSchema = z.object({ value: z.string().trim().min(1).max(64) });
 const openSchema = z.object({ reason: z.string().trim().min(1).max(200) });
-const tagSchema = z.object({
-  tagNumber: z
-    .string()
-    .transform((v) => v.replace(/[\s.:-]/g, '').toUpperCase())
-    .refine((v) => /^[0-9A-F]{4,32}$/.test(v), 'TAG inválido: van números y letras de la A a la F'),
-});
+const tagNumber = z
+  .string()
+  .transform((v) => v.replace(/[\s.:-]/g, '').toUpperCase())
+  .refine((v) => /^[0-9A-F]{4,32}$/.test(v), 'TAG inválido: van números y letras de la A a la F');
+const tagSchema = z.object({ tagNumber });
+const tagByPlateSchema = z.object({ tagNumber, plate });
 
 /** Equipo tal como lo ve la administración. Nunca lleva la clave ni su huella. */
 const DEVICE_SELECT = `
@@ -238,27 +239,48 @@ export class DevicesController {
     return this.db.withCommunity(communityId, async (tx) => {
       const vehicle = await tx.query('select 1 from vehicles where id = $1', [vehicleId]);
       if (!vehicle.rows[0]) throw new NotFoundException('El vehículo no existe en este barrio');
-      await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`tag:${communityId}:${tagNumber}`]);
-      const taken = await tx.query<{ plate: string }>(
-        `select v.plate from vehicle_tags t join vehicles v on v.id = t.vehicle_id
-          where t.tag_number = $1 and t.removed_at is null`,
-        [tagNumber],
-      );
-      if (taken.rows[0]) throw new ConflictException(`Ese TAG ya está asignado a la patente ${taken.rows[0].plate}.`);
-      const { rows } = await tx.query<{ id: string }>(
-        'insert into vehicle_tags (community_id, vehicle_id, tag_number, created_by) values ($1, $2, $3, $4) returning id',
-        [communityId, vehicleId, tagNumber, user.id],
-      );
-      await writeAudit(tx, {
-        actorUserId: user.id,
-        communityId,
-        action: 'vehicle_tag.add',
-        entity: 'vehicle_tag',
-        entityId: rows[0].id,
-        detail: { vehicleId, tagNumber },
-      });
-      return (await tx.query(`${TAG_SELECT} where t.id = $1`, [rows[0].id])).rows[0];
+      return this.assignTag(tx, user, communityId, vehicleId, tagNumber);
     });
+  }
+
+  /** Lo mismo, buscando el vehículo por su patente: así se asigna desde la pantalla de equipos. */
+  @Post('vehicle-tags')
+  async addTagByPlate(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'devices.manage', communityId);
+    const { tagNumber, plate } = parseBody(tagByPlateSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      // La patente es única en el barrio.
+      const { rows } = await tx.query<{ id: string }>('select id from vehicles where plate = $1', [plate]);
+      if (rows.length === 0) throw new NotFoundException(`Ninguna UF tiene un vehículo con la patente ${plate}.`);
+      return this.assignTag(tx, user, communityId, rows[0].id, tagNumber);
+    });
+  }
+
+  private async assignTag(tx: Tx, user: AuthUser, communityId: string, vehicleId: string, tagNumber: string) {
+    await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [`tag:${communityId}:${tagNumber}`]);
+    const taken = await tx.query<{ plate: string }>(
+      `select v.plate from vehicle_tags t join vehicles v on v.id = t.vehicle_id
+        where t.tag_number = $1 and t.removed_at is null`,
+      [tagNumber],
+    );
+    if (taken.rows[0]) throw new ConflictException(`Ese TAG ya está asignado a la patente ${taken.rows[0].plate}.`);
+    const { rows } = await tx.query<{ id: string }>(
+      'insert into vehicle_tags (community_id, vehicle_id, tag_number, created_by) values ($1, $2, $3, $4) returning id',
+      [communityId, vehicleId, tagNumber, user.id],
+    );
+    await writeAudit(tx, {
+      actorUserId: user.id,
+      communityId,
+      action: 'vehicle_tag.add',
+      entity: 'vehicle_tag',
+      entityId: rows[0].id,
+      detail: { vehicleId, tagNumber },
+    });
+    return (await tx.query(`${TAG_SELECT} where t.id = $1`, [rows[0].id])).rows[0];
   }
 
   @Post('vehicle-tags/:tagId/remove')

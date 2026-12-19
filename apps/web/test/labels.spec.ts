@@ -5,6 +5,9 @@ import {
   approvedByText,
   argentinaLocalToIso,
   basisText,
+  READ_DECISION_LABEL,
+  DEVICE_KIND_LABEL,
+  DEVICE_BRAND_LABEL,
   REVIEW_FLAG_LABEL,
   can,
   detailPairs,
@@ -278,5 +281,24 @@ describe('lo que se marca para que revise el supervisor', () => {
   test('lo registrado sin conexión dice por qué se marcó', () => {
     expect(REVIEW_FLAG_LABEL.offline_unverified).toBe('se registró sin conexión y no se pudo verificar');
     expect(REVIEW_FLAG_LABEL.offline_blocked).toBe('se registró sin conexión y tenía prohibido el ingreso');
+  });
+});
+
+describe('equipos del acceso', () => {
+  test('la pantalla de equipos la ve quien los administra', () => {
+    expect(can.manageDevices(['devices.manage'])).toBe(true);
+    expect(can.manageDevices(['movements.register'])).toBe(false);
+  });
+
+  test('qué decidió SurPass con cada lectura, dicho para el guardia', () => {
+    expect(READ_DECISION_LABEL).toEqual({
+      opened: 'Abrió',
+      guard: 'Decidí vos',
+      refused: 'Bloqueado',
+      no_shift: 'Sin guardia',
+      repeat: 'Repetida',
+    });
+    expect(DEVICE_KIND_LABEL.plate_camera).toBe('Cámara de patentes');
+    expect(DEVICE_BRAND_LABEL.hikvision).toBe('Hikvision');
   });
 });

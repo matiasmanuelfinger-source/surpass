@@ -34,12 +34,13 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido |
 | Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó |
 | Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
+| Equipos del acceso | La administración da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision) y asigna los TAG a los vehículos del padrón. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-La fase 2 empezó con la lista de bloqueo, el botón de emergencias, las obras con su personal, los
-eventos con lista de invitados y el puesto sin internet; siguen los equipos (barreras, patentes,
-facial y TAG).
+La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su personal, los
+eventos con lista de invitados, el puesto sin internet y los equipos del acceso (barreras,
+patentes, facial y TAG), por ahora con equipos simulados.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -374,6 +375,36 @@ alcanza para cruzar datos entre barrios.
   abierta. Lo anotado sí sobrevive a cerrar el navegador.
 - Migración 018. En movimientos se ve la etiqueta "Sin conexión" (`recordedOffline`).
 
+## Reglas de los equipos del acceso
+
+- Un equipo (`devices`) es una cámara de patentes, un terminal facial o un lector de TAG de
+  ZKTeco, Dahua o Hikvision, en un puesto y en un sentido (entrada o salida). Lo da de alta quien
+  tiene `devices.manage` (super admin, administración de la organización y del barrio). No se
+  borra: se da de baja (`retired_at`) y se reactiva; dado de baja no recibe lecturas.
+- Cada equipo tiene una clave (`sp.<barrio>.<equipo>.<secreto>`) que se muestra una sola vez; la
+  base guarda solo su huella SHA-256. Generar una nueva invalida la anterior. Con esa clave, el
+  agente del barrio manda lo que leyó (`POST device-agent/reads`, encabezado `x-device-key`) y
+  recoge las órdenes de abrir (`GET device-agent/commands`, que las marca entregadas). Son rutas
+  sin sesión de usuario: sin una clave vigente de un equipo en servicio responden 401.
+- La API decide con cada lectura (`processRead` en `src/devices/device-reads.ts`) y la guarda en
+  `device_reads`, de solo agregado, con la decisión: `opened` (abrió y registró el movimiento),
+  `guard` (lo decide el guardia), `refused` (bloqueado, y el intento se audita como `block.hit`),
+  `no_shift` (no hay guardia de turno en el puesto: la barrera no se abre sola) o `repeat` (la
+  misma lectura abrió hace menos de 60 segundos).
+- Al entrar abre para: un residente vigente de la UF por su patente, su TAG o su documento (el
+  facial reconoce a la persona por su DNI); una invitación vigente con esa patente
+  (`usableAuthorization`); y personal de obra en regla, por documento (`usableWorker`). Al salir,
+  registra la salida de quien está adentro con esa patente o documento, o de un residente. El
+  movimiento queda con el método `plate`, `face` o `tag` y a nombre del guardia de turno; la
+  auditoría (`movement.entry`) lleva el equipo y no un usuario.
+- Los TAG (`vehicle_tags`) se asignan a un vehículo del padrón; un número activo vale para un solo
+  vehículo del barrio. Se quitan (`removed_at`), no se borran.
+- El puesto ve las lecturas de sus equipos de las últimas 12 horas (cada 3 segundos) y abre a mano
+  solo los equipos de su puesto, siempre con un motivo, que se audita (`device.open`).
+- El simulador del panel (`POST devices/:id/simulate`) pasa por las mismas reglas que una lectura
+  real y queda marcado como simulado.
+- Migración 019.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -410,4 +441,8 @@ alcanza para cruzar datos entre barrios.
 | `event_guest` | Invitado de la lista de un evento; entra sin consulta mientras el evento está abierto |
 | `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |
 | `offline package` | Datos que el puesto guarda en la computadora para trabajar sin conexión |
+| `device` | Equipo del acceso: cámara de patentes, terminal facial o lector de TAG de un puesto |
+| `device_read` | Lo que leyó un equipo y qué decidió SurPass con eso |
+| `device_command` | Orden de abrir que espera el agente del barrio para mandarla al equipo |
+| `vehicle_tag` | TAG pegado en un vehículo del padrón |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |

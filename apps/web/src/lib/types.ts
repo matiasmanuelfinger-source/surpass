@@ -662,3 +662,61 @@ export interface AccessRulesView {
   factory: AccessRules;
   limits: Record<AccessRuleKey, { min: number; max: number }>;
 }
+
+// ---- Equipos del acceso ----
+
+export type DeviceBrand = 'zkteco' | 'dahua' | 'hikvision';
+export type DeviceKind = 'plate_camera' | 'face_terminal' | 'tag_reader';
+export type ReadDecision = 'opened' | 'guard' | 'refused' | 'no_shift' | 'repeat';
+
+/** Equipo de un puesto, como lo ve la administración. La clave llega una sola vez, al darla. */
+export interface Device {
+  id: string;
+  name: string;
+  brand: DeviceBrand;
+  kind: DeviceKind;
+  direction: 'entry' | 'exit';
+  guardPostId: string;
+  guardPostName: string;
+  gateName: string;
+  createdAt: string;
+  retiredAt: string | null;
+  lastRead: { value: string; decision: ReadDecision; readAt: string } | null;
+  key?: string;
+}
+
+/** Lo que leyó un equipo y lo que decidió SurPass. */
+export interface DeviceRead {
+  id: string;
+  value: string;
+  decision: ReadDecision;
+  reason: string;
+  fullName: string | null;
+  lotCode: string | null;
+  readAt: string;
+  movementId: string | null;
+  simulated: boolean;
+  deviceId: string;
+  deviceName: string;
+  kind: DeviceKind;
+  direction: 'entry' | 'exit';
+}
+
+export interface ReadResult {
+  readId: string;
+  decision: ReadDecision;
+  reason: string;
+  fullName: string | null;
+  lotCode: string | null;
+  movementId: string | null;
+}
+
+export interface VehicleTag {
+  id: string;
+  tagNumber: string;
+  vehicleId: string;
+  plate: string;
+  fullName: string | null;
+  lotCode: string | null;
+  createdAt: string;
+}

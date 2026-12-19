@@ -2,6 +2,9 @@ import type {
   AnnouncementState,
   AuthorizationCategory,
   AuthorizationState,
+  DeviceBrand,
+  DeviceKind,
+  ReadDecision,
   EmergencyKind,
   EmergencyOutcome,
   EventGuestState,
@@ -281,6 +284,8 @@ export const can = {
   manageBlocks: (actions: string[]) => actions.includes('blocklist.manage'),
   /** Cargar obras de las UF y su personal. */
   manageWorks: (actions: string[]) => actions.includes('works.manage'),
+  /** Dar de alta equipos del acceso, asignar TAG y simular lecturas. */
+  manageDevices: (actions: string[]) => actions.includes('devices.manage'),
   /** Avisar una emergencia desde el portal. */
   raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
   /** Ver, tomar y cerrar emergencias desde el puesto. */
@@ -320,3 +325,41 @@ export function homeSection(
   if (can.configure(actions)) return 'accesos';
   return null;
 }
+
+export const DEVICE_BRAND_LABEL: Record<DeviceBrand, string> = {
+  zkteco: 'ZKTeco',
+  dahua: 'Dahua',
+  hikvision: 'Hikvision',
+};
+
+export const DEVICE_KIND_LABEL: Record<DeviceKind, string> = {
+  plate_camera: 'Cámara de patentes',
+  face_terminal: 'Terminal facial',
+  tag_reader: 'Lector de TAG',
+};
+
+/** Qué lee cada equipo, para pedirlo en el simulador. */
+export const DEVICE_VALUE_LABEL: Record<DeviceKind, string> = {
+  plate_camera: 'Patente',
+  face_terminal: 'DNI de la persona reconocida',
+  tag_reader: 'Número del TAG',
+};
+
+export const DIRECTION_LABEL: Record<'entry' | 'exit', string> = { entry: 'Entrada', exit: 'Salida' };
+
+export const READ_DECISION_LABEL: Record<ReadDecision, string> = {
+  opened: 'Abrió',
+  guard: 'Decidí vos',
+  refused: 'Bloqueado',
+  no_shift: 'Sin guardia',
+  repeat: 'Repetida',
+};
+
+/** Color de la etiqueta de cada decisión. */
+export const READ_DECISION_TAG: Record<ReadDecision, string> = {
+  opened: 'verde',
+  guard: 'dorada',
+  refused: 'roja',
+  no_shift: 'roja',
+  repeat: '',
+};

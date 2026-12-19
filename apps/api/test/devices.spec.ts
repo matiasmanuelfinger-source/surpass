@@ -415,6 +415,25 @@ describe('equipos del acceso', () => {
       }
     });
 
+    test('desde la pantalla de equipos el TAG se asigna por la patente', async () => {
+      const p = plate();
+      await car(olgaId, uf50, p);
+      const tag = `E201${String(Date.now()).slice(-8)}`;
+      const res = await api()
+        .post(`${base()}/vehicle-tags`)
+        .set(as('adminA'))
+        .send({ plate: p.toLowerCase(), tagNumber: tag });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ plate: p, tagNumber: tag, fullName: 'Olga Cincuenta' });
+      const none = await api()
+        .post(`${base()}/vehicle-tags`)
+        .set(as('adminA'))
+        .send({ plate: 'QQ000QQ', tagNumber: 'ABCD01' });
+      expect(none.status).toBe(404);
+      expect(none.body.message).toBe('Ninguna UF tiene un vehículo con la patente QQ000QQ.');
+      await api().post(`${base()}/vehicle-tags`).set(as('guardA')).send({ plate: p, tagNumber: 'ABCD03' }).expect(403);
+    });
+
     test('el terminal facial reconoce a la persona por su documento', async () => {
       const face = await device({ brand: 'zkteco', kind: 'face_terminal' });
       const result = await readOk(face.key, olgaDoc);

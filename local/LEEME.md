@@ -233,6 +233,23 @@ Con la cuenta de la administración.
    el puesto dice cuántos registros subió y cuáles quedaron marcados para revisar. En
    **Movimientos** se ven con la hora en que pasaron y la etiqueta **Sin conexión**.
 
+## Probar los equipos del acceso (con el simulador)
+
+1. Como administración, en **Accesos y puestos** tené un acceso con su puesto. En el padrón,
+   cargale una patente a un vehículo de una UF.
+2. Entrá a **Equipos** y tocá **Dar de alta el equipo** con una cámara de patentes en ese puesto.
+   Aparece la clave del equipo: es para el agente que se instala en el barrio. Tocá **Ya la
+   copié** (no se vuelve a mostrar).
+3. En la tarjeta del equipo escribí la patente y tocá **Simular lectura**. Sin un guardia de turno
+   dice **Sin guardia**: la barrera no se abre sola.
+4. Con un guardia, tomá el puesto. Volvé a simular la patente: dice **Abrió**, y en el puesto se
+   ve en **Equipos del puesto** y en **Últimos movimientos**. Simulá una patente que no figura: el
+   puesto la ve como **Decidí vos** con el botón **Buscar**.
+5. En el puesto tocá **Abrir** con el nombre del equipo, escribí el motivo y tocá **Abrir la
+   barrera**.
+6. Para los TAG: en **Equipos**, **Asignar un TAG** con la patente y el número. Dale de alta un
+   lector de TAG y simulá ese número.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

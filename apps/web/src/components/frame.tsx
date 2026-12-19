@@ -36,6 +36,7 @@ export function Frame({
         can.emergencyHistory(community.actions) && { href: `/b/${community.id}/emergencias`, label: 'Emergencias' },
         can.manageUsers(community.actions) && { href: `/b/${community.id}/usuarios`, label: 'Usuarios' },
         can.configure(community.actions) && { href: `/b/${community.id}/accesos`, label: 'Accesos y puestos' },
+        can.manageDevices(community.actions) && { href: `/b/${community.id}/equipos`, label: 'Equipos' },
         can.configure(community.actions) && { href: `/b/${community.id}/reglas`, label: 'Reglas de acceso' },
         can.audit(community.actions) && { href: `/b/${community.id}/auditoria`, label: 'Auditoría' },
       ].filter((link): link is { href: string; label: string } => Boolean(link))

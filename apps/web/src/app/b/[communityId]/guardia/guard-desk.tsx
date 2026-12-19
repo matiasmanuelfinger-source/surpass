@@ -23,6 +23,7 @@ import { useLive } from '@/lib/live';
 import { SyncReport, forgetOfflineData, useOfflinePost } from '@/lib/offline-client';
 import type {
   CommunityEvent,
+  Device,
   LookupEventGuest,
   LookupWorker,
   Emergency,
@@ -40,6 +41,7 @@ import type {
 import { LogbookItem } from '../novedades/logbook-view';
 import { EmergencyAlerts } from './emergency-alerts';
 import { EntryDraft, EntryForm } from './entry-form';
+import { DevicePanel } from './device-panel';
 import { OfflineDesk } from './offline-desk';
 import { LATEST_SHOWN } from './settings';
 
@@ -94,6 +96,7 @@ export function GuardDesk({
   initialHandover,
   initialEmergencies,
   initialEvents,
+  devices,
   canOverride,
   communityName,
 }: {
@@ -105,6 +108,7 @@ export function GuardDesk({
   initialHandover: Handover;
   initialEmergencies: Emergency[];
   initialEvents: CommunityEvent[];
+  devices: Device[];
   canOverride: boolean;
   communityName: string;
 }) {
@@ -171,8 +175,8 @@ export function GuardDesk({
     void consultations.refresh();
   };
 
-  function lookup() {
-    const text = query.trim();
+  function lookup(typed = query) {
+    const text = typed.trim();
     if (text === '') return;
     setNotice(null);
     void search.run(() =>
@@ -551,6 +555,17 @@ export function GuardDesk({
                 ))}
               </ul>
             </section>
+          )}
+          {devices.length > 0 && (
+            <DevicePanel
+              communityId={communityId}
+              devices={devices}
+              onSearch={(value) => {
+                setDraft(null);
+                setQuery(value);
+                lookup(value);
+              }}
+            />
           )}
           <section aria-labelledby="adentro-titulo">
             <h2 id="adentro-titulo">

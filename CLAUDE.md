@@ -65,7 +65,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   para responder, 30 min para usar una aprobación. El portal y el puesto se enteran preguntando
   cada 2 o 3 segundos (`useLive`), sin conexiones abiertas.
 - La página del invitado (`/i/<token>`) y `public/invitations` son las únicas rutas sin sesión
-  además del ingreso y la activación. Devuelven lo mínimo y nunca el documento completo.
+  además del ingreso, la activación y `device-agent/*` (que pide la clave de un equipo). Devuelven lo mínimo y nunca el documento completo.
 - El archivo `apps/web/e2e/panel.e2e.ts` corre primero (orden alfabético) porque empieza con la
   plataforma vacía. Un recorrido nuevo tiene que llamarse de modo que quede después.
 - SQL escrito a mano con `pg`, sin ORM, para tener control total sobre las políticas por fila.
@@ -142,6 +142,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   registra igual con `basis = 'offline'` y una revisión, nunca lo pierde. Reintentar no duplica
   (`offline_client_id`). Las reglas que se comparten con el puesto en línea viven en
   `src/guard/movement-rules.ts`.
+- Equipos del acceso: la API decide con cada lectura (`processRead` en `src/devices/device-reads.ts`)
+  y la guarda en `device_reads`, de solo agregado. La barrera se abre sola solo con un turno abierto
+  en el puesto del equipo, y el movimiento va a nombre de ese guardia. El facial reconoce por DNI.
+  Un agente del barrio traduce cada marca a `device-agent/*` con la clave del equipo (se ve una vez,
+  la base guarda su huella). Hoy el agente está simulado (`devices/:id/simulate`).
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -187,3 +192,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Puesto sin internet: la página no se vuelve a abrir sin conexión (haría falta un service worker,
   que pide HTTPS o `localhost`); el QR se reconoce sin verificar la firma; las reglas de horario se
   miran al subir, y un ingreso en regla puede quedar marcado para revisar.
+- Equipos: falta el agente real del barrio (mini PC) que traduce Hikvision ISAPI, Dahua ITC y
+  ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
+  guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere), y el
+  facial todavía no carga fotos en los terminales.
