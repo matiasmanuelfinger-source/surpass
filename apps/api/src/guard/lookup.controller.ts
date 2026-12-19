@@ -48,7 +48,8 @@ export class LookupController {
   /** Puestos que el guardia puede tomar, con quién está de turno en cada uno. */
   @Get('posts')
   async posts(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
-    await this.access.assert(user, 'movements.register', communityId);
+    // También los pide el rondín, para tomar turno.
+    await this.access.assertAny(user, ['movements.register', 'patrols.walk'], communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       const { rows } = await tx.query(
         `select p.id, p.name, g.name as "gateName",
@@ -126,7 +127,7 @@ export class LookupController {
 
       const lots = await tx.query(
         `select id as "lotId", code, block from lots
-          where $1 <> '' and search_text(code) like search_text($1) || '%'
+          where retired_at is null and $1 <> '' and search_text(code) like search_text($1) || '%'
           order by (search_text(code) = search_text($1)) desc, code limit 10`,
         [name],
       );

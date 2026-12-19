@@ -1,5 +1,9 @@
 import type {
+  DutySlot,
+  InfractionCategory,
+  InfractionStatus,
   ParcelState,
+  PatrolStatus,
   RequestCategory,
   RequestStatus,
   AnnouncementState,
@@ -18,6 +22,14 @@ import type {
   LotStatus,
   Movement,
   MovementCategory,
+  LedgerKind,
+  PaymentIntent,
+  BillTo,
+  BillingInvoice,
+  InvoiceStatus,
+  PaymentMethod,
+  PollKind,
+  PollResult,
   Role,
 } from './types';
 
@@ -176,21 +188,6 @@ export function basisText(
   return `Supervisor: ${movement.overrideReason}`;
 }
 
-/**
- * Detalle técnico de una entrada de auditoría, como pares "dato: valor". Lo anidado se lee con
- * puntos y lo que no tiene valor se omite.
- */
-export function detailPairs(detail: Record<string, unknown>, prefix = ''): string[] {
-  return Object.entries(detail).flatMap(([key, value]) => {
-    const name = `${prefix}${key}`;
-    if (value === null || value === undefined) return [];
-    if (Array.isArray(value)) return [`${name}: ${value.join(', ')}`];
-    if (typeof value === 'object') return detailPairs(value as Record<string, unknown>, `${name}.`);
-    if (typeof value === 'boolean') return [`${name}: ${value ? 'sí' : 'no'}`];
-    return [`${name}: ${String(value)}`];
-  });
-}
-
 /** 27123456 se lee 27.123.456. Lo que no es un número queda como está. */
 export function formatDocument(value: string | null): string {
   if (!value) return '';
@@ -294,6 +291,9 @@ export const can = {
   receiveParcels: (actions: string[]) => actions.includes('parcels.receive'),
   /** Los paquetes de sus UF, en el portal. */
   ownParcels: (actions: string[]) => actions.includes('parcels.view_own_lot'),
+  /** Ver en el portal las obras de su UF. */
+  ownWorks: (actions: string[]) => actions.includes('works.view_own_lot'),
+  allEvents: (actions: string[]) => actions.includes('events.view_all'),
   /** Dar de alta los espacios comunes y ver todas las reservas. */
   manageAmenities: (actions: string[]) => actions.includes('amenities.manage'),
   /** Reservar un espacio común desde el portal. */
@@ -303,6 +303,33 @@ export const can = {
   /** Escribir un pedido o reclamo por su UF desde el portal. */
   createRequests: (actions: string[]) => actions.includes('requests.create'),
   requests: (actions: string[]) => actions.includes('requests.manage') || actions.includes('requests.create'),
+  /** Armar los puntos de control y los recorridos. */
+  managePatrols: (actions: string[]) => actions.includes('patrols.manage'),
+  /** Ver las rondas de cada día. */
+  patrols: (actions: string[]) => actions.includes('patrols.view_all') || actions.includes('patrols.manage'),
+  /** Hacer una ronda marcando los puntos. */
+  walkPatrols: (actions: string[]) => actions.includes('patrols.walk'),
+  /** Labrar un acta de infracción contra una UF. */
+  reportInfractions: (actions: string[]) => actions.includes('infractions.report'),
+  /** Ver las actas de todo el barrio. */
+  infractions: (actions: string[]) => actions.includes('infractions.view_all'),
+  /** Resolver un acta: multa, apercibimiento o anulación. */
+  decideInfractions: (actions: string[]) => actions.includes('infractions.manage'),
+  /** Ver en el portal las actas de su UF y mandar el descargo. */
+  ownInfractions: (actions: string[]) =>
+    actions.includes('infractions.view_own_lot') && !actions.includes('infractions.view_all'),
+  /** Liquidar expensas, registrar pagos y ver la cuenta de cada UF. */
+  manageFees: (actions: string[]) => actions.includes('fees.manage'),
+  /** Ver en el portal la cuenta de su UF. */
+  ownFees: (actions: string[]) => actions.includes('fees.view_own_lot') && !actions.includes('fees.manage'),
+  fees: (actions: string[]) => actions.includes('fees.manage') || actions.includes('fees.view_own_lot'),
+  /** Publicar encuestas y votaciones, ver el conteo en vivo y cerrarlas. */
+  managePolls: (actions: string[]) => actions.includes('polls.manage'),
+  /** Votar desde el portal. */
+  votePolls: (actions: string[]) => actions.includes('polls.vote'),
+  polls: (actions: string[]) => actions.includes('polls.manage') || actions.includes('polls.vote'),
+  /** Armar el cuadrante de la guardia y ver quién vino. */
+  attendance: (actions: string[]) => actions.includes('attendance.manage'),
   /** Avisar una emergencia desde el portal. */
   raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
   /** Ver, tomar y cerrar emergencias desde el puesto. */
@@ -332,7 +359,7 @@ export const can = {
 /** Primera sección que este usuario puede abrir en un barrio, o null si ninguna. */
 export function homeSection(
   actions: string[],
-): 'guardia' | 'invitaciones' | 'mi-lote' | 'padron' | 'movimientos' | 'usuarios' | 'accesos' | 'pedidos' | null {
+): 'guardia' | 'invitaciones' | 'mi-lote' | 'padron' | 'movimientos' | 'usuarios' | 'accesos' | 'pedidos' | 'ronda' | null {
   if (can.guardPost(actions)) return 'guardia';
   if (can.invite(actions)) return 'invitaciones';
   if (can.viewOwnLot(actions)) return 'mi-lote';
@@ -341,6 +368,7 @@ export function homeSection(
   if (can.manageUsers(actions)) return 'usuarios';
   if (can.configure(actions)) return 'accesos';
   if (can.manageRequests(actions)) return 'pedidos';
+  if (can.walkPatrols(actions)) return 'ronda';
   return null;
 }
 
@@ -419,6 +447,23 @@ export const REQUEST_STATUS_TAG: Record<RequestStatus, string> = {
 };
 
 /** Resuelto o rechazado: la API ya no admite mensajes salvo que la administración lo reabra. */
+export const PATROL_STATUS_LABEL: Record<PatrolStatus, string> = {
+  in_progress: 'En curso',
+  completed: 'Completa',
+  incomplete: 'Incompleta',
+};
+
+export const PATROL_STATUS_TAG: Record<PatrolStatus, string> = {
+  in_progress: 'dorada',
+  completed: 'verde',
+  incomplete: 'roja',
+};
+
+/** PCK7QM2XPA se lee PC K7QM 2XPA: la API acepta el código con o sin espacios. */
+export function formatCheckpointCode(code: string): string {
+  return `${code.slice(0, 2)} ${code.slice(2, 6)} ${code.slice(6)}`;
+}
+
 export function requestIsClosed(status: RequestStatus): boolean {
   return status === 'resolved' || status === 'rejected';
 }
@@ -452,4 +497,156 @@ export function freeSlots(
   }
   if (closesAt > cursor) free.push({ from: cursor, until: closesAt });
   return free;
+}
+
+/** Cómo se cumplió un turno del cuadrante, en una frase y con el color de su etiqueta. */
+export function attendanceSummary(slot: Pick<DutySlot, 'status' | 'late' | 'lateMinutes' | 'leftEarly' | 'onDuty'>): {
+  text: string;
+  tag: '' | 'verde' | 'dorada' | 'roja';
+} {
+  if (slot.status === 'upcoming') return { text: 'Por venir', tag: '' };
+  if (slot.status === 'absent') return { text: 'Faltó', tag: 'roja' };
+  const parts = [slot.late ? `llegó tarde (${slot.lateMinutes} min)` : null, slot.leftEarly ? 'se fue antes' : null].filter(
+    (part): part is string => part !== null,
+  );
+  if (parts.length === 0) return { text: slot.onDuty ? 'En el puesto' : 'Presente', tag: 'verde' };
+  const text = parts.join(', ');
+  return { text: text.charAt(0).toUpperCase() + text.slice(1), tag: 'dorada' };
+}
+
+/** 460 minutos se leen 7:40. */
+export const hoursText = (minutes: number) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+
+/** La semana (de lunes a domingo) de un día AAAA-MM-DD. */
+export function weekOf(day: string): { from: string; to: string } {
+  const date = new Date(`${day}T12:00:00Z`);
+  const monday = new Date(date.getTime() - ((date.getUTCDay() + 6) % 7) * 86_400_000);
+  const sunday = new Date(monday.getTime() + 6 * 86_400_000);
+  return { from: monday.toISOString().slice(0, 10), to: sunday.toISOString().slice(0, 10) };
+}
+
+export const INFRACTION_CATEGORY_LABEL: Record<InfractionCategory, string> = {
+  noise: 'Ruidos molestos',
+  speeding: 'Exceso de velocidad',
+  pets: 'Mascotas sueltas',
+  works: 'Obra fuera de horario',
+  waste: 'Residuos',
+  parking: 'Estacionamiento indebido',
+  other: 'Otra',
+};
+
+export const INFRACTION_STATUS_LABEL: Record<InfractionStatus, string> = {
+  pending: 'Pendiente',
+  appealed: 'Con descargo',
+  fined: 'Multa',
+  warning: 'Apercibimiento',
+  dismissed: 'Anulada',
+};
+
+export const INFRACTION_STATUS_TAG: Record<InfractionStatus, string> = {
+  pending: 'dorada',
+  appealed: 'dorada',
+  fined: 'roja',
+  warning: '',
+  dismissed: 'verde',
+};
+
+const moneyFormat = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Un monto en pesos: $ 50.000,50. */
+export const formatMoney = (amount: number) => `$ ${moneyFormat.format(amount)}`;
+
+export const POLL_KIND_LABEL: Record<PollKind, string> = {
+  per_person: 'Encuesta: vota cada residente',
+  per_unit: 'Votación: un voto por UF',
+};
+
+/** Cuántos votos sacó una opción, y qué parte del total. */
+export function voteShare(votes: number, total: number): string {
+  const count = `${votes} ${votes === 1 ? 'voto' : 'votos'}`;
+  return total === 0 ? count : `${count} (${Math.round((votes / total) * 100)} %)`;
+}
+
+/** La opción que ganó: la única con más votos. Con empate o sin votos, ninguna. */
+export function leadingOption(results: PollResult[]): string | null {
+  const top = Math.max(0, ...results.map((r) => r.votes));
+  const leaders = results.filter((r) => r.votes === top);
+  return top > 0 && leaders.length === 1 ? leaders[0].optionId : null;
+}
+
+/** El saldo de una UF en palabras: lo que debe, al día o a favor. */
+export function balanceText(balance: number): string {
+  if (Math.abs(balance) < 0.005) return 'Al día';
+  return balance > 0 ? `Debe ${formatMoney(balance)}` : `Saldo a favor ${formatMoney(-balance)}`;
+}
+
+const MONTHS = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+/** Un mes liquidado (AAAA-MM) como se lee: «Enero 2027». */
+export const monthLabel = (period: string) => `${MONTHS[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`;
+
+export const LEDGER_KIND_LABEL: Record<LedgerKind, string> = {
+  fee: 'Expensa',
+  fine: 'Multa',
+  payment: 'Pago',
+  reversal: 'Anulación',
+};
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  transfer: 'Transferencia',
+  cash: 'Efectivo',
+  check: 'Cheque',
+  other: 'Otro',
+  mercadopago: 'Mercado Pago',
+};
+/** Los medios que la administración registra a mano. Mercado Pago entra solo. */
+export const MANUAL_PAYMENT_METHODS: PaymentMethod[] = ['transfer', 'cash', 'check', 'other'];
+
+/** En qué quedó un pago en línea, como lo lee el vecino al volver de pagar. */
+export function onlinePaymentText(intent: Pick<PaymentIntent, 'lotCode' | 'amount' | 'provider' | 'paid'>): string {
+  const amount = formatMoney(intent.amount);
+  if (intent.paid) return `Tu pago de ${amount} entró a la cuenta de la UF ${intent.lotCode}.`;
+  if (intent.provider === 'simulator') return `Tu pago simulado de ${amount} todavía no se aprobó.`;
+  return `Mercado Pago todavía no avisó tu pago de ${amount}. Apenas lo apruebe entra solo a la cuenta de la UF ${intent.lotCode}: puede tardar unos minutos.`;
+}
+
+/**
+ * Un monto escrito como en Argentina: punto para los miles y coma para los centavos («85.000»,
+ * «1.234,50»). Sin coma, los puntos que separan grupos de tres son de miles; si no, es decimal.
+ * Vacío da null; lo que no es un número, NaN.
+ */
+export function parseMoney(text: string): number | null {
+  const clean = text.replace(/\$/g, '').replace(/\s/g, '');
+  if (clean === '') return null;
+  if (clean.includes(',')) return Number(clean.replace(/\./g, '').replace(',', '.'));
+  if (/^\d{1,3}(\.\d{3})+$/.test(clean)) return Number(clean.replace(/\./g, ''));
+  return Number(clean);
+}
+
+export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
+  pending: 'Pendiente',
+  paid: 'Pagada',
+  void: 'Anulada',
+};
+export const INVOICE_STATUS_TAG: Record<InvoiceStatus, string> = { pending: 'dorada', paid: 'verde', void: '' };
+export const BILL_TO_LABEL: Record<BillTo, string> = { community: 'Al barrio', organization: 'A la organización' };
+
+/** Cuánto se facturó en el mes, cuánto se cobró y cuánto falta. Lo anulado no cuenta. */
+export function invoiceSummary(invoices: Pick<BillingInvoice, 'total' | 'status'>[]): string {
+  const live = invoices.filter((i) => i.status !== 'void');
+  if (live.length === 0) return 'Todavía no hay facturas de este mes.';
+  const sum = (list: typeof live) => list.reduce((acc, i) => acc + i.total, 0);
+  const paid = sum(live.filter((i) => i.status === 'paid'));
+  const total = sum(live);
+  return `${live.length} ${live.length === 1 ? 'factura' : 'facturas'} por ${formatMoney(total)}: cobrado ${formatMoney(paid)}, pendiente ${formatMoney(total - paid)}.`;
 }

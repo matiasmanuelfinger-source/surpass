@@ -3,39 +3,26 @@ import { z } from 'zod';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
 import { parseBody } from '../common/http';
-import { Database } from '../db/database';
+import { Database, Tx } from '../db/database';
 import { TIME_ZONE, TODAY } from '../guard/guard-data';
+import { DEFAULT_DAYS, checkPeriod, optional, periodFields } from '../reports/period';
 import { AUDIT_AREAS, AUDIT_AREA_LABEL, AUDIT_CATALOG, actionsOf } from './audit-catalog';
+import { describeDetail, namesFor } from './audit-detail';
 
 const PAGE = 100;
-const DEFAULT_DAYS = 7;
-const MAX_SPAN_DAYS = 366;
 
-const isDay = (value: string) => {
-  const at = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === value;
-};
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha con formato AAAA-MM-DD').refine(isDay, 'Esa fecha no existe');
-/** Un filtro que llega vacío es un filtro sin usar. */
-const optional = <T extends z.ZodTypeAny>(schema: T) =>
-  z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? undefined : value), schema.optional());
+const actor = optional(z.string().trim().min(2, 'Escribí al menos 2 letras').max(120));
+/** Para seguir leyendo hacia atrás: el id de la última entrada recibida. */
+const before = optional(z.string().regex(/^\d{1,18}$/, 'Punto de partida inválido'));
 
 const querySchema = z
-  .object({
-    from: optional(day),
-    to: optional(day),
-    area: optional(z.enum(AUDIT_AREAS)),
-    actor: optional(z.string().trim().min(2, 'Escribí al menos 2 letras').max(120)),
-    /** Para seguir leyendo hacia atrás: el id de la última entrada recibida. */
-    before: optional(z.string().regex(/^\d{1,18}$/, 'Punto de partida inválido')),
-  })
+  .object({ ...periodFields, area: optional(z.enum(AUDIT_AREAS)), actor, before })
   .strict()
-  .refine((q) => (q.from === undefined) === (q.to === undefined), { path: ['to'], message: 'Indicá desde y hasta' })
-  .refine((q) => q.from === undefined || q.to === undefined || q.from <= q.to, { path: ['to'], message: 'El período está al revés' })
-  .refine(
-    (q) => q.from === undefined || q.to === undefined || (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 <= MAX_SPAN_DAYS,
-    { path: ['to'], message: 'El período puede abarcar hasta un año' },
-  );
+  .superRefine(checkPeriod);
+const platformSchema = z
+  .object({ ...periodFields, actor, before })
+  .strict()
+  .superRefine(checkPeriod);
 
 interface Row {
   id: string;
@@ -68,37 +55,70 @@ export class AuditController {
     }
     const area = seesAll ? input.area : 'security';
 
-    return this.db.withCommunity(communityId, async (tx) => {
-      const params: unknown[] = [];
-      const param = (value: unknown) => `$${params.push(value)}`;
-      const from = input.from === undefined ? `(${TODAY} - ${DEFAULT_DAYS - 1})` : `${param(input.from)}::date`;
-      const to = input.to === undefined ? TODAY : `${param(input.to)}::date`;
-      const where = [
-        `a.at >= (${from}::timestamp at time zone '${TIME_ZONE}')`,
-        `a.at < ((${to} + 1)::timestamp at time zone '${TIME_ZONE}')`,
-      ];
-      if (area) where.push(`a.action = any(${param(actionsOf(area))}::text[])`);
-      if (input.actor) where.push(`position(search_text(${param(input.actor)}) in search_text(u.full_name)) > 0`);
-      if (input.before) where.push(`a.id < ${param(input.before)}::bigint`);
-
-      // El id crece con cada entrada: ordena igual que la fecha y sirve para seguir leyendo.
-      const { rows } = await tx.query<Row>(
-        `select a.id::text as id, a.at, a.action, u.full_name as "actorName", a.entity, a.entity_id as "entityId", a.detail
-           from audit_log a left join users u on u.id = a.actor_user_id
-          where ${where.join(' and ')}
-          order by a.at desc, a.id desc limit ${PAGE + 1}`,
-        params,
-      );
-      const page = rows.slice(0, PAGE);
-      return {
-        entries: page.map((row) => ({
-          ...row,
-          label: AUDIT_CATALOG[row.action]?.label ?? row.action,
-          area: AUDIT_CATALOG[row.action]?.area ?? 'other',
-        })),
-        nextBefore: rows.length > PAGE ? page[PAGE - 1].id : null,
-        areas: (seesAll ? AUDIT_AREAS : (['security'] as const)).map((id) => ({ id, label: AUDIT_AREA_LABEL[id] })),
-      };
-    });
+    return this.db.withCommunity(communityId, async (tx) => ({
+      ...(await readAudit(tx, { ...input, actions: area ? actionsOf(area) : undefined })),
+      areas: (seesAll ? AUDIT_AREAS : (['security'] as const)).map((id) => ({ id, label: AUDIT_AREA_LABEL[id] })),
+    }));
   }
+}
+
+/**
+ * Auditoría de la plataforma: lo que se hizo sin barrio, como crear un barrio, facturar o que una
+ * persona cierre sus sesiones. Solo el super admin.
+ */
+@Controller('platform/audit')
+export class PlatformAuditController {
+  constructor(
+    private readonly db: Database,
+    private readonly access: AccessService,
+  ) {}
+
+  @Get()
+  async list(@CurrentUser() user: AuthUser, @Query() query: unknown) {
+    this.access.assertPlatform(user, 'platform.manage');
+    const input = parseBody(platformSchema, query);
+    // Fuera de un barrio, la seguridad por fila deja ver solo las entradas sin barrio.
+    return this.db.transaction((tx) => readAudit(tx, input));
+  }
+}
+
+/** Una página de auditoría, lo más nuevo primero, con cada detalle dicho en castellano. */
+async function readAudit(
+  tx: Tx,
+  input: { from?: string; to?: string; actor?: string; before?: string; actions?: readonly string[] },
+) {
+  const params: unknown[] = [];
+  const param = (value: unknown) => `$${params.push(value)}`;
+  const from = input.from === undefined ? `(${TODAY} - ${DEFAULT_DAYS - 1})` : `${param(input.from)}::date`;
+  const to = input.to === undefined ? TODAY : `${param(input.to)}::date`;
+  const where = [
+    `a.at >= (${from}::timestamp at time zone '${TIME_ZONE}')`,
+    `a.at < ((${to} + 1)::timestamp at time zone '${TIME_ZONE}')`,
+  ];
+  if (input.actions) where.push(`a.action = any(${param(input.actions)}::text[])`);
+  if (input.actor) where.push(`position(search_text(${param(input.actor)}) in search_text(u.full_name)) > 0`);
+  if (input.before) where.push(`a.id < ${param(input.before)}::bigint`);
+
+  // El id crece con cada entrada: ordena igual que la fecha y sirve para seguir leyendo.
+  const { rows } = await tx.query<Row>(
+    `select a.id::text as id, a.at, a.action, u.full_name as "actorName", a.entity, a.entity_id as "entityId", a.detail
+       from audit_log a left join users u on u.id = a.actor_user_id
+      where ${where.join(' and ')}
+      order by a.at desc, a.id desc limit ${PAGE + 1}`,
+    params,
+  );
+  const page = rows.slice(0, PAGE);
+  const names = await namesFor(
+    tx,
+    page.map((row) => row.detail),
+  );
+  return {
+    entries: page.map((row) => ({
+      ...row,
+      label: AUDIT_CATALOG[row.action]?.label ?? row.action,
+      area: AUDIT_CATALOG[row.action]?.area ?? 'other',
+      facts: describeDetail(row.detail, names),
+    })),
+    nextBefore: rows.length > PAGE ? page[PAGE - 1].id : null,
+  };
 }

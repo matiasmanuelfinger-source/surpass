@@ -1,0 +1,75 @@
+import type { Metadata } from 'next';
+import { Frame } from '@/components/frame';
+import Link from 'next/link';
+import { ROLE_LABEL, formatDate } from '@/lib/labels';
+import { getCommunities, getMe } from '@/server/api';
+import { CloseMySessions } from './close-my-sessions';
+
+export const metadata: Metadata = { title: 'Mi cuenta' };
+
+/** La cuenta de quien ingresó: sus datos y el cierre de todas sus sesiones. */
+export default async function MyAccountPage() {
+  const [me, communities] = await Promise.all([getMe(), getCommunities()]);
+  const communityName = new Map(communities.map((c) => [c.id, c.name]));
+  const roles = me.assignments.map((a) =>
+    a.communityId ? `${ROLE_LABEL[a.role]} en ${communityName.get(a.communityId) ?? 'un barrio'}` : ROLE_LABEL[a.role],
+  );
+
+  return (
+    <Frame me={me} manyCommunities={communities.length > 1}>
+      <div className="encabezado">
+        <div>
+          <h1>Mi cuenta</h1>
+          <p>
+            {me.fullName}, {me.email}.
+          </p>
+        </div>
+      </div>
+      <div className="pila">
+        <section className="ficha pila" aria-labelledby="mis-roles">
+          <h2 id="mis-roles">Lo que hacés en SurPass</h2>
+          {roles.length === 0 ? (
+            <p className="apagado">Todavía no tenés roles.</p>
+          ) : (
+            <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+              {roles.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+        <section className="ficha pila" aria-labelledby="mi-doble-factor">
+          <h2 id="mi-doble-factor">Doble factor</h2>
+          {me.secondFactor.enabled ? (
+            <>
+              <p style={{ margin: 0 }}>
+                Activado el {formatDate(me.secondFactor.enabledAt!)}. Para entrar te pedimos la contraseña y el código
+                de la app.
+              </p>
+              <p style={{ margin: 0 }} className={me.secondFactor.recoveryCodesLeft <= 3 ? 'aviso' : 'apagado'}>
+                {me.secondFactor.recoveryCodesLeft === 1
+                  ? 'Te queda 1 código de recuperación.'
+                  : `Te quedan ${me.secondFactor.recoveryCodesLeft} códigos de recuperación.`}{' '}
+                Si perdés el teléfono y no te quedan códigos, pedile a otro administrador que te quite el doble factor y
+                activalo de nuevo.
+              </p>
+            </>
+          ) : (
+            <>
+              <p style={{ margin: 0 }}>
+                No lo tenés activado. Con el doble factor, además de la contraseña vas a entrar con un código de la app
+                de tu teléfono: una contraseña robada no alcanza para entrar.
+              </p>
+              <div className="acciones">
+                <Link href="/doble-factor" className="boton secundario">
+                  Activar el doble factor
+                </Link>
+              </div>
+            </>
+          )}
+        </section>
+        <CloseMySessions />
+      </div>
+    </Frame>
+  );
+}

@@ -17,7 +17,7 @@ import { AccessService } from '../authz/access.service';
 import { optionalText } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { RESIDENT_KINDS, linkIsCurrent, orderByKind, requireLot, requireOpenShift } from '../guard/guard-data';
+import { RESIDENT_KINDS, linkIsCurrent, orderByKind, requireActiveLot, requireLot, requireOpenShift } from '../guard/guard-data';
 
 const receiveSchema = z
   .object({
@@ -111,7 +111,7 @@ export class ParcelsController {
     const input = parseBody(receiveSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
       const shift = await requireOpenShift(tx, user.id);
-      await requireLot(tx, input.lotId);
+      await requireActiveLot(tx, input.lotId);
       const { rows } = await tx.query<{ id: string }>(
         `insert into parcels (community_id, lot_id, recipient_name, carrier, description, pieces, shift_id, received_by, received_by_name)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,

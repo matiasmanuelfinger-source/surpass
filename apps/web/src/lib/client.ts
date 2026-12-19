@@ -47,6 +47,9 @@ export async function api<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
     return await send<T>(`/api/backend${path}`, method, body);
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) window.location.assign('/ingresar');
+    if (err instanceof ApiError && err.status === 403 && (err.detail as { code?: unknown } | null)?.code === 'second_factor_required') {
+      window.location.assign('/doble-factor');
+    }
     throw err;
   }
 }

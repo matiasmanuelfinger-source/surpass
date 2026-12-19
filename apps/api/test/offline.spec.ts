@@ -357,10 +357,15 @@ describe('puesto sin internet', () => {
     });
 
     test('en la planilla de movimientos lo que no se pudo verificar se lee así', async () => {
-      const [result] = await syncOk([entry({ personId: vitoId, lotId: uf41 })]);
+      const occurredAt = minutesAgo(10);
+      const [result] = await syncOk([entry({ personId: vitoId, lotId: uf41, occurredAt })]);
+      // Pasada la medianoche, hace diez minutos fue ayer: se pide desde el día del registro.
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(
+        new Date(occurredAt as string),
+      );
       const res = await api()
         .get(`${base()}/reports/movements/export`)
-        .query({ from: today, to: today, lot: '41' })
+        .query({ from: day, to: localToday(), lot: '41' })
         .set(as('adminA'))
         .buffer(true);
       expect(res.status).toBe(200);

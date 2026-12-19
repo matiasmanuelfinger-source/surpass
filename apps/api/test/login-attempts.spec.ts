@@ -22,9 +22,15 @@ describe('límite de intentos de ingreso', () => {
     for (let i = 0; i < times; i++) expect((await attempt(email, 'clave-equivocada')).status).toBe(401);
   };
   const newGuard = () => createUser(db, { role: 'guard', communityId: barrio });
-  /** Hace de cuenta que pasó el tiempo: corre hacia atrás los intentos guardados. */
-  const letPass = (minutes: number) =>
-    owner.query(`update login_attempts set at = at - make_interval(mins => $1)`, [minutes]);
+  /**
+   * Hace de cuenta que pasó el tiempo: corre hacia atrás los intentos guardados de ese correo. Solo
+   * los de ese correo: otras suites corren a la vez y correr los suyos les levantaba el freno.
+   */
+  const letPass = (email: string, minutes: number) =>
+    owner.query(`update login_attempts set at = at - make_interval(mins => $2) where email_hash = $1`, [
+      loginKey(email, TEST_JWT_SECRET),
+      minutes,
+    ]);
   // Se cuentan solo los de ese correo: otras suites corren a la vez y también anotan intentos.
   const attemptsStored = async (email: string) =>
     (
@@ -74,9 +80,9 @@ describe('límite de intentos de ingreso', () => {
   test('pasados los 15 minutos se puede volver a ingresar', async () => {
     const guard = await newGuard();
     await fail(guard.email, 5);
-    await letPass(14);
+    await letPass(guard.email, 14);
     expect((await attempt(guard.email, guard.password)).status).toBe(429);
-    await letPass(2);
+    await letPass(guard.email, 2);
     expect((await attempt(guard.email, guard.password)).status).toBe(200);
   });
 
@@ -86,7 +92,7 @@ describe('límite de intentos de ingreso', () => {
     expect(await attemptsStored(guard.email)).toBe(5);
     for (let i = 0; i < 3; i++) expect((await attempt(guard.email, 'clave-equivocada')).status).toBe(429);
     expect(await attemptsStored(guard.email)).toBe(5);
-    await letPass(16);
+    await letPass(guard.email, 16);
     expect((await attempt(guard.email, guard.password)).status).toBe(200);
   });
 
@@ -139,7 +145,7 @@ describe('límite de intentos de ingreso', () => {
   test('los intentos de hace más de un día se limpian solos', async () => {
     const old = `${unique('viejo')}@example.com`;
     await fail(old, 2);
-    await letPass(25 * 60);
+    await letPass(old, 25 * 60);
     expect(await attemptsStored(old)).toBe(2);
     await fail(`${unique('nuevo')}@example.com`, 1);
     expect(await attemptsStored(old)).toBe(0);

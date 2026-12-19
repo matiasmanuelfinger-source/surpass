@@ -6,7 +6,7 @@ import { AccessService } from '../authz/access.service';
 import { blankAsNull, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database } from '../db/database';
-import { requireLot, requireOpenShift } from '../guard/guard-data';
+import { requireActiveLot, requireOpenShift } from '../guard/guard-data';
 import { parsePhoto } from '../guard/photo';
 import { refuseIfBlocked } from '../guard/block-list';
 import { activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from '../guard/visit-data';
@@ -65,7 +65,7 @@ export class ConsultationRequestsController {
 
     return this.db.withCommunity(communityId, async (tx) => {
       const shift = await requireOpenShift(tx, user.id);
-      const lot = await requireLot(tx, input.lotId);
+      const lot = await requireActiveLot(tx, input.lotId);
       const who = await identify(tx, input);
       await lock(tx, identityKey(communityId, who));
       await refuseIfBlocked(this.db, tx, { communityId, userId: user.id, lotId: lot.id, who, plate: input.plate });

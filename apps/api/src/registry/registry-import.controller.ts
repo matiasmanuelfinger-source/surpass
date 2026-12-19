@@ -93,6 +93,7 @@ export class RegistryImportController {
     let outcome: { summary: ImportSummary; warnings: ImportWarning[] };
     try {
       outcome = await this.db.withCommunity(communityId, async (tx) => {
+        await refuseRetiredLots(tx, sheet.rows);
         const result = await importRows(tx, communityId, sheet.rows);
         if (input.dryRun) throw new DryRunRollback(result);
         await writeAudit(tx, {
@@ -116,6 +117,22 @@ export class RegistryImportController {
       ignoredColumns: sheet.ignoredColumns,
     };
   }
+}
+
+/** Una UF dada de baja no recibe gente por planilla: hay que reactivarla antes. */
+async function refuseRetiredLots(tx: Tx, rows: SheetRow[]): Promise<void> {
+  const { rows: retired } = await tx.query<{ code: string }>(
+    'select code from lots where retired_at is not null and code = any($1::text[])',
+    [[...new Set(rows.map((r) => r.lotCode))]],
+  );
+  if (retired.length === 0) return;
+  const codes = new Set(retired.map((r) => r.code));
+  throw new BadRequestException({
+    message: 'La planilla tiene errores y no se importó nada',
+    errors: rows
+      .filter((r) => codes.has(r.lotCode))
+      .map((r) => ({ row: r.row, field: 'lote', message: `La UF ${r.lotCode} está dada de baja: reactivala antes de cargarle gente` })),
+  });
 }
 
 async function importRows(

@@ -30,9 +30,11 @@ export function RegistryView({
 
   const term = query.trim();
   const shownLots = useMemo(() => {
-    if (term === '') return lots;
+    // Las dadas de baja quedan al final.
+    const ordered = [...lots.filter((lot) => !lot.retiredAt), ...lots.filter((lot) => lot.retiredAt)];
+    if (term === '') return ordered;
     const needle = plain(term);
-    return lots.filter((lot) => plain(lot.code).includes(needle) || plain(lot.block ?? '').includes(needle));
+    return ordered.filter((lot) => plain(lot.code).includes(needle) || plain(lot.block ?? '').includes(needle));
   }, [lots, term]);
 
   // La búsqueda de personas espera a que se deje de escribir, para no consultar en cada tecla.
@@ -53,7 +55,9 @@ export function RegistryView({
     };
   }, [term, communityId]);
 
-  const residents = lots.reduce((sum, lot) => sum + lot.residentCount, 0);
+  const active = lots.filter((lot) => !lot.retiredAt);
+  const retired = lots.length - active.length;
+  const residents = active.reduce((sum, lot) => sum + lot.residentCount, 0);
 
   return (
     <>
@@ -61,8 +65,9 @@ export function RegistryView({
         <div>
           <h1>Padrón</h1>
           <p>
-            {lots.length} UF y {residents}{' '}
-            {residents === 1 ? 'persona vinculada' : 'personas vinculadas'}.
+            {active.length} UF y {residents}{' '}
+            {residents === 1 ? 'persona vinculada' : 'personas vinculadas'}
+            {retired > 0 && `. ${retired === 1 ? '1 UF dada de baja' : `${retired} UF dadas de baja`}`}.
           </p>
         </div>
         {canWrite && (
@@ -132,11 +137,11 @@ export function RegistryView({
         <div className="vacio">
           <strong>El padrón está vacío</strong>
           {canWrite
-            ? 'Importá la planilla del barrio o agregá el primera UF a mano.'
+            ? 'Importá la planilla del barrio o agregá la primera UF a mano.'
             : 'La administración todavía no cargó UF.'}
         </div>
       ) : shownLots.length === 0 ? (
-        <div className="vacio">Ningún UF coincide con «{term}».</div>
+        <div className="vacio">Ninguna UF coincide con «{term}».</div>
       ) : (
         <div className="tabla-caja">
           <table>
@@ -157,7 +162,7 @@ export function RegistryView({
                     </Link>
                   </td>
                   <td>{lot.block}</td>
-                  <td>{STATUS_LABEL[lot.status]}</td>
+                  <td>{lot.retiredAt ? <span className="etiqueta">Dada de baja</span> : STATUS_LABEL[lot.status]}</td>
                   <td className="numero">{lot.residentCount}</td>
                 </tr>
               ))}

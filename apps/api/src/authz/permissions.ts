@@ -41,6 +41,8 @@ export const ACTIONS = [
   'household.manage',
   'blocklist.manage',
   'works.manage',
+  'works.view_own_lot',
+  'events.view_all',
   'devices.manage',
   'guard_queries.respond',
   'emergencies.raise',
@@ -55,6 +57,18 @@ export const ACTIONS = [
   'amenities.book',
   'requests.create',
   'requests.manage',
+  'patrols.manage',
+  'patrols.walk',
+  'patrols.view_all',
+  'attendance.manage',
+  'infractions.report',
+  'infractions.manage',
+  'infractions.view_all',
+  'infractions.view_own_lot',
+  'polls.manage',
+  'polls.vote',
+  'fees.manage',
+  'fees.view_own_lot',
   'audit.view',
   'audit.view_security',
 ] as const;
@@ -97,6 +111,10 @@ const RESIDENT: Action[] = [
   'parcels.view_own_lot',
   'amenities.book',
   'requests.create',
+  'infractions.view_own_lot',
+  'polls.vote',
+  'fees.view_own_lot',
+  'works.view_own_lot',
 ];
 const GUARD_DUTY: Action[] = [
   'movements.register',
@@ -104,8 +122,9 @@ const GUARD_DUTY: Action[] = [
   'logbook.write',
   'emergencies.respond',
   'parcels.receive',
+  'infractions.report',
 ];
-const SUPERVISION: Action[] = [...GUARD_DUTY, 'movements.correct', 'rejection.override'];
+const SUPERVISION: Action[] = [...GUARD_DUTY, 'patrols.walk', 'movements.correct', 'rejection.override', 'patrols.view_all'];
 
 const GRANTS: Record<Role, readonly Action[]> = {
   super_admin: [
@@ -114,6 +133,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'registry.manage',
     'users.manage',
     'users.manage_guards',
+    'events.view_all',
     'movements.view_all',
     'blocklist.manage',
     'works.manage',
@@ -122,16 +142,25 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
+    'patrols.manage',
+    'patrols.view_all',
+    'attendance.manage',
+    'infractions.report',
+    'infractions.manage',
+    'infractions.view_all',
+    'polls.manage',
+    'fees.manage',
     'audit.view',
     'audit.view_security',
   ],
-  // Soporte y rondín no tienen acciones propias todavía.
+  // Soporte no tiene acciones propias todavía.
   platform_support: [],
   org_admin: [
     'community.configure',
     'registry.manage',
     'users.manage',
     'users.manage_guards',
+    'events.view_all',
     'movements.view_all',
     'announcements.publish',
     'blocklist.manage',
@@ -141,14 +170,31 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
+    'patrols.manage',
+    'patrols.view_all',
+    'attendance.manage',
+    'infractions.report',
+    'infractions.manage',
+    'infractions.view_all',
+    'polls.manage',
+    'fees.manage',
     'audit.view',
     'audit.view_security',
   ],
   community_admin: [
+    'patrols.manage',
+    'patrols.view_all',
+    'attendance.manage',
+    'infractions.report',
+    'infractions.manage',
+    'infractions.view_all',
+    'polls.manage',
+    'fees.manage',
     'community.configure',
     'registry.manage',
     'users.manage',
     'users.manage_guards',
+    'events.view_all',
     'movements.view_all',
     'household.manage',
     'announcements.publish',
@@ -164,6 +210,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
   ],
   community_staff: [
     'registry.manage',
+    'events.view_all',
     'movements.view_all',
     'household.manage',
     'announcements.publish',
@@ -171,26 +218,43 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'parcels.view_all',
     'amenities.manage',
     'requests.manage',
+    'infractions.report',
+    'infractions.view_all',
+    'polls.manage',
+    'fees.manage',
   ],
   // La intendencia atiende los pedidos y reclamos de los vecinos.
   maintenance: ['requests.manage'],
   security_chief: [
+    'events.view_all',
     ...SUPERVISION,
     'users.manage_guards',
     'movements.view_all',
     'blocklist.manage',
     'parcels.view_all',
     'emergencies.view_all',
+    'patrols.manage',
+    'attendance.manage',
+    'infractions.view_all',
     'audit.view_security',
   ],
   shift_supervisor: SUPERVISION,
-  guard: GUARD_DUTY,
-  patrol_guard: [],
+  guard: [...GUARD_DUTY, 'patrols.walk'],
+  // El rondín recorre los puntos de control del barrio y labra actas de lo que ve.
+  patrol_guard: ['patrols.walk', 'infractions.report'],
   owner: [...RESIDENT, 'authorizations.create_permanent', 'household.manage'],
   cohabitant: RESIDENT,
   // El inquilino arma el grupo familiar de la UF mientras dura su contrato.
   tenant: [...RESIDENT, 'household.manage'],
 };
+
+/** Roles que deben ingresar con doble factor (decisión de matt): los que administran. */
+const SECOND_FACTOR_ROLES: readonly Role[] = ['super_admin', 'org_admin', 'community_admin'];
+
+/** ¿Esta persona tiene que ingresar con doble factor? Alcanza con uno de sus roles. */
+export function needsSecondFactor(assignments: readonly Assignment[]): boolean {
+  return assignments.some((a) => SECOND_FACTOR_ROLES.includes(a.role));
+}
 
 export function scopeOfRole(role: Role): Scope {
   return SCOPE_OF_ROLE[role];

@@ -37,7 +37,12 @@ describe('renombrar y dar de baja accesos y puestos', () => {
   const offered = async (who = 'guardA') =>
     ((await api().get(`${base()}/guard/posts`).set(as(who)).expect(200)).body as { id: string }[]).map((p) => p.id);
   const openShift = (postId: string, who = 'guardA') => api().post(`${base()}/shifts`).set(as(who)).send({ guardPostId: postId });
-  const closeShift = (who = 'guardA') => api().post(`${base()}/shifts/current/close`).set(as(who)).send({});
+  /** Cerrar el turno cierra también esa sesión: para seguir, el guardia vuelve a ingresar. */
+  const closeShift = async (who = 'guardA') => {
+    const res = await api().post(`${base()}/shifts/current/close`).set(as(who)).send({});
+    if (res.status === 200) tokens[who] = await login(app, users[who]);
+    return res;
+  };
   const audit = async (action: string, entityId: string) =>
     db.withCommunity(barrioA, async (tx) => {
       const { rows } = await tx.query<{ actor_user_id: string; entity: string; detail: Record<string, unknown> }>(
@@ -189,7 +194,7 @@ describe('renombrar y dar de baja accesos y puestos', () => {
       await patchPost(post.id, { active: true }).expect(200);
       expect(await offered('guardA2')).toContain(post.id);
       expect((await openShift(post.id, 'guardA2')).status).toBe(201);
-      await closeShift('guardA2').expect(200);
+      expect((await closeShift('guardA2')).status).toBe(200);
     });
 
     test('no da de baja un puesto con un guardia de turno', async () => {
@@ -198,7 +203,7 @@ describe('renombrar y dar de baja accesos y puestos', () => {
       const res = await patchPost(post.id, { active: false });
       expect(res.status).toBe(409);
       expect(res.body.message).toBe('Hay un guardia de turno en ese puesto. Tiene que cerrar el turno antes de darlo de baja.');
-      await closeShift().expect(200);
+      expect((await closeShift()).status).toBe(200);
       expect((await patchPost(post.id, { active: false })).status).toBe(200);
     });
 
@@ -216,7 +221,7 @@ describe('renombrar y dar de baja accesos y puestos', () => {
       const post = await newPost((await newGate()).id);
       await openShift(post.id).expect(201);
       await api().post(`${base()}/logbook/entries`).set(as('guardA')).send({ body: 'Novedad de un puesto que después se da de baja' }).expect(201);
-      await closeShift().expect(200);
+      expect((await closeShift()).status).toBe(200);
       await patchPost(post.id, { active: false }).expect(200);
       const book = await api().get(`${base()}/logbook/entries?postId=${post.id}`).set(as('adminA')).expect(200);
       expect(book.body.entries).toHaveLength(1);

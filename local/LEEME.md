@@ -23,6 +23,10 @@ una red de confianza, como la de tu casa. No hay que abrirla a internet tal como
 4. Hacé doble clic en **crear-administrador.bat**. Te pide tu correo, tu nombre y una contraseña
    de 12 caracteres o más. La contraseña no se ve mientras la escribís.
 5. Abrí <http://localhost:8080> en el navegador e ingresá con ese correo y esa contraseña.
+6. La primera vez te pide activar el doble factor: instalá en tu teléfono Google Authenticator (o
+   Microsoft Authenticator), tocá **+**, **Escanear un código QR** y apuntá a la pantalla. Escribí
+   el código de 6 números que muestra la app y guardá los 10 códigos de recuperación en un lugar
+   seguro. Desde ahí, cada vez que entres te pide la contraseña y el código de la app.
 
 ## El uso de todos los días
 
@@ -126,15 +130,32 @@ en **Reglas de acceso**.
 **Reportes, auditoría y reglas de acceso.** Con la cuenta de la administración.
 
 1. **Reportes:** buscá los movimientos por fechas, UF, persona, patente o guardia y tocá
-   **Descargar planilla**. El archivo se abre con Excel.
-2. **Auditoría:** se ve quién hizo cada cosa y cuándo, incluida la descarga que acabás de hacer.
-   Probá filtrar por área y por persona.
+   **Descargar planilla**. El archivo se abre con Excel. Arriba están las otras pestañas:
+   **Rechazos** (a quién rechazó la UF y a quién frenó la lista de bloqueo), **Permanencias
+   excedidas** (deliverys y servicios que se quedaron más que el máximo de las reglas de acceso)
+   y **Totales** (ingresos, egresos y rechazos de cada día, de cada puesto y de cada tipo). Cada
+   una tiene su planilla.
+2. **Auditoría:** se ve quién hizo cada cosa y cuándo, incluida la descarga que acabás de hacer,
+   con sus datos en castellano (el reporte, las fechas, la UF, cuántas filas). Probá filtrar por
+   área y por persona.
 3. **Reglas de acceso:** cambiá, por ejemplo, la espera antes de llamar por teléfono y guardá.
    Rige desde ese momento.
+
+**Auditoría de la plataforma.** Con la cuenta de super admin, tocá **Auditoría** en el menú: se
+ve lo que se hizo fuera de los barrios, como una empresa nueva, un precio cambiado en
+**Facturación**, una cuenta activada o un doble factor puesto. Lo de cada barrio sigue en la
+auditoría del barrio.
 
 **Seguridad del ingreso.** Con cinco contraseñas mal seguidas, ese correo no puede ingresar
 durante 15 minutos, aunque después escriba la correcta. Y **Salir** ahora cierra la sesión del
 todo. Al actualizar a esta entrega, todos tienen que ingresar de nuevo una vez.
+
+## Cargar el padrón desde Excel
+
+En **Padrón**, tocá **Importar planilla** y elegí el archivo .xlsx tal como lo guarda Excel (se
+lee la primera hoja) o un CSV. Descargá la planilla modelo para ver las columnas. Antes de cargar
+nada muestra el resumen; si hay errores, dice la fila y qué corregir. Un .xls viejo hay que
+guardarlo primero como «Libro de Excel (.xlsx)».
 
 ## Probar las correcciones del padrón, los accesos y los puestos
 
@@ -149,6 +170,11 @@ Con la cuenta de la administración.
 3. En **Vehículos** y **Mascotas**, probá **Corregir** y **Quitar**.
 4. En **Accesos y puestos**, probá **Cambiar nombre** y **Dar de baja** en un puesto. Entrá con un
    guardia: ese puesto ya no aparece para tomar. Volvé y tocá **Reactivar**.
+5. En una UF, arriba, cambiá el **Número de UF** o la **Manzana** y guardá. Abajo de todo está
+   **Dar de baja la UF**: con una UF de prueba sin gente, escribí el motivo y confirmá. Queda
+   marcada al final del padrón, no se le puede cargar nada y el puesto ya no la ofrece. Si la UF
+   tiene gente vigente, saldo de expensas u obra en curso, el sistema te dice qué falta. Tocá
+   **Reactivar la UF** para volver atrás.
 
 ## Probar la recuperación de contraseña
 
@@ -157,6 +183,30 @@ Con la cuenta de la administración.
    fila del guardia y copiá el enlace. Para un vecino con portal está en la ficha de su UF.
 3. Abrí el enlace, elegí una contraseña nueva y entrá con ella. Si el guardia tenía la sesión
    abierta en otra computadora, ahí le pide ingresar de nuevo.
+
+## Probar el cierre de sesiones
+
+1. Entrá con un guardia en dos navegadores (o en la computadora y en el teléfono).
+2. Con la administración, en **Usuarios**, tocá **Cerrar sus sesiones** en la fila del guardia y
+   confirmá. En los dos navegadores del guardia, al tocar cualquier cosa le pide ingresar de nuevo,
+   con la misma contraseña.
+3. Con cualquier cuenta, abajo a la izquierda tocá **Mi cuenta** y después **Cerrar la sesión en
+   todos los dispositivos**: se cierra ahí y en cualquier otro lugar donde la tuvieras abierta.
+4. Con un guardia, tomá un puesto y cerrá el turno: después del resumen, **Ir a ingresar**. La
+   computadora del puesto queda lista para que el que sigue entre con su cuenta.
+
+## Probar el doble factor
+
+1. Ingresá con un administrador del barrio que todavía no lo activó: lo manda a **Activá el doble
+   factor**. Escaneá el QR con Google Authenticator, escribí el código y guardá los códigos de
+   recuperación (**Copiar los códigos**).
+2. Salí y volvé a entrar: después de la contraseña pide el **Código de la app**. Probá también con
+   uno de los códigos de recuperación: sirve una sola vez.
+3. Un guardia o un vecino entran como siempre, solo con la contraseña.
+4. Con otro administrador, en **Usuarios**, tocá **Quitar el doble factor** en la fila del primero:
+   se cierran sus sesiones y al entrar le pide activarlo de nuevo.
+5. Si el super admin pierde el teléfono y los códigos de recuperación: en la PC donde corre
+   SurPass, doble clic en **quitar-doble-factor.bat** y escribí su correo.
 
 ## Probar el grupo familiar de la UF
 
@@ -204,6 +254,8 @@ Con la cuenta de la administración.
    horario. En el puesto aparece en dorado con el motivo y sin botón para dejarlo entrar.
 4. Volvé a **Obras**: renová un seguro, quitá a alguien y tocá **Dar por terminada** con el
    motivo. La obra pasa a **Vencidas y terminadas** y su personal ya no aparece en el puesto.
+5. Entrá con un residente de esa UF (con su portal activado) y abrí **Obras de mi UF**: ve la
+   obra, el personal y si cada uno puede entrar hoy. Las obras de otras UF no las ve.
 
 ## Probar los eventos con lista de invitados
 
@@ -216,6 +268,9 @@ Con la cuenta de la administración.
    tiene DNI en la lista, anotale el que muestra.
 3. En el portal se ve a qué hora llegó cada uno. Sumá y quitá invitados, y al final tocá
    **Cancelar el evento**: el puesto deja de ofrecerlo.
+4. Con la administración o el jefe de seguridad abrí **Eventos del barrio**: están los de hoy y los
+   próximos 30 días de todas las UF, con quién lo armó, cuántos invitados y **Ver la lista**. Para
+   ver otros días, elegí **Desde** y **Hasta** y tocá **Ver**.
 
 ## Probar el puesto sin internet
 
@@ -271,6 +326,9 @@ Con la cuenta de la administración.
    Probá reservar encima: no te deja.
 4. Cancelá una reserva desde **Mis reservas**. Con la administración, cancelá otra con un motivo y
    probá **Cambiar horario y límites**.
+5. Con un vecino reservá un horario de hoy. En la computadora del puesto, con un guardia y un
+   puesto tomado, aparece **Reservas de hoy** con el espacio, la UF y si está por empezar o en
+   uso. Una reserva cancelada deja de aparecer.
 
 ## Probar los pedidos y reclamos
 
@@ -282,6 +340,101 @@ Con la cuenta de la administración.
 3. Con el vecino, abrí el pedido: ve la respuesta y puede contestar, pero no cambiar el estado.
 4. Con la administración, respondé eligiendo **Resuelto**. El pedido sale de **Pendientes** y
    figura en **Todos**. El vecino ya no puede escribir ahí: si el problema sigue, abre uno nuevo.
+
+## Probar las rondas
+
+1. En **Usuarios**, dale a alguien el rol Rondín (o usá un guardia o el jefe de seguridad).
+2. Con la administración o el jefe de seguridad, entrá a **Rondas** y después a **Puntos y
+   recorridos**. Da de alta dos o tres puntos (por ejemplo Garita norte y Plaza central) y fijate
+   el código de cada uno. Tocá **Imprimir los puntos** para ver la hoja con el QR.
+3. En **Armar un recorrido**, escribí el nombre y los minutos, elegí cada punto y tocá **Sumar el
+   punto** en el orden en que se recorren. Tocá **Guardar el recorrido**.
+4. Con el rondín, entrá a **Mi ronda**, tocá **Empezar la ronda** y escribí el código de un punto
+   (o leé el QR con el lector del puesto). Probá un código inventado: no lo acepta.
+5. Terminala antes con un motivo, o marcá todos los puntos y mirá que termina sola.
+6. Con un supervisor o el jefe, entrá a **Rondas**: figuran las rondas del día, cuántos puntos
+   marcó cada una y el motivo de las incompletas.
+
+## Probar el presentismo
+
+1. Con la administración o el jefe de seguridad, entrá a **Presentismo**. En **Cargar un turno**
+   elegí a un guardia, su puesto, el día de hoy y un horario que haya empezado hace una hora.
+   Cargá otro a un segundo guardia empezando ahora, y uno al rondín **Sin puesto**.
+2. Probá cargarle al primer guardia otro turno a la misma hora: no lo deja.
+3. Con el segundo guardia, tomá su puesto en **Puesto de guardia**. Con el rondín, entrá a **Mi
+   ronda** y tocá **Tomar turno**.
+4. Volvé a **Presentismo**: el primero figura **Faltó**, el segundo **En el puesto** y el rondín
+   también. Si alguien toma un puesto sin tener turno, figura en **Turnos fuera del cuadrante**.
+5. Tocá **Descargar planilla** y abrila con Excel. Después probá **Quitar del cuadrante**.
+
+## Usar el panel en el teléfono
+
+1. Conectá el teléfono al mismo wifi que la PC de pruebas y abrí en el navegador la dirección del
+   panel (la misma que usás en las otras computadoras de la casa, con el número de la PC).
+2. En Android (Chrome), tocá los tres puntos y **Agregar a la pantalla principal**. En iPhone
+   (Safari), tocá **Compartir** y **Agregar a inicio**. Queda el ícono de SurPass.
+3. Abrilo desde el ícono e ingresá con un guardia: tomá el puesto, buscá a alguien y cargá una
+   visita. Con el rondín, tomá turno y hacé una ronda escribiendo el código del punto.
+4. Sin HTTPS el teléfono lo guarda como acceso directo: abre igual, pero no puede usar la cámara
+   para la foto ni para leer el QR de los puntos (eso llega con la nube).
+
+## Probar las infracciones
+
+1. Con un guardia, entrá a **Infracciones**, elegí una UF, el tipo y escribí qué pasó. Tocá
+   **Labrar el acta**.
+2. Con un vecino de esa UF, entrá a **Infracciones** en el portal: figura el acta. Escribí tu
+   descargo y tocá **Mandar el descargo**.
+3. Con la administración, entrá a **Infracciones**: el acta figura **Con descargo**. Abrila, leé el
+   descargo, elegí **Multa**, poné el monto y el motivo, y tocá **Guardar la resolución**.
+4. Volvé al portal del vecino: ve la multa con su monto y el motivo.
+
+## Probar las encuestas y votaciones
+
+1. Con la administración, entrá a **Votaciones**, escribí la pregunta, dejá **Votación: un voto por
+   UF**, revisá las opciones (podés sumar más) y la fecha de cierre, y tocá **Publicar la votación**.
+2. Con dos vecinos de UF distintas, entrá a **Votaciones** en el portal, elegí una opción y tocá
+   **Votar**. Mientras está abierta no ven cómo viene; un segundo vecino de la misma UF ya no puede
+   votar.
+3. Con la administración, mirá el conteo en vivo y tocá **Cerrar ahora** para cerrarla antes.
+4. Volvé al portal: la votación figura **Cerrada** con el resultado y la opción que ganó.
+
+## Probar las expensas
+
+1. Con la administración, entrá a **Expensas**. En **Liquidar un mes**, elegí el mes, escribí un
+   monto en **Mismo monto para todas**, tocá **Poner en todas**, corregí alguna UF si hace falta y
+   tocá **Liquidar el mes**. El saldo de cada UF sube.
+2. Tocá una UF para entrar a su cuenta. Registrá un pago con su monto, medio y comprobante.
+3. Para probar un error, tocá **Anular** en ese pago, escribí el motivo y confirmá: el saldo vuelve
+   a lo de antes y el pago queda tachado.
+4. Resolvé una infracción con multa: aparece sola en la cuenta de esa UF.
+5. Con un vecino, entrá a **Expensas** en el portal: ve la cuenta de su UF y su saldo.
+
+## Probar el cobro de expensas en línea
+
+En la PC de pruebas el cobro es simulado: Mercado Pago necesita avisarle cada pago a SurPass por
+internet, y esta PC no está publicada. El recorrido es el mismo que con Mercado Pago, sin mover plata.
+
+1. Con la administración, entrá a **Expensas**. En **Cobro en línea**, elegí **Pagos simulados,
+   para probar sin cuenta** y tocá **Guardar cómo cobra el barrio**.
+2. Con un vecino de una UF que deba algo, entrá a **Expensas**: aparece **Pagar … (simulado)**.
+3. Tocá el botón: se abre la pantalla que hace de Mercado Pago, con la UF y el monto. Tocá
+   **Aprobar el pago**.
+4. Volvés a **Expensas** con el aviso de que el pago entró y la UF **Al día**. La administración
+   ve el pago en la cuenta de la UF, con medio Mercado Pago.
+
+Cuando SurPass esté en la nube, en **Cobro en línea** se elige **Con la cuenta de Mercado Pago del
+barrio** y se pegan las dos claves de la cuenta de Mercado Pago del barrio.
+
+## Probar la facturación de SurPass
+
+1. Entrá con la cuenta de la plataforma (la que creaste con **crear-administrador.bat**). En el menú,
+   tocá **Facturación**.
+2. En **Planes**, poné el precio por UF y la puesta en marcha de un plan y tocá **Guardar el precio**.
+3. En **Abono de cada barrio**, tocá **Dar de alta** en un barrio, elegí el plan y a quién se le
+   factura, y guardá.
+4. Tocá **Facturar** el mes: aparece la factura con las UF que tienen gente en el padrón y la
+   puesta en marcha. Tocá **Registrar pago** para darla por cobrada, o **Anular** con un motivo.
+5. **Descargar planilla** baja el mes en una planilla para la factura fiscal.
 
 ## Actualizar a una entrega nueva
 

@@ -4,6 +4,18 @@ export interface AppConfig {
   jwtSecret: string;
   /** false apaga el log de Nest (pruebas). */
   logger?: false;
+  /** Dirección pública de la API (https://…), adonde Mercado Pago manda los avisos de pago. */
+  publicApiUrl?: string;
+  /** Dirección de la API de Mercado Pago. Se cambia solo en pruebas. */
+  mercadoPagoApiUrl?: string;
+  /** Deja configurar el cobro simulado, para probar sin cuenta de Mercado Pago. */
+  paymentsSimulator?: boolean;
+  /**
+   * Exige el doble factor a quienes administran (super admin, organización, barrio). Se lee solo
+   * desde el código, nunca del entorno: el servidor lo exige siempre. Las pruebas de la API lo
+   * apagan, salvo las del doble factor.
+   */
+  requireSecondFactor?: boolean;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -15,5 +27,11 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
   if (!jwtSecret || jwtSecret.length < 32) {
     throw new Error('JWT_SECRET debe estar definida y tener al menos 32 caracteres');
   }
-  return { databaseUrl, jwtSecret };
+  return {
+    databaseUrl,
+    jwtSecret,
+    publicApiUrl: env.PUBLIC_API_URL?.replace(/\/+$/, '') || undefined,
+    mercadoPagoApiUrl: env.MERCADOPAGO_API_URL || undefined,
+    paymentsSimulator: env.PAYMENTS_SIMULATOR === '1',
+  };
 }

@@ -30,6 +30,7 @@ import {
   TODAY,
   isLatest,
   movementById,
+  requireActiveLot,
   requireLot,
   requireOpenShift,
 } from './guard-data';
@@ -152,7 +153,7 @@ export class MovementsController {
 
     return this.db.withCommunity(communityId, async (tx) => {
       const shift = await requireOpenShift(tx, user.id);
-      const lot = await requireLot(tx, input.lotId);
+      const lot = await requireActiveLot(tx, input.lotId);
       const who = await identify(tx, input);
       await lock(tx, identityKey(communityId, who));
       // Nada habilita el ingreso de alguien bloqueado: ni el padrón, ni una invitación, ni un supervisor.

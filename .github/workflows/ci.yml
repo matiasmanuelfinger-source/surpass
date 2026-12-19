@@ -70,7 +70,9 @@ jobs:
             -d "{\"email\":\"ci@example.com\",\"password\":\"$clave\"}")
           test "$estado" = 204
           curl -sf -b "$RUNNER_TEMP/sesion" http://localhost:8080/api/backend/me | grep -q 'ci@example.com'
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b "$RUNNER_TEMP/sesion" http://localhost:8080/barrios)" = 200
+          # El super admin sin doble factor solo puede ir a activarlo.
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' -b "$RUNNER_TEMP/sesion" http://localhost:8080/barrios)" = http://localhost:8080/doble-factor
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b "$RUNNER_TEMP/sesion" http://localhost:8080/doble-factor)" = 200
       - name: Detener y volver a iniciar conserva los datos
         shell: pwsh
         run: |
@@ -78,6 +80,14 @@ jobs:
           ./local/iniciar.ps1
           $me = curl -sf -b "$env:RUNNER_TEMP/sesion" http://localhost:8080/api/backend/me
           if ($me -notmatch 'ci@example.com') { throw 'La sesion o los datos no sobrevivieron al reinicio' }
+      - name: Quitar el doble factor desde la PC cierra las sesiones de esa cuenta
+        shell: pwsh
+        run: |
+          $env:CUENTA = 'ci@example.com'
+          ./local/quitar-doble-factor.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'No se pudo quitar el doble factor' }
+          $estado = curl -s -o /dev/null -w '%{http_code}' -b "$env:RUNNER_TEMP/sesion" http://localhost:8080/api/backend/me
+          if ($estado -ne '401') { throw "La sesion siguio abierta ($estado)" }
       - name: Registro de los servicios si algo falló
         if: failure()
         run: docker compose --env-file local/.env -f docker-compose.local.yml logs --no-color --tail 200

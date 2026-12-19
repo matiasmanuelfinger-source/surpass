@@ -10,6 +10,7 @@ interface UserRow {
   password_hash: string | null;
   is_active: boolean;
   session_version: number;
+  totp_enabled_at: Date | null;
 }
 
 @Injectable()
@@ -18,9 +19,15 @@ export class UsersRepository {
 
   async findCredentialsByEmail(
     email: string,
-  ): Promise<{ id: string; passwordHash: string | null; isActive: boolean; sessionVersion: number } | null> {
+  ): Promise<{
+    id: string;
+    passwordHash: string | null;
+    isActive: boolean;
+    sessionVersion: number;
+    secondFactor: boolean;
+  } | null> {
     const { rows } = await this.db.query<UserRow>(
-      'select id, password_hash, is_active, session_version from users where lower(email) = lower($1)',
+      'select id, password_hash, is_active, session_version, totp_enabled_at from users where lower(email) = lower($1)',
       [email],
     );
     if (!rows[0]) return null;
@@ -29,6 +36,7 @@ export class UsersRepository {
       passwordHash: rows[0].password_hash,
       isActive: rows[0].is_active,
       sessionVersion: rows[0].session_version,
+      secondFactor: rows[0].totp_enabled_at !== null,
     };
   }
 
@@ -38,7 +46,7 @@ export class UsersRepository {
    */
   async findActiveWithAssignments(userId: string, sessionVersion: number): Promise<AuthUser | null> {
     const { rows } = await this.db.query<UserRow>(
-      'select id, email, full_name from users where id = $1 and is_active and session_version = $2',
+      'select id, email, full_name, totp_enabled_at from users where id = $1 and is_active and session_version = $2',
       [userId, sessionVersion],
     );
     if (!rows[0]) return null;
@@ -61,6 +69,7 @@ export class UsersRepository {
         organizationId: a.organization_id,
         communityId: a.community_id,
       })),
+      secondFactorEnabledAt: rows[0].totp_enabled_at,
     };
   }
 }

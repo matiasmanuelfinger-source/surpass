@@ -1,0 +1,364 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  StreamableFile,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { writeAudit } from '../audit/audit';
+import { AuthUser, CurrentUser } from '../auth/current-user';
+import { residentLink } from '../authorizations/authorization-data';
+import { AccessService } from '../authz/access.service';
+import { optionalText } from '../common/fields';
+import { parseBody } from '../common/http';
+import { Database, Tx } from '../db/database';
+import { LOT_RETIRED, RESIDENT_KINDS, TODAY, linkIsCurrent } from '../guard/guard-data';
+import { lock } from '../guard/visit-data';
+import { toCsv } from '../reports/csv';
+
+export const PAYMENT_METHODS = ['transfer', 'cash', 'check', 'other'] as const;
+const MAX_AMOUNT = 100_000_000;
+
+const isoDate = (message: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, message);
+const money = z.number().positive('El monto tiene que ser mayor que cero.').max(MAX_AMOUNT);
+
+const periodSchema = z
+  .object({
+    period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Ese mes no es válido.'),
+    dueDate: isoDate('Esa fecha de vencimiento no es válida.'),
+    items: z
+      .array(z.object({ lotId: z.string().uuid(), amount: money }).strict())
+      .min(1, 'Cargá el monto de al menos una UF.')
+      .max(5000)
+      .refine((list) => new Set(list.map((i) => i.lotId)).size === list.length, 'Una UF figura dos veces.'),
+  })
+  .strict();
+
+const paymentSchema = z
+  .object({
+    lotId: z.string().uuid(),
+    amount: money,
+    method: z.enum(PAYMENT_METHODS),
+    reference: optionalText(120),
+    paidOn: isoDate('Esa fecha de pago no es válida.'),
+  })
+  .strict();
+
+const reverseSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .max(500)
+      .default('')
+      .refine((v) => v !== '', 'Escribí el motivo.'),
+  })
+  .strict();
+
+const ENTRY_SELECT = `
+  select e.id, e.lot_id as "lotId", e.kind, e.amount::float8 as amount, e.concept,
+         to_char(e.due_date, 'YYYY-MM-DD') as "dueDate", e.method, e.reference,
+         to_char(e.paid_on, 'YYYY-MM-DD') as "paidOn", e.reverses_id as reverses, e.reason,
+         e.infraction_id as "infractionId", e.created_by_name as "createdByName", e.created_at as "createdAt",
+         r.id as "reversedBy"
+    from ledger_entries e
+    left join ledger_entries r on r.reverses_id = e.id`;
+
+const round = (amount: number) => Math.round(amount * 100) / 100;
+const monthText = (period: string) => `${period.slice(5, 7)}/${period.slice(0, 4)}`;
+
+/**
+ * Expensas: la cuenta corriente de cada UF. La administración y su personal liquidan el mes,
+ * registran pagos y anulan con motivo; los residentes ven la cuenta de su UF.
+ */
+@Controller('communities/:communityId/fees')
+export class FeesController {
+  constructor(
+    private readonly db: Database,
+    private readonly access: AccessService,
+  ) {}
+
+  @Post('periods')
+  @HttpCode(201)
+  async issue(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'fees.manage', communityId);
+    const input = parseBody(periodSchema, body);
+    const period = `${input.period}-01`;
+    if (Number.isNaN(Date.parse(input.dueDate))) {
+      throw new BadRequestException('Esa fecha de vencimiento no es válida.');
+    }
+    return this.db.withCommunity(communityId, async (tx) => {
+      await lock(tx, `fee-period:${communityId}:${period}`);
+      const exists = await tx.query('select 1 from fee_periods where period = $1', [period]);
+      if (exists.rows[0]) throw new ConflictException('Ese mes ya está liquidado.');
+      const ids = input.items.map((i) => i.lotId);
+      const { rows: found } = await tx.query<{ count: number; retired: number }>(
+        'select count(*)::int as count, count(retired_at)::int as retired from lots where id = any($1::uuid[])',
+        [ids],
+      );
+      if (found[0].count !== ids.length) throw new NotFoundException('Esa UF no existe en este barrio.');
+      if (found[0].retired > 0) throw new ConflictException(LOT_RETIRED);
+      const { rows } = await tx.query<{ id: string }>(
+        `insert into fee_periods (community_id, period, due_date, issued_by, issued_by_name)
+         values ($1, $2, $3, $4, $5) returning id`,
+        [communityId, period, input.dueDate, user.id, user.fullName],
+      );
+      const periodId = rows[0].id;
+      await tx.query(
+        `insert into ledger_entries (community_id, lot_id, kind, amount, concept, period_id, due_date, created_by, created_by_name)
+         select $1, i.lot_id, 'fee', i.amount, $2, $3, $4, $5, $6
+           from unnest($7::uuid[], $8::numeric[]) as i (lot_id, amount)`,
+        [
+          communityId,
+          `Expensas ${monthText(input.period)}`,
+          periodId,
+          input.dueDate,
+          user.id,
+          user.fullName,
+          ids,
+          input.items.map((i) => round(i.amount)),
+        ],
+      );
+      const total = round(input.items.reduce((sum, i) => sum + round(i.amount), 0));
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'fee.issue',
+        entity: 'fee_period',
+        entityId: periodId,
+        detail: { periodId, period: input.period, units: ids.length, total },
+      });
+      return (await periods(tx, periodId))[0];
+    });
+  }
+
+  @Get('periods')
+  async listPeriods(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'fees.manage', communityId);
+    return this.db.withCommunity(communityId, (tx) => periods(tx, null));
+  }
+
+  /** Cada UF del barrio con su saldo y su último pago. */
+  @Get('lots')
+  async lots(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'fees.manage', communityId);
+    return this.db.withCommunity(communityId, (tx) => balances(tx));
+  }
+
+  @Get('lots/:lotId')
+  async lot(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('lotId', ParseUUIDPipe) lotId: string,
+  ) {
+    const granted = await this.access.assertAny(user, ['fees.manage', 'fees.view_own_lot'], communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const visible =
+        granted.has('fees.manage') ||
+        (granted.has('fees.view_own_lot') && (await residentLink(tx, user.id, lotId)) !== null);
+      const account = visible ? await accountOf(tx, lotId) : null;
+      if (!account) throw new NotFoundException('Esa UF no existe en este barrio.');
+      return account;
+    });
+  }
+
+  /** Las cuentas de las UF donde la persona es residente vigente. */
+  @Get('mine')
+  async mine(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'fees.view_own_lot', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<{ lotId: string }>(
+        `select distinct l.id as "lotId", length(l.code), l.code
+           from persons p join lot_links k on k.person_id = p.id join lots l on l.id = k.lot_id
+          where p.user_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')}
+          order by length(l.code), l.code`,
+        [user.id, RESIDENT_KINDS],
+      );
+      const accounts = [];
+      for (const row of rows) accounts.push(await accountOf(tx, row.lotId));
+      return accounts;
+    });
+  }
+
+  @Post('payments')
+  @HttpCode(201)
+  async pay(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'fees.manage', communityId);
+    const input = parseBody(paymentSchema, body);
+    const amount = round(input.amount);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const lot = await tx.query<{ retired: boolean }>('select retired_at is not null as retired from lots where id = $1', [
+        input.lotId,
+      ]);
+      if (!lot.rows[0]) throw new NotFoundException('Esa UF no existe en este barrio.');
+      if (lot.rows[0].retired) throw new ConflictException(LOT_RETIRED);
+      const { rows: when } = await tx.query<{ future: boolean }>(`select $1::date > ${TODAY} as future`, [
+        input.paidOn,
+      ]);
+      if (when[0].future) throw new BadRequestException('La fecha del pago no puede ser futura.');
+      const { rows } = await tx.query<{ id: string }>(
+        `insert into ledger_entries (community_id, lot_id, kind, amount, concept, method, reference, paid_on, created_by, created_by_name)
+         values ($1, $2, 'payment', $3, 'Pago', $4, $5, $6, $7, $8) returning id`,
+        [communityId, input.lotId, -amount, input.method, input.reference, input.paidOn, user.id, user.fullName],
+      );
+      const entryId = rows[0].id;
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'fee.payment',
+        entity: 'ledger_entry',
+        entityId: entryId,
+        detail: { entryId, lotId: input.lotId, amount, method: input.method },
+      });
+      return entryOf(tx, entryId);
+    });
+  }
+
+  /** Anula un movimiento cargado por error: suma otro con el signo contrario, una sola vez. */
+  @Post('entries/:entryId/reverse')
+  @HttpCode(201)
+  async reverse(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('entryId', ParseUUIDPipe) entryId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'fees.manage', communityId);
+    const { reason } = parseBody(reverseSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      await lock(tx, `ledger-entry:${entryId}`);
+      const original = await entryOf(tx, entryId);
+      if (!original) throw new NotFoundException('Ese movimiento no existe en este barrio.');
+      if (original.kind === 'reversal') {
+        throw new ConflictException('Una anulación no se anula: cargá el movimiento de nuevo.');
+      }
+      if (original.reversedBy) throw new ConflictException('Ese movimiento ya está anulado.');
+      const { rows } = await tx.query<{ id: string }>(
+        `insert into ledger_entries (community_id, lot_id, kind, amount, concept, reverses_id, reason, created_by, created_by_name)
+         values ($1, $2, 'reversal', $3, $4, $5, $6, $7, $8) returning id`,
+        [
+          communityId,
+          original.lotId,
+          -original.amount,
+          `Anulación: ${original.concept}`.slice(0, 200),
+          entryId,
+          reason,
+          user.id,
+          user.fullName,
+        ],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'fee.reverse',
+        entity: 'ledger_entry',
+        entityId: entryId,
+        detail: { entryId, reversalId: rows[0].id, lotId: original.lotId, amount: original.amount, reason },
+      });
+      return entryOf(tx, rows[0].id);
+    });
+  }
+
+  @Get('sheet')
+  @Header('Cache-Control', 'private, no-store')
+  async sheet(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+  ): Promise<StreamableFile> {
+    await this.access.assert(user, 'fees.manage', communityId);
+    const list = await this.db.withCommunity(communityId, async (tx) => {
+      const found = await balances(tx);
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'fees.download',
+        entity: 'report',
+        detail: { report: 'fees', rows: found.length },
+      });
+      return found;
+    });
+    const money = (n: number) => n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const day = (date: string | null) => (date ? date.split('-').reverse().join('/') : '');
+    return new StreamableFile(
+      toCsv(
+        ['UF', 'Saldo', 'Último pago'],
+        list.map((l) => [l.code, money(l.balance), day(l.lastPaymentOn)]),
+      ),
+      { type: 'text/csv; charset=utf-8', disposition: 'attachment; filename="expensas_saldos.csv"' },
+    );
+  }
+}
+
+interface EntryRow {
+  id: string;
+  lotId: string;
+  kind: 'fee' | 'fine' | 'payment' | 'reversal';
+  amount: number;
+  concept: string;
+  reversedBy: string | null;
+}
+
+async function entryOf(tx: Tx, id: string): Promise<EntryRow | undefined> {
+  const { rows } = await tx.query<EntryRow>(`${ENTRY_SELECT} where e.id = $1`, [id]);
+  return rows[0];
+}
+
+async function periods(tx: Tx, id: string | null) {
+  const { rows } = await tx.query(
+    `select p.id, to_char(p.period, 'YYYY-MM') as period, to_char(p.due_date, 'YYYY-MM-DD') as "dueDate",
+            p.issued_by_name as "issuedByName", p.created_at as "createdAt",
+            count(e.id)::int as units, coalesce(sum(e.amount), 0)::float8 as total
+       from fee_periods p left join ledger_entries e on e.period_id = p.id
+      where $1::uuid is null or p.id = $1
+      group by p.id
+      order by p.period desc
+      limit 120`,
+    [id],
+  );
+  return rows;
+}
+
+async function balances(tx: Tx) {
+  const { rows } = await tx.query<{ lotId: string; code: string; balance: number; lastPaymentOn: string | null }>(
+    `select l.id as "lotId", l.code, coalesce(sum(e.amount), 0)::float8 as balance,
+            to_char(max(e.paid_on) filter (where e.kind = 'payment' and r.id is null), 'YYYY-MM-DD') as "lastPaymentOn"
+       from lots l
+       left join ledger_entries e on e.lot_id = l.id
+       left join ledger_entries r on r.reverses_id = e.id
+      where l.retired_at is null
+      group by l.id
+      order by length(l.code), l.code, l.id`,
+  );
+  return rows;
+}
+
+/** La cuenta de una UF: saldo y movimientos, el más nuevo primero. */
+async function accountOf(tx: Tx, lotId: string) {
+  const { rows } = await tx.query<{ code: string; balance: number }>(
+    `select l.code, coalesce((select sum(amount) from ledger_entries where lot_id = l.id), 0)::float8 as balance
+       from lots l where l.id = $1`,
+    [lotId],
+  );
+  if (!rows[0]) return null;
+  const { rows: entries } = await tx.query(
+    `${ENTRY_SELECT} where e.lot_id = $1 order by e.created_at desc, e.id limit 300`,
+    [lotId],
+  );
+  return { lotId, code: rows[0].code, balance: rows[0].balance, entries };
+}

@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Recorrido de la entrega 6, administración: el reporte de movimientos con sus filtros y su
@@ -39,6 +40,7 @@ async function login(page: Page, email: string) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
 }
 
 async function session(browser: Browser, email: string) {
@@ -68,7 +70,7 @@ async function submitSearch(page: Page, fill: () => Promise<void>) {
 
 async function seed(api: APIRequestContext) {
   const tokenOf = async (credentials: { email: string; password: string }) =>
-    (await (await api.post('/auth/login', { data: credentials })).json()).accessToken as string;
+    (await apiToken(api, credentials));
   const as = (token: string) => {
     const headers = { Authorization: `Bearer ${token}` };
     return {
@@ -161,7 +163,13 @@ test('la administración encuentra reportes, reglas y auditoría en el menú', a
     'Movimientos',
     'Libro de novedades',
     'Paquetes',
+    'Eventos del barrio',
+    'Rondas',
+    'Presentismo',
+    'Infracciones',
     'Comunicados',
+    'Votaciones',
+    'Expensas',
     'Espacios comunes',
     'Pedidos y reclamos',
     'Reportes',
@@ -282,14 +290,14 @@ test('la auditoría muestra quién descargó la planilla y se filtra por área y
   const { page } = abel;
   await nav(page).getByRole('link', { name: 'Auditoría' }).click();
   await expect(page.getByRole('heading', { name: 'Auditoría', level: 1 })).toBeVisible();
-  const exported = rows(page).filter({ hasText: 'Descargó una planilla de movimientos' });
+  const exported = rows(page).filter({ hasText: 'Descargó la planilla de un reporte' });
   await expect(exported).toHaveCount(1);
   await expect(exported).toContainText('Abel Administrador');
   await expect(exported).toContainText('Reportes');
-  await exported.getByText('Detalle técnico').click();
-  await expect(exported).toContainText('report: movements');
-  await expect(exported).toContainText('filters.lot: 12');
-  await expect(exported).toContainText('rows: 3');
+  await expect(exported).toContainText('Reporte: Movimientos');
+  await expect(exported).toContainText('Filtros: UF: 12');
+  await expect(exported).toContainText('Filas: 3');
+  await expect(exported).not.toContainText('movements');
   await shot(page, '13-auditoria');
 
   const form = auditFilter(page);
@@ -346,10 +354,8 @@ test('la administración cambia una regla de acceso y queda en la auditoría', a
   const changed = rows(page).filter({ hasText: 'Cambió las reglas de acceso del barrio' });
   await expect(changed).toHaveCount(1);
   await expect(changed).toContainText('Abel Administrador');
-  await changed.getByText('Detalle técnico').click();
-  await expect(changed).toContainText('changed.consultationTimeoutSeconds.from: 60');
-  await expect(changed).toContainText('changed.consultationTimeoutSeconds.to: 90');
-  await expect(changed).toContainText('changed.deliveryStayMinutes.to: 30');
+  await expect(changed).toContainText('Espera antes de llamar por teléfono (segundos): de 60 a 90');
+  await expect(changed).toContainText('Permanencia máxima de un delivery (minutos): de 60 a 30');
 });
 
 test('un valor fuera de rango no se guarda y la pantalla dice entre cuánto y cuánto', async () => {
@@ -394,7 +400,7 @@ test('el jefe de seguridad ve el reporte y solo la auditoría de la guardia', as
   // Los dos turnos, los tres ingresos y las dos salidas; nada de la administración.
   await expect(rows(page)).toHaveCount(7);
   await expect(rows(page).filter({ hasText: 'Abel Administrador' })).toHaveCount(0);
-  await expect(page.getByText('Descargó una planilla de movimientos')).toHaveCount(0);
+  await expect(page.getByText('Descargó la planilla de un reporte')).toHaveCount(0);
   await shot(page, '17-auditoria-jefe-de-seguridad');
 
   // Pedir otra área a mano no la abre.

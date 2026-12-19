@@ -155,7 +155,7 @@ export class OfflineController {
     await this.access.assert(user, 'movements.register', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       await requireOpenShift(tx, user.id);
-      const lots = await tx.query('select id as "lotId", code from lots order by code');
+      const lots = await tx.query('select id as "lotId", code from lots where retired_at is null order by code');
       // Solo quien hoy tiene un vínculo vigente: a los demás se los consulta como a cualquier visita.
       const persons = await tx.query(
         `select p.id as "personId", p.full_name as "fullName", p.document_number as "documentNumber", p.phone,

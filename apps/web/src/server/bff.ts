@@ -10,10 +10,13 @@
  */
 
 export const SESSION_COOKIE = 'surpass_session';
+/** El paso entre la contraseña y el código del doble factor. Dura lo mismo que en la API. */
+export const SECOND_FACTOR_COOKIE = 'surpass_second_factor';
+const SECOND_FACTOR_MAX_AGE_SECONDS = 5 * 60;
 /** Igual que la vida del token que emite la API: 12 horas. */
 const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60;
 /** Únicos comienzos de ruta de la API que el panel puede alcanzar con la sesión. */
-const PROXY_ROOTS = ['communities', 'organizations', 'me'];
+const PROXY_ROOTS = ['communities', 'organizations', 'me', 'platform'];
 
 export interface BffConfig {
   /** Dirección interna de la API, sin barra final. */
@@ -40,18 +43,26 @@ function isSameOrigin(req: Request): boolean {
   }
 }
 
-function sessionCookie(token: string, maxAge: number, config: BffConfig): string {
-  const parts = [`${SESSION_COOKIE}=${token}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`];
+function cookieOf(name: string, value: string, maxAge: number, config: BffConfig): string {
+  const parts = [`${name}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAge}`];
   if (config.secureCookies) parts.push('Secure');
   return parts.join('; ');
 }
 
-export function readSessionToken(cookieHeader: string | null): string | null {
+function sessionCookie(token: string, maxAge: number, config: BffConfig): string {
+  return cookieOf(SESSION_COOKIE, token, maxAge, config);
+}
+
+function readCookie(cookieHeader: string | null, cookieName: string): string | null {
   for (const part of (cookieHeader ?? '').split(';')) {
     const [name, ...value] = part.trim().split('=');
-    if (name === SESSION_COOKIE && value.join('=') !== '') return value.join('=');
+    if (name === cookieName && value.join('=') !== '') return value.join('=');
   }
   return null;
+}
+
+export function readSessionToken(cookieHeader: string | null): string | null {
+  return readCookie(cookieHeader, SESSION_COOKIE);
 }
 
 async function readJsonBody(req: Request): Promise<{ ok: true; text: string } | { ok: false }> {
@@ -84,6 +95,14 @@ async function forwardPublic(req: Request, apiPath: string, config: BffConfig): 
 export async function handleLogin(req: Request, config: BffConfig): Promise<Response> {
   const result = await forwardPublic(req, '/auth/login', config);
   if (result instanceof Response) return result;
+  // Con doble factor la contraseña sola no abre sesión: el paso firmado queda en una cookie aparte
+  // (la página no lo ve) hasta que llegue el código.
+  const { secondFactor, challenge } = result.body as { secondFactor?: unknown; challenge?: unknown };
+  if (result.status === 200 && secondFactor === true && typeof challenge === 'string') {
+    return json(200, { secondFactor: true }, {
+      'set-cookie': cookieOf(SECOND_FACTOR_COOKIE, challenge, SECOND_FACTOR_MAX_AGE_SECONDS, config),
+    });
+  }
   const token = (result.body as { accessToken?: unknown }).accessToken;
   if (result.status !== 200 || typeof token !== 'string') {
     return json(result.status === 200 ? 502 : result.status, result.body);
@@ -108,6 +127,109 @@ export async function handleLogout(req: Request, config: BffConfig): Promise<Res
     }).catch(() => undefined);
   }
   return new Response(null, { status: 204, headers: { 'set-cookie': sessionCookie('', 0, config) } });
+}
+
+/**
+ * Cerrar la sesión en todos los dispositivos. A diferencia de Salir, la cookie se borra solo si la
+ * API confirmó el cierre: si no respondió, las otras sesiones siguen abiertas y hay que avisarlo.
+ */
+export async function handleLogoutEverywhere(req: Request, config: BffConfig): Promise<Response> {
+  if (!isSameOrigin(req)) return forbidden();
+  const token = readSessionToken(req.headers.get('cookie'));
+  if (!token) return json(401, { message: 'Tu sesión venció. Ingresá de nuevo.' });
+  let res: Response;
+  try {
+    res = await (config.fetch ?? fetch)(`${config.apiUrl}/auth/logout-all`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+    });
+  } catch {
+    return unreachable();
+  }
+  const cleared = { 'set-cookie': sessionCookie('', 0, config) };
+  if (res.status === 204) return new Response(null, { status: 204, headers: cleared });
+  const body = await res.json().catch(() => ({}));
+  return new Response(JSON.stringify(body), {
+    status: res.status,
+    headers: { 'content-type': 'application/json', ...(res.status === 401 ? cleared : {}) },
+  });
+}
+
+/** Segundo paso del ingreso: el código de la app o uno de recuperación. */
+export async function handleLoginSecondFactor(req: Request, config: BffConfig): Promise<Response> {
+  if (!isSameOrigin(req)) return forbidden();
+  const challenge = readCookie(req.headers.get('cookie'), SECOND_FACTOR_COOKIE);
+  if (!challenge) return json(401, { message: 'Pasaron más de 5 minutos. Ingresá de nuevo con tu contraseña.' });
+  const body = await readJsonBody(req);
+  if (!body.ok) return json(400, { message: 'Datos inválidos' });
+  const { code } = JSON.parse(body.text) as { code?: unknown };
+  let res: Response;
+  try {
+    res = await (config.fetch ?? fetch)(`${config.apiUrl}/auth/login/second-factor`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ challenge, code }),
+    });
+  } catch {
+    return unreachable();
+  }
+  const answer = (await res.json().catch(() => ({}))) as { accessToken?: unknown };
+  if (res.status !== 200 || typeof answer.accessToken !== 'string') {
+    return json(res.status === 200 ? 502 : res.status, answer);
+  }
+  const headers = new Headers();
+  headers.append('set-cookie', sessionCookie(answer.accessToken, SESSION_MAX_AGE_SECONDS, config));
+  headers.append('set-cookie', cookieOf(SECOND_FACTOR_COOKIE, '', 0, config));
+  return new Response(null, { status: 204, headers });
+}
+
+/** Reenvía a una ruta de la API para activar el doble factor, con la sesión. */
+async function forwardWithSession(
+  req: Request,
+  apiPath: string,
+  config: BffConfig,
+): Promise<Response | { status: number; body: Record<string, unknown> }> {
+  if (!isSameOrigin(req)) return forbidden();
+  const token = readSessionToken(req.headers.get('cookie'));
+  if (!token) return json(401, { message: 'Tu sesión venció. Ingresá de nuevo.' });
+  const text = await req.text();
+  if (text !== '') {
+    try {
+      JSON.parse(text);
+    } catch {
+      return json(400, { message: 'Datos inválidos' });
+    }
+  }
+  try {
+    const res = await (config.fetch ?? fetch)(`${config.apiUrl}${apiPath}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, ...(text !== '' ? { 'content-type': 'application/json' } : {}) },
+      body: text !== '' ? text : undefined,
+    });
+    return { status: res.status, body: (await res.json().catch(() => ({}))) as Record<string, unknown> };
+  } catch {
+    return unreachable();
+  }
+}
+
+/** Clave nueva para la app de códigos. */
+export async function handleSecondFactorSetup(req: Request, config: BffConfig): Promise<Response> {
+  const result = await forwardWithSession(req, '/auth/second-factor/setup', config);
+  return result instanceof Response ? result : json(result.status, result.body);
+}
+
+/**
+ * Activa el doble factor. La API cierra las demás sesiones y devuelve una nueva: va a la cookie, y
+ * a la página llegan solo los códigos de recuperación.
+ */
+export async function handleSecondFactorEnable(req: Request, config: BffConfig): Promise<Response> {
+  const result = await forwardWithSession(req, '/auth/second-factor/enable', config);
+  if (result instanceof Response) return result;
+  const { accessToken, recoveryCodes } = result.body;
+  if (result.status !== 200 || typeof accessToken !== 'string') {
+    return json(result.status === 200 ? 502 : result.status, result.body);
+  }
+  return json(200, { recoveryCodes }, { 'set-cookie': sessionCookie(accessToken, SESSION_MAX_AGE_SECONDS, config) });
 }
 
 export async function handleActivate(req: Request, config: BffConfig): Promise<Response> {

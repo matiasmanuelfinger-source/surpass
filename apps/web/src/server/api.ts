@@ -6,6 +6,13 @@ import type { Community, Me } from '@/lib/types';
 import { SESSION_COOKIE } from './bff';
 import { bffConfig } from './config';
 
+/** Quien administra y no activó el doble factor solo puede ir a activarlo. */
+async function needsSecondFactor(res: Response): Promise<void> {
+  if (res.status !== 403) return;
+  const body = (await res.clone().json().catch(() => null)) as { code?: unknown } | null;
+  if (body?.code === 'second_factor_required') redirect('/doble-factor');
+}
+
 /**
  * Consulta la API desde el servidor del panel con la sesión de quien mira la página.
  * Sin sesión válida manda a ingresar; si la API niega el acceso o no encuentra, muestra "no existe".
@@ -18,6 +25,7 @@ export async function apiGet<T>(path: string): Promise<T> {
     cache: 'no-store',
   });
   if (res.status === 401) redirect('/ingresar');
+  await needsSecondFactor(res);
   if (res.status === 400 || res.status === 403 || res.status === 404) notFound();
   if (!res.ok) throw new Error(`La API respondió ${res.status} en ${path}`);
   return (await res.json()) as T;
@@ -35,6 +43,7 @@ export async function apiSearch<T>(path: string): Promise<{ data: T; error: null
     cache: 'no-store',
   });
   if (res.status === 401) redirect('/ingresar');
+  await needsSecondFactor(res);
   if (res.status === 403 || res.status === 404) notFound();
   if (res.status === 400) {
     const body = (await res.json().catch(() => null)) as { message?: unknown; errors?: { message?: string }[] } | null;

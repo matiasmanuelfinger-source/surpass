@@ -13,6 +13,7 @@ interface Person {
   fullName: string;
   email: string;
   activated: boolean;
+  secondFactor: boolean;
   roles: Role[];
 }
 
@@ -41,6 +42,7 @@ export function MembersView({
   const action = useSubmit();
   const [link, setLink] = useState<ActivationLink | null>(null);
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const base = `/communities/${communityId}/members`;
   const assignable = managesEveryone ? [...STAFF_ROLES, ...GUARD_ROLES] : GUARD_ROLES;
 
@@ -64,7 +66,31 @@ export function MembersView({
     });
   }
 
+  function closeSessions(userId: string) {
+    setLink(null);
+    setNotice(null);
+    void action.run(async () => {
+      await api('POST', `${base}/${userId}/close-sessions`);
+      setNotice(
+        `Se cerraron todas las sesiones de ${nameOf(userId)}. Su contraseña no cambió: para seguir, vuelve a ingresar con la misma.`,
+      );
+    });
+  }
+
+  function resetSecondFactor(userId: string) {
+    setLink(null);
+    setNotice(null);
+    void action.run(async () => {
+      await api('POST', `${base}/${userId}/reset-second-factor`);
+      setNotice(
+        `Le quitaste el doble factor a ${nameOf(userId)} y se cerraron sus sesiones. Entra con su contraseña; si administra, le va a pedir activarlo de nuevo.`,
+      );
+      router.refresh();
+    });
+  }
+
   function createLink(userId: string, kind: ActivationLink['kind'] = 'activation') {
+    setNotice(null);
     setCopied(false);
     setLink(null);
     void action.run(async () => {
@@ -103,6 +129,11 @@ export function MembersView({
         </div>
       </div>
 
+      {notice && (
+        <p className="aviso exito" role="status">
+          {notice}
+        </p>
+      )}
       <ErrorNote message={action.error} />
 
       {people.length === 0 ? (
@@ -146,7 +177,10 @@ export function MembersView({
                   <td>
                     {person.activated ? (
                       <span className="pila" style={{ gap: '0.375rem', alignItems: 'flex-start' }}>
-                        <span className="etiqueta verde">Activa</span>
+                        <span className="acciones" style={{ gap: '0.375rem' }}>
+                          <span className="etiqueta verde">Activa</span>
+                          {person.secondFactor && <span className="etiqueta">Doble factor</span>}
+                        </span>
                         {person.roles.every(canTouch) && person.userId !== myUserId && (
                           <button
                             type="button"
@@ -157,6 +191,22 @@ export function MembersView({
                           >
                             Generar enlace para cambiar la contraseña
                           </button>
+                        )}
+                        {person.secondFactor && person.roles.every(canTouch) && person.userId !== myUserId && (
+                          <ConfirmButton
+                            label="Quitar el doble factor"
+                            confirmLabel={`Sí, quitar el doble factor de ${person.fullName}`}
+                            disabled={action.pending}
+                            onConfirm={() => resetSecondFactor(person.userId)}
+                          />
+                        )}
+                        {person.roles.every(canTouch) && person.userId !== myUserId && (
+                          <ConfirmButton
+                            label="Cerrar sus sesiones"
+                            confirmLabel={`Sí, cerrar las sesiones de ${person.fullName}`}
+                            disabled={action.pending}
+                            onConfirm={() => closeSessions(person.userId)}
+                          />
                         )}
                       </span>
                     ) : (

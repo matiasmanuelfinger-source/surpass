@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { addDays, localToday } from '../src/authorizations/validity';
 import { Database } from '../src/db/database';
+import { GUARD_EVENT_WINDOW } from '../src/events/event-data';
 import {
   TestUser,
   appDatabase,
@@ -555,5 +556,37 @@ describe('eventos con lista de invitados', () => {
       await expect(sql(barrioA, ['delete', 'from event_guests'].join(' '))).rejects.toThrow();
       await expect(sql(barrioA, ['delete', 'from events'].join(' '))).rejects.toThrow();
     });
+  });
+});
+
+describe('ventana del puesto para eventos', () => {
+  let db: Database;
+  beforeAll(() => {
+    db = appDatabase();
+  });
+  afterAll(async () => {
+    await db.close();
+  });
+  /** Si el puesto ve el evento a esa hora (hora de Argentina), sin depender del reloj de la prueba. */
+  const inWindow = async (at: string, startsAt: string, endsAt: string) => {
+    const { rows } = await db.query<{ inside: boolean }>(
+      `select ${GUARD_EVENT_WINDOW('e', `'${at}'::timestamptz`)} as inside
+         from (select null::timestamptz as cancelled_at, $1::timestamptz as starts_at, $2::timestamptz as ends_at) e`,
+      [startsAt, endsAt],
+    );
+    return rows[0].inside;
+  };
+
+  test('a las 23:30 ya ve el evento que empieza a las 00:10 del día siguiente', async () => {
+    expect(await inWindow('2030-01-01 23:30-03', '2030-01-02 00:10-03', '2030-01-02 04:00-03')).toBe(true);
+  });
+
+  test('no ve todavía un evento de mañana a la tarde, ni uno terminado', async () => {
+    expect(await inWindow('2030-01-01 23:30-03', '2030-01-02 15:00-03', '2030-01-02 19:00-03')).toBe(false);
+    expect(await inWindow('2030-01-01 23:30-03', '2030-01-01 18:00-03', '2030-01-01 22:00-03')).toBe(false);
+  });
+
+  test('ve el evento de hoy aunque falten horas para que empiece', async () => {
+    expect(await inWindow('2030-01-01 09:00-03', '2030-01-01 20:00-03', '2030-01-01 23:00-03')).toBe(true);
   });
 });

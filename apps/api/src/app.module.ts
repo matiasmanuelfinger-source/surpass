@@ -10,9 +10,10 @@ import { PortalController } from './authorizations/portal.controller';
 import { PublicInvitationsController } from './authorizations/public-invitations.controller';
 import { APP_CONFIG, AppConfig } from './config';
 import { AnnouncementsController } from './announcements/announcements.controller';
-import { AuditController } from './audit/audit.controller';
+import { AuditController, PlatformAuditController } from './audit/audit.controller';
 import { LogbookController } from './logbook/logbook.controller';
 import { AccessRulesController } from './platform/access-rules.controller';
+import { AnalysisReportsController } from './reports/analysis.controller';
 import { ReportsController } from './reports/reports.controller';
 import { ConsultationRequestsController } from './consultations/consultation-requests.controller';
 import { PortalConsultationsController } from './consultations/portal-consultations.controller';
@@ -20,6 +21,7 @@ import { Database } from './db/database';
 import { BlockListController } from './guard/block-list.controller';
 import { EmergenciesController } from './emergencies/emergencies.controller';
 import { GuardEmergenciesController } from './emergencies/guard-emergencies.controller';
+import { CommunityEventsController } from './events/community-events.controller';
 import { EventsController } from './events/events.controller';
 import { GuardEventsController } from './events/guard-events.controller';
 import { WorksController } from './works/works.controller';
@@ -30,8 +32,22 @@ import { OfflineController } from './guard/offline.controller';
 import { DeviceAgentController } from './devices/device-agent.controller';
 import { DevicesController } from './devices/devices.controller';
 import { ParcelsController } from './parcels/parcels.controller';
+import { CheckpointCodes } from './patrols/checkpoint-codes';
+import { PatrolSetupController } from './patrols/patrol-setup.controller';
+import { PatrolsController } from './patrols/patrols.controller';
+import { DutySlotsController } from './attendance/duty-slots.controller';
+import { InfractionsController } from './infractions/infractions.controller';
+import { PollsController } from './polls/polls.controller';
+import { BillingController } from './billing/billing.controller';
+import { FeesController } from './fees/fees.controller';
+import { MercadoPagoClient } from './fees/mercadopago';
+import { MercadoPagoWebhookController } from './fees/mercadopago-webhook.controller';
+import { OnlinePaymentsController } from './fees/online-payments.controller';
+import { PaymentSecrets } from './fees/payment-secrets';
+import { SecondFactorKeys } from './auth/second-factor';
 import { RequestsController } from './requests/requests.controller';
 import { AmenitiesController } from './amenities/amenities.controller';
+import { GuardBookingsController } from './amenities/guard-bookings.controller';
 import { ShiftsController } from './guard/shifts.controller';
 import { CommunitiesController } from './platform/communities.controller';
 import { MembersController } from './platform/members.controller';
@@ -61,6 +77,7 @@ export class AppModule implements OnModuleDestroy {
         GuardEmergenciesController,
         WorksController,
         EventsController,
+        CommunityEventsController,
         GuardEventsController,
         ShiftsController,
         LookupController,
@@ -69,7 +86,17 @@ export class AppModule implements OnModuleDestroy {
         DevicesController,
         ParcelsController,
         RequestsController,
+        PatrolSetupController,
+        PatrolsController,
+        DutySlotsController,
+        InfractionsController,
+        PollsController,
+        FeesController,
+        OnlinePaymentsController,
+        MercadoPagoWebhookController,
+        BillingController,
         AmenitiesController,
+        GuardBookingsController,
         DeviceAgentController,
         PortalController,
         PublicInvitationsController,
@@ -78,7 +105,9 @@ export class AppModule implements OnModuleDestroy {
         LogbookController,
         AnnouncementsController,
         ReportsController,
+        AnalysisReportsController,
         AuditController,
+        PlatformAuditController,
         AccessRulesController,
       ],
       providers: [
@@ -87,6 +116,11 @@ export class AppModule implements OnModuleDestroy {
         { provide: APP_GUARD, useClass: AuthGuard },
         // Las claves del QR y de los enlaces de invitación se derivan del secreto del servidor.
         { provide: CredentialCodes, useFactory: () => new CredentialCodes(config.jwtSecret) },
+        { provide: CheckpointCodes, useFactory: () => new CheckpointCodes(config.jwtSecret) },
+        // Las credenciales de cobro de cada barrio se guardan cifradas con otra clave derivada.
+        { provide: PaymentSecrets, useFactory: () => new PaymentSecrets(config.jwtSecret) },
+        { provide: SecondFactorKeys, useFactory: () => new SecondFactorKeys(config.jwtSecret) },
+        MercadoPagoClient,
         UsersRepository,
         AccessService,
       ],

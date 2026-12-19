@@ -42,9 +42,12 @@ describe('libro de novedades y traspaso de turno', () => {
     api().get(`${base(barrio)}/logbook/entries/${entryId}/photos/${position}`).set(as(who)).buffer(true);
   const openShift = (who: string, guardPostId: string, barrio = barrioA) =>
     api().post(`${base(barrio)}/shifts`).set(as(who)).send({ guardPostId });
-  const closeShift = (who: string, body?: Body) => {
+  /** Cerrar el turno cierra también esa sesión: para seguir, el guardia vuelve a ingresar. */
+  const closeShift = async (who: string, body?: Body) => {
     const req = api().post(`${base()}/shifts/current/close`).set(as(who));
-    return body === undefined ? req : req.send(body);
+    const res = await (body === undefined ? req : req.send(body));
+    if (res.status === 200) tokens[who] = await login(app, users[who]);
+    return res;
   };
   const handover = (who: string) => api().get(`${base()}/shifts/current/handover`).set(as(who));
   const readHandover = (who: string) => api().post(`${base()}/shifts/current/handover/read`).set(as(who));
@@ -358,7 +361,7 @@ describe('libro de novedades y traspaso de turno', () => {
       await openShift('neighbor', otherPost).expect(201);
       const first = await written('outgoing', { kind: 'maintenance', body: 'La cámara 3 quedó sin imagen.' });
       await written('neighbor', { body: 'Del puesto de al lado' });
-      await closeShift('outgoing', { handoverNote: 'Avisar a mantenimiento por la cámara.' }).expect(200);
+      expect((await closeShift('outgoing', { handoverNote: 'Avisar a mantenimiento por la cámara.' })).status).toBe(200);
 
       const mine = (await openShift('incoming', postId).expect(201)).body;
       const res = await handover('incoming').expect(200);
@@ -413,7 +416,7 @@ describe('libro de novedades y traspaso de turno', () => {
       await newGuard('two', 'Dana Dos');
       await newGuard('three', 'Teo Tres');
       const first = (await openShift('one', postId).expect(201)).body;
-      await closeShift('one', { handoverNote: 'Nota del primero' }).expect(200);
+      expect((await closeShift('one', { handoverNote: 'Nota del primero' })).status).toBe(200);
       await openShift('two', postId).expect(201);
       await readHandover('two').expect(200);
       await openShift('three', postId).expect(201);

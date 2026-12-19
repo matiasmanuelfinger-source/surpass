@@ -18,6 +18,7 @@ export interface Me {
   email: string;
   fullName: string;
   assignments: { role: Role; scope: string; organizationId: string | null; communityId: string | null }[];
+  secondFactor: { required: boolean; enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number };
 }
 
 export interface Community {
@@ -37,6 +38,9 @@ export interface Lot {
   block: string | null;
   status: LotStatus;
   notes: string | null;
+  /** Null mientras la UF está en uso. Dada de baja no se le carga nada nuevo. */
+  retiredAt: string | null;
+  retiredReason: string | null;
 }
 export interface LotListItem extends Lot {
   residentCount: number;
@@ -92,6 +96,7 @@ export interface Member {
   fullName: string;
   role: Role;
   activated: boolean;
+  secondFactor: boolean;
 }
 export interface Gate {
   id: string;
@@ -298,6 +303,26 @@ export interface CommunityEvent {
   /** Solo en el portal: si quien mira puede sumar, quitar o cancelar. */
   canManage?: boolean;
 }
+/** Reserva de un espacio común, como la ve el puesto el día que se usa. */
+export interface GuardBooking {
+  id: string;
+  amenityName: string;
+  lotCode: string;
+  /** Horas en hora de Argentina. */
+  from: string;
+  until: string;
+  startsAt: string;
+  endsAt: string;
+  bookedByName: string;
+  note: string | null;
+  state: 'upcoming' | 'in_use' | 'ended';
+}
+/** Eventos de todo el barrio en un período, para la administración y el jefe de seguridad. */
+export interface CommunityEventList {
+  from: string;
+  to: string;
+  events: CommunityEvent[];
+}
 /** Invitado de un evento del día, como lo ve el puesto al buscarlo. */
 export interface LookupEventGuest {
   guestId: string;
@@ -334,6 +359,25 @@ export interface Work {
   closeReason: string | null;
   state: 'upcoming' | 'active' | 'ended' | 'closed';
   workers: { id: string; fullName: string; documentNumber: string; insuranceUntil: string; state: WorkerState }[];
+}
+
+/** Obra de su UF, como la ve el vecino en el portal: sin documentos del personal. */
+export interface OwnWork {
+  id: string;
+  lotCode: string;
+  description: string;
+  contractor: string;
+  managerName: string | null;
+  managerPhone: string | null;
+  validFrom: string;
+  validUntil: string;
+  weekdays: number[];
+  timeFrom: string;
+  timeUntil: string;
+  state: Work['state'];
+  closedAt: string | null;
+  closeReason: string | null;
+  workers: { fullName: string; insuranceUntil: string; state: WorkerState }[];
 }
 
 /** Bloqueo vigente, como lo ve el puesto. */
@@ -630,6 +674,60 @@ export interface MovementReport {
   guards: { id: string; name: string }[];
 }
 
+export interface RejectionRow {
+  at: string;
+  /** Rechazó la UF (por teléfono o desde el portal) o lo frenó la lista de bloqueo. */
+  kind: 'consultation' | 'block';
+  fullName: string;
+  documentNumber: string | null;
+  lotCode: string | null;
+  detail: string;
+  guardName: string | null;
+  guardPostName: string | null;
+}
+
+export interface RejectionReport {
+  rejections: RejectionRow[];
+  total: number;
+}
+
+export interface OverstayRow {
+  entryId: string;
+  fullName: string;
+  documentNumber: string | null;
+  category: MovementCategory;
+  lotCode: string;
+  plate: string | null;
+  enteredAt: string;
+  /** Sin salida: sigue adentro. */
+  exitedAt: string | null;
+  maxStayMinutes: number;
+  minutesOver: number;
+  guardPostName: string;
+}
+
+export interface OverstayReport {
+  overstays: OverstayRow[];
+  total: number;
+}
+
+export interface DayCounts {
+  entries: number;
+  exits: number;
+  rejections: number;
+  blocked: number;
+  overstays: number;
+}
+
+export interface TotalsReport {
+  from: string;
+  to: string;
+  days: (DayCounts & { day: string })[];
+  posts: { id: string; name: string; entries: number; exits: number }[];
+  categories: { category: MovementCategory; entries: number }[];
+  total: DayCounts;
+}
+
 export interface AuditEntry {
   id: string;
   at: string;
@@ -642,6 +740,12 @@ export interface AuditEntry {
   entity: string;
   entityId: string | null;
   detail: Record<string, unknown>;
+  /** El detalle dicho en castellano por la API, con nombres en vez de códigos. */
+  facts: AuditFact[];
+}
+export interface AuditFact {
+  label: string;
+  value: string;
 }
 export interface AuditList {
   entries: AuditEntry[];
@@ -649,6 +753,8 @@ export interface AuditList {
   nextBefore: string | null;
   areas: { id: string; label: string }[];
 }
+/** La auditoría de la plataforma: lo que se hizo sin barrio. No se separa por área. */
+export type PlatformAuditList = Omit<AuditList, 'areas'>;
 
 export type AccessRuleKey =
   | 'consultationTimeoutSeconds'
@@ -812,4 +918,246 @@ export interface RequestUpdate {
 
 export interface ServiceRequestDetail extends ServiceRequest {
   updates: RequestUpdate[];
+}
+
+/** Punto de control, como lo ve quien arma las rondas: con el código para imprimir. */
+export interface Checkpoint {
+  id: string;
+  name: string;
+  hint: string | null;
+  code: string;
+  retiredAt: string | null;
+}
+
+export interface PatrolRoute {
+  id: string;
+  name: string;
+  maxMinutes: number;
+  retiredAt: string | null;
+  /** En el orden del recorrido, sin los códigos. */
+  checkpoints: { id: string; name: string; hint: string | null }[];
+}
+
+export type PatrolStatus = 'in_progress' | 'completed' | 'incomplete';
+
+export interface PatrolRound {
+  id: string;
+  routeId: string;
+  routeName: string;
+  guardName: string;
+  startedAt: string;
+  maxMinutes: number;
+  endedAt: string | null;
+  endNote: string | null;
+  late: boolean;
+  status: PatrolStatus;
+  scanned: number;
+  total: number;
+  points: { checkpointId: string; name: string; scannedAt: string | null }[];
+}
+
+export type DutySlotStatus = 'upcoming' | 'absent' | 'present';
+
+/** Un turno del cuadrante de la guardia y cómo se cumplió. */
+export interface DutySlot {
+  id: string;
+  userId: string;
+  guardName: string;
+  guardPostId: string | null;
+  guardPostName: string | null;
+  /** Día en que empieza, AAAA-MM-DD; "until" menor que "from" termina al día siguiente. */
+  date: string;
+  from: string;
+  until: string;
+  startsAt: string;
+  endsAt: string;
+  plannedMinutes: number;
+  status: DutySlotStatus;
+  late: boolean;
+  lateMinutes: number;
+  leftEarly: boolean;
+  onDuty: boolean;
+  arrivedAt: string | null;
+  leftAt: string | null;
+  workedMinutes: number;
+}
+
+/** Un turno que alguien abrió sin tenerlo en el cuadrante. */
+export interface UnplannedShift {
+  shiftId: string;
+  userId: string;
+  guardName: string;
+  guardPostName: string;
+  startedAt: string;
+  endedAt: string | null;
+  onDuty: boolean;
+  workedMinutes: number;
+}
+
+export interface AttendanceReport {
+  slots: DutySlot[];
+  unplanned: UnplannedShift[];
+}
+
+export interface DutyGuard {
+  id: string;
+  fullName: string;
+  role: string;
+}
+
+export interface DutyPost {
+  id: string;
+  name: string;
+  gateName: string;
+}
+
+export type InfractionCategory = 'noise' | 'speeding' | 'pets' | 'works' | 'waste' | 'parking' | 'other';
+export type InfractionStatus = 'pending' | 'appealed' | 'fined' | 'warning' | 'dismissed';
+
+/** Un acta de infracción al reglamento contra una UF, con su descargo y su resolución si las hay. */
+export interface Infraction {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  category: InfractionCategory;
+  occurredAt: string;
+  place: string | null;
+  description: string;
+  plate: string | null;
+  reportedByName: string;
+  createdAt: string;
+  status: InfractionStatus;
+  appeal: { authorName: string; text: string; createdAt: string } | null;
+  decision: {
+    outcome: 'fined' | 'warning' | 'dismissed';
+    fineAmount: number | null;
+    reason: string;
+    decidedByName: string;
+    decidedAt: string;
+  } | null;
+}
+
+export type PollKind = 'per_person' | 'per_unit';
+export interface PollResult {
+  optionId: string;
+  label: string;
+  votes: number;
+}
+/** Una encuesta o votación. Resultado y total llegan nulos mientras está abierta, salvo a la administración. */
+export interface Poll {
+  id: string;
+  title: string;
+  description: string | null;
+  kind: PollKind;
+  closesAt: string;
+  createdAt: string;
+  createdByName: string;
+  status: 'open' | 'closed';
+  closedAt: string | null;
+  closedByName: string | null;
+  options: { id: string; label: string }[];
+  results: PollResult[] | null;
+  votes: number | null;
+  /** Solo para quien vota: si ya votó, y en una votación por UF, cada UF suya. */
+  voted?: boolean;
+  myLots?: { lotId: string; code: string; voted: boolean }[] | null;
+}
+
+export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal';
+export type PaymentMethod = 'transfer' | 'cash' | 'check' | 'other' | 'mercadopago';
+/** Cómo cobra el barrio en línea: su cuenta de Mercado Pago o, para probar, el cobro simulado. */
+export type OnlineProvider = 'mercadopago' | 'simulator';
+export interface OnlinePaymentSettings {
+  provider: OnlineProvider | null;
+  /** Los últimos caracteres del access token cargado. */
+  tokenHint: string | null;
+  /** Adónde manda Mercado Pago los avisos de pago; null si SurPass no está publicado en internet. */
+  webhookUrl: string | null;
+  simulatorAvailable: boolean;
+}
+/** Facturación de SurPass a cada barrio (consola de la plataforma). */
+export interface BillingPlan {
+  code: string;
+  name: string;
+  pricePerUnit: number;
+  setupFee: number;
+}
+export type BillTo = 'community' | 'organization';
+export interface BillingSubscription {
+  communityId: string;
+  communityName: string;
+  organizationName: string | null;
+  activeUnits: number;
+  plan: string | null;
+  billTo: BillTo | null;
+  startsOn: string | null;
+  endsOn: string | null;
+}
+export type InvoiceStatus = 'pending' | 'paid' | 'void';
+export interface BillingInvoice {
+  id: string;
+  communityId: string;
+  period: string;
+  billTo: BillTo;
+  customerName: string;
+  communityName: string;
+  planName: string;
+  units: number;
+  unitPrice: number;
+  setupFee: number;
+  total: number;
+  status: InvoiceStatus;
+  paidOn: string | null;
+  paymentReference: string | null;
+  voidReason: string | null;
+  createdAt: string;
+}
+/** Un pago en línea que empezó el vecino. */
+export interface PaymentIntent {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  amount: number;
+  provider: OnlineProvider;
+  createdByName: string;
+  createdAt: string;
+  paid: boolean;
+}
+/** Un movimiento de la cuenta de una UF: lo que debe suma, lo que pagó resta. */
+export interface LedgerEntry {
+  id: string;
+  lotId: string;
+  kind: LedgerKind;
+  amount: number;
+  concept: string;
+  dueDate: string | null;
+  method: PaymentMethod | null;
+  reference: string | null;
+  paidOn: string | null;
+  reverses: string | null;
+  reason: string | null;
+  createdByName: string;
+  createdAt: string;
+  reversedBy: string | null;
+}
+export interface FeeAccount {
+  lotId: string;
+  code: string;
+  balance: number;
+  entries: LedgerEntry[];
+}
+export interface FeeBalance {
+  lotId: string;
+  code: string;
+  balance: number;
+  lastPaymentOn: string | null;
+}
+export interface FeePeriod {
+  id: string;
+  period: string;
+  dueDate: string;
+  issuedByName: string;
+  createdAt: string;
+  units: number;
+  total: number;
 }

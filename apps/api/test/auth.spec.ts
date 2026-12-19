@@ -103,6 +103,7 @@ describe('ingreso al sistema', () => {
       email: guard.email,
       fullName: 'Usuario de Prueba',
       assignments: [{ role: 'guard', scope: 'community', organizationId: null, communityId: barrio }],
+      secondFactor: { required: false, enabled: false, enabledAt: null, recoveryCodesLeft: 0 },
     });
   });
 

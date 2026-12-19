@@ -4,16 +4,15 @@ import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
 import { parseBody } from '../common/http';
-import { Database, Tx } from '../db/database';
+import { Database } from '../db/database';
 import { MOVEMENT_SELECT, TIME_ZONE, TODAY, isLatest } from '../guard/guard-data';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
 import { toCsv } from './csv';
+import { DEFAULT_DAYS, checkPeriod, csvDate, csvTime, optional, periodFields, resolvePeriod } from './period';
 
 /** Lo que muestra la pantalla. La planilla trae todo el período, hasta `MAX_EXPORTED`. */
 const MAX_LISTED = 500;
 const MAX_EXPORTED = 10_000;
-const DEFAULT_DAYS = 7;
-const MAX_SPAN_DAYS = 366;
 
 const CATEGORIES = ['resident', 'employee', 'provider', 'visit', 'delivery', 'service'] as const;
 const CATEGORY_LABEL: Record<string, string> = {
@@ -25,19 +24,9 @@ const CATEGORY_LABEL: Record<string, string> = {
   service: 'Servicio',
 };
 
-const isDay = (value: string) => {
-  const at = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === value;
-};
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha con formato AAAA-MM-DD').refine(isDay, 'Esa fecha no existe');
-/** Un filtro que llega vacío es un filtro sin usar. */
-const optional = <T extends z.ZodTypeAny>(schema: T) =>
-  z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? undefined : value), schema.optional());
-
 const filterSchema = z
   .object({
-    from: optional(day),
-    to: optional(day),
+    ...periodFields,
     lot: optional(z.string().trim().max(30)),
     person: optional(z.string().trim().min(2, 'Escribí al menos 2 letras o el documento').max(120)),
     plate: optional(z.string().transform(normalizePlate).pipe(z.string().min(3, 'Escribí al menos 3 caracteres de la patente').max(8))),
@@ -46,12 +35,7 @@ const filterSchema = z
     category: optional(z.enum(CATEGORIES)),
   })
   .strict()
-  .refine((q) => (q.from === undefined) === (q.to === undefined), { path: ['to'], message: 'Indicá desde y hasta' })
-  .refine((q) => q.from === undefined || q.to === undefined || q.from <= q.to, { path: ['to'], message: 'El período está al revés' })
-  .refine(
-    (q) => q.from === undefined || q.to === undefined || (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 <= MAX_SPAN_DAYS,
-    { path: ['to'], message: 'El período puede abarcar hasta un año' },
-  );
+  .superRefine(checkPeriod);
 type Filters = z.output<typeof filterSchema>;
 
 interface MovementRow {
@@ -74,10 +58,6 @@ interface MovementRow {
   correction: unknown;
   voided: boolean;
 }
-
-const dateFormat = new Intl.DateTimeFormat('es-AR', { timeZone: TIME_ZONE, day: '2-digit', month: '2-digit', year: 'numeric' });
-const timeFormat = new Intl.DateTimeFormat('es-AR', { timeZone: TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-const part = (format: Intl.DateTimeFormat, at: Date, type: string) => format.formatToParts(at).find((p) => p.type === type)?.value ?? '';
 
 /** Por qué se permitió el ingreso, dicho como en la pantalla de movimientos. */
 function reason(row: MovementRow): string {
@@ -110,8 +90,8 @@ const HEADER = [
 ];
 
 const toLine = (row: MovementRow) => [
-  `${part(dateFormat, row.occurredAt, 'day')}/${part(dateFormat, row.occurredAt, 'month')}/${part(dateFormat, row.occurredAt, 'year')}`,
-  `${part(timeFormat, row.occurredAt, 'hour')}:${part(timeFormat, row.occurredAt, 'minute')}`,
+  csvDate(row.occurredAt),
+  csvTime(row.occurredAt),
   row.direction === 'entry' ? 'Ingreso' : 'Egreso',
   CATEGORY_LABEL[row.category] ?? row.category,
   row.fullName,
@@ -172,7 +152,7 @@ export class ReportsController {
     await this.access.assert(user, 'movements.view_all', communityId);
     const { from, to, ...rest } = parseBody(filterSchema, query);
     const { period, rows } = await this.db.withCommunity(communityId, async (tx) => {
-      const period = await this.period(tx, from, to);
+      const period = await resolvePeriod(tx, from, to);
       const { condition, params } = this.where({ ...rest, ...period });
       const found = await tx.query<MovementRow>(
         `${MOVEMENT_SELECT} where ${condition} order by m.occurred_at desc, m.created_at desc limit ${MAX_EXPORTED + 1}`,
@@ -195,15 +175,6 @@ export class ReportsController {
       type: 'text/csv; charset=utf-8',
       disposition: `attachment; filename="movimientos_${period.from}_a_${period.to}.csv"`,
     });
-  }
-
-  /** El período pedido o, sin fechas, los últimos días según el reloj de la base en hora de Argentina. */
-  private async period(tx: Tx, from?: string, to?: string): Promise<{ from: string; to: string }> {
-    if (from !== undefined && to !== undefined) return { from, to };
-    const { rows } = await tx.query<{ from: string; to: string }>(
-      `select to_char(${TODAY} - ${DEFAULT_DAYS - 1}, 'YYYY-MM-DD') as "from", to_char(${TODAY}, 'YYYY-MM-DD') as "to"`,
-    );
-    return rows[0];
   }
 
   private where(filters: Filters): { condition: string; params: unknown[] } {

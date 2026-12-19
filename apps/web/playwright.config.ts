@@ -16,6 +16,9 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
   workers: 1,
+  // Los administradores entran con doble factor y un código de la app no sirve dos veces: cuando
+  // la misma persona vuelve a entrar enseguida, el recorrido espera el código siguiente (hasta 30 s).
+  timeout: 90_000,
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
@@ -37,6 +40,8 @@ export default defineConfig({
       env: {
         DATABASE_URL: E2E_APP_URL,
         JWT_SECRET: 'secreto-solo-para-pruebas-de-punta-a-punta',
+        // El cobro en línea se prueba con pagos simulados: no hay cuenta de Mercado Pago.
+        PAYMENTS_SIMULATOR: '1',
         PORT: String(API_PORT),
       },
       reuseExistingServer: false,

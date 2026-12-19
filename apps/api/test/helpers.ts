@@ -1,3 +1,4 @@
+import { AppConfig } from '../src/config';
 import { Pool } from 'pg';
 import { Database } from '../src/db/database';
 
@@ -60,8 +61,16 @@ import { Role, scopeOfRole } from '../src/authz/permissions';
 
 export const TEST_JWT_SECRET = 'secreto-solo-para-pruebas';
 
-export async function createTestApp(): Promise<INestApplication> {
-  const app = await createApp({ databaseUrl: APP_URL, jwtSecret: TEST_JWT_SECRET, logger: false });
+export async function createTestApp(overrides: Partial<AppConfig> = {}): Promise<INestApplication> {
+  // El doble factor obligatorio se prueba aparte (second-factor.spec.ts): acá las cuentas de
+  // administración entran solo con la contraseña.
+  const app = await createApp({
+    databaseUrl: APP_URL,
+    jwtSecret: TEST_JWT_SECRET,
+    logger: false,
+    requireSecondFactor: false,
+    ...overrides,
+  });
   await app.init();
   return app;
 }

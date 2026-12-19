@@ -55,8 +55,10 @@ export class MembersController {
       full_name: string;
       role: Role;
       activated: boolean;
+      second_factor: boolean;
     }>(
-      `select u.id as user_id, u.email, u.full_name, ra.role, u.password_hash is not null as activated
+      `select u.id as user_id, u.email, u.full_name, ra.role, u.password_hash is not null as activated,
+              u.totp_enabled_at is not null as second_factor
          from role_assignments ra join users u on u.id = ra.user_id
         where ra.community_id = $1
         order by u.email, ra.role`,
@@ -68,6 +70,7 @@ export class MembersController {
       fullName: r.full_name,
       role: r.role,
       activated: r.activated,
+      secondFactor: r.second_factor,
     }));
   }
 
@@ -336,6 +339,101 @@ export class MembersController {
         entityId: userId,
       });
       return { token, expiresAt: rows[0].expires_at.toISOString() };
+    });
+  }
+
+  /**
+   * Cierra todas las sesiones abiertas de una persona sin cambiarle la contraseña: un teléfono
+   * perdido, un puesto que quedó abierto. Tiene los mismos límites que el enlace para cambiar la
+   * contraseña. Las propias se cierran desde Mi cuenta.
+   */
+  @Post(':userId/close-sessions')
+  @HttpCode(204)
+  async closeSessions(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ): Promise<void> {
+    const granted = await this.access.assertAny(user, MANAGE, communityId);
+    const assignments = await this.db.query<{ role: Role; community_id: string | null }>(
+      'select role, community_id from role_assignments where user_id = $1',
+      [userId],
+    );
+    const here = assignments.rows.filter((a) => a.community_id === communityId);
+    if (here.length === 0) throw new NotFoundException('Esa persona no es usuaria de este barrio');
+    if (!granted.has('users.manage') && here.some((a) => !GUARD_ROLES.includes(a.role))) {
+      throw new ForbiddenException('Solo podés cerrar las sesiones del personal de guardia');
+    }
+    if (userId === user.id) throw new ConflictException('Esa es tu cuenta: cerrá tus sesiones desde Mi cuenta.');
+    if (assignments.rows.length > here.length && !can(user.assignments, 'platform.manage')) {
+      throw new ConflictException(
+        'Esa persona tiene roles fuera de este barrio. Pedile el cierre de sesiones al soporte de SurPass.',
+      );
+    }
+    await this.db.withCommunity(communityId, async (tx) => {
+      const closed = await tx.query(
+        'update users set session_version = session_version + 1 where id = $1 and password_hash is not null',
+        [userId],
+      );
+      if (closed.rowCount === 0) {
+        throw new ConflictException('Esa cuenta todavía no está activada: no tiene sesiones abiertas.');
+      }
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'member.sessions_closed',
+        entity: 'user',
+        entityId: userId,
+      });
+    });
+  }
+
+  /**
+   * Quita el doble factor de una persona que perdió el teléfono y sus códigos de recuperación.
+   * Mismos límites que el enlace para cambiar la contraseña; nadie se lo quita a sí mismo. Cierra
+   * sus sesiones: entra con la contraseña y, si se lo exigen, lo activa de nuevo.
+   */
+  @Post(':userId/reset-second-factor')
+  @HttpCode(204)
+  async resetSecondFactor(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ): Promise<void> {
+    const granted = await this.access.assertAny(user, MANAGE, communityId);
+    const assignments = await this.db.query<{ role: Role; community_id: string | null }>(
+      'select role, community_id from role_assignments where user_id = $1',
+      [userId],
+    );
+    const here = assignments.rows.filter((a) => a.community_id === communityId);
+    if (here.length === 0) throw new NotFoundException('Esa persona no es usuaria de este barrio');
+    if (!granted.has('users.manage') && here.some((a) => !GUARD_ROLES.includes(a.role))) {
+      throw new ForbiddenException('Solo podés quitar el doble factor del personal de guardia');
+    }
+    if (userId === user.id) {
+      throw new ConflictException('No podés quitar el doble factor de tu propia cuenta. Pedíselo a otro administrador.');
+    }
+    if (assignments.rows.length > here.length && !can(user.assignments, 'platform.manage')) {
+      throw new ConflictException(
+        'Esa persona tiene roles fuera de este barrio. Pedile al soporte de SurPass que le quite el doble factor.',
+      );
+    }
+    await this.db.withCommunity(communityId, async (tx) => {
+      const reset = await tx.query(
+        `update users set totp_secret = null, totp_enabled_at = null, totp_last_step = null,
+                session_version = session_version + 1
+          where id = $1 and totp_enabled_at is not null`,
+        [userId],
+      );
+      if (reset.rowCount === 0) throw new ConflictException('Esa persona no tiene el doble factor activado.');
+      await tx.query('delete from recovery_codes where user_id = $1', [userId]);
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'member.second_factor_reset',
+        entity: 'user',
+        entityId: userId,
+      });
     });
   }
 }

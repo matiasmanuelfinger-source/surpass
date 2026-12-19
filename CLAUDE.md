@@ -65,7 +65,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   para responder, 30 min para usar una aprobación. El portal y el puesto se enteran preguntando
   cada 2 o 3 segundos (`useLive`), sin conexiones abiertas.
 - La página del invitado (`/i/<token>`) y `public/invitations` son las únicas rutas sin sesión
-  además del ingreso, la activación y `device-agent/*` (que pide la clave de un equipo). Devuelven lo mínimo y nunca el documento completo.
+  además del ingreso, la activación, `device-agent/*` (que pide la clave de un equipo) y
+  `public/payments/mercadopago/*` (que pide la firma de Mercado Pago). Devuelven lo mínimo y nunca el documento completo.
 - El archivo `apps/web/e2e/panel.e2e.ts` corre primero (orden alfabético) porque empieza con la
   plataforma vacía. Un recorrido nuevo tiene que llamarse de modo que quede después.
 - SQL escrito a mano con `pg`, sin ORM, para tener control total sobre las políticas por fila.
@@ -82,21 +83,43 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Comunicados: no se editan; el estado (programado, publicado, retirado) sale de sus fechas y de
   `announcement_withdrawals`. Los leen los residentes, no la guardia.
 - Auditoría: toda acción que se audita tiene su entrada en `src/audit/audit-catalog.ts` (área y
-  nombre en castellano). Una prueba recorre `src` y falla si falta alguna.
+  nombre en castellano). Una prueba recorre `src` y falla si falta alguna. Lo mismo cada dato del
+  detalle: su nombre y cómo se lee están en `src/audit/audit-detail.ts` (`DETAIL_KEYS`), y la API
+  devuelve `facts` ya dichos en castellano, con nombres en vez de ids. Un dato interno se declara
+  `null` y no se muestra. El panel muestra solo `facts`.
+- Auditoría de la plataforma (`platform/audit`, `/auditoria`, solo super admin): las entradas sin
+  barrio. Se lee fuera de `withCommunity`, así la seguridad por fila deja ver solo esas. El alta de
+  un barrio queda en la auditoría de ese barrio.
 - Correcciones del padrón: una actualización parcial manda solo lo que cambia y la API mira qué
   claves llegaron (`sentFields`), porque `optionalText` convierte lo ausente en nulo. Una persona
   con cuenta o con historia no se borra: se la quita del lote.
 - Accesos y puestos no se borran: se dan de baja con `retired_at` y se reactivan. Un puesto dado
   de baja no se ofrece en `guard/posts` ni admite turnos nuevos.
+- Una UF tampoco se borra: se da de baja con `retired_at` y `retired_reason` (migración 031), solo
+  sin nadie vigente, sin saldo de expensas y sin obra en curso o por empezar, y se reactiva. Dada de
+  baja no se le carga nada nuevo (`requireActiveLot` en `guard-data.ts`: gente, vehículos,
+  mascotas, expensas, pagos, actas, obras, ingresos, consultas, paquetes, planilla) y no se ofrece
+  en el puesto, el paquete sin conexión, las expensas ni las actas. Lo ya registrado la sigue
+  nombrando. Lo anotado sin conexión se sube igual.
+- Padrón desde Excel: el panel lee la primera hoja del .xlsx en el navegador (`src/lib/xlsx.ts`,
+  sin librerías: ZIP con `DecompressionStream` y XML, con tope de 20 MB descomprimido) y le manda a
+  la API el mismo CSV con `;` de siempre. Las fechas de Excel pasan a dd/mm/aaaa. El .xls viejo no se lee.
 - Reglas de acceso del barrio: se leen y se escriben solo por `src/platform/access-rules.ts`
   (valores de fábrica, mínimos y máximos). Viven en `communities.settings`.
 - Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
   como texto lo que empieza con `=`, `+`, `-` o `@`. Toda descarga se audita.
+- Reportes: movimientos, rechazos, permanencias excedidas y totales, en pestañas de `/reportes`.
+  El período y su validación viven en `src/reports/period.ts`. Los frenados por la lista de
+  bloqueo salen de la auditoría (`block.hit`); el resto, de las tablas del puesto.
 - El BFF rechaza también las lecturas que el navegador marca como pedidas desde otro sitio
   (`Sec-Fetch-Site`) y responde `no-store` salvo que la API diga otra cosa.
 - Los mensajes que zod arma solo salen en castellano (`z.config` en `src/common/http.ts`). Los
   propios siguen yendo escritos a mano, en rioplatense.
 - Hardware soportado: solo ZKTeco, Dahua y Hikvision (fase 2).
+- Guardia en el teléfono: el panel se instala desde el navegador (`app/manifest.ts`, íconos en
+  `public/iconos`). En pantallas táctiles (`pointer: coarse`) lo que se toca mide al menos 44 px;
+  `e2e/seguridad-telefono.e2e.ts` lo mide. En ese recorrido las capturas son del tamaño de la
+  pantalla: la de página completa le quita a Chromium la pantalla táctil simulada.
 - Panel web en Next.js (App Router), con CSS propio y Montserrat; sin librería de componentes.
   Textos de pantalla en español rioplatense, botones que dicen lo que hacen.
 - Un administrador activa cuentas con un enlace de un solo uso (72 h) que él mismo hace llegar.
@@ -104,6 +127,15 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Contraseña olvidada: el administrador genera un enlace de un solo uso (24 h, `purpose =
   'password_reset'`), nunca para su propia cuenta. Usarlo sube `users.session_version`, que va en
   el token (`sv`), y cierra todas las sesiones de la persona. Un token sin `sv` vale como versión 0.
+- Cerrar sesiones: la administración cierra todas las de una persona (mismos límites que el enlace
+  de contraseña) y cada uno las suyas desde Mi cuenta, subiendo `session_version`. Cerrar el turno
+  cierra la sesión con la que se cerró (`revokeSessionIn`, misma transacción); el teléfono sigue.
+- Doble factor (TOTP) obligatorio para super admin y administradores de organización y de barrio
+  (`needsSecondFactor`); hasta activarlo, el guard responde 403 `second_factor_required` salvo en
+  las rutas `@WithoutSecondFactor`. La clave va cifrada con una derivada de `JWT_SECRET`; los
+  códigos de recuperación, como huella. Al super admin se lo quita el script de la PC
+  (`local/quitar-doble-factor`). Las pruebas de la API lo apagan por defecto (`createTestApp`);
+  el e2e lo usa de verdad (`e2e/second-factor.ts`).
 - Desde el panel se dan de alta solo roles de personal y guardia. Los vecinos llegan con el portal
   de propietarios.
 - Entorno de pruebas de Matías: una PC propia con Docker (`docker-compose.local.yml`), sin HTTPS
@@ -128,11 +160,15 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Obras y contratistas: la administración (`works.manage`) carga la obra de una UF y su personal
   con el vencimiento del seguro. Un obrero entra solo si la obra está en curso, es día y hora de
   trabajo y su seguro rige (`usableWorker` en `src/works/work-data.ts`, que da el motivo si no). Una
-  obra no se borra: se da por terminada con motivo; a un obrero se lo quita (`removed_at`).
+  obra no se borra: se da por terminada con motivo; a un obrero se lo quita (`removed_at`). El
+  residente vigente ve las obras de su UF en el portal (`works.view_own_lot`, `works/mine`): las
+  que siguen y las de los últimos 180 días, con el personal sin documentos. No las carga.
 - Eventos: los arma un residente vigente desde el portal, con lista de invitados (DNI opcional);
   los modifican quien lo armó o el titular. El puesto deja entrar a un invitado sin consulta desde
   una hora antes hasta el final (`usableEventGuest` en `src/events/event-data.ts`), y el evento
-  vale mientras quien lo armó siga siendo residente. Un evento no se borra: se cancela.
+  vale mientras quien lo armó siga siendo residente. Un evento no se borra: se cancela. La
+  administración, su personal y el jefe de seguridad los ven todos (`events.view_all`, Eventos del
+  barrio), sin cambiarlos.
 - WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
   con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
   dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
@@ -153,31 +189,68 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Reservas de espacios comunes: reserva un residente vigente de la UF; que dos reservas vigentes no
   se pisen lo asegura la base (`amenity_bookings_no_overlap`, extensión `btree_gist`) y la API las
   ordena con un candado por espacio. Una reserva no se mueve: se cancela (la API solo escribe las
-  columnas de la cancelación). Los horarios son de media hora, en hora de Argentina.
+  columnas de la cancelación). Los horarios son de media hora, en hora de Argentina. El puesto ve
+  las de hoy (`guard/bookings`, con `movements.register`), sin las canceladas ni sus motivos.
 - Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
   admite mensajes salvo que la administración lo reabra.
+- Rondas: puntos de control y recorridos los arman la administración y el jefe de seguridad
+  (`patrols.manage`). El código de un punto sale de `CheckpointCodes` (HMAC con clave derivada de
+  `JWT_SECRET`, más la versión del punto) y no se guarda. Una ronda por persona a la vez; guarda
+  los puntos del recorrido al empezar y termina sola con el último. No pide turno abierto, porque
+  el rondín puede no tener puesto. Rondas, marcas y finales son de solo agregado.
+- Presentismo: el cuadrante (`duty_slots`) lo arman la administración y el jefe de seguridad
+  (`attendance.manage`); la base impide que una persona tenga dos turnos que se pisen. Cómo se
+  cumplió no se guarda: sale de los `shifts` que pisan el horario (`attendanceOf` en
+  `src/attendance/attendance.ts`, 10 minutos de margen). El rondín toma turno (`patrols.walk`)
+  pero no deja nota de traspaso. Un turno del cuadrante no se edita: se quita.
+- Infracciones: actas contra una UF (`infractions.report`, también la guardia y el rondín), un
+  descargo por acta de un residente vigente y una resolución de la administración
+  (`infractions.manage`): multa con monto, apercibimiento o anulada. Todo de solo agregado; el
+  estado sale de si hay resolución y descargo. La multa pasa sola a la cuenta de la UF
+  (`chargeFine` en `src/fees/ledger.ts`, en la misma transacción que la resolución).
+- Encuestas y votaciones: publica la administración (`polls.manage`), vota un residente vigente
+  (`polls.vote`): una vez por persona en una encuesta (`per_person`) o una vez por UF en una
+  votación (`per_unit`, con `residentLink`). Quién votó (`poll_participations`) y qué
+  (`poll_ballots`, sin votante ni hora) van separados para que el voto sea secreto; la auditoría
+  no guarda la opción. El estado sale de `closes_at` y `poll_closures`. Los vecinos ven el
+  resultado al cerrar; la administración, en vivo.
+- Expensas: la cuenta de cada UF es `ledger_entries`, de solo agregado; el saldo es la suma (lo
+  que se debe suma, lo pagado resta). Un mes se liquida una vez (`fee_periods`); un error se anula
+  con un movimiento `reversal` que apunta al original, una sola vez. Liquida y cobra
+  `fees.manage` (administración y su personal); el vecino ve su UF (`fees.view_own_lot`).
+- Cobro en línea: cada barrio cobra con su cuenta de Mercado Pago (Checkout Pro), con el token y
+  la clave de los avisos cifrados (`PaymentSecrets`, AES-256-GCM, clave derivada de `JWT_SECRET`).
+  El aviso (`public/payments/mercadopago/:barrio`, sin sesión) vale solo firmado; la API pregunta
+  el pago a Mercado Pago y anota solo uno aprobado, del barrio y por el monto exacto, una vez por
+  pago de Mercado Pago (`creditIntent` en `src/fees/online-credit.ts`). Paga el residente vigente
+  el saldo completo. Sin `PUBLIC_API_URL` no hay Mercado Pago; con `PAYMENTS_SIMULATOR=1` (la PC
+  de pruebas y el e2e) hay cobro simulado, aprobado desde una pantalla del panel.
+- Facturación de SurPass (`/facturacion`, rutas `platform/billing/*`): solo el super admin. Tablas
+  `billing_*` de plataforma, sin aislamiento por barrio. Abono por UF activa (con un vínculo
+  vigente) según el plan, más la puesta en marcha en la primera factura vigente. Facturar el mes
+  se repite sin duplicar; una factura no se edita: se paga o se anula con motivo, una vez.
+- Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
+  `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
   WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
-- Editar o dar de baja un lote entero, y unir dos personas duplicadas que ya tienen historia.
+- Unir dos personas duplicadas que ya tienen historia, y unir dos UF (hoy se da de baja una).
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
-  Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, y la app de guardia
-  móvil (fase 3) tiene que recibirlas también.
+  Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, también en el
+  teléfono de la guardia.
+- Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
+  HTTPS no hay service worker, ni cámara, ni aviso con el teléfono bloqueado.
 - Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y
   adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
-- Reportes: hoy hay uno, el de movimientos. Faltan los rechazos, las permanencias excedidas y los
-  totales por día o por puesto.
-- Auditoría: el detalle de cada entrada se muestra técnico, con los nombres del código. No hay
-  pantalla para la auditoría de la plataforma (acciones sin barrio, como un ingreso frenado).
+- Auditoría de la plataforma: no muestra el alta de los barrios (vive en la auditoría de cada uno)
+  ni filtra por tipo de acción.
 - Límite de intentos de ingreso por dirección de red, además del que hay por correo: hace falta
   un proxy de confianza adelante que informe la dirección. Hoy, quien conoce un correo puede
   frenarle el ingreso 15 minutos insistiendo.
-- Un botón para cerrar todas las sesiones de una persona sin cambiarle la contraseña, y cerrar la
-  sesión del guardia al cerrar el turno.
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
 - Que el titular habilite a un conviviente a crear autorizaciones permanentes (hoy solo el titular).
@@ -192,13 +265,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   patente sigue siendo por búsqueda.
 - El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
-- Obras: el propietario todavía no ve ni carga la obra de su UF desde el portal, y no hay aviso
-  al vencer un seguro (hoy se ve en la pantalla Obras y el puesto lo frena).
-- Eventos: la administración todavía no ve los eventos del barrio ni los del salón común (SUM),
-  y la hora de antes en que se deja entrar es fija (una hora), no una regla del barrio.
-- Leer planillas .xlsx directamente (hoy CSV).
+- Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
+  hace la administración), y no hay aviso al vencer un seguro (hoy se ve en la pantalla Obras y en
+  el portal, y el puesto lo frena).
+- Eventos: no se cruzan con las reservas del salón común (SUM), y la hora de antes en que se deja
+  entrar es fija (una hora), no una regla del barrio.
 - Política de contenido (CSP) estricta en el panel.
-- Doble factor obligatorio para administradores y super admin.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
 - Puesto sin internet: la página no se vuelve a abrir sin conexión (haría falta un service worker,
   que pide HTTPS o `localhost`); el QR se reconoce sin verificar la firma; las reglas de horario se
@@ -211,7 +283,27 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
   retirarlo desde el portal.
 - Reservas: no hay cobro ni seña, ni aprobación previa de la administración, ni lista de espera;
-  el puesto todavía no ve las reservas del día, y no hay aviso al vecino cuando la administración
-  le cancela una (hoy lo ve en el portal).
+  las reservas del día no van en el paquete del puesto sin conexión, y no hay aviso al vecino
+  cuando la administración le cancela una (hoy lo ve en el portal).
 - Pedidos y reclamos: sin fotos adjuntas, sin aviso al vecino cuando le contestan (lo ve al abrir
   el portal), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
+- Presentismo: sin francos, licencias ni reemplazos; sin cuadrante que se repita por semana (se
+  carga turno por turno) y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
+  seguidos del cuadrante suma sus horas en los dos.
+- Infracciones: sin fotos en el acta, sin aviso al vecino (lo ve al abrir el portal), sin
+  reincidencias ni montos de multa fijados por el reglamento del barrio.
+- Votaciones: sin aviso al vecino cuando se publica una (la ve al abrir el portal), sin voto
+  ponderado por superficie o coeficiente de la UF, sin quórum mínimo y sin acta para imprimir.
+- Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
+  pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que
+  Mercado Pago devuelve o contracarga no se descuenta solo: la administración lo anula a mano.
+- Facturación de SurPass: sin factura electrónica de ARCA (se hace aparte con los montos de la
+  consola), sin módulos activados por plan (hoy el plan es solo un precio), sin ajuste automático
+  por IPC ni cobro en línea al barrio.
+- Expensas: sin coeficiente por UF para repartir un
+  gasto total, sin intereses por mora, sin aviso al vecino al liquidar y sin que el vecino informe
+  un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se
+  pasaron a la cuenta.
+- Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
+  se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
+  se hizo.

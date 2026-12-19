@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
-import { KIND_LABEL, STATUS_LABEL, formatDate } from '@/lib/labels';
+import { KIND_LABEL, STATUS_LABEL, formatDate, formatDayTime } from '@/lib/labels';
 import type { LinkKind, LotDetail, Person, Pet, Resident, Vehicle } from '@/lib/types';
 import { linkMessage, whatsappLink } from '@/lib/whatsapp';
 
@@ -136,11 +136,18 @@ export function LotView({
         <div>
           <h1>UF {lot.code}</h1>
           <p>
-            {[lot.block, STATUS_LABEL[lot.status]].filter(Boolean).join(', ')}
+            {[lot.block, lot.retiredAt ? 'Dada de baja' : STATUS_LABEL[lot.status]].filter(Boolean).join(', ')}
             {lot.notes ? `. ${lot.notes}` : ''}
           </p>
         </div>
       </div>
+
+      {lot.retiredAt && (
+        <p className="aviso" role="note">
+          Esta UF está dada de baja desde el {formatDayTime(lot.retiredAt)}: {lot.retiredReason}. No se le
+          puede cargar gente, vehículos, expensas ni actas, y el puesto no la ofrece.
+        </p>
+      )}
 
       {canWrite && <LotDataForm communityId={communityId} lot={lot} />}
 
@@ -150,7 +157,7 @@ export function LotView({
           {lot.residents.length === 0 ? (
             <div className="vacio">
               <strong>Esta UF no tiene personas vinculadas</strong>
-              {canWrite ? 'Agregá al propietario con el formulario de abajo.' : null}
+              {canWrite && !lot.retiredAt ? 'Agregá al propietario con el formulario de abajo.' : null}
             </div>
           ) : (
             <div className="tabla-caja">
@@ -331,7 +338,7 @@ export function LotView({
               </CopyableLink>
             </section>
           )}
-          {canWrite && <AddResidentForm communityId={communityId} lotId={lot.id} />}
+          {canWrite && !lot.retiredAt && <AddResidentForm communityId={communityId} lotId={lot.id} />}
         </div>
       </section>
 
@@ -381,7 +388,7 @@ export function LotView({
                 onDone={() => setEditingVehicle(null)}
               />
             )}
-            {canWrite && <AddVehicleForm communityId={communityId} lotId={lot.id} />}
+            {canWrite && !lot.retiredAt && <AddVehicleForm communityId={communityId} lotId={lot.id} />}
           </div>
         </section>
 
@@ -429,11 +436,78 @@ export function LotView({
                 onDone={() => setEditingPet(null)}
               />
             )}
-            {canWrite && <AddPetForm communityId={communityId} lotId={lot.id} />}
+            {canWrite && !lot.retiredAt && <AddPetForm communityId={communityId} lotId={lot.id} />}
           </div>
         </section>
       </div>
+
+      {canWrite && <RetireLot communityId={communityId} lot={lot} />}
     </>
+  );
+}
+
+/**
+ * Dar de baja la UF entera, con motivo, o reactivarla. La API dice si se puede: sin nadie vigente,
+ * sin saldo de expensas y sin obra en curso.
+ */
+function RetireLot({ communityId, lot }: { communityId: string; lot: LotDetail }) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+  const [reason, setReason] = useState('');
+  const path = `/communities/${communityId}/lots/${lot.id}`;
+
+  if (lot.retiredAt) {
+    return (
+      <section className="seccion" aria-labelledby="uf-baja">
+        <h2 id="uf-baja">Reactivar la UF</h2>
+        <p className="apagado">Vuelve a figurar en el padrón y en el puesto, y se le puede cargar gente de nuevo.</p>
+        <div className="acciones">
+          <button
+            type="button"
+            className="boton secundario"
+            disabled={pending}
+            onClick={() =>
+              void run(async () => {
+                await api('POST', `${path}/reactivate`);
+                router.refresh();
+              })
+            }
+          >
+            {pending ? 'Reactivando…' : 'Reactivar la UF'}
+          </button>
+        </div>
+        <ErrorNote message={error} />
+      </section>
+    );
+  }
+
+  return (
+    <section className="seccion" aria-labelledby="uf-baja">
+      <h2 id="uf-baja">Dar de baja la UF</h2>
+      <p className="apagado">
+        Para una UF que se unió con otra o se cargó por error. No se borra: queda en la historia con su motivo y se
+        puede reactivar. Antes hay que quitar a las personas vigentes, dejar el saldo de expensas en cero y dar por
+        terminada la obra, si tiene.
+      </p>
+      <div className="formulario" role="group" aria-label="Dar de baja la UF">
+        <label className="campo">
+          <span>Motivo</span>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+        </label>
+        <ConfirmButton
+          label="Dar de baja la UF"
+          confirmLabel={`Sí, dar de baja la UF ${lot.code}`}
+          disabled={pending}
+          onConfirm={() =>
+            void run(async () => {
+              await api('POST', `${path}/retire`, { reason });
+              router.refresh();
+            })
+          }
+        />
+      </div>
+      <ErrorNote message={error} />
+    </section>
   );
 }
 
@@ -446,12 +520,20 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     setSaved(false);
+    // Solo viaja lo que cambió, así la auditoría dice qué se tocó.
+    const now = {
+      code: text(data, 'code'),
+      block: text(data, 'block'),
+      status: String(data.get('status')),
+      notes: text(data, 'notes'),
+    };
+    const before = { code: lot.code, block: lot.block ?? '', status: lot.status, notes: lot.notes ?? '' };
+    const changes = Object.fromEntries(
+      (Object.keys(now) as (keyof typeof now)[]).filter((key) => now[key] !== before[key]).map((key) => [key, now[key]]),
+    );
     void run(async () => {
-      await api('PATCH', `/communities/${communityId}/lots/${lot.id}`, {
-        block: text(data, 'block'),
-        status: data.get('status'),
-        notes: text(data, 'notes'),
-      });
+      if (Object.keys(changes).length === 0) throw new ApiError(400, 'No cambiaste ningún dato.', null);
+      await api('PATCH', `/communities/${communityId}/lots/${lot.id}`, changes);
       setSaved(true);
       router.refresh();
     });
@@ -459,6 +541,10 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
 
   return (
     <form className="formulario" onSubmit={submit} aria-label="Datos de la UF">
+      <label className="campo angosto">
+        <span>Número de UF</span>
+        <input name="code" defaultValue={lot.code} maxLength={40} required />
+      </label>
       <label className="campo angosto">
         <span>Manzana</span>
         <input name="block" defaultValue={lot.block ?? ''} maxLength={40} />

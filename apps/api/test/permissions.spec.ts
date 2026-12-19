@@ -1,4 +1,13 @@
-import { ACTIONS, Action, Assignment, ROLES, Role, can, scopeOfRole } from '../src/authz/permissions';
+import {
+  ACTIONS,
+  Action,
+  Assignment,
+  ROLES,
+  Role,
+  can,
+  needsSecondFactor,
+  scopeOfRole,
+} from '../src/authz/permissions';
 
 const ORG_X = '11111111-1111-1111-1111-111111111111';
 const ORG_Y = '22222222-2222-2222-2222-222222222222';
@@ -42,6 +51,8 @@ const MATRIX: Record<Action, Role[]> = {
   'household.manage': ['community_admin', 'community_staff', 'owner', 'tenant'],
   'blocklist.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   'works.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
+  'works.view_own_lot': ['owner', 'cohabitant', 'tenant'],
+  'events.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],
   'devices.manage': ['super_admin', 'org_admin', 'community_admin'],
   'guard_queries.respond': ['owner', 'cohabitant', 'tenant'],
   'emergencies.raise': ['owner', 'cohabitant', 'tenant'],
@@ -56,6 +67,27 @@ const MATRIX: Record<Action, Role[]> = {
   'amenities.book': ['owner', 'cohabitant', 'tenant'],
   'requests.create': ['owner', 'cohabitant', 'tenant'],
   'requests.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'maintenance'],
+  'patrols.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
+  'patrols.walk': ['security_chief', 'shift_supervisor', 'guard', 'patrol_guard'],
+  'patrols.view_all': ['super_admin', 'org_admin', 'community_admin', 'security_chief', 'shift_supervisor'],
+  'attendance.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
+  'infractions.report': [
+    'super_admin',
+    'org_admin',
+    'community_admin',
+    'community_staff',
+    'security_chief',
+    'shift_supervisor',
+    'guard',
+    'patrol_guard',
+  ],
+  'infractions.manage': ['super_admin', 'org_admin', 'community_admin'],
+  'infractions.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],
+  'infractions.view_own_lot': ['owner', 'cohabitant', 'tenant'],
+  'polls.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
+  'polls.vote': ['owner', 'cohabitant', 'tenant'],
+  'fees.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
+  'fees.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'audit.view': ['super_admin', 'org_admin', 'community_admin'],
   'audit.view_security': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
 };
@@ -129,5 +161,25 @@ describe('alcance de los roles', () => {
     expect(scopeOfRole('org_admin')).toBe('organization');
     expect(scopeOfRole('guard')).toBe('community');
     expect(scopeOfRole('owner')).toBe('community');
+  });
+});
+
+describe('doble factor obligatorio', () => {
+  // Decisión de matt: lo exigen el super admin y los administradores de organización y de barrio.
+  const REQUIRED: Role[] = ['super_admin', 'org_admin', 'community_admin'];
+  const only = (role: Role): Assignment[] => [
+    { role, scope: scopeOfRole(role), organizationId: null, communityId: null },
+  ];
+
+  test.each(ROLES.map((r) => [r] as const))('%s', (role) => {
+    expect(needsSecondFactor(only(role))).toBe(REQUIRED.includes(role));
+  });
+
+  test('alcanza con uno de esos roles entre varios', () => {
+    expect(needsSecondFactor([...only('guard'), ...only('community_admin')])).toBe(true);
+  });
+
+  test('sin roles no se exige', () => {
+    expect(needsSecondFactor([])).toBe(false);
   });
 });

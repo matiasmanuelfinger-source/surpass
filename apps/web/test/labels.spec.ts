@@ -1,4 +1,23 @@
 import {
+  parseMoney,
+  invoiceSummary,
+  INVOICE_STATUS_LABEL,
+  MANUAL_PAYMENT_METHODS,
+  onlinePaymentText,
+  balanceText,
+  monthLabel,
+  leadingOption,
+  voteShare,
+  INFRACTION_CATEGORY_LABEL,
+  INFRACTION_STATUS_LABEL,
+  INFRACTION_STATUS_TAG,
+  formatMoney,
+  attendanceSummary,
+  hoursText,
+  weekOf,
+  PATROL_STATUS_LABEL,
+  PATROL_STATUS_TAG,
+  formatCheckpointCode,
   homeSection,
   REQUEST_CATEGORY_LABEL,
   REQUEST_STATUS_LABEL,
@@ -20,7 +39,6 @@ import {
   DEVICE_BRAND_LABEL,
   REVIEW_FLAG_LABEL,
   can,
-  detailPairs,
   describeValidity,
   formatCountdown,
   formatDayTime,
@@ -204,21 +222,6 @@ describe('por qué se permitió un ingreso', () => {
     [{ ...entry, direction: 'exit' as const }, ''],
   ])('%j se lee "%s"', (movement, expected) => {
     expect(basisText(movement)).toBe(expected);
-  });
-});
-
-describe('detalle de una entrada de auditoría', () => {
-  test('se lee como pares de dato y valor, también lo que viene anidado', () => {
-    expect(detailPairs({ kind: 'incident', photos: 2, scheduled: false })).toEqual(['kind: incident', 'photos: 2', 'scheduled: no']);
-    expect(detailPairs({ changed: { consultationTimeoutSeconds: { from: 60, to: 90 } } })).toEqual([
-      'changed.consultationTimeoutSeconds.from: 60',
-      'changed.consultationTimeoutSeconds.to: 90',
-    ]);
-    expect(detailPairs({ roles: ['guard', 'owner'], note: null })).toEqual(['roles: guard, owner']);
-  });
-
-  test('sin detalle no hay nada que mostrar', () => {
-    expect(detailPairs({})).toEqual([]);
   });
 });
 
@@ -409,5 +412,182 @@ describe('pedidos y reclamos', () => {
     expect(requestIsClosed('rejected')).toBe(true);
     expect(requestIsClosed('open')).toBe(false);
     expect(requestIsClosed('in_progress')).toBe(false);
+  });
+});
+
+describe('rondas', () => {
+  test('quién arma los puntos, quién ve las rondas y quién las hace', () => {
+    expect(can.managePatrols(['patrols.manage', 'patrols.view_all'])).toBe(true);
+    expect(can.managePatrols(['patrols.view_all'])).toBe(false);
+    expect(can.patrols(['patrols.view_all'])).toBe(true);
+    expect(can.patrols(['patrols.manage'])).toBe(true);
+    expect(can.patrols(['patrols.walk'])).toBe(false);
+    expect(can.walkPatrols(['patrols.walk'])).toBe(true);
+    expect(can.walkPatrols(['patrols.view_all'])).toBe(false);
+  });
+
+  test('el rondín, que solo hace rondas, entra directo a su ronda', () => {
+    expect(homeSection(['patrols.walk'])).toBe('ronda');
+    expect(homeSection(['patrols.walk', 'movements.register'])).toBe('guardia');
+  });
+
+  test('cómo terminó cada ronda, en castellano', () => {
+    expect(PATROL_STATUS_LABEL).toEqual({ in_progress: 'En curso', completed: 'Completa', incomplete: 'Incompleta' });
+    expect(PATROL_STATUS_TAG.completed).toBe('verde');
+    expect(PATROL_STATUS_TAG.incomplete).toBe('roja');
+  });
+
+  test('el código del punto se muestra en grupos, fácil de copiar', () => {
+    expect(formatCheckpointCode('PCK7QM2XPA')).toBe('PC K7QM 2XPA');
+  });
+});
+
+describe('presentismo', () => {
+  const base = { late: false, lateMinutes: 0, leftEarly: false, onDuty: false };
+
+  test('arman el cuadrante la administración y el jefe de seguridad', () => {
+    expect(can.attendance(['attendance.manage'])).toBe(true);
+    expect(can.attendance(['patrols.view_all', 'movements.register'])).toBe(false);
+  });
+
+  test('cómo se cumplió cada turno, en castellano y con su color', () => {
+    expect(attendanceSummary({ ...base, status: 'upcoming' })).toEqual({ text: 'Por venir', tag: '' });
+    expect(attendanceSummary({ ...base, status: 'absent' })).toEqual({ text: 'Faltó', tag: 'roja' });
+    expect(attendanceSummary({ ...base, status: 'present' })).toEqual({ text: 'Presente', tag: 'verde' });
+    expect(attendanceSummary({ ...base, status: 'present', onDuty: true })).toEqual({ text: 'En el puesto', tag: 'verde' });
+    expect(attendanceSummary({ ...base, status: 'present', late: true, lateMinutes: 25 })).toEqual({
+      text: 'Llegó tarde (25 min)',
+      tag: 'dorada',
+    });
+    expect(attendanceSummary({ ...base, status: 'present', late: true, lateMinutes: 25, leftEarly: true })).toEqual({
+      text: 'Llegó tarde (25 min), se fue antes',
+      tag: 'dorada',
+    });
+    expect(attendanceSummary({ ...base, status: 'present', leftEarly: true })).toEqual({ text: 'Se fue antes', tag: 'dorada' });
+  });
+
+  test('las horas trabajadas se leen como en un reloj', () => {
+    expect(hoursText(460)).toBe('7:40');
+    expect(hoursText(5)).toBe('0:05');
+    expect(hoursText(0)).toBe('0:00');
+  });
+
+  test('la semana de un día va de lunes a domingo', () => {
+    expect(weekOf('2026-12-19')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
+    expect(weekOf('2026-12-14')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
+    expect(weekOf('2026-12-20')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
+    expect(weekOf('2027-01-01')).toEqual({ from: '2026-12-28', to: '2027-01-03' });
+  });
+});
+
+describe('infracciones', () => {
+  test('quién labra actas, quién las ve, quién las resuelve y quién ve las de su UF', () => {
+    expect(can.reportInfractions(['infractions.report'])).toBe(true);
+    expect(can.infractions(['infractions.view_all'])).toBe(true);
+    expect(can.infractions(['infractions.report'])).toBe(false);
+    expect(can.decideInfractions(['infractions.manage'])).toBe(true);
+    expect(can.decideInfractions(['infractions.view_all'])).toBe(false);
+    expect(can.ownInfractions(['infractions.view_own_lot'])).toBe(true);
+    expect(can.ownInfractions(['infractions.view_own_lot', 'infractions.view_all'])).toBe(false);
+  });
+
+  test('cada tipo y cada estado en castellano', () => {
+    expect(INFRACTION_CATEGORY_LABEL.noise).toBe('Ruidos molestos');
+    expect(Object.keys(INFRACTION_CATEGORY_LABEL)).toEqual(['noise', 'speeding', 'pets', 'works', 'waste', 'parking', 'other']);
+    expect(INFRACTION_STATUS_LABEL).toEqual({
+      pending: 'Pendiente',
+      appealed: 'Con descargo',
+      fined: 'Multa',
+      warning: 'Apercibimiento',
+      dismissed: 'Anulada',
+    });
+    expect(INFRACTION_STATUS_TAG.fined).toBe('roja');
+    expect(INFRACTION_STATUS_TAG.dismissed).toBe('verde');
+  });
+
+  test('el monto de una multa se lee en pesos', () => {
+    expect(formatMoney(50000.5)).toBe('$ 50.000,50');
+    expect(formatMoney(1200)).toBe('$ 1.200,00');
+  });
+});
+
+describe('encuestas y votaciones', () => {
+  test('la administración las publica; el vecino vota', () => {
+    expect(can.managePolls(['polls.manage'])).toBe(true);
+    expect(can.votePolls(['polls.vote'])).toBe(true);
+    expect(can.polls(['polls.vote'])).toBe(true);
+    expect(can.polls(['movements.register'])).toBe(false);
+  });
+
+  test('el resultado dice votos y porcentaje redondeado', () => {
+    expect(voteShare(2, 3)).toBe('2 votos (67 %)');
+    expect(voteShare(1, 3)).toBe('1 voto (33 %)');
+    expect(voteShare(0, 0)).toBe('0 votos');
+  });
+
+  test('la ganadora es la de más votos; si empatan, no hay', () => {
+    const r = (...votes: number[]) => votes.map((v, i) => ({ optionId: String(i), label: String(i), votes: v }));
+    expect(leadingOption(r(2, 1, 0))).toBe('0');
+    expect(leadingOption(r(1, 1, 0))).toBeNull();
+    expect(leadingOption(r(0, 0))).toBeNull();
+  });
+});
+
+describe('expensas', () => {
+  test('la administración liquida; el vecino ve su cuenta', () => {
+    expect(can.manageFees(['fees.manage'])).toBe(true);
+    expect(can.ownFees(['fees.view_own_lot'])).toBe(true);
+    expect(can.ownFees(['fees.view_own_lot', 'fees.manage'])).toBe(false);
+    expect(can.fees(['movements.register'])).toBe(false);
+  });
+
+  test('el saldo se dice en palabras', () => {
+    expect(balanceText(12500.5)).toBe('Debe $ 12.500,50');
+    expect(balanceText(0)).toBe('Al día');
+    expect(balanceText(-300)).toBe('Saldo a favor $ 300,00');
+  });
+
+  test('un monto se escribe como en Argentina', () => {
+    expect(parseMoney('85.000')).toBe(85000);
+    expect(parseMoney('1.234.567,89')).toBe(1234567.89);
+    expect(parseMoney('92000,5')).toBe(92000.5);
+    expect(parseMoney('$ 1.500')).toBe(1500);
+    expect(parseMoney('120.50')).toBe(120.5);
+    expect(parseMoney('  ')).toBeNull();
+    expect(parseMoney('mucho')).toBeNaN();
+  });
+
+  test('la administración no registra a mano un pago de Mercado Pago: entra solo', () => {
+    expect(MANUAL_PAYMENT_METHODS).toEqual(['transfer', 'cash', 'check', 'other']);
+  });
+
+  test('después de pagar en línea, el vecino lee en qué quedó su pago', () => {
+    const intent = { lotCode: '10', amount: 85000, provider: 'mercadopago' as const, paid: false };
+    expect(onlinePaymentText({ ...intent, paid: true })).toBe(
+      'Tu pago de $ 85.000,00 entró a la cuenta de la UF 10.',
+    );
+    expect(onlinePaymentText(intent)).toBe(
+      'Mercado Pago todavía no avisó tu pago de $ 85.000,00. Apenas lo apruebe entra solo a la cuenta de la UF 10: puede tardar unos minutos.',
+    );
+    expect(onlinePaymentText({ ...intent, provider: 'simulator' })).toBe(
+      'Tu pago simulado de $ 85.000,00 todavía no se aprobó.',
+    );
+  });
+
+  test('la facturación del mes se resume sin contar lo anulado', () => {
+    const inv = (total: number, status: 'pending' | 'paid' | 'void') => ({ total, status });
+    expect(invoiceSummary([])).toBe('Todavía no hay facturas de este mes.');
+    expect(invoiceSummary([inv(257000, 'paid'), inv(7000, 'pending'), inv(101200, 'void')])).toBe(
+      '2 facturas por $ 264.000,00: cobrado $ 257.000,00, pendiente $ 7.000,00.',
+    );
+    expect(invoiceSummary([inv(7000, 'pending')])).toBe(
+      '1 factura por $ 7.000,00: cobrado $ 0,00, pendiente $ 7.000,00.',
+    );
+    expect(INVOICE_STATUS_LABEL).toEqual({ pending: 'Pendiente', paid: 'Pagada', void: 'Anulada' });
+  });
+
+  test('el mes se lee en castellano', () => {
+    expect(monthLabel('2027-01')).toBe('Enero 2027');
+    expect(monthLabel('2026-12')).toBe('Diciembre 2026');
   });
 });

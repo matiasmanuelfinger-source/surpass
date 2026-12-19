@@ -14,10 +14,10 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Listo | Qué hace |
 | --- | --- |
 | Base de datos | Organizaciones, barrios, usuarios, roles, accesos, puestos, padrón y auditoría, con aislamiento por barrio en la propia base |
-| Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña, y otro si después se la olvida |
+| Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir y al cerrar el turno del puesto. La administración cierra todas las sesiones de una persona, y cada uno las suyas desde Mi cuenta. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Super admin y administradores entran además con un código de una app (doble factor), obligatorio para ellos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña, y otro si después se la olvida |
 | Roles y permisos | 13 roles en tres ámbitos (plataforma, organización, barrio) y la matriz de permisos de la fase 1 |
-| Padrón | UF, personas, vínculo con la UF (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas. Todo se corrige y se da de baja desde la ficha de la UF |
-| Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
+| Padrón | UF, personas, vínculo con la UF (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas. Todo se corrige y se da de baja desde la ficha de la UF, también la UF entera (su número, su manzana, y darla de baja con motivo cuando se une con otra o se cargó por error; se reactiva) |
+| Importación | Carga del padrón desde una planilla de Excel (.xlsx, la primera hoja) o CSV, con vista previa, todo o nada y sin duplicar al repetir |
 | Panel web | Ingreso, activación de cuenta, barrios, padrón, importación, usuarios, accesos y puestos de guardia (con cambio de nombre, baja y reactivación) |
 | Portal del propietario | El residente invita por un día o por varios, comparte el enlace por WhatsApp, ve si su invitado ya entró, anula o repite una invitación y consulta los movimientos de su UF. La administración le da el acceso desde la ficha de la UF. El titular (o el inquilino, si la UF está alquilada) arma su grupo familiar: suma a su familia y al personal de la casa, y le da portal a su familia |
 | Autorizaciones permanentes | El titular autoriza a personal de la casa, proveedores o visitas frecuentes con días y horarios, con o sin fecha de fin |
@@ -27,17 +27,25 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Movimientos | Lista del turno para la guardia y del día para la administración. Correcciones y anulaciones de supervisores, que nunca modifican el registro original |
 | Libro de novedades | La guardia anota novedades, incidentes y mantenimiento con fotos. Al cerrar el turno deja una nota, y quien toma el puesto la lee y deja constancia antes de empezar. La administración lee el libro de todos los puestos |
 | Comunicados | La administración publica o programa un comunicado, ve quién lo leyó y lo retira. El residente lo ve en su portal, con aviso de los que tiene sin leer |
-| Reportes | Movimientos de cualquier período por UF, persona, patente, guardia, sentido y tipo, y descarga como planilla |
-| Auditoría | Quién hizo qué y cuándo, con filtros. La administración ve todo; el jefe de seguridad, lo de la guardia. Nadie la cambia ni la borra |
+| Reportes | Movimientos de cualquier período por UF, persona, patente, guardia, sentido y tipo; rechazos (de la UF y de la lista de bloqueo); permanencias excedidas; totales por día, puesto y tipo. Cada uno se descarga como planilla |
+| Auditoría | Quién hizo qué y cuándo, con filtros y cada dato dicho en castellano (la UF, la persona, el puesto, el monto, de cuánto a cuánto cambió una regla). La administración ve todo; el jefe de seguridad, lo de la guardia. El super admin ve aparte la auditoría de la plataforma: empresas nuevas, precios y facturación, activaciones, doble factor e ingresos frenados. Nadie la cambia ni la borra |
 | Lista de bloqueo | La administración y el jefe de seguridad bloquean a una persona por documento o a un vehículo por patente, con motivo y, si quieren, fecha de fin. El puesto la ve en rojo al buscarla y SurPass no deja registrarle el ingreso. Un bloqueo se levanta con motivo y queda en la historia |
 | Botón de emergencias | El residente avisa desde el portal una emergencia médica, un robo, un incendio u otra, en su UF. El puesto la ve en rojo arriba de todo (con un pitido), un guardia de turno la toma y el vecino ve quién va en camino. Se cierra contando qué pasó, o la cancela el vecino si fue sin querer. La administración y el jefe de seguridad leen el historial |
-| Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido |
-| Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó |
+| Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido. El vecino ve en el portal, en «Obras de mi UF», la obra de su UF con el personal y si cada uno puede entrar hoy |
+| Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó. La administración y el jefe de seguridad ven los de todo el barrio en **Eventos del barrio** |
 | Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
 | Equipos del acceso | La administración da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision) y asigna los TAG a los vehículos del padrón. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
 | Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
-| Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo |
+| Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo. El puesto ve las reservas de hoy y cuál está en uso |
 | Pedidos y reclamos | El vecino escribe desde el portal por su UF (mantenimiento, seguridad, administración y expensas, convivencia u otro) y sigue la conversación. La administración, su personal y la intendencia ven la bandeja con lo pendiente, contestan, lo toman, lo dan por resuelto o lo rechazan con su motivo. Cerrado, el vecino ya no escribe ahí: abre uno nuevo |
+| Rondas | La administración o el jefe de seguridad dan de alta los puntos de control, imprimen la hoja de cada uno con su QR y su código y arman recorridos con los puntos en orden y los minutos para hacerlos. El rondín o el guardia elige un recorrido en «Mi ronda» y marca cada punto con el lector o escribiendo el código; la ronda termina sola con el último punto, y cortarla antes pide el motivo. El supervisor ve las rondas de cada día, las incompletas y las demoradas |
+| Presentismo | La administración o el jefe de seguridad cargan el cuadrante de la guardia: quién, en qué puesto (o sin puesto, el rondín), qué día y de qué hora a qué hora. Cada turno se compara con el que la persona abrió y cerró en el puesto: llegó tarde, se fue antes, faltó, sigue de turno, con las horas trabajadas. Los turnos que nadie planeó figuran aparte, y la planilla baja con todo para liquidar horas. El rondín toma turno desde «Mi ronda» |
+| Guardia en el teléfono | El panel se instala en la pantalla de inicio del teléfono (Android o iPhone) con el nombre y el ícono de SurPass y abre sin la barra del navegador. En una pantalla táctil todo lo que se toca mide al menos 44 px, y el teclado muestra «Buscar» o «Listo» según el campo. El guardia atiende el puesto y el rondín hace sus rondas desde el teléfono, con las mismas pantallas |
+| Infracciones | La guardia, el rondín o la administración labran el acta contra una UF: tipo (ruidos, velocidad, mascotas, obra fuera de horario, residuos, estacionamiento u otra), cuándo, dónde, patente y qué pasó. Los residentes de esa UF la ven en el portal y mandan su descargo una vez. La administración la resuelve: multa con monto, apercibimiento o anulada. Nada se edita |
+| Encuestas y votaciones | La administración o su personal publican una pregunta con hasta diez opciones y la fecha de cierre (hasta 90 días). En una encuesta vota cada residente; en una votación, una vez por UF (en una UF alquilada, el inquilino). El voto es secreto y no se cambia. La administración ve el conteo en vivo y puede cerrar antes; los vecinos ven el resultado al cerrar, con la opción ganadora |
+| Expensas | La administración o su personal liquidan el mes con el monto de cada UF (con un atajo para poner el mismo en todas), registran los pagos (transferencia, efectivo, cheque) y anulan con motivo lo cargado por error. Una multa resuelta pasa sola a la cuenta de su UF. Cada UF tiene su cuenta con el saldo, y la planilla de saldos se descarga. El vecino ve la cuenta de su UF en el portal |
+| Facturación de SurPass | Consola de la plataforma: el precio de cada plan (Accesos, Accesos y guardia, Completo) por UF activa y la puesta en marcha, el abono de cada barrio (a quién se le factura: al barrio o a su organización), facturar el mes, registrar pagos, anular con motivo y descargar la planilla |
+| Cobro en línea | La administración carga la cuenta de Mercado Pago del barrio (o, para probar, el cobro simulado). El vecino paga el saldo de su UF desde el portal con Mercado Pago y el pago entra solo a la cuenta de la UF cuando Mercado Pago avisa que se aprobó |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -45,8 +53,12 @@ La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su 
 eventos con lista de invitados, el puesto sin internet y los equipos del acceso (barreras,
 patentes, facial y TAG), por ahora con equipos simulados.
 
-La fase 3 tiene la paquetería, las reservas de espacios comunes y los pedidos y reclamos; siguen
-las rondas y el presentismo de la guardia, y la guardia en el teléfono.
+La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos, las
+rondas, el presentismo de la guardia y la guardia en el teléfono.
+
+La fase 4 tiene las infracciones al reglamento, las encuestas y votaciones, las expensas, su
+cobro en línea y la consola de facturación de la plataforma. Con ella terminan las cuatro fases;
+queda la prueba real en el barrio piloto.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -67,7 +79,7 @@ apps/api            API (NestJS + PostgreSQL)
   src/consultations Consulta a la UF por el portal
   src/logbook       Libro de novedades
   src/announcements Comunicados y constancias de lectura
-  src/reports       Reporte de movimientos y planilla
+  src/reports       Reportes (movimientos, rechazos, permanencias, totales) y planillas
   src/audit         Registro de auditoría, su catálogo de acciones y su lectura
   test/             Pruebas (corren contra un PostgreSQL real)
 apps/web            Panel de administración (Next.js)
@@ -137,6 +149,39 @@ Al salir, el panel le avisa a la API y el token deja de servir, aunque alguien l
 - Quien conoce el correo de alguien puede frenarle el ingreso insistiendo con contraseñas malas.
   Una sesión ya abierta no se corta. Queda pendiente sumar el límite por dirección de red cuando
   haya un proxy de confianza adelante.
+
+## Cerrar sesiones
+
+- Quien administra a una persona cierra todas sus sesiones desde Usuarios (**Cerrar sus
+  sesiones**), con los mismos límites que el enlace para cambiar la contraseña. La contraseña no
+  cambia: sube `users.session_version` y los tokens anteriores dejan de servir.
+- Cada persona cierra las suyas en todos los dispositivos desde **Mi cuenta** (`auth/logout-all`).
+  El panel borra la cookie solo si la API confirmó el cierre.
+- Cerrar el turno cierra la sesión con la que se cerró, en la misma transacción: quien sigue en
+  el puesto ingresa con su cuenta. Las otras sesiones de esa persona (su teléfono) siguen.
+
+## Doble factor
+
+- Obligatorio para el super admin y los administradores de organización y de barrio
+  (`needsSecondFactor` en `src/authz/permissions.ts`). Quien lo tiene activado lo usa siempre,
+  aunque después deje de administrar.
+- Hasta activarlo, la API le responde 403 con `code: 'second_factor_required'` en todo salvo
+  `me`, `logout`, `logout-all` y el alta (`@WithoutSecondFactor`); el panel lo manda a
+  `/doble-factor`. Las pruebas de la API lo apagan con `requireSecondFactor: false`, que no se lee
+  del entorno; `test/second-factor.spec.ts` lo prende.
+- Códigos TOTP (RFC 6238: SHA-1, 6 dígitos, 30 s, uno de margen de cada lado), compatibles con
+  Google Authenticator, Microsoft Authenticator y similares. La clave se guarda cifrada
+  (AES-256-GCM, clave derivada de `JWT_SECRET`, atada a la cuenta) en `users.totp_secret`. Un
+  código no sirve dos veces (`users.totp_last_step`).
+- El ingreso va en dos pasos: con la contraseña la API devuelve un desafío firmado de 5 minutos
+  (el panel lo guarda en una cookie HttpOnly) y con el código entrega la sesión. Los códigos
+  equivocados cuentan para el mismo freno de cinco intentos, con su propia clave por cuenta.
+- Al activarlo se entregan 10 códigos de recuperación de un solo uso (se guarda su huella) y se
+  cierran las demás sesiones.
+- La administración se lo quita a quien administra (mismos límites que cerrar sesiones; nunca a
+  su propia cuenta). Al super admin se lo quita quien maneja la PC: `local/quitar-doble-factor.bat`
+  (`pnpm reset-second-factor` con `CUENTA`). Las dos cosas se auditan y cierran sus sesiones.
+- Cambiar `JWT_SECRET` deja sin servir las claves guardadas: hay que quitarlo y activarlo de nuevo.
 
 ## Recuperar la contraseña
 
@@ -237,6 +282,15 @@ alcanza para cruzar datos entre barrios.
 - El reporte de movimientos busca por período (hasta un año), UF, persona, patente, guardia,
   sentido y tipo. Sin fechas trae los últimos 7 días. Muestra la última versión de cada
   movimiento corregido. En pantalla se ven los 500 más nuevos; la planilla trae hasta 10.000.
+- Rechazos (`reports/rejections`): consultas que la UF rechazó, por teléfono o desde el portal, e
+  intentos frenados por la lista de bloqueo. Estos salen de la auditoría (`block.hit`), que desde
+  ahora guarda también el documento y la patente de quien quiso entrar.
+- Permanencias excedidas (`reports/overstays`): ingresos con tope (delivery y servicio) que
+  salieron después del tope o siguen adentro pasado el tope, contados por el día del ingreso. La
+  salida que vale es la última versión, así una corrección puede dejarla a tiempo.
+- Totales (`reports/totals`): ingresos, egresos, rechazos, frenados por bloqueo y permanencias
+  excedidas de cada día del período (con los días en cero), y movimientos por puesto y por tipo.
+  Los anulados no cuentan. Los tres reportes piden `movements.view_all`, como el de movimientos.
 - La planilla es un CSV con punto y coma que Excel abre directo. Lo que empieza con `=`, `+`, `-`
   o `@` se escribe como texto, para que nadie meta una fórmula por el nombre de una visita. Cada
   descarga queda en la auditoría con sus filtros y la cantidad de filas.
@@ -348,6 +402,9 @@ alcanza para cruzar datos entre barrios.
   final. Si en la lista no tiene DNI, el guardia anota el que muestra; si lo tiene, tiene que
   coincidir. La lista de bloqueo también frena a un invitado.
 - Como una invitación, el evento vale mientras quien lo armó siga siendo residente de la UF.
+- La administración, su personal y el jefe de seguridad ven los eventos de todo el barrio
+  (`events.view_all`, `GET communities/:id/events`, pantalla **Eventos del barrio**): por día de
+  comienzo, sin fechas de hoy a 30 días, también los cancelados, con la lista. Solo los leen.
 - Tablas `events` y `event_guests` (migración 017). El ingreso apunta al invitado
   (`event_guest_id`) y en movimientos y planillas se lee "Evento de" quien lo armó.
 
@@ -446,6 +503,9 @@ alcanza para cruzar datos entre barrios.
   opcional, o la administración en cualquier momento, con motivo.
 - De un día, el vecino ve lo ocupado; de quién es, solo lo de sus UF. Ve sus reservas por venir y
   las de los últimos 30 días, también las canceladas y por qué.
+- El puesto con turno abierto ve las reservas de hoy (`guard/bookings`, quien registra
+  movimientos): espacio, UF, horario, quién reservó, la nota y si está por empezar, en uso o
+  terminada. Las canceladas no aparecen.
 - Todo se audita en el área "Reservas". Migración 021.
 
 ## Reglas de los pedidos y reclamos
@@ -466,6 +526,119 @@ alcanza para cruzar datos entre barrios.
   que no existe. La bandeja muestra lo pendiente, el más viejo primero, o todo, con lo pendiente
   arriba.
 - Todo se audita en el área "Pedidos y reclamos". Migración 022.
+
+## Reglas de las rondas
+
+- Los puntos de control (`checkpoints`) y los recorridos (`patrol_routes`) los arman quienes
+  tienen `patrols.manage`: la administración y el jefe de seguridad. Un recorrido lleva de 1 a 50
+  puntos en servicio, sin repetir, en el orden en que se recorren, y de 5 a 480 minutos. Se
+  cambian y se dan de baja (`retired_at`); un punto que está en un recorrido en servicio no se da
+  de baja hasta sacarlo.
+- El código de un punto (PC y ocho letras o números) no se guarda: sale del secreto del servidor,
+  del punto y de su versión (`CheckpointCodes`, clave derivada de `JWT_SECRET`). Cambiar el
+  código pasa el punto a la versión siguiente y el impreso deja de valer. La guardia nunca ve los
+  códigos en pantalla: los lee en el lugar.
+- Hacen rondas quienes tienen `patrols.walk` (rondín, guardia, supervisor y jefe), una a la vez
+  por persona. La ronda guarda lo que pedía el recorrido al empezar, así cambiarlo después no la
+  cambia. Si quien la hace tiene un turno abierto, queda unida a ese turno; el rondín puede no
+  tener puesto.
+- Cada punto se marca una vez por ronda y solo si es de esa ronda. Con el último, la ronda
+  termina sola como completa; terminarla antes pide el motivo y queda incompleta. Pasados sus
+  minutos figura demorada. Rondas, marcas y finales son de solo agregado.
+- El supervisor, el jefe y la administración (`patrols.view_all`) ven las rondas de cada día, en
+  hora de Argentina. Todo se audita en el área "Guardia". Migración 023.
+
+## Reglas del presentismo
+
+- El cuadrante (`duty_slots`) lo arman quienes tienen `attendance.manage`: la administración y el
+  jefe de seguridad. Se carga solo a gente de la guardia del barrio (jefe, supervisor, guardia y
+  rondín), en un puesto en servicio o sin puesto. Si la hora de salida es igual o anterior a la de
+  entrada, el turno termina al día siguiente; dura hasta 24 horas.
+- Una persona no tiene dos turnos que se pisen: lo asegura la base (`duty_slots_no_overlap`, con
+  `btree_gist`). Un turno no se edita ni se borra: se quita del cuadrante (`cancelled_at`).
+- Cómo se cumplió cada turno no se guarda: sale de los turnos que la persona abrió y cerró
+  (`shifts`) que pisan ese horario, con el reloj de la base. Llegó con el primero y se fue con el
+  último; las horas trabajadas suman la duración de esos turnos. Hay 10 minutos de margen para
+  llegar y para irse. Sin ningún turno, pasados los 10 minutos, faltó; antes, está por venir.
+- Los turnos que alguien abrió sin tener uno en el cuadrante a esa hora figuran aparte.
+- El rondín (`patrols.walk`) toma y cierra turno para figurar; no lee el traspaso ni deja nota en
+  el libro. La planilla (CSV) va hasta 31 días y su descarga se audita. Todo se audita en el área
+  "Guardia". Migración 024.
+
+## Reglas de las infracciones
+
+- Labran actas quienes tienen `infractions.report`: la guardia, el rondín, el supervisor, el jefe,
+  la administración y su personal. El acta va contra una UF, de hasta 30 días atrás y nunca
+  futura (5 minutos de margen por relojes desparejos). Para elegir la UF, quien labra ve solo los
+  números (`infractions/lots`).
+- Ven las actas del barrio la administración, su personal y el jefe (`infractions.view_all`). Los
+  residentes vigentes ven las de su UF (`infractions.view_own_lot`); quien trabaja en la UF, no.
+- El descargo lo manda un residente vigente de la UF, una sola vez y antes de que se resuelva.
+- Resuelve solo la administración (`infractions.manage`), una vez: multa (con monto en pesos),
+  apercibimiento o anulada, siempre con motivo. Actas, descargos y resoluciones son de solo
+  agregado; el estado sale de si hay resolución y descargo. Se audita en el área "Infracciones".
+  Migración 025.
+
+## Reglas de las encuestas y votaciones
+
+- Publican la administración y su personal (`polls.manage`): pregunta, detalle opcional, de 2 a
+  10 opciones sin repetir y un cierre entre ahora y 90 días (con el reloj de la base). Una
+  votación no se edita ni se borra; se puede cerrar antes, una vez (`poll_closures`).
+- Votan los residentes vigentes (`polls.vote`). En una encuesta (`per_person`), cada persona una
+  vez. En una votación (`per_unit`), una vez por UF, elegida por un residente vigente de esa UF:
+  si la UF está alquilada vota el inquilino, no el propietario. El voto no se cambia.
+- El voto es secreto: quién votó (`poll_participations`) y qué se votó (`poll_ballots`, sin
+  votante ni hora) se guardan aparte. La auditoría dice que alguien votó, nunca qué.
+- La administración ve el conteo en vivo. Los vecinos ven el resultado recién al cerrar, y las
+  votaciones cerradas hasta 60 días después. La guardia no ve votaciones. Área de auditoría
+  "Encuestas y votaciones". Migración 026.
+
+## Reglas de las expensas
+
+- Liquidan, registran pagos y anulan la administración y su personal (`fees.manage`). Los
+  residentes vigentes ven la cuenta de su UF (`fees.view_own_lot`); la guardia, nada.
+- Un mes se liquida una sola vez (`fee_periods`), con el monto de cada UF y el vencimiento. Cada
+  monto es un movimiento `fee` en `ledger_entries`.
+- La cuenta es de solo agregado: lo que se debe suma (`fee`, `fine`) y lo pagado resta
+  (`payment`). Un error se anula con motivo, una vez, con un movimiento `reversal` de signo
+  contrario que apunta al original; una anulación no se anula. El saldo es la suma.
+- Una multa resuelta (`infractions/:id/decision` con `fined`) suma un movimiento `fine` a la
+  cuenta de su UF en la misma transacción, con vencimiento a los 10 días.
+- La fecha de un pago no puede ser futura. La planilla de saldos (CSV) se audita. Área de
+  auditoría "Expensas". Migración 027.
+
+## Reglas del cobro en línea
+
+- Cada barrio cobra con su propia cuenta de Mercado Pago (Checkout Pro). La administración del
+  barrio (`community.configure`) carga el access token y la clave secreta de los avisos; se
+  guardan cifrados con AES-256-GCM (clave derivada de `JWT_SECRET`, atada al barrio) y no se
+  vuelven a mostrar. Cambiar `JWT_SECRET` obliga a cargarlas de nuevo.
+- Mercado Pago avisa cada pago a `public/payments/mercadopago/<barrio>`, que necesita la dirección
+  pública de la API (`PUBLIC_API_URL`, https). Sin ella no se puede elegir Mercado Pago.
+- El aviso vale solo con la firma `x-signature` hecha con la clave del barrio. El aviso no dice si
+  el pago se aprobó: la API pregunta el pago a Mercado Pago con el token del barrio y anota en la
+  cuenta solo un pago aprobado, en pesos, cuya referencia es un pago empezado en ese barrio y por
+  el monto exacto. Cada pago de Mercado Pago entra una sola vez; si el vecino paga dos veces el
+  mismo enlace, entran los dos y le queda saldo a favor.
+- Paga un residente vigente de la UF (`fees.view_own_lot`), siempre el saldo completo. El pago
+  queda en la cuenta como `payment` con medio `mercadopago`, a nombre de quien pagó.
+- Cobro simulado: con `PAYMENTS_SIMULATOR=1` (la PC de pruebas) el barrio puede elegir pagos
+  simulados. El vecino aprueba el pago en una pantalla del panel que hace de Mercado Pago, sin
+  mover plata. Áreas de auditoría: "Expensas". Migración 028.
+
+## Reglas de la facturación de SurPass
+
+- Es de la plataforma (`platform.manage`, solo el super admin): tablas `billing_*` sin barrio en
+  contexto y sin aislamiento por barrio, porque son datos de Sistemas Informáticos del Sur.
+- Tres planes con precio por UF al mes y puesta en marcha, que fija la plataforma (empiezan en 0).
+  El abono de un barrio dice el plan, desde cuándo y a quién se le factura (al barrio o a su
+  organización); se da de baja con el último día.
+- Facturar un mes crea una factura por barrio con abono en ese mes que no tenga una vigente: UF
+  activas (con alguien vigente en el padrón) por el precio del plan, más la puesta en marcha si es
+  su primera factura vigente. Se puede repetir sin duplicar; se factura hasta el mes siguiente.
+- La factura guarda el precio con que se hizo. No se edita: se paga (una vez, sin fecha futura) o
+  se anula con motivo (una vez, nunca pagada), y el mes se vuelve a facturar. La planilla se
+  audita. Las facturas fiscales (ARCA) se hacen aparte con estos montos. Migración 029.
 
 ## Glosario del código
 
@@ -513,4 +686,22 @@ alcanza para cruzar datos entre barrios.
 | `amenity_booking` | Reserva de un espacio común para una UF, con su horario |
 | `request` | Pedido o reclamo de una UF a la administración |
 | `request_update` | Mensaje de un pedido, que puede cambiar su estado |
+| `checkpoint` | Punto de control de las rondas, con su código impreso |
+| `patrol_route` | Recorrido: puntos de control en orden y minutos para hacerlo |
+| `patrol` | Ronda: una persona de la guardia haciendo un recorrido |
+| `patrol_scan` | Marca de un punto de control durante una ronda |
+| `infraction` | Acta de infracción al reglamento contra una UF |
+| `infraction_appeal` | Descargo de la UF sobre un acta |
+| `infraction_decision` | Resolución de un acta: multa, apercibimiento o anulada |
+| `poll` | Encuesta (vota cada residente) o votación (una vez por UF) |
+| `poll_participation` | Constancia de que una persona o una UF ya votó, sin qué votó |
+| `poll_ballot` | Boleta: la opción elegida, sin votante |
+| `fee_period` | Mes liquidado de expensas, con su vencimiento |
+| `ledger_entry` | Movimiento de la cuenta de una UF: expensa, multa, pago o anulación |
+| `billing_plan` | Plan de SurPass con su precio por UF y su puesta en marcha |
+| `billing_subscription` | Abono de un barrio: plan, desde cuándo y a quién se le factura |
+| `billing_invoice` | Factura de SurPass a un barrio por un mes |
+| `payment_intent` | Pago en línea que empezó un vecino: UF, monto y con qué cobra el barrio |
+| `online_payment_settings` | Cómo cobra en línea un barrio, con sus credenciales cifradas |
+| `duty_slot` | Turno del cuadrante de la guardia: quién, dónde y de qué hora a qué hora |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |
