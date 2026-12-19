@@ -55,6 +55,9 @@ export const ACTIONS = [
   'amenities.book',
   'requests.create',
   'requests.manage',
+  'patrols.manage',
+  'patrols.walk',
+  'patrols.view_all',
   'audit.view',
   'audit.view_security',
 ] as const;
@@ -105,7 +108,7 @@ const GUARD_DUTY: Action[] = [
   'emergencies.respond',
   'parcels.receive',
 ];
-const SUPERVISION: Action[] = [...GUARD_DUTY, 'movements.correct', 'rejection.override'];
+const SUPERVISION: Action[] = [...GUARD_DUTY, 'patrols.walk', 'movements.correct', 'rejection.override', 'patrols.view_all'];
 
 const GRANTS: Record<Role, readonly Action[]> = {
   super_admin: [
@@ -122,10 +125,12 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
+    'patrols.manage',
+    'patrols.view_all',
     'audit.view',
     'audit.view_security',
   ],
-  // Soporte y rondín no tienen acciones propias todavía.
+  // Soporte no tiene acciones propias todavía.
   platform_support: [],
   org_admin: [
     'community.configure',
@@ -141,10 +146,14 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
+    'patrols.manage',
+    'patrols.view_all',
     'audit.view',
     'audit.view_security',
   ],
   community_admin: [
+    'patrols.manage',
+    'patrols.view_all',
     'community.configure',
     'registry.manage',
     'users.manage',
@@ -181,11 +190,13 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'parcels.view_all',
     'emergencies.view_all',
+    'patrols.manage',
     'audit.view_security',
   ],
   shift_supervisor: SUPERVISION,
-  guard: GUARD_DUTY,
-  patrol_guard: [],
+  guard: [...GUARD_DUTY, 'patrols.walk'],
+  // El rondín recorre los puntos de control del barrio.
+  patrol_guard: ['patrols.walk'],
   owner: [...RESIDENT, 'authorizations.create_permanent', 'household.manage'],
   cohabitant: RESIDENT,
   // El inquilino arma el grupo familiar de la UF mientras dura su contrato.

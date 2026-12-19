@@ -30,6 +30,9 @@ import { OfflineController } from './guard/offline.controller';
 import { DeviceAgentController } from './devices/device-agent.controller';
 import { DevicesController } from './devices/devices.controller';
 import { ParcelsController } from './parcels/parcels.controller';
+import { CheckpointCodes } from './patrols/checkpoint-codes';
+import { PatrolSetupController } from './patrols/patrol-setup.controller';
+import { PatrolsController } from './patrols/patrols.controller';
 import { RequestsController } from './requests/requests.controller';
 import { AmenitiesController } from './amenities/amenities.controller';
 import { ShiftsController } from './guard/shifts.controller';
@@ -69,6 +72,8 @@ export class AppModule implements OnModuleDestroy {
         DevicesController,
         ParcelsController,
         RequestsController,
+        PatrolSetupController,
+        PatrolsController,
         AmenitiesController,
         DeviceAgentController,
         PortalController,
@@ -87,6 +92,7 @@ export class AppModule implements OnModuleDestroy {
         { provide: APP_GUARD, useClass: AuthGuard },
         // Las claves del QR y de los enlaces de invitación se derivan del secreto del servidor.
         { provide: CredentialCodes, useFactory: () => new CredentialCodes(config.jwtSecret) },
+        { provide: CheckpointCodes, useFactory: () => new CheckpointCodes(config.jwtSecret) },
         UsersRepository,
         AccessService,
       ],

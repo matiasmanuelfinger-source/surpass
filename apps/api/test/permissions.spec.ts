@@ -56,6 +56,9 @@ const MATRIX: Record<Action, Role[]> = {
   'amenities.book': ['owner', 'cohabitant', 'tenant'],
   'requests.create': ['owner', 'cohabitant', 'tenant'],
   'requests.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'maintenance'],
+  'patrols.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
+  'patrols.walk': ['security_chief', 'shift_supervisor', 'guard', 'patrol_guard'],
+  'patrols.view_all': ['super_admin', 'org_admin', 'community_admin', 'security_chief', 'shift_supervisor'],
   'audit.view': ['super_admin', 'org_admin', 'community_admin'],
   'audit.view_security': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
 };
