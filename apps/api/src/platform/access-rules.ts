@@ -17,6 +17,12 @@ export const ACCESS_RULES = {
   deliveryStayMinutes: { min: 5, max: 1440, factory: 60 },
   /** Permanencia máxima de un servicio, fijada al entrar. */
   serviceStayMinutes: { min: 15, max: 1440, factory: 240 },
+  /** Cuánto tiene la UF para responder la consulta por el portal; después hay que consultar de nuevo. */
+  consultationAnswerMinutes: { min: 2, max: 60, factory: 10 },
+  /** Durante cuánto sirve una aprobación de la UF para registrar el ingreso. */
+  approvalValidMinutes: { min: 5, max: 240, factory: 30 },
+  /** Cuánto antes del comienzo de un evento el puesto deja entrar a sus invitados. */
+  eventEarlyEntryMinutes: { min: 0, max: 240, factory: 60 },
 } as const;
 
 export type AccessRuleKey = keyof typeof ACCESS_RULES;
@@ -52,8 +58,27 @@ export function withAccessRules(settings: unknown, rules: AccessRules): Settings
     consultationTimeoutSeconds: rules.consultationTimeoutSeconds,
     invitationMarginHours: rules.invitationMarginHours,
     maxInvitationDays: rules.maxInvitationDays,
+    consultationAnswerMinutes: rules.consultationAnswerMinutes,
+    approvalValidMinutes: rules.approvalValidMinutes,
+    eventEarlyEntryMinutes: rules.eventEarlyEntryMinutes,
     stayLimits: { ...asObject(stored.stayLimits), delivery: rules.deliveryStayMinutes, service: rules.serviceStayMinutes },
   };
+}
+
+/** Reglas que la base lee sola, dentro de una consulta: viven en el primer nivel de los ajustes. */
+type SqlRule = 'consultationAnswerMinutes' | 'approvalValidMinutes' | 'eventEarlyEntryMinutes';
+
+/**
+ * La regla `key` del barrio `community` (una expresión SQL que da su id), leída en la misma
+ * consulta. Igual que `accessRulesOf`: lo que falta, no es un entero o está fuera de rango vale lo
+ * de fábrica.
+ */
+export function ruleSql(key: SqlRule, community: string): string {
+  const { min, max, factory } = ACCESS_RULES[key];
+  const raw = `(c.settings->>'${key}')`;
+  return `coalesce((select case when jsonb_typeof(c.settings->'${key}') = 'number' and ${raw} ~ '^[0-9]{1,6}$'
+                                 and ${raw}::int between ${min} and ${max} then ${raw}::int end
+                      from communities c where c.id = ${community}), ${factory})`;
 }
 
 export async function readAccessRules(tx: Tx, communityId: string): Promise<AccessRules> {

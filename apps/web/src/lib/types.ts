@@ -37,6 +37,14 @@ export interface CommunityBrandColors {
   logoVersion: number | null;
 }
 
+/** Datos del barrio que cambia la administración en Ajustes del barrio. */
+export interface CommunityProfile {
+  name: string;
+  kind: 'barrio' | 'country' | 'club';
+  address: string | null;
+  guardPhone: string | null;
+}
+
 /** Marca del barrio como la ve quien la configura. */
 export interface CommunityBrand {
   name: string;
@@ -559,6 +567,9 @@ export interface Authorizer {
 /** Lo que ve el invitado al abrir su enlace. */
 export interface PublicInvitation extends AuthorizationTerms {
   communityName: string;
+  /** Dirección del barrio y teléfono de la guardia, si el barrio los cargó. */
+  communityAddress: string | null;
+  guardPhone: string | null;
   lotCode: string;
   hostName: string;
   hasDocument: boolean;
@@ -638,6 +649,8 @@ export interface ConsultationRequest {
   /** Segundos que faltan para llamar por teléfono, y para que el pedido venza. */
   secondsUntilCall: number;
   secondsUntilExpiry: number;
+  /** Minutos que sirve una aprobación en este barrio. */
+  approvalMinutes: number;
   answeredBy: string | null;
   answeredAt: string | null;
   recipients: string[];
@@ -826,6 +839,9 @@ export type PlatformAuditList = Omit<AuditList, 'areas'>;
 
 export type AccessRuleKey =
   | 'consultationTimeoutSeconds'
+  | 'consultationAnswerMinutes'
+  | 'approvalValidMinutes'
+  | 'eventEarlyEntryMinutes'
   | 'invitationMarginHours'
   | 'maxInvitationDays'
   | 'deliveryStayMinutes'

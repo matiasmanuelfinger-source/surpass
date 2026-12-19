@@ -77,7 +77,8 @@ test.afterAll(async () => {
 
 test('la administración carga el logo y el menú lo muestra', async () => {
   const { page } = carla;
-  await nav(page).getByRole('link', { name: 'Marca del barrio' }).click();
+  await nav(page).getByRole('link', { name: 'Ajustes del barrio' }).click();
+  await page.getByRole('region', { name: 'Más ajustes' }).getByRole('link', { name: 'Marca del barrio' }).click();
   await expect(page.getByRole('heading', { name: 'Marca del barrio', level: 1 })).toBeVisible();
   await expect(page.getByText('Sin logo: el menú y el ingreso muestran solo el nombre del barrio.')).toBeVisible();
   await expect(sidebar(page)).toHaveCSS('background-color', 'rgb(0, 0, 0)');

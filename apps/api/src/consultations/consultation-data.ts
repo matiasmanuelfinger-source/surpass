@@ -2,12 +2,14 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Tx } from '../db/database';
 import { RESIDENT_KINDS, isEffective, linkIsCurrent } from '../guard/guard-data';
 import { Identity, sameVisitor } from '../guard/visit-data';
-import { readAccessRules } from '../platform/access-rules';
+import { ACCESS_RULES, readAccessRules, ruleSql } from '../platform/access-rules';
 
-/** Durante cuánto se puede responder una consulta. Después hay que volver a consultar. */
-export const REQUEST_LIFETIME_MINUTES = 10;
-/** Durante cuánto sirve una aprobación para registrar el ingreso. */
-export const APPROVAL_VALID_MINUTES = 30;
+/**
+ * Cuánto se puede responder una consulta y cuánto sirve una aprobación los fija cada barrio
+ * (`consultationAnswerMinutes`, `approvalValidMinutes`). Estos son los topes: la lista de consultas
+ * en curso mira hacia atrás lo suficiente para cualquier barrio.
+ */
+export const LONGEST_OPEN_MINUTES = ACCESS_RULES.consultationAnswerMinutes.max + ACCESS_RULES.approvalValidMinutes.max;
 
 /** Durante cuánto sigue a la vista del puesto un rechazo hecho por el portal. */
 export const REJECTION_SHOWN_MINUTES = 10;
@@ -37,6 +39,8 @@ export interface RequestRow {
   answeredAt: Date | null;
   /** Segundos desde la respuesta. */
   answeredAgo: number | null;
+  /** Segundos que sirve una aprobación en este barrio. */
+  approvalSeconds: number;
   /** La aprobación ya permitió un ingreso vigente. */
   used: boolean;
   /** Un supervisor pasó por alto este rechazo y la visita entró. */
@@ -54,6 +58,7 @@ export const REQUEST_SELECT = `
          extract(epoch from (r.expires_at - now()))::float8 as "untilExpiry",
          q.id as "consultationId", q.outcome, q.answered_by_name as "answeredBy", q.created_at as "answeredAt",
          extract(epoch from (now() - q.created_at))::float8 as "answeredAgo",
+         ${ruleSql('approvalValidMinutes', 'r.community_id')} * 60 as "approvalSeconds",
          exists (select 1 from movements m
                   where m.consultation_id = q.id and m.basis = 'consultation' and m.direction = 'entry'
                     and ${isEffective('m')}) as used,
@@ -71,7 +76,7 @@ export function requestState(row: RequestRow): RequestState {
   if (row.outcome === 'rejected') return 'rejected';
   if (row.outcome === 'approved') {
     if (row.used) return 'used';
-    return (row.answeredAgo as number) > APPROVAL_VALID_MINUTES * 60 ? 'expired' : 'approved';
+    return (row.answeredAgo as number) > row.approvalSeconds ? 'expired' : 'approved';
   }
   if (row.cancelled) return 'cancelled';
   return row.untilExpiry <= 0 ? 'expired' : 'waiting';
@@ -96,6 +101,7 @@ export const toGuardView = (row: RequestRow, recipients: string[]) => ({
   createdAt: row.createdAt,
   secondsUntilCall: secondsLeft(row.untilCall),
   secondsUntilExpiry: secondsLeft(row.untilExpiry),
+  approvalMinutes: Math.round(row.approvalSeconds / 60),
   answeredBy: row.answeredBy,
   answeredAt: row.answeredAt,
   recipients,
@@ -152,6 +158,11 @@ export async function portalRecipients(tx: Tx, communityId: string, lotId: strin
 /** Segundos que la guardia espera la respuesta antes de llamar por teléfono. */
 export async function consultationTimeout(tx: Tx, communityId: string): Promise<number> {
   return (await readAccessRules(tx, communityId)).consultationTimeoutSeconds;
+}
+
+/** Cuántos minutos tiene la UF para responder una consulta en este barrio. */
+export async function consultationLifetimeMinutes(tx: Tx, communityId: string): Promise<number> {
+  return (await readAccessRules(tx, communityId)).consultationAnswerMinutes;
 }
 
 /** Pedido que todavía espera respuesta por la misma visita a la misma UF, si lo hay. */

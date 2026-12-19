@@ -203,6 +203,7 @@ describe('consulta a la UF por el portal', () => {
         secondsUntilCall: expect.any(Number),
         secondsUntilExpiry: expect.any(Number),
         answeredBy: null,
+        approvalMinutes: 30,
         answeredAt: null,
         recipients: ['Carlos Conviviente', 'Olga Titular'],
         guardPostName: 'Puesto 1',

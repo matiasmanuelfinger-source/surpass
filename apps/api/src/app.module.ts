@@ -28,6 +28,7 @@ import { InsuranceDocumentsController } from './insurance/insurance-documents.co
 import { OwnFacePhotoController, PersonPhotoController } from './registry/person-photo.controller';
 import { SectorsController } from './sectors/sectors.controller';
 import { BrandController, PublicBrandController } from './platform/brand.controller';
+import { CommunityProfileController } from './platform/community-profile.controller';
 import { WorksController } from './works/works.controller';
 import { LookupController } from './guard/lookup.controller';
 import { HouseholdController } from './household/household.controller';
@@ -88,6 +89,7 @@ export class AppModule implements OnModuleDestroy {
         SectorsController,
         BrandController,
         PublicBrandController,
+        CommunityProfileController,
         EventsController,
         CommunityEventsController,
         GuardEventsController,
