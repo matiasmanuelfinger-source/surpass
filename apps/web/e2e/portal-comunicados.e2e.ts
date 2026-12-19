@@ -120,7 +120,7 @@ test('sin comunicados, la vecina no tiene avisos y la administración empieza de
   await expect(ana.page.getByText('Todavía no hay comunicados')).toBeVisible();
 
   const { page } = admin;
-  await page.getByRole('link', { name: 'Comunicados' }).click();
+  await page.getByRole('link', { name: 'Comunicados', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Comunicados', level: 1 })).toBeVisible();
   await expect(page.getByText('Todavía no hay comunicados')).toBeVisible();
 });
@@ -155,13 +155,14 @@ test('programa otro para más adelante: queda a la espera y los vecinos no lo ve
   await expect(item(page, MEETING.title).getByRole('button', { name: 'Ver quién lo leyó' })).toHaveCount(0);
 });
 
-test('la vecina ve el aviso en cualquier pantalla de su portal, abre el comunicado y queda leído', async () => {
+test('la vecina ve el aviso en su inicio, abre el comunicado y queda leído', async () => {
   const { page } = ana;
-  await page.goto(`/b/${communityId}/invitaciones`);
-  const banner = page.getByRole('status').filter({ hasText: 'Tenés un comunicado sin leer: «Corte de agua el jueves».' });
-  await expect(banner).toBeVisible();
+  await page.goto(`/b/${communityId}`);
+  await expect(page.getByRole('heading', { name: 'Hola, Ana', level: 1 })).toBeVisible();
+  const card = page.getByRole('link', { name: /Comunicados sin leer/ });
+  await expect(card).toContainText('«Corte de agua el jueves»');
   await shot(page, '08-aviso-en-el-portal');
-  await banner.getByRole('link', { name: 'Leer comunicados' }).click();
+  await card.click();
 
   await expect(page.getByRole('heading', { name: 'Comunicados', level: 1 })).toBeVisible();
   await expect(page.getByText('Tenés 1 sin leer.')).toBeVisible();
@@ -177,9 +178,9 @@ test('la vecina ve el aviso en cualquier pantalla de su portal, abre el comunica
   await expect(page.getByText('Tenés 1 sin leer.')).toHaveCount(0);
   await shot(page, '09-comunicado-leido');
 
-  await goTo(page, 'Invitaciones');
-  await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
-  await expect(page.getByText(/sin leer/)).toHaveCount(0);
+  await goTo(page, 'Inicio');
+  await expect(page.getByRole('heading', { name: 'Hola, Ana', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Comunicados sin leer/ })).toHaveCount(0);
 });
 
 test('la administración ve quién lo leyó y quién todavía no, con su UF', async () => {

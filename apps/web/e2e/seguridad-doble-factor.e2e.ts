@@ -92,7 +92,7 @@ test('la primera vez que entra, la administradora tiene que activar el doble fac
   await expect(page.getByLabel('Clave para la app')).toBeVisible();
   recoveryCodes = await enrollAndShoot(page);
   expect(recoveryCodes).toHaveLength(10);
-  await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hoy en /, level: 1 })).toBeVisible();
   await context.close();
 });
 
@@ -127,7 +127,7 @@ test('después entra con la contraseña y el código de la app', async ({ browse
   );
   await code.fill(await freshCode(DORA.email));
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hoy en /, level: 1 })).toBeVisible();
   await context.close();
 });
 
@@ -136,7 +136,7 @@ test('si perdió el teléfono entra con un código de recuperación, que sirve u
   await password(page, DORA.email);
   await page.getByLabel('Código', { exact: true }).fill(recoveryCodes[0]);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hoy en /, level: 1 })).toBeVisible();
 
   await page.getByRole('link', { name: 'Mi cuenta' }).click();
   const section = page.getByRole('region', { name: 'Doble factor' });
@@ -180,7 +180,7 @@ test('otra administradora le quita el doble factor y al entrar lo activa de nuev
   await password(dora.page, DORA.email);
   await expect(dora.page).toHaveURL(/\/doble-factor$/);
   await enrollInPanel(dora.page, DORA.email);
-  await expect(dora.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await expect(dora.page.getByRole('heading', { name: /^Hoy en /, level: 1 })).toBeVisible();
   await dora.context.close();
 });
 

@@ -426,6 +426,13 @@ describe('rondas', () => {
     expect(can.walkPatrols(['patrols.view_all'])).toBe(false);
   });
 
+  test('el vecino y la administración entran al inicio; la guardia, a su puesto', () => {
+    expect(homeSection(['movements.view_own_lot', 'invitations.create'])).toBe('inicio');
+    expect(homeSection(['movements.view_all', 'registry.manage', 'users.manage'])).toBe('inicio');
+    expect(homeSection(['fees.manage'])).toBe('inicio');
+    expect(homeSection(['movements.register', 'movements.view_all'])).toBe('guardia');
+  });
+
   test('el rondín, que solo hace rondas, entra directo a su ronda', () => {
     expect(homeSection(['patrols.walk'])).toBe('ronda');
     expect(homeSection(['patrols.walk', 'movements.register'])).toBe('guardia');

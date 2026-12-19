@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -39,7 +40,7 @@ async function session(browser: Browser, email: string, heading: string) {
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await passSecondFactor(page, email);
-  await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+  await fromHome(page, heading);
   return { context, page };
 }
 
@@ -167,7 +168,7 @@ test('el hijo activa su cuenta y entra al portal de la UF', async ({ browser }) 
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await passSecondFactor(page, LUCAS.email);
-  await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
+  await fromHome(page, 'Invitaciones');
   await expect(page.getByText('UF 5.')).toBeVisible();
   // Un conviviente no arma el grupo.
   await expect(nav(page).getByRole('link', { name: 'Mi grupo familiar' })).toHaveCount(0);

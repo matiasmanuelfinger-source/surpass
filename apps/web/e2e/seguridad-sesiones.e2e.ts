@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -138,5 +139,5 @@ test('desde Mi cuenta se cierra la sesión en todos los dispositivos', async ({ 
   await otherComputer.context.close();
 
   await login(page, SARA.email);
-  await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(page, 'Padrón');
 });

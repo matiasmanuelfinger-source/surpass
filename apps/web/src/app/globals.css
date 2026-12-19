@@ -169,21 +169,37 @@ a {
   /* Sobre cualquier color de fondo del barrio: un poco más claro que el lateral. */
   background: rgb(255 255 255 / 0.08);
 }
-.lateral-pie {
-  margin-top: auto;
-  padding: 1rem 1.25rem 0;
-  border-top: 1px solid #333;
+.lateral-cuenta {
+  margin: 0 1.25rem 0.5rem;
   font-size: 0.8125rem;
   color: #c8c8c8;
   overflow-wrap: anywhere;
 }
-.lateral-pie strong,
-.lateral-pie span {
+.lateral-cuenta strong,
+.lateral-cuenta > span {
   display: block;
 }
-.lateral-pie strong {
+.lateral-cuenta strong {
   color: #f5f5f5;
   font-weight: 600;
+}
+.lateral-cuenta > div {
+  display: flex;
+  gap: 1rem;
+  align-items: baseline;
+}
+.navegacion-grupo {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.75rem;
+}
+.navegacion-titulo {
+  padding: 0.25rem 1.25rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #9a9a9a;
 }
 .enlace-cuenta {
   display: block;
@@ -1867,9 +1883,8 @@ fieldset[disabled] input {
   .navegacion a {
     padding: 0.75rem 1.25rem;
   }
-  .lateral-pie {
-    margin-top: 0.75rem;
-    padding: 0.75rem 1.25rem 0;
+  .lateral-cuenta {
+    margin-top: 0.25rem;
   }
   .contenido {
     padding: 1.5rem 1rem 3rem;
@@ -3200,5 +3215,61 @@ button.enlace {
   }
   .obra-personal.tarjetas td {
     padding-inline: 0;
+  }
+}
+
+/* ---- Inicio por perfil: tarjetas con lo que hay que mirar hoy ---- */
+.inicio-tarjetas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.875rem;
+}
+.inicio-tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  height: 100%;
+  padding: 1rem 1.125rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-left: 4px solid var(--linea);
+  border-radius: var(--radio);
+  color: inherit;
+  text-decoration: none;
+}
+.inicio-tarjeta:hover {
+  border-color: var(--negro);
+}
+.inicio-tarjeta[data-atencion] {
+  border-left-color: var(--dorado);
+}
+.inicio-titulo {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--gris);
+}
+.inicio-valor {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  /* Un monto no se corta entre el signo y el número. */
+  white-space: nowrap;
+}
+.inicio-detalle {
+  font-size: 0.875rem;
+}
+@media (max-width: 40rem) {
+  .inicio-tarjetas {
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  .inicio-tarjeta {
+    padding: 0.75rem;
+  }
+  .inicio-valor {
+    font-size: 1.375rem;
   }
 }

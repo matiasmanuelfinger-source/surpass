@@ -6,15 +6,27 @@ import { useEffect, useState } from 'react';
 import { panel } from '@/lib/client';
 import { forgetOfflineData } from '@/lib/offline-client';
 
-export function NavLinks({ links }: { links: { href: string; label: string }[] }) {
+export function NavLinks({ groups }: { groups: { title: string | null; links: { href: string; label: string }[] }[] }) {
   const pathname = usePathname();
+  const item = (link: { href: string; label: string }) => (
+    <Link key={link.href} href={link.href} aria-current={pathname.startsWith(link.href) ? 'page' : undefined}>
+      {link.label}
+    </Link>
+  );
   return (
     <nav className="navegacion" aria-label="Secciones">
-      {links.map((link) => (
-        <Link key={link.href} href={link.href} aria-current={pathname.startsWith(link.href) ? 'page' : undefined}>
-          {link.label}
-        </Link>
-      ))}
+      {groups.map((group, index) =>
+        group.title === null ? (
+          group.links.map(item)
+        ) : (
+          <div key={group.title} role="group" aria-labelledby={`menu-grupo-${index}`} className="navegacion-grupo">
+            <span id={`menu-grupo-${index}`} className="navegacion-titulo">
+              {group.title}
+            </span>
+            {group.links.map(item)}
+          </div>
+        ),
+      )}
     </nav>
   );
 }

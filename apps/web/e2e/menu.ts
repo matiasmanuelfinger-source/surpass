@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { Page, expect } from '@playwright/test';
 
 /** Por debajo de este ancho (52rem) las secciones están detrás del botón «Menú». */
 const PHONE_WIDTH = 832;
@@ -12,4 +12,14 @@ export async function goTo(page: Page, section: string): Promise<void> {
     await page.getByRole('button', { name: 'Menú', exact: true }).click();
   }
   await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: section, exact: true }).click();
+}
+
+/**
+ * Al ingresar, la administración y los vecinos caen en su inicio. Desde ahí, como haría la persona,
+ * va a la sección con la que sigue el recorrido.
+ */
+export async function fromHome(page: Page, section: string): Promise<void> {
+  await expect(page.getByRole('heading', { level: 1, name: /^(Hola, |Hoy en )/ })).toBeVisible();
+  await goTo(page, section);
+  await expect(page.getByRole('heading', { name: section, level: 1 })).toBeVisible();
 }

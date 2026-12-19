@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { barrier } from './pictures';
 import { E2E_API_URL } from '../playwright.config';
@@ -210,7 +211,7 @@ test('quien toma el puesto lee el traspaso antes de empezar y deja constancia', 
 test('la administración lee el libro de todos los puestos y ve quién recibió cada nota', async ({ browser }) => {
   const admin = await session(browser, ADMIN.email);
   const { page } = admin;
-  await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(page, 'Padrón');
   await page.getByRole('link', { name: 'Libro de novedades' }).click();
   await expect(page.getByRole('heading', { name: 'Libro de novedades', level: 1 })).toBeVisible();
   // La administración lee el libro: escribir es de la guardia.

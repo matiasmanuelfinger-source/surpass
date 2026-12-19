@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { dark, face } from './pictures';
@@ -94,7 +95,7 @@ test.beforeAll(async ({ browser }) => {
   await api.dispose();
   sop = await session(browser, SUPER_ADMIN.email, SUPER_ADMIN.password);
   ada = await session(browser, ADA.email);
-  await expect(ada.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(ada.page, 'Padrón');
   teo = await session(browser, TEO.email);
 });
 
@@ -163,12 +164,12 @@ test('al quitar la foto se borra y el facial la tiene por quitar', async () => {
   await expect(facial).toContainText('Nadie del padrón tiene foto cargada para este facial.');
 });
 
-test('el vecino ve el aviso, carga su propia foto desde el portal y una oscura no pasa', async () => {
+test('el vecino ve en su inicio que le falta la foto, la carga desde el portal y una oscura no pasa', async () => {
   const { page } = teo;
-  await page.goto(`/b/${communityId}/invitaciones`);
-  const reminder = page.locator('p').filter({ hasText: 'Cargá tu foto para entrar con el facial' });
-  await expect(reminder).toBeVisible();
-  await reminder.getByRole('link', { name: 'Cargar mi foto' }).click();
+  await page.goto(`/b/${communityId}`);
+  const reminder = page.getByRole('link', { name: /Tu foto para el facial/ });
+  await expect(reminder).toContainText('Cargala para entrar sin esperar en la guardia.');
+  await reminder.click();
   await expect(page.getByRole('heading', { name: 'Mi foto para el facial', level: 1 })).toBeVisible();
   const mine = page.getByRole('region', { name: 'Mi foto para el facial' });
   await expect(mine).toContainText('Sin gorra, capucha ni anteojos de sol.');

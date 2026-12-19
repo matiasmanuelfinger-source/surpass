@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -75,7 +76,7 @@ test.beforeAll(async ({ browser }) => {
   await seed(api);
   await api.dispose();
   dora = await session(browser, DORA.email);
-  await expect(dora.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(dora.page, 'Padrón');
 });
 
 test.afterAll(async () => {

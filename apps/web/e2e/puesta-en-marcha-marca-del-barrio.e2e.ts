@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { barrier } from './pictures';
@@ -68,7 +69,7 @@ test.beforeAll(async ({ browser }) => {
   await seed(api);
   await api.dispose();
   carla = await session(browser, CARLA.email);
-  await expect(carla.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(carla.page, 'Padrón');
 });
 
 test.afterAll(async () => {
