@@ -18,7 +18,7 @@ import { AccessService } from '../authz/access.service';
 import { documentNumber, optionalText } from '../common/fields';
 import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { requireActiveLot } from '../guard/guard-data';
+import { RESIDENT_KINDS, TODAY, linkIsCurrent, requireActiveLot } from '../guard/guard-data';
 import { isoDate } from '../registry/registry.controller';
 import { workState, workerState } from './work-data';
 
@@ -118,6 +118,37 @@ export class WorksController {
     private readonly db: Database,
     private readonly access: AccessService,
   ) {}
+
+  /**
+   * Las obras de las UF donde la persona es residente vigente, para el portal: las que siguen y
+   * las de los últimos 180 días. Del personal, el nombre, el seguro y si puede entrar hoy; sin
+   * documentos.
+   */
+  @Get('mine')
+  async mine(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'works.view_own_lot', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query(
+        `select w.id, l.code as "lotCode", w.description, w.contractor,
+                w.manager_name as "managerName", w.manager_phone as "managerPhone",
+                to_char(w.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(w.valid_until, 'YYYY-MM-DD') as "validUntil",
+                w.weekdays, to_char(w.time_from, 'HH24:MI') as "timeFrom", to_char(w.time_until, 'HH24:MI') as "timeUntil",
+                ${workState('w')} as state, w.closed_at as "closedAt", w.close_reason as "closeReason",
+                coalesce((select json_agg(json_build_object(
+                           'fullName', k.full_name, 'insuranceUntil', to_char(k.insurance_until, 'YYYY-MM-DD'),
+                           'state', ${workerState('w', 'k')})
+                         order by lower(k.full_name), k.id)
+                   from work_workers k where k.work_id = w.id and k.removed_at is null), '[]'::json) as workers
+           from works w join lots l on l.id = w.lot_id
+          where w.lot_id in (select k.lot_id from persons p join lot_links k on k.person_id = p.id
+                              where p.user_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')})
+            and coalesce(w.closed_at::date, w.valid_until) >= ${TODAY} - 180
+          order by (${workState('w')} in ('active', 'upcoming')) desc, w.valid_from desc, w.created_at desc`,
+        [user.id, RESIDENT_KINDS],
+      );
+      return rows;
+    });
+  }
 
   /** Primero las que siguen en curso o por empezar, después las vencidas y terminadas. */
   @Get()

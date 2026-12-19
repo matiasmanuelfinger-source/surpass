@@ -157,7 +157,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Obras y contratistas: la administración (`works.manage`) carga la obra de una UF y su personal
   con el vencimiento del seguro. Un obrero entra solo si la obra está en curso, es día y hora de
   trabajo y su seguro rige (`usableWorker` en `src/works/work-data.ts`, que da el motivo si no). Una
-  obra no se borra: se da por terminada con motivo; a un obrero se lo quita (`removed_at`).
+  obra no se borra: se da por terminada con motivo; a un obrero se lo quita (`removed_at`). El
+  residente vigente ve las obras de su UF en el portal (`works.view_own_lot`, `works/mine`): las
+  que siguen y las de los últimos 180 días, con el personal sin documentos. No las carga.
 - Eventos: los arma un residente vigente desde el portal, con lista de invitados (DNI opcional);
   los modifican quien lo armó o el titular. El puesto deja entrar a un invitado sin consulta desde
   una hora antes hasta el final (`usableEventGuest` en `src/events/event-data.ts`), y el evento
@@ -257,8 +259,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   patente sigue siendo por búsqueda.
 - El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
-- Obras: el propietario todavía no ve ni carga la obra de su UF desde el portal, y no hay aviso
-  al vencer un seguro (hoy se ve en la pantalla Obras y el puesto lo frena).
+- Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
+  hace la administración), y no hay aviso al vencer un seguro (hoy se ve en la pantalla Obras y en
+  el portal, y el puesto lo frena).
 - Eventos: la administración todavía no ve los eventos del barrio ni los del salón común (SUM),
   y la hora de antes en que se deja entrar es fija (una hora), no una regla del barrio.
 - Leer planillas .xlsx directamente (hoy CSV).

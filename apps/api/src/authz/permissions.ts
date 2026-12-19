@@ -41,6 +41,7 @@ export const ACTIONS = [
   'household.manage',
   'blocklist.manage',
   'works.manage',
+  'works.view_own_lot',
   'devices.manage',
   'guard_queries.respond',
   'emergencies.raise',
@@ -112,6 +113,7 @@ const RESIDENT: Action[] = [
   'infractions.view_own_lot',
   'polls.vote',
   'fees.view_own_lot',
+  'works.view_own_lot',
 ];
 const GUARD_DUTY: Action[] = [
   'movements.register',

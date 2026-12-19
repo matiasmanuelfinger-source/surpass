@@ -51,6 +51,7 @@ const MATRIX: Record<Action, Role[]> = {
   'household.manage': ['community_admin', 'community_staff', 'owner', 'tenant'],
   'blocklist.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   'works.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
+  'works.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'devices.manage': ['super_admin', 'org_admin', 'community_admin'],
   'guard_queries.respond': ['owner', 'cohabitant', 'tenant'],
   'emergencies.raise': ['owner', 'cohabitant', 'tenant'],

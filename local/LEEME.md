@@ -247,6 +247,8 @@ Con la cuenta de la administración.
    horario. En el puesto aparece en dorado con el motivo y sin botón para dejarlo entrar.
 4. Volvé a **Obras**: renová un seguro, quitá a alguien y tocá **Dar por terminada** con el
    motivo. La obra pasa a **Vencidas y terminadas** y su personal ya no aparece en el puesto.
+5. Entrá con un residente de esa UF (con su portal activado) y abrí **Obras de mi UF**: ve la
+   obra, el personal y si cada uno puede entrar hoy. Las obras de otras UF no las ve.
 
 ## Probar los eventos con lista de invitados
 

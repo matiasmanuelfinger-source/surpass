@@ -341,6 +341,25 @@ export interface Work {
   workers: { id: string; fullName: string; documentNumber: string; insuranceUntil: string; state: WorkerState }[];
 }
 
+/** Obra de su UF, como la ve el vecino en el portal: sin documentos del personal. */
+export interface OwnWork {
+  id: string;
+  lotCode: string;
+  description: string;
+  contractor: string;
+  managerName: string | null;
+  managerPhone: string | null;
+  validFrom: string;
+  validUntil: string;
+  weekdays: number[];
+  timeFrom: string;
+  timeUntil: string;
+  state: Work['state'];
+  closedAt: string | null;
+  closeReason: string | null;
+  workers: { fullName: string; insuranceUntil: string; state: WorkerState }[];
+}
+
 /** Bloqueo vigente, como lo ve el puesto. */
 export interface GuardBlock {
   id: string;

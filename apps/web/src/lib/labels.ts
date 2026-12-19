@@ -291,6 +291,8 @@ export const can = {
   receiveParcels: (actions: string[]) => actions.includes('parcels.receive'),
   /** Los paquetes de sus UF, en el portal. */
   ownParcels: (actions: string[]) => actions.includes('parcels.view_own_lot'),
+  /** Ver en el portal las obras de su UF. */
+  ownWorks: (actions: string[]) => actions.includes('works.view_own_lot'),
   /** Dar de alta los espacios comunes y ver todas las reservas. */
   manageAmenities: (actions: string[]) => actions.includes('amenities.manage'),
   /** Reservar un espacio común desde el portal. */

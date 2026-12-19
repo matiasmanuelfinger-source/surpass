@@ -27,6 +27,7 @@ export function Frame({
         can.invite(community.actions) && { href: `/b/${community.id}/eventos`, label: 'Eventos' },
         can.viewOwnLot(community.actions) && { href: `/b/${community.id}/mi-lote`, label: 'Movimientos de mi UF' },
         can.ownParcels(community.actions) && { href: `/b/${community.id}/mis-paquetes`, label: 'Mis paquetes' },
+        can.ownWorks(community.actions) && { href: `/b/${community.id}/mis-obras`, label: 'Obras de mi UF' },
         can.book(community.actions) && { href: `/b/${community.id}/reservas`, label: 'Reservas' },
         can.createRequests(community.actions) &&
           !can.manageRequests(community.actions) && { href: `/b/${community.id}/pedidos`, label: 'Pedidos y reclamos' },
