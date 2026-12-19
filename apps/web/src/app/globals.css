@@ -2707,3 +2707,18 @@ code.clave {
 .doble-factor .pasos .campo {
   flex: none;
 }
+
+/* Eventos del barrio: la lista de cada evento se abre dentro de su fila. */
+.evento-lista {
+  margin-top: 0.375rem;
+}
+.evento-lista summary {
+  cursor: pointer;
+  color: var(--dorado-oscuro);
+  font-size: 0.875rem;
+}
+.evento-lista ul {
+  margin: 0.375rem 0 0;
+  padding-left: 1.125rem;
+  font-size: 0.875rem;
+}

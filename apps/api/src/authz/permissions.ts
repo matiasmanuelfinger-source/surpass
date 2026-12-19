@@ -42,6 +42,7 @@ export const ACTIONS = [
   'blocklist.manage',
   'works.manage',
   'works.view_own_lot',
+  'events.view_all',
   'devices.manage',
   'guard_queries.respond',
   'emergencies.raise',
@@ -132,6 +133,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'registry.manage',
     'users.manage',
     'users.manage_guards',
+    'events.view_all',
     'movements.view_all',
     'blocklist.manage',
     'works.manage',
@@ -158,6 +160,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'registry.manage',
     'users.manage',
     'users.manage_guards',
+    'events.view_all',
     'movements.view_all',
     'announcements.publish',
     'blocklist.manage',
@@ -191,6 +194,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'registry.manage',
     'users.manage',
     'users.manage_guards',
+    'events.view_all',
     'movements.view_all',
     'household.manage',
     'announcements.publish',
@@ -206,6 +210,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
   ],
   community_staff: [
     'registry.manage',
+    'events.view_all',
     'movements.view_all',
     'household.manage',
     'announcements.publish',
@@ -221,6 +226,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
   // La intendencia atiende los pedidos y reclamos de los vecinos.
   maintenance: ['requests.manage'],
   security_chief: [
+    'events.view_all',
     ...SUPERVISION,
     'users.manage_guards',
     'movements.view_all',

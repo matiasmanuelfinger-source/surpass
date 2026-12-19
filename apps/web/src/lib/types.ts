@@ -303,6 +303,12 @@ export interface CommunityEvent {
   /** Solo en el portal: si quien mira puede sumar, quitar o cancelar. */
   canManage?: boolean;
 }
+/** Eventos de todo el barrio en un período, para la administración y el jefe de seguridad. */
+export interface CommunityEventList {
+  from: string;
+  to: string;
+  events: CommunityEvent[];
+}
 /** Invitado de un evento del día, como lo ve el puesto al buscarlo. */
 export interface LookupEventGuest {
   guestId: string;

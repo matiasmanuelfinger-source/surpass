@@ -163,7 +163,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Eventos: los arma un residente vigente desde el portal, con lista de invitados (DNI opcional);
   los modifican quien lo armó o el titular. El puesto deja entrar a un invitado sin consulta desde
   una hora antes hasta el final (`usableEventGuest` en `src/events/event-data.ts`), y el evento
-  vale mientras quien lo armó siga siendo residente. Un evento no se borra: se cancela.
+  vale mientras quien lo armó siga siendo residente. Un evento no se borra: se cancela. La
+  administración, su personal y el jefe de seguridad los ven todos (`events.view_all`, Eventos del
+  barrio), sin cambiarlos.
 - WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
   con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
   dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
@@ -262,8 +264,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
   hace la administración), y no hay aviso al vencer un seguro (hoy se ve en la pantalla Obras y en
   el portal, y el puesto lo frena).
-- Eventos: la administración todavía no ve los eventos del barrio ni los del salón común (SUM),
-  y la hora de antes en que se deja entrar es fija (una hora), no una regla del barrio.
+- Eventos: no se cruzan con las reservas del salón común (SUM), y la hora de antes en que se deja
+  entrar es fija (una hora), no una regla del barrio.
 - Leer planillas .xlsx directamente (hoy CSV).
 - Política de contenido (CSP) estricta en el panel.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).

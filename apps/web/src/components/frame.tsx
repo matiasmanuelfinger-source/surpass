@@ -35,6 +35,7 @@ export function Frame({
         can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },
         can.logbook(community.actions) && { href: `/b/${community.id}/novedades`, label: 'Libro de novedades' },
         can.parcels(community.actions) && { href: `/b/${community.id}/paquetes`, label: 'Paquetes' },
+        can.allEvents(community.actions) && { href: `/b/${community.id}/eventos-del-barrio`, label: 'Eventos del barrio' },
         can.patrols(community.actions) && { href: `/b/${community.id}/rondas`, label: 'Rondas' },
         can.attendance(community.actions) && { href: `/b/${community.id}/presentismo`, label: 'Presentismo' },
         (can.infractions(community.actions) ||

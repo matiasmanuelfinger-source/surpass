@@ -261,6 +261,9 @@ Con la cuenta de la administración.
    tiene DNI en la lista, anotale el que muestra.
 3. En el portal se ve a qué hora llegó cada uno. Sumá y quitá invitados, y al final tocá
    **Cancelar el evento**: el puesto deja de ofrecerlo.
+4. Con la administración o el jefe de seguridad abrí **Eventos del barrio**: están los de hoy y los
+   próximos 30 días de todas las UF, con quién lo armó, cuántos invitados y **Ver la lista**. Para
+   ver otros días, elegí **Desde** y **Hasta** y tocá **Ver**.
 
 ## Probar el puesto sin internet
 

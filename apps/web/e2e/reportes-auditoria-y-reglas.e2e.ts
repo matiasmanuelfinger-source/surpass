@@ -163,6 +163,7 @@ test('la administración encuentra reportes, reglas y auditoría en el menú', a
     'Movimientos',
     'Libro de novedades',
     'Paquetes',
+    'Eventos del barrio',
     'Rondas',
     'Presentismo',
     'Infracciones',
