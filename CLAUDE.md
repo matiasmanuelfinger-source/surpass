@@ -182,7 +182,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   y la guarda en `device_reads`, de solo agregado. La barrera se abre sola solo con un turno abierto
   en el puesto del equipo, y el movimiento va a nombre de ese guardia. El facial reconoce por DNI.
   Un agente del barrio traduce cada marca a `device-agent/*` con la clave del equipo (se ve una vez,
-  la base guarda su huella). Hoy el agente está simulado (`devices/:id/simulate`).
+  la base guarda su huella). Hoy el agente está simulado (`devices/:id/simulate`). Los equipos los
+  da de alta y configura solo soporte, el super admin (`devices.manage`, decisión de Matías); la
+  administración y el jefe de seguridad los ven (`devices.view`) y la administración asigna los TAG
+  (`tags.manage`). La clave de cada aparato va cifrada (`DeviceSecrets`) y solo la recibe el agente
+  (`device-agent/config`).
 - Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
   vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
   del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.

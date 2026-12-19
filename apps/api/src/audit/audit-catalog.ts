@@ -47,6 +47,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'block.lift': { area: 'security', label: 'Levantó un bloqueo' },
   'device.create': { area: 'security', label: 'Dio de alta un equipo del acceso' },
   'device.new_key': { area: 'security', label: 'Generó una clave nueva para un equipo del acceso' },
+  'device.configure': { area: 'security', label: 'Corrigió la conexión de un equipo del acceso' },
   'device.retire': { area: 'security', label: 'Dio de baja un equipo del acceso' },
   'device.reactivate': { area: 'security', label: 'Volvió a poner en servicio un equipo del acceso' },
   'device.simulate': { area: 'security', label: 'Simuló una lectura de un equipo del acceso' },

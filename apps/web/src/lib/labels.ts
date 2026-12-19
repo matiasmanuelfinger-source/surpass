@@ -286,6 +286,9 @@ export const can = {
   manageWorks: (actions: string[]) => actions.includes('works.manage'),
   /** Dar de alta equipos del acceso, asignar TAG y simular lecturas. */
   manageDevices: (actions: string[]) => actions.includes('devices.manage'),
+  manageTags: (actions: string[]) => actions.includes('tags.manage'),
+  viewDevices: (actions: string[]) =>
+    ['devices.view', 'devices.manage', 'tags.manage'].some((a) => actions.includes(a)),
   /** Pantalla de paquetes: la guardia los recibe y entrega; la administración ve el historial. */
   parcels: (actions: string[]) => actions.includes('parcels.receive') || actions.includes('parcels.view_all'),
   receiveParcels: (actions: string[]) => actions.includes('parcels.receive'),

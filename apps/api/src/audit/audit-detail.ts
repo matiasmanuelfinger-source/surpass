@@ -138,6 +138,12 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   vehicles: { label: 'Vehículos', tally: 'm' },
   voided: plain('Anulado'),
   workers: plain('Obreros'),
+  host: plain('IP o nombre del equipo'),
+  port: plain('Puerto'),
+  username: plain('Usuario del equipo'),
+  model: plain('Modelo'),
+  serialNumber: plain('Número de serie'),
+  passwordChanged: plain('Cambió la clave del equipo'),
 };
 
 /** Nombres de los campos que una corrección cambió, además de los que ya son datos del detalle. */

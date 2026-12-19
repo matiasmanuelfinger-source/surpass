@@ -309,10 +309,15 @@ Con la cuenta de la administración.
 
 1. Como administración, en **Accesos y puestos** tené un acceso con su puesto. En el padrón,
    cargale una patente a un vehículo de una UF.
-2. Entrá a **Equipos** y tocá **Dar de alta el equipo** con una cámara de patentes en ese puesto.
-   Aparece la clave del equipo: es para el agente que se instala en el barrio. Tocá **Ya la
-   copié** (no se vuelve a mostrar).
-3. En la tarjeta del equipo escribí la patente y tocá **Simular lectura**. Sin un guardia de turno
+2. Los equipos los da de alta solo soporte: entrá con la cuenta de la plataforma (la de
+   **crear-administrador.bat**), abrí el barrio y andá a **Equipos**. Completá una cámara de
+   patentes en ese puesto, con la IP, el puerto, el usuario, la clave y el modelo del aparato, y
+   tocá **Dar de alta el equipo**. Aparece la clave del equipo: es para el agente que se instala
+   en el barrio. Tocá **Ya la copié** (no se vuelve a mostrar). Con **Corregir la conexión**
+   cambiás esos datos sin volver a escribir la clave del aparato.
+   Con la administración, **Equipos** muestra los equipos sin los datos de conexión y sin
+   botones: solo asigna los TAG.
+3. Con soporte, en la tarjeta del equipo escribí la patente y tocá **Simular lectura**. Sin un guardia de turno
    dice **Sin guardia**: la barrera no se abre sola.
 4. Con un guardia, tomá el puesto. Volvé a simular la patente: dice **Abrió**, y en el puesto se
    ve en **Equipos del puesto** y en **Últimos movimientos**. Simulá una patente que no figura: el

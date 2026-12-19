@@ -2952,3 +2952,16 @@ button.enlace {
 .seguros-fila > td {
   background: var(--fondo, #f7f7f7);
 }
+
+/* Casilla suelta con su texto al lado (por ejemplo, borrar la clave guardada de un equipo). */
+.casilla {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+.casilla input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--dorado, #d6aa4a);
+}

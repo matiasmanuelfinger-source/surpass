@@ -832,7 +832,19 @@ export interface Device {
   createdAt: string;
   retiredAt: string | null;
   lastRead: { value: string; decision: ReadDecision; readAt: string } | null;
+  /** Solo la ve soporte, que configura los equipos. Nunca trae la clave del aparato. */
+  connection?: DeviceConnection;
   key?: string;
+}
+
+/** Dónde está el equipo en la red del barrio y cómo entra el agente. */
+export interface DeviceConnection {
+  host: string | null;
+  port: number | null;
+  username: string | null;
+  model: string | null;
+  serialNumber: string | null;
+  hasPassword: boolean;
 }
 
 /** Lo que leyó un equipo y lo que decidió SurPass. */

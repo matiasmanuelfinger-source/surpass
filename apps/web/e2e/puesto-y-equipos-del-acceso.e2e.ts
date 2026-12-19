@@ -4,9 +4,10 @@ import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
 
 /**
- * Equipos del acceso: la administración da de alta una cámara de patentes y un lector de TAG en el
- * puesto, asigna un TAG y prueba los equipos con el simulador. Con un guardia de turno, la patente
- * de una residente abre sola; una que no figura la decide el guardia, que también abre a mano.
+ * Equipos del acceso: soporte da de alta una cámara de patentes y un lector de TAG en el puesto,
+ * con sus datos de conexión, y los prueba con el simulador. La administración los ve y asigna un
+ * TAG, pero no los da de alta. Con un guardia de turno, la patente de una residente abre sola; una
+ * que no figura la decide el guardia, que también abre a mano.
  *
  * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
  * plataforma sin ningún barrio.
@@ -23,8 +24,10 @@ const NICO = { name: 'Nico Guardia', email: 'nico.equipos@example.com' };
 const TIME_ZONE = 'America/Argentina/Buenos_Aires';
 const POST = 'Garita principal (Acceso principal)';
 
+let sop: { context: BrowserContext; page: Page };
 let lia: { context: BrowserContext; page: Page };
 let nico: { context: BrowserContext; page: Page };
+let communityId: string;
 
 async function seed(api: APIRequestContext) {
   const token = await apiToken(api, SUPER_ADMIN);
@@ -34,7 +37,7 @@ async function seed(api: APIRequestContext) {
     expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
     return res.json();
   };
-  const communityId = (await post('/communities', { name: 'Las Garzas con Barrera' })).id;
+  communityId = (await post('/communities', { name: 'Las Garzas con Barrera' })).id;
   const base = `/communities/${communityId}`;
   const gate = await post(`${base}/gates`, { name: 'Acceso principal' });
   await post(`${base}/gates/${gate.id}/posts`, { name: 'Garita principal' });
@@ -51,12 +54,12 @@ async function seed(api: APIRequestContext) {
   }
 }
 
-async function session(browser: Browser, email: string) {
+async function session(browser: Browser, email: string, password = PASSWORD) {
   const context = await browser.newContext({ locale: 'es-AR', timezoneId: TIME_ZONE });
   const page = await context.newPage();
   await page.goto('/ingresar');
   await page.getByLabel('Correo').fill(email);
-  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByLabel('Contraseña').fill(password);
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await passSecondFactor(page, email);
   return { context, page };
@@ -65,13 +68,22 @@ async function session(browser: Browser, email: string) {
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
 const card = (page: Page, name: string) => page.getByRole('article', { name: `Equipo ${name}` });
 
-async function addDevice(page: Page, d: { name: string; kind: string; brand: string }) {
+type Connection = { host: string; port: string; username: string; password: string; model: string };
+
+async function addDevice(page: Page, d: { name: string; kind: string; brand: string; connection?: Connection }) {
   const form = page.getByRole('form', { name: 'Dar de alta un equipo' });
-  await form.getByLabel('Nombre').fill(d.name);
+  await form.getByLabel('Nombre', { exact: true }).fill(d.name);
   await form.getByLabel('Puesto').selectOption({ label: POST });
   await form.getByLabel('Tipo').selectOption({ label: d.kind });
   await form.getByLabel('Marca').selectOption({ label: d.brand });
   await form.getByLabel('Sentido').selectOption({ label: 'Entrada' });
+  if (d.connection) {
+    await form.getByLabel('IP o nombre en la red').fill(d.connection.host);
+    await form.getByLabel('Puerto').fill(d.connection.port);
+    await form.getByLabel('Usuario del equipo').fill(d.connection.username);
+    await form.getByLabel('Clave del equipo').fill(d.connection.password);
+    await form.getByLabel('Modelo').fill(d.connection.model);
+  }
   await form.getByRole('button', { name: 'Dar de alta el equipo' }).click();
   const key = page.getByRole('status', { name: 'Clave del equipo' });
   await expect(key).toContainText(d.name);
@@ -88,6 +100,7 @@ test.beforeAll(async ({ browser }) => {
   const api = await request.newContext({ baseURL: E2E_API_URL });
   await seed(api);
   await api.dispose();
+  sop = await session(browser, SUPER_ADMIN.email, SUPER_ADMIN.password);
   lia = await session(browser, LIA.email);
   await expect(lia.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
   nico = await session(browser, NICO.email);
@@ -95,27 +108,69 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(async () => {
+  await sop?.context.close();
   await lia?.context.close();
   await nico?.context.close();
 });
 
-test('la administración da de alta los equipos del puesto y la clave se ve una sola vez', async () => {
-  const { page } = lia;
-  await nav(page).getByRole('link', { name: 'Equipos' }).click();
+test('soporte da de alta los equipos del puesto con su conexión, y la clave se ve una sola vez', async () => {
+  const { page } = sop;
+  await page.goto(`/b/${communityId}/equipos`);
   await expect(page.getByRole('heading', { name: 'Equipos', level: 1 })).toBeVisible();
   await expect(page.getByText('No hay equipos')).toBeVisible();
 
-  await addDevice(page, { name: 'Cámara entrada', kind: 'Cámara de patentes', brand: 'Dahua' });
+  await addDevice(page, {
+    name: 'Cámara entrada',
+    kind: 'Cámara de patentes',
+    brand: 'Dahua',
+    connection: { host: '192.168.1.40', port: '80', username: 'admin', password: 'Dahua-1234', model: 'ITC237' },
+  });
   await shot(page, '01-clave-del-equipo');
   await page.getByRole('button', { name: 'Ya la copié' }).click();
   await expect(page.getByRole('status', { name: 'Clave del equipo' })).toHaveCount(0);
-  await expect(card(page, 'Cámara entrada')).toContainText('Cámara de patentes Dahua · Entrada · Garita principal');
+  const camera = card(page, 'Cámara entrada');
+  await expect(camera).toContainText('Cámara de patentes Dahua · Entrada · Garita principal');
+  await expect(camera).toContainText('Conexión: 192.168.1.40:80, usuario admin, clave guardada, modelo ITC237');
+  await expect(camera).not.toContainText('Dahua-1234');
 
   await addDevice(page, { name: 'Lector de TAG', kind: 'Lector de TAG', brand: 'ZKTeco' });
   await page.getByRole('button', { name: 'Ya la copié' }).click();
+  await expect(card(page, 'Lector de TAG')).toContainText('Conexión: Sin datos de conexión.');
 });
 
-test('asigna un TAG a la patente de una residente', async () => {
+test('soporte corrige la conexión de un equipo sin volver a escribir la clave', async () => {
+  const { page } = sop;
+  const camera = card(page, 'Cámara entrada');
+  await camera.getByRole('button', { name: 'Corregir la conexión' }).click();
+  const form = page.getByRole('form', { name: 'Conexión de Cámara entrada' });
+  await expect(form.getByLabel('IP o nombre en la red')).toHaveValue('192.168.1.40');
+  await expect(form.getByLabel('Clave del equipo')).toHaveAttribute('placeholder', 'Sin cambios');
+  await form.getByLabel('IP o nombre en la red').fill('http://192.168.1.41');
+  await form.getByRole('button', { name: 'Guardar la conexión' }).click();
+  await expect(form.getByRole('alert')).toContainText('Escribí la IP o el nombre del equipo, sin http:// ni espacios');
+  await form.getByLabel('IP o nombre en la red').fill('192.168.1.41');
+  await form.getByLabel('Número de serie').fill('5J0123PAZ');
+  await form.getByRole('button', { name: 'Guardar la conexión' }).click();
+  await expect(page.getByRole('status')).toContainText('Conexión de Cámara entrada guardada.');
+  await expect(camera).toContainText(
+    'Conexión: 192.168.1.41:80, usuario admin, clave guardada, modelo ITC237, serie 5J0123PAZ',
+  );
+  await shot(page, '02-conexion-del-equipo');
+});
+
+test('la administración ve los equipos pero no los da de alta ni ve cómo se entra', async () => {
+  const { page } = lia;
+  await nav(page).getByRole('link', { name: 'Equipos' }).click();
+  await expect(page.getByRole('heading', { name: 'Equipos', level: 1 })).toBeVisible();
+  await expect(page.getByText('Los da de alta y los configura soporte de SurPass.')).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Dar de alta un equipo' })).toHaveCount(0);
+  await expect(card(page, 'Cámara entrada')).toContainText('Cámara de patentes Dahua');
+  await expect(card(page, 'Cámara entrada')).not.toContainText('192.168.1.41');
+  await expect(page.getByRole('form', { name: 'Simular una lectura en Cámara entrada' })).toHaveCount(0);
+  await expect(card(page, 'Cámara entrada').getByRole('button')).toHaveCount(0);
+});
+
+test('la administración asigna un TAG a la patente de una residente', async () => {
   const { page } = lia;
   const form = page.getByRole('form', { name: 'Asignar un TAG' });
   await form.getByLabel('Patente').fill('ab 123 cd');
@@ -131,7 +186,7 @@ test('asigna un TAG a la patente de una residente', async () => {
 });
 
 test('sin un guardia de turno, el simulador muestra que la barrera no se abre sola', async () => {
-  const { page } = lia;
+  const { page } = sop;
   await simulate(page, 'Cámara entrada', 'Patente', 'AB123CD');
   await expect(card(page, 'Cámara entrada').getByRole('status')).toContainText('Sin guardia');
   await expect(card(page, 'Cámara entrada').getByRole('status')).toContainText(
@@ -147,17 +202,17 @@ test('con el guardia de turno, la patente de la residente abre y la desconocida 
   // Quien toma el puesto ve también lo que leyeron los equipos mientras no había nadie.
   await expect(reads.getByRole('listitem').first()).toContainText('Sin guardia');
 
-  await simulate(lia.page, 'Cámara entrada', 'Patente', 'AB123CD');
-  await expect(card(lia.page, 'Cámara entrada').getByRole('status')).toContainText('Abrió');
-  await expect(card(lia.page, 'Cámara entrada').getByRole('status')).toContainText('Rosa Patente, UF 61.');
+  await simulate(sop.page, 'Cámara entrada', 'Patente', 'AB123CD');
+  await expect(card(sop.page, 'Cámara entrada').getByRole('status')).toContainText('Abrió');
+  await expect(card(sop.page, 'Cámara entrada').getByRole('status')).toContainText('Rosa Patente, UF 61.');
   await expect(reads.getByRole('listitem').first()).toContainText('Abrió');
   await expect(reads.getByRole('listitem').first()).toContainText('Rosa Patente');
   const latest = nico.page.getByRole('region', { name: 'Últimos movimientos' });
   await expect(latest).toContainText('Rosa Patente', { timeout: 10_000 });
 
-  await simulate(lia.page, 'Lector de TAG', 'Número del TAG', 'FFFF0001');
+  await simulate(sop.page, 'Lector de TAG', 'Número del TAG', 'FFFF0001');
   await expect(reads.getByRole('listitem').first()).toContainText('Decidí vos');
-  await shot(nico.page, '02-puesto-con-equipos');
+  await shot(nico.page, '03-puesto-con-equipos');
   await nico.page.getByRole('button', { name: 'Buscar FFFF0001' }).click();
   await expect(nico.page.getByLabel('Quién entra o sale')).toHaveValue('FFFF0001');
 });
@@ -174,7 +229,7 @@ test('el guardia abre la barrera a mano con un motivo', async () => {
 });
 
 test('un equipo dado de baja deja de recibir lecturas y se puede volver a poner en servicio', async () => {
-  const { page } = lia;
+  const { page } = sop;
   await page.reload();
   const device = card(page, 'Lector de TAG');
   await device.getByRole('button', { name: 'Dar de baja' }).click();
@@ -182,7 +237,7 @@ test('un equipo dado de baja deja de recibir lecturas y se puede volver a poner 
   await expect(page.getByRole('status')).toContainText('Lector de TAG quedó dado de baja');
   await expect(card(page, 'Lector de TAG')).toContainText('Dado de baja');
   await expect(page.getByRole('form', { name: 'Simular una lectura en Lector de TAG' })).toHaveCount(0);
-  await shot(page, '03-equipos');
+  await shot(page, '04-equipos');
   await card(page, 'Lector de TAG').getByRole('button', { name: 'Volver a poner en servicio' }).click();
   await expect(page.getByRole('form', { name: 'Simular una lectura en Lector de TAG' })).toBeVisible();
 });

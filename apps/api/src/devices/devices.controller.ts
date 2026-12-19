@@ -12,20 +12,52 @@ import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
-import { plate } from '../common/fields';
+import { optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { requireOpenShift } from '../guard/guard-data';
 import { newDeviceKey } from './device-keys';
+import { DeviceSecrets } from './device-secrets';
 import { DeviceRow, processRead } from './device-reads';
 
-const deviceSchema = z.object({
-  guardPostId: z.string().uuid(),
-  name: z.string().trim().min(1).max(80),
-  brand: z.enum(['zkteco', 'dahua', 'hikvision']),
-  kind: z.enum(['plate_camera', 'face_terminal', 'tag_reader']),
-  direction: z.enum(['entry', 'exit']),
-});
+/**
+ * Dónde está el equipo en la red del barrio y cómo se entra. La clave del aparato: si no llega,
+ * queda la que estaba; vacía, se borra.
+ */
+const connectionFields = {
+  host: z
+    .string()
+    .trim()
+    .regex(
+      /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/,
+      'Escribí la IP o el nombre del equipo, sin http:// ni espacios',
+    )
+    .nullish()
+    .transform((v) => v ?? null),
+  port: z
+    .number()
+    .int()
+    .min(1, 'El puerto va de 1 a 65535')
+    .max(65535, 'El puerto va de 1 a 65535')
+    .nullish()
+    .transform((v) => v ?? null),
+  username: optionalText(64),
+  password: z.string().max(128).nullish(),
+  model: optionalText(80),
+  serialNumber: optionalText(80),
+};
+const connectionSchema = z.object(connectionFields).strict();
+const deviceSchema = z
+  .object({
+    guardPostId: z.string().uuid(),
+    name: z.string().trim().min(1).max(80),
+    brand: z.enum(['zkteco', 'dahua', 'hikvision']),
+    kind: z.enum(['plate_camera', 'face_terminal', 'tag_reader']),
+    direction: z.enum(['entry', 'exit']),
+    ...connectionFields,
+  })
+  .strict();
+type Connection = z.infer<typeof connectionSchema>;
 const simulateSchema = z.object({ value: z.string().trim().min(1).max(64) });
 const openSchema = z.object({ reason: z.string().trim().min(1).max(200) });
 const tagNumber = z
@@ -35,12 +67,17 @@ const tagNumber = z
 const tagSchema = z.object({ tagNumber });
 const tagByPlateSchema = z.object({ tagNumber, plate });
 
-/** Equipo tal como lo ve la administración. Nunca lleva la clave ni su huella. */
+/** Datos de conexión que ve soporte. Nunca lleva la clave del aparato, solo si tiene una. */
+const CONNECTION_JSON = `json_build_object('host', d.host, 'port', d.port, 'username', d.username, 'model', d.model,
+         'serialNumber', d.serial_number, 'hasPassword', d.password_sealed is not null)`;
+
+/** Equipo tal como lo ve la administración. Nunca lleva la clave del agente ni su huella. */
 const DEVICE_SELECT = `
   select d.id, d.name, d.brand, d.kind, d.direction, d.guard_post_id as "guardPostId", gp.name as "guardPostName",
          g.name as "gateName", d.created_at as "createdAt", d.retired_at as "retiredAt",
          (select json_build_object('value', r.value, 'decision', r.decision, 'readAt', r.read_at)
-            from device_reads r where r.device_id = d.id order by r.read_at desc limit 1) as "lastRead"
+            from device_reads r where r.device_id = d.id order by r.read_at desc limit 1) as "lastRead",
+         ${CONNECTION_JSON} as connection
     from devices d
     join guard_posts gp on gp.id = d.guard_post_id
     join gates g on g.id = gp.gate_id`;
@@ -61,14 +98,16 @@ const TAG_SELECT = `
     left join lots l on l.id = v.lot_id`;
 
 /**
- * Equipos del acceso: la administración los da de alta en cada puesto y asigna los TAG; el
- * guardia de turno ve lo que leen sus equipos y abre la barrera a mano cuando hace falta.
+ * Equipos del acceso: soporte los da de alta en cada puesto con sus datos de conexión; la
+ * administración y el jefe de seguridad los ven, y la administración asigna los TAG. El guardia
+ * de turno ve lo que leen sus equipos y abre la barrera a mano cuando hace falta.
  */
 @Controller('communities/:communityId')
 export class DevicesController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly secrets: DeviceSecrets,
   ) {}
 
   private async requireDevice(tx: Tx, deviceId: string): Promise<DeviceRow & { retired_at: Date | null }> {
@@ -85,11 +124,25 @@ export class DevicesController {
 
   @Get('devices')
   async list(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
-    await this.access.assert(user, 'devices.manage', communityId);
+    const granted = await this.access.assertAny(user, ['devices.manage', 'devices.view'], communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query(`${DEVICE_SELECT} order by d.retired_at nulls first, g.name, gp.name, d.name`);
-      return rows;
+      const { rows } = await tx.query<{ connection?: unknown }>(
+        `${DEVICE_SELECT} order by d.retired_at nulls first, g.name, gp.name, d.name`,
+      );
+      // Dónde está cada equipo y con qué usuario se entra lo ve solo soporte.
+      return granted.has('devices.manage') ? rows : rows.map(({ connection: _hidden, ...row }) => row);
     });
+  }
+
+  /** Lo que se audita de la conexión: nunca la clave, solo si cambió. */
+  private connectionDetail(input: Connection) {
+    return {
+      host: input.host,
+      port: input.port,
+      username: input.username,
+      model: input.model,
+      serialNumber: input.serialNumber,
+    };
   }
 
   @Post('devices')
@@ -107,10 +160,28 @@ export class DevicesController {
       if (!post.rows[0]) throw new NotFoundException('El puesto no existe en este barrio');
       const id = (await tx.query<{ id: string }>('select gen_random_uuid() as id')).rows[0].id;
       const { key, hash } = newDeviceKey(communityId, id);
+      const sealed = input.password ? this.secrets.seal(communityId, id, input.password) : null;
       await tx.query(
-        `insert into devices (id, community_id, guard_post_id, name, brand, kind, direction, key_hash, created_by)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [id, communityId, input.guardPostId, input.name, input.brand, input.kind, input.direction, hash, user.id],
+        `insert into devices (id, community_id, guard_post_id, name, brand, kind, direction, key_hash, created_by,
+                              host, port, username, password_sealed, model, serial_number)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+        [
+          id,
+          communityId,
+          input.guardPostId,
+          input.name,
+          input.brand,
+          input.kind,
+          input.direction,
+          hash,
+          user.id,
+          input.host,
+          input.port,
+          input.username,
+          sealed,
+          input.model,
+          input.serialNumber,
+        ],
       );
       await writeAudit(tx, {
         actorUserId: user.id,
@@ -118,7 +189,13 @@ export class DevicesController {
         action: 'device.create',
         entity: 'device',
         entityId: id,
-        detail: { name: input.name, brand: input.brand, kind: input.kind, direction: input.direction },
+        detail: {
+          name: input.name,
+          brand: input.brand,
+          kind: input.kind,
+          direction: input.direction,
+          ...this.connectionDetail(input),
+        },
       });
       return { ...(await this.deviceById(tx, id)), key };
     });
@@ -143,6 +220,38 @@ export class DevicesController {
         entityId: deviceId,
       });
       return { ...(await this.deviceById(tx, deviceId)), key };
+    });
+  }
+
+  /** Corrige dónde está el equipo y cómo se entra. La clave del aparato queda si no se manda. */
+  @Post('devices/:deviceId/connection')
+  async configure(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('deviceId', ParseUUIDPipe) deviceId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'devices.manage', communityId);
+    const input = parseBody(connectionSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      await this.requireDevice(tx, deviceId);
+      const passwordChanged = input.password !== undefined;
+      const sealed = input.password ? this.secrets.seal(communityId, deviceId, input.password) : null;
+      await tx.query(
+        `update devices set host = $2, port = $3, username = $4, model = $5, serial_number = $6,
+                password_sealed = case when $7 then $8 else password_sealed end
+          where id = $1`,
+        [deviceId, input.host, input.port, input.username, input.model, input.serialNumber, passwordChanged, sealed],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'device.configure',
+        entity: 'device',
+        entityId: deviceId,
+        detail: { deviceId, ...this.connectionDetail(input), passwordChanged },
+      });
+      return this.deviceById(tx, deviceId);
     });
   }
 
@@ -220,7 +329,7 @@ export class DevicesController {
 
   @Get('vehicle-tags')
   async tags(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
-    await this.access.assert(user, 'devices.manage', communityId);
+    await this.access.assert(user, 'tags.manage', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       const { rows } = await tx.query(`${TAG_SELECT} where t.removed_at is null order by l.code, v.plate`);
       return rows;
@@ -234,7 +343,7 @@ export class DevicesController {
     @Param('vehicleId', ParseUUIDPipe) vehicleId: string,
     @Body() body: unknown,
   ) {
-    await this.access.assert(user, 'devices.manage', communityId);
+    await this.access.assert(user, 'tags.manage', communityId);
     const { tagNumber } = parseBody(tagSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
       const vehicle = await tx.query('select 1 from vehicles where id = $1', [vehicleId]);
@@ -250,7 +359,7 @@ export class DevicesController {
     @Param('communityId', ParseUUIDPipe) communityId: string,
     @Body() body: unknown,
   ) {
-    await this.access.assert(user, 'devices.manage', communityId);
+    await this.access.assert(user, 'tags.manage', communityId);
     const { tagNumber, plate } = parseBody(tagByPlateSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
       // La patente es única en el barrio.
@@ -289,7 +398,7 @@ export class DevicesController {
     @Param('communityId', ParseUUIDPipe) communityId: string,
     @Param('tagId', ParseUUIDPipe) tagId: string,
   ) {
-    await this.access.assert(user, 'devices.manage', communityId);
+    await this.access.assert(user, 'tags.manage', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       const { rows } = await tx.query<{ tag_number: string }>(
         'update vehicle_tags set removed_at = now(), removed_by = $2 where id = $1 and removed_at is null returning tag_number',

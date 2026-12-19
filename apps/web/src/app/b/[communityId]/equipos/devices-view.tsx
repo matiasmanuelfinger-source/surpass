@@ -13,24 +13,134 @@ import {
   READ_DECISION_TAG,
   formatDayTime,
 } from '@/lib/labels';
-import type { Device, DeviceBrand, DeviceKind, ReadResult, VehicleTag } from '@/lib/types';
+import type { Device, DeviceBrand, DeviceConnection, DeviceKind, ReadResult, VehicleTag } from '@/lib/types';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
+/** Lo que se manda de la conexión. La clave del aparato va solo si se escribió una. */
+function connectionOf(data: FormData, keepPassword: boolean) {
+  const port = text(data, 'port');
+  const password = String(data.get('password') ?? '');
+  const removePassword = data.get('removePassword') === 'on';
+  return {
+    host: text(data, 'host') || null,
+    port: port ? Number(port) : null,
+    username: text(data, 'username') || null,
+    model: text(data, 'model') || null,
+    serialNumber: text(data, 'serialNumber') || null,
+    ...(removePassword ? { password: '' } : password || !keepPassword ? { password: password || null } : {}),
+  };
+}
+
+/** Campos de la conexión del equipo: dónde está en la red del barrio y cómo se entra. */
+function ConnectionFields({ connection }: { connection?: DeviceConnection }) {
+  const id = useId();
+  return (
+    <>
+      <div className="ficha-fila">
+        <div className="campo">
+          <label htmlFor={`${id}-host`}>IP o nombre en la red</label>
+          <input
+            id={`${id}-host`}
+            name="host"
+            maxLength={253}
+            defaultValue={connection?.host ?? ''}
+            placeholder="192.168.1.50"
+            inputMode="url"
+            autoComplete="off"
+          />
+        </div>
+        <div className="campo angosto">
+          <label htmlFor={`${id}-port`}>Puerto</label>
+          <input
+            id={`${id}-port`}
+            name="port"
+            type="number"
+            min={1}
+            max={65535}
+            defaultValue={connection?.port ?? ''}
+            placeholder="80"
+          />
+        </div>
+        <div className="campo angosto">
+          <label htmlFor={`${id}-usuario`}>Usuario del equipo</label>
+          <input
+            id={`${id}-usuario`}
+            name="username"
+            maxLength={64}
+            defaultValue={connection?.username ?? ''}
+            autoComplete="off"
+          />
+        </div>
+        <div className="campo angosto">
+          <label htmlFor={`${id}-clave`}>Clave del equipo</label>
+          <input
+            id={`${id}-clave`}
+            name="password"
+            type="password"
+            maxLength={128}
+            autoComplete="new-password"
+            placeholder={connection?.hasPassword ? 'Sin cambios' : ''}
+          />
+        </div>
+      </div>
+      <div className="ficha-fila">
+        <div className="campo">
+          <label htmlFor={`${id}-modelo`}>Modelo</label>
+          <input
+            id={`${id}-modelo`}
+            name="model"
+            maxLength={80}
+            defaultValue={connection?.model ?? ''}
+            placeholder="DS-K1T671M"
+          />
+        </div>
+        <div className="campo">
+          <label htmlFor={`${id}-serie`}>Número de serie</label>
+          <input id={`${id}-serie`} name="serialNumber" maxLength={80} defaultValue={connection?.serialNumber ?? ''} />
+        </div>
+      </div>
+      {connection?.hasPassword && (
+        <label className="casilla">
+          <input type="checkbox" name="removePassword" /> Borrar la clave guardada
+        </label>
+      )}
+    </>
+  );
+}
+
+function connectionText(c: DeviceConnection) {
+  if (!c.host && !c.username && !c.model && !c.serialNumber) return 'Sin datos de conexión.';
+  return [
+    c.host && `${c.host}${c.port ? `:${c.port}` : ''}`,
+    c.username && `usuario ${c.username}`,
+    c.hasPassword ? 'clave guardada' : 'sin clave',
+    c.model && `modelo ${c.model}`,
+    c.serialNumber && `serie ${c.serialNumber}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 /**
- * Equipos del acceso: la administración los da de alta en cada puesto, le pasa la clave al agente
- * del barrio, asigna los TAG y prueba cada equipo con el simulador.
+ * Equipos del acceso: soporte los da de alta en cada puesto con sus datos de conexión, le pasa la
+ * clave al agente del barrio y prueba cada equipo con el simulador. La administración los ve y
+ * asigna los TAG; el jefe de seguridad los ve.
  */
 export function DevicesView({
   communityId,
   devices,
   tags,
   posts,
+  canManage,
+  canTags,
 }: {
   communityId: string;
   devices: Device[];
   tags: VehicleTag[];
   posts: { id: string; label: string }[];
+  canManage: boolean;
+  canTags: boolean;
 }) {
   const id = useId();
   const router = useRouter();
@@ -54,6 +164,7 @@ export function DevicesView({
         brand: text(data, 'brand'),
         kind: text(data, 'kind'),
         direction: text(data, 'direction'),
+        ...connectionOf(data, false),
       });
       setNewKey({ name: made.name, key: made.key ?? '' });
       setFormKey((k) => k + 1);
@@ -86,6 +197,7 @@ export function DevicesView({
             residentes, invitados con su patente y personal de obra en regla, siempre que haya un guardia de turno en
             ese puesto. Lo demás lo decide el guardia.
           </p>
+          {!canManage && <p>Los da de alta y los configura soporte de SurPass. Para sumar o cambiar uno, pedíselo.</p>}
         </div>
       </div>
 
@@ -108,137 +220,162 @@ export function DevicesView({
         </p>
       )}
 
-      <form key={formKey} className="ficha" aria-labelledby={`${id}-alta`} onSubmit={create}>
-        <h2 id={`${id}-alta`}>Dar de alta un equipo</h2>
-        <div className="ficha-campos">
-          <div className="ficha-fila">
-            <div className="campo">
-              <label htmlFor={`${id}-nombre`}>Nombre</label>
-              <input id={`${id}-nombre`} name="name" maxLength={80} required placeholder="Cámara entrada principal" />
-            </div>
-            <div className="campo">
-              <label htmlFor={`${id}-puesto`}>Puesto</label>
-              <select id={`${id}-puesto`} name="guardPostId" required defaultValue="">
-                <option value="" disabled>
-                  Elegí
-                </option>
-                {posts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
+      {canManage && (
+        <form key={formKey} className="ficha" aria-labelledby={`${id}-alta`} onSubmit={create}>
+          <h2 id={`${id}-alta`}>Dar de alta un equipo</h2>
+          <div className="ficha-campos">
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-nombre`}>Nombre</label>
+                <input id={`${id}-nombre`} name="name" maxLength={80} required placeholder="Cámara entrada principal" />
+              </div>
+              <div className="campo">
+                <label htmlFor={`${id}-puesto`}>Puesto</label>
+                <select id={`${id}-puesto`} name="guardPostId" required defaultValue="">
+                  <option value="" disabled>
+                    Elegí
                   </option>
-                ))}
-              </select>
+                  {posts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-tipo`}>Tipo</label>
+                <select id={`${id}-tipo`} name="kind" required defaultValue="plate_camera">
+                  {(Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]).map((k) => (
+                    <option key={k} value={k}>
+                      {DEVICE_KIND_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-marca`}>Marca</label>
+                <select id={`${id}-marca`} name="brand" required defaultValue="hikvision">
+                  {(Object.keys(DEVICE_BRAND_LABEL) as DeviceBrand[]).map((b) => (
+                    <option key={b} value={b}>
+                      {DEVICE_BRAND_LABEL[b]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-sentido`}>Sentido</label>
+                <select id={`${id}-sentido`} name="direction" required defaultValue="entry">
+                  <option value="entry">Entrada</option>
+                  <option value="exit">Salida</option>
+                </select>
+              </div>
+            </div>
+            <ConnectionFields />
+            <ErrorNote message={form.error} />
+            <div className="acciones">
+              <button type="submit" className="boton grande" disabled={form.pending || posts.length === 0}>
+                {form.pending ? 'Dando de alta…' : 'Dar de alta el equipo'}
+              </button>
+            </div>
+            {posts.length === 0 && (
+              <p className="apagado">Primero cargá un acceso con su puesto en Accesos y puestos.</p>
+            )}
           </div>
-          <div className="ficha-fila">
-            <div className="campo">
-              <label htmlFor={`${id}-tipo`}>Tipo</label>
-              <select id={`${id}-tipo`} name="kind" required defaultValue="plate_camera">
-                {(Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]).map((k) => (
-                  <option key={k} value={k}>
-                    {DEVICE_KIND_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-marca`}>Marca</label>
-              <select id={`${id}-marca`} name="brand" required defaultValue="hikvision">
-                {(Object.keys(DEVICE_BRAND_LABEL) as DeviceBrand[]).map((b) => (
-                  <option key={b} value={b}>
-                    {DEVICE_BRAND_LABEL[b]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-sentido`}>Sentido</label>
-              <select id={`${id}-sentido`} name="direction" required defaultValue="entry">
-                <option value="entry">Entrada</option>
-                <option value="exit">Salida</option>
-              </select>
-            </div>
-          </div>
-          <ErrorNote message={form.error} />
-          <div className="acciones">
-            <button type="submit" className="boton grande" disabled={form.pending || posts.length === 0}>
-              {form.pending ? 'Dando de alta…' : 'Dar de alta el equipo'}
-            </button>
-          </div>
-          {posts.length === 0 && <p className="apagado">Primero cargá un acceso con su puesto en Accesos y puestos.</p>}
-        </div>
-      </form>
+        </form>
+      )}
 
       <section className="seccion" aria-labelledby={`${id}-servicio`}>
         <h2 id={`${id}-servicio`}>En servicio ({active.length})</h2>
         {active.length === 0 ? (
           <div className="vacio">
             <strong>No hay equipos</strong>
-            Cuando des de alta uno aparece acá, con un simulador para probarlo.
+            {canManage
+              ? 'Cuando des de alta uno aparece acá, con un simulador para probarlo.'
+              : 'Soporte todavía no cargó ninguno.'}
           </div>
         ) : (
           active.map((device) => (
-            <DeviceCard key={device.id} device={device} base={base} onNotice={setNotice} onKey={setNewKey} />
+            <DeviceCard
+              key={device.id}
+              device={device}
+              base={base}
+              canManage={canManage}
+              onNotice={setNotice}
+              onKey={setNewKey}
+            />
           ))
         )}
       </section>
 
-      <form className="ficha" aria-labelledby={`${id}-tag`} onSubmit={addTag}>
-        <h2 id={`${id}-tag`}>Asignar un TAG</h2>
-        <div className="ficha-campos">
-          <div className="ficha-fila">
-            <div className="campo angosto">
-              <label htmlFor={`${id}-patente`}>Patente</label>
-              <input id={`${id}-patente`} name="plate" maxLength={10} required />
+      {canTags && (
+        <>
+          <form className="ficha" aria-labelledby={`${id}-tag`} onSubmit={addTag}>
+            <h2 id={`${id}-tag`}>Asignar un TAG</h2>
+            <div className="ficha-campos">
+              <div className="ficha-fila">
+                <div className="campo angosto">
+                  <label htmlFor={`${id}-patente`}>Patente</label>
+                  <input id={`${id}-patente`} name="plate" maxLength={10} required />
+                </div>
+                <div className="campo">
+                  <label htmlFor={`${id}-numero`}>Número del TAG</label>
+                  <input id={`${id}-numero`} name="tagNumber" maxLength={40} required placeholder="E2003412" />
+                </div>
+                <div className="campo angosto al-pie">
+                  <button type="submit" className="boton" disabled={tagForm.pending}>
+                    Asignar el TAG
+                  </button>
+                </div>
+              </div>
+              <small>La patente tiene que estar cargada en el padrón, en la ficha de su UF.</small>
+              <ErrorNote message={tagForm.error} />
             </div>
-            <div className="campo">
-              <label htmlFor={`${id}-numero`}>Número del TAG</label>
-              <input id={`${id}-numero`} name="tagNumber" maxLength={40} required placeholder="E2003412" />
-            </div>
-            <div className="campo angosto al-pie">
-              <button type="submit" className="boton" disabled={tagForm.pending}>
-                Asignar el TAG
-              </button>
-            </div>
-          </div>
-          <small>La patente tiene que estar cargada en el padrón, en la ficha de su UF.</small>
-          <ErrorNote message={tagForm.error} />
-        </div>
-      </form>
+          </form>
 
-      <section className="seccion" aria-labelledby={`${id}-tags`}>
-        <h2 id={`${id}-tags`}>TAG asignados ({tags.length})</h2>
-        {tags.length === 0 ? (
-          <p className="apagado">Todavía no hay TAG asignados.</p>
-        ) : (
-          <div className="tabla-caja">
-            <table>
-              <thead>
-                <tr>
-                  <th>TAG</th>
-                  <th>Patente</th>
-                  <th>UF</th>
-                  <th>Titular del vehículo</th>
-                  <th className="fin">
-                    <span className="solo-lectores">Acciones</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {tags.map((tag) => (
-                  <TagRow key={tag.id} tag={tag} base={base} onNotice={setNotice} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+          <section className="seccion" aria-labelledby={`${id}-tags`}>
+            <h2 id={`${id}-tags`}>TAG asignados ({tags.length})</h2>
+            {tags.length === 0 ? (
+              <p className="apagado">Todavía no hay TAG asignados.</p>
+            ) : (
+              <div className="tabla-caja">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>TAG</th>
+                      <th>Patente</th>
+                      <th>UF</th>
+                      <th>Titular del vehículo</th>
+                      <th className="fin">
+                        <span className="solo-lectores">Acciones</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tags.map((tag) => (
+                      <TagRow key={tag.id} tag={tag} base={base} onNotice={setNotice} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </>
+      )}
 
       {retired.length > 0 && (
         <section className="seccion" aria-labelledby={`${id}-baja`}>
           <h2 id={`${id}-baja`}>Dados de baja</h2>
           {retired.map((device) => (
-            <DeviceCard key={device.id} device={device} base={base} onNotice={setNotice} onKey={setNewKey} />
+            <DeviceCard
+              key={device.id}
+              device={device}
+              base={base}
+              canManage={canManage}
+              onNotice={setNotice}
+              onKey={setNewKey}
+            />
           ))}
         </section>
       )}
@@ -249,11 +386,13 @@ export function DevicesView({
 function DeviceCard({
   device,
   base,
+  canManage,
   onNotice,
   onKey,
 }: {
   device: Device;
   base: string;
+  canManage: boolean;
   onNotice: (text: string) => void;
   onKey: (key: { name: string; key: string }) => void;
 }) {
@@ -261,7 +400,9 @@ function DeviceCard({
   const router = useRouter();
   const action = useSubmit();
   const simulator = useSubmit();
+  const configure = useSubmit();
   const [result, setResult] = useState<ReadResult | null>(null);
+  const [editing, setEditing] = useState(false);
   const path = `${base}/devices/${device.id}`;
 
   const run = (fn: () => Promise<void>, message: string) =>
@@ -276,6 +417,17 @@ function DeviceCard({
     const value = text(new FormData(event.currentTarget), 'value');
     void simulator.run(async () => {
       setResult(await api<ReadResult>('POST', `${path}/simulate`, { value }));
+      router.refresh();
+    });
+  }
+
+  function saveConnection(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void configure.run(async () => {
+      await api('POST', `${path}/connection`, connectionOf(data, true));
+      setEditing(false);
+      onNotice(`Conexión de ${device.name} guardada.`);
       router.refresh();
     });
   }
@@ -295,11 +447,27 @@ function DeviceCard({
               {READ_DECISION_LABEL[device.lastRead.decision]})
             </p>
           )}
+          {device.connection && <p className="apagado">Conexión: {connectionText(device.connection)}</p>}
         </div>
         {device.retiredAt && <span className="etiqueta">Dado de baja</span>}
       </div>
 
-      {!device.retiredAt && (
+      {canManage && editing && (
+        <form className="ficha-campos" aria-label={`Conexión de ${device.name}`} onSubmit={saveConnection}>
+          <ConnectionFields connection={device.connection} />
+          <ErrorNote message={configure.error} />
+          <div className="acciones">
+            <button type="submit" className="boton" disabled={configure.pending}>
+              {configure.pending ? 'Guardando…' : 'Guardar la conexión'}
+            </button>
+            <button type="button" className="boton secundario" onClick={() => setEditing(false)}>
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
+
+      {canManage && !device.retiredAt && (
         <form
           className="ficha-fila obra-sumar"
           aria-label={`Simular una lectura en ${device.name}`}
@@ -333,40 +501,47 @@ function DeviceCard({
       )}
 
       <ErrorNote message={action.error} />
-      <div className="acciones">
-        {device.retiredAt ? (
-          <button
-            type="button"
-            className="boton chico secundario"
-            disabled={action.pending}
-            onClick={() => run(() => api('POST', `${path}/reactivate`), `${device.name} volvió a estar en servicio.`)}
-          >
-            Volver a poner en servicio
-          </button>
-        ) : (
-          <>
-            <ConfirmButton
-              label="Generar una clave nueva"
-              confirmLabel="Sí, la anterior deja de servir"
+      {canManage && (
+        <div className="acciones">
+          {!editing && (
+            <button type="button" className="boton chico secundario" onClick={() => setEditing(true)}>
+              Corregir la conexión
+            </button>
+          )}
+          {device.retiredAt ? (
+            <button
+              type="button"
+              className="boton chico secundario"
               disabled={action.pending}
-              onConfirm={() =>
-                void action.run(async () => {
-                  const made = await api<Device>('POST', `${path}/new-key`);
-                  onKey({ name: made.name, key: made.key ?? '' });
-                })
-              }
-            />
-            <ConfirmButton
-              label="Dar de baja"
-              confirmLabel="Sí, dar de baja"
-              disabled={action.pending}
-              onConfirm={() =>
-                run(() => api('POST', `${path}/retire`), `${device.name} quedó dado de baja: ya no recibe lecturas.`)
-              }
-            />
-          </>
-        )}
-      </div>
+              onClick={() => run(() => api('POST', `${path}/reactivate`), `${device.name} volvió a estar en servicio.`)}
+            >
+              Volver a poner en servicio
+            </button>
+          ) : (
+            <>
+              <ConfirmButton
+                label="Generar una clave nueva"
+                confirmLabel="Sí, la anterior deja de servir"
+                disabled={action.pending}
+                onConfirm={() =>
+                  void action.run(async () => {
+                    const made = await api<Device>('POST', `${path}/new-key`);
+                    onKey({ name: made.name, key: made.key ?? '' });
+                  })
+                }
+              />
+              <ConfirmButton
+                label="Dar de baja"
+                confirmLabel="Sí, dar de baja"
+                disabled={action.pending}
+                onConfirm={() =>
+                  run(() => api('POST', `${path}/retire`), `${device.name} quedó dado de baja: ya no recibe lecturas.`)
+                }
+              />
+            </>
+          )}
+        </div>
+      )}
     </article>
   );
 }

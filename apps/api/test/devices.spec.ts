@@ -55,7 +55,7 @@ describe('equipos del acceso', () => {
   const plate = () => `${letters()}${String(100 + (seq++ % 900))}${letters()}`;
 
   type Body = Record<string, unknown>;
-  const addDevice = (body: Body, who = 'adminA', barrio = barrioA) =>
+  const addDevice = (body: Body, who = 'support', barrio = barrioA) =>
     api()
       .post(`${base(barrio)}/devices`)
       .set(as(who))
@@ -137,6 +137,7 @@ describe('equipos del acceso', () => {
       '51',
     ]);
     Object.assign(users, {
+      support: await createUser(db, { role: 'super_admin' }),
       adminA: await createUser(db, { role: 'community_admin', communityId: barrioA }),
       chiefA: await createUser(db, { role: 'security_chief', communityId: barrioA }),
       guardA: await createUser(db, { role: 'guard', communityId: barrioA }),
@@ -176,7 +177,7 @@ describe('equipos del acceso', () => {
   });
 
   describe('alta de equipos', () => {
-    test('la administración da de alta un equipo en un puesto y la clave se ve una sola vez', async () => {
+    test('soporte da de alta un equipo en un puesto y la clave se ve una sola vez', async () => {
       const res = await addDevice({
         guardPostId: post1,
         name: 'Cámara de patentes entrada',
@@ -195,7 +196,7 @@ describe('equipos del acceso', () => {
         retiredAt: null,
       });
       expect(res.body.key).toMatch(/^sp\./);
-      const list = await api().get(`${base()}/devices`).set(as('adminA')).expect(200);
+      const list = await api().get(`${base()}/devices`).set(as('support')).expect(200);
       const listed = list.body.find((d: Body) => d.id === res.body.id);
       expect(listed).toMatchObject({ name: 'Cámara de patentes entrada' });
       expect(JSON.stringify(list.body)).not.toContain(res.body.key.split('.').at(-1));
@@ -223,15 +224,36 @@ describe('equipos del acceso', () => {
       expect(other.body.message).toBe('El puesto no existe en este barrio');
     });
 
-    test('la guardia, el residente y la administración de otro barrio no dan de alta equipos', async () => {
+    test('solo soporte da de alta y configura equipos: ni la administración del barrio ni la guardia', async () => {
       const body = { guardPostId: post1, name: 'X', brand: 'zkteco', kind: 'tag_reader', direction: 'entry' };
-      for (const who of ['guardA', 'chiefA', 'ownerA', 'adminB']) expect((await addDevice(body, who)).status).toBe(403);
-      for (const who of ['guardA', 'ownerA']) await api().get(`${base()}/devices`).set(as(who)).expect(403);
+      for (const who of ['adminA', 'guardA', 'chiefA', 'ownerA', 'adminB']) {
+        expect((await addDevice(body, who)).status).toBe(403);
+      }
+      const d = await device();
+      for (const action of ['new-key', 'retire', 'reactivate', 'connection', 'simulate']) {
+        const res = await api()
+          .post(`${base()}/devices/${d.id}/${action}`)
+          .set(as('adminA'))
+          .send({ value: 'AB123CD', host: '10.0.0.9' });
+        expect(res.status).toBe(403);
+      }
+      for (const who of ['guardA', 'ownerA', 'adminB']) await api().get(`${base()}/devices`).set(as(who)).expect(403);
+    });
+
+    test('la administración y el jefe de seguridad ven los equipos, sin los datos de conexión', async () => {
+      const d = await device({ host: '192.168.1.40', port: 80, username: 'admin', password: 'clave-del-equipo' });
+      for (const who of ['adminA', 'chiefA']) {
+        const list = await api().get(`${base()}/devices`).set(as(who)).expect(200);
+        const listed = list.body.find((x: Body) => x.id === d.id);
+        expect(listed).toMatchObject({ id: d.id, brand: 'hikvision' });
+        expect(listed).not.toHaveProperty('connection');
+        expect(JSON.stringify(list.body)).not.toContain('192.168.1.40');
+      }
     });
 
     test('una clave nueva deja sin efecto la anterior', async () => {
       const d = await device();
-      const res = await api().post(`${base()}/devices/${d.id}/new-key`).set(as('adminA')).expect(201);
+      const res = await api().post(`${base()}/devices/${d.id}/new-key`).set(as('support')).expect(201);
       expect(res.body.key).not.toBe(d.key);
       expect((await read(d.key, 'AB123CD')).status).toBe(401);
       expect((await read(res.body.key, 'AB123CD')).status).toBe(201);
@@ -239,10 +261,116 @@ describe('equipos del acceso', () => {
 
     test('un equipo dado de baja no recibe lecturas, y se reactiva', async () => {
       const d = await device();
-      await api().post(`${base()}/devices/${d.id}/retire`).set(as('adminA')).expect(201);
+      await api().post(`${base()}/devices/${d.id}/retire`).set(as('support')).expect(201);
       expect((await read(d.key, 'AB123CD')).status).toBe(401);
-      await api().post(`${base()}/devices/${d.id}/reactivate`).set(as('adminA')).expect(201);
+      await api().post(`${base()}/devices/${d.id}/reactivate`).set(as('support')).expect(201);
       expect((await read(d.key, 'AB123CD')).status).toBe(201);
+    });
+  });
+
+  describe('datos de conexión de cada equipo', () => {
+    const connectionOf = async (id: string) =>
+      (await api().get(`${base()}/devices`).set(as('support')).expect(200)).body.find((x: Body) => x.id === id)
+        .connection;
+    const configure = (id: string, body: Body, who = 'support') =>
+      api().post(`${base()}/devices/${id}/connection`).set(as(who)).send(body);
+
+    test('soporte carga IP, puerto, usuario, clave, modelo y número de serie; la clave no vuelve nunca', async () => {
+      const res = await addDevice({
+        guardPostId: post1,
+        name: 'Facial gimnasio',
+        brand: 'hikvision',
+        kind: 'face_terminal',
+        direction: 'entry',
+        host: '192.168.1.50',
+        port: 8000,
+        username: 'admin',
+        password: 'Hik-Clave-1234',
+        model: 'DS-K1T671M',
+        serialNumber: 'FX1234567',
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.connection).toEqual({
+        host: '192.168.1.50',
+        port: 8000,
+        username: 'admin',
+        model: 'DS-K1T671M',
+        serialNumber: 'FX1234567',
+        hasPassword: true,
+      });
+      expect(JSON.stringify(res.body)).not.toContain('Hik-Clave-1234');
+      const [stored] = await sql<{ password_sealed: Buffer }>(
+        barrioA,
+        'select password_sealed from devices where id = $1',
+        [res.body.id],
+      );
+      expect(stored.password_sealed.toString('latin1')).not.toContain('Hik-Clave-1234');
+      expect((await auditOf('device.create')).at(-1)?.detail).toMatchObject({
+        host: '192.168.1.50',
+        model: 'DS-K1T671M',
+      });
+      expect(JSON.stringify(await auditOf('device.create'))).not.toContain('Hik-Clave-1234');
+    });
+
+    test('se corrige la conexión: sin mandar la clave queda la de antes, y vacía se borra', async () => {
+      const d = await device({ host: '10.0.0.5', username: 'admin', password: 'primera' });
+      const res = await configure(d.id, { host: '10.0.0.6', port: 443, username: 'operador', model: 'ITC237' });
+      expect(res.status).toBe(201);
+      expect(res.body.connection).toEqual({
+        host: '10.0.0.6',
+        port: 443,
+        username: 'operador',
+        model: 'ITC237',
+        serialNumber: null,
+        hasPassword: true,
+      });
+      expect((await auditOf('device.configure')).at(-1)?.detail).toMatchObject({
+        deviceId: d.id,
+        host: '10.0.0.6',
+        passwordChanged: false,
+      });
+      await configure(d.id, { host: '10.0.0.6', password: 'segunda' }).expect(201);
+      expect((await auditOf('device.configure')).at(-1)?.detail).toMatchObject({ passwordChanged: true });
+      await configure(d.id, { host: '10.0.0.6', password: '' }).expect(201);
+      expect((await connectionOf(d.id)).hasPassword).toBe(false);
+    });
+
+    test('la IP o el nombre del equipo van sin http ni espacios, y el puerto de 1 a 65535', async () => {
+      const d = await device();
+      const bad = await configure(d.id, { host: 'http://10.0.0.5' });
+      expect(bad.status).toBe(400);
+      expect(bad.body.errors).toEqual([
+        { field: 'host', message: 'Escribí la IP o el nombre del equipo, sin http:// ni espacios' },
+      ]);
+      expect((await configure(d.id, { host: '10.0.0.5', port: 70000 })).status).toBe(400);
+      expect((await configure(d.id, { host: 'camara-acceso.local', port: 80 })).status).toBe(201);
+    });
+
+    test('el agente del barrio pide la configuración de su equipo con la clave del equipo', async () => {
+      const d = await device({
+        brand: 'zkteco',
+        kind: 'face_terminal',
+        host: '10.1.1.20',
+        port: 4370,
+        username: 'zk',
+        password: 'Zk-1234',
+        serialNumber: 'ZK-SN-9',
+      });
+      const res = await api().get('/device-agent/config').set('x-device-key', d.key).expect(200);
+      expect(res.body).toMatchObject({
+        id: d.id,
+        brand: 'zkteco',
+        kind: 'face_terminal',
+        direction: 'entry',
+        host: '10.1.1.20',
+        port: 4370,
+        username: 'zk',
+        password: 'Zk-1234',
+        serialNumber: 'ZK-SN-9',
+      });
+      expect(res.headers['cache-control']).toBe('no-store');
+      await api().get('/device-agent/config').expect(401);
+      await api().get('/device-agent/config').set('x-device-key', 'sp.otra.cosa').expect(401);
     });
   });
 
@@ -415,6 +543,14 @@ describe('equipos del acceso', () => {
       }
     });
 
+    test('los TAG los asigna la administración; el jefe de seguridad y la guardia no', async () => {
+      const body = { tagNumber: 'BEEF01', plate: 'AB123CD' };
+      for (const who of ['chiefA', 'guardA', 'ownerA']) {
+        expect((await api().post(`${base()}/vehicle-tags`).set(as(who)).send(body)).status).toBe(403);
+        expect((await api().get(`${base()}/vehicle-tags`).set(as(who))).status).toBe(403);
+      }
+    });
+
     test('desde la pantalla de equipos el TAG se asigna por la patente', async () => {
       const p = plate();
       await car(olgaId, uf50, p);
@@ -499,9 +635,9 @@ describe('equipos del acceso', () => {
   });
 
   describe('simulador', () => {
-    test('la administración simula una lectura en un equipo y decide igual que con el equipo real', async () => {
+    test('soporte simula una lectura en un equipo y decide igual que con el equipo real', async () => {
       const d = await device();
-      const res = await api().post(`${base()}/devices/${d.id}/simulate`).set(as('adminA')).send({ value: 'AB123CD' });
+      const res = await api().post(`${base()}/devices/${d.id}/simulate`).set(as('support')).send({ value: 'AB123CD' });
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({ decision: 'opened', fullName: 'Olga Cincuenta' });
       expect((await auditOf('device.simulate')).at(-1)?.detail).toMatchObject({ deviceId: d.id, value: 'AB123CD' });
