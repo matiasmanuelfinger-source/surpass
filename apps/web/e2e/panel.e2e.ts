@@ -99,11 +99,17 @@ test.describe('con la sesión de la administradora del barrio', () => {
     await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link')).toHaveText([
       'Movimientos',
       'Libro de novedades',
+      'Paquetes',
       'Comunicados',
+      'Espacios comunes',
       'Reportes',
       'Padrón',
+      'Obras',
+      'Bloqueos',
+      'Emergencias',
       'Usuarios',
       'Accesos y puestos',
+      'Equipos',
       'Reglas de acceso',
       'Auditoría',
     ]);
@@ -137,7 +143,7 @@ test.describe('con la sesión de la administradora del barrio', () => {
       ]),
     );
     await expect(page.getByRole('heading', { name: 'Esto es lo que se va a cargar' })).toBeVisible();
-    // Lotes, personas, vínculos con lotes y vehículos, en ese orden.
+    // UF, personas, vínculos con UF y vehículos, en ese orden.
     await expect(page.locator('.resumen dd')).toHaveText([/^3/, /^3/, /^3/, /^1/]);
     await expect(page.getByText('Columnas que no se usan: expensas.')).toBeVisible();
     await shot(page, '04-importar-resumen');
@@ -146,23 +152,23 @@ test.describe('con la sesión de la administradora del barrio', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Importación terminada.' })).toBeVisible();
     await page.getByRole('link', { name: 'Ver el padrón' }).click();
 
-    await expect(page.getByText('3 lotes y 3 personas vinculadas.')).toBeVisible();
+    await expect(page.getByText('3 UF y 3 personas vinculadas.')).toBeVisible();
     await expect(page.getByRole('row', { name: /^12 / })).toContainText('Manzana 4');
     await shot(page, '05-padron');
   });
 
-  test('busca a una persona por nombre y llega a su lote', async ({ page }) => {
-    await page.getByLabel('Buscar por lote, manzana, nombre o documento').fill('carla');
+  test('busca a una persona por nombre y llega a su UF', async ({ page }) => {
+    await page.getByLabel('Buscar por UF, manzana, nombre o documento').fill('carla');
     const person = page.getByRole('row', { name: /Carla Ruiz/ });
     await expect(person).toContainText('28999888');
     await person.getByRole('link', { name: '15 (inquilino)' }).click();
-    await expect(page.getByRole('heading', { name: 'Lote 15' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'UF 15' })).toBeVisible();
     await expect(page.getByRole('row', { name: /Carla Ruiz/ })).toContainText('Del 01/03/2026 al 28/02/2027');
   });
 
-  test('en la ficha del lote agrega y quita personas, y suma vehículo y mascota', async ({ page }) => {
+  test('en la ficha de la UF agrega y quita personas, y suma vehículo y mascota', async ({ page }) => {
     await page.getByRole('link', { name: '12', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Lote 12' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'UF 12' })).toBeVisible();
     await expect(page.locator('.patente')).toHaveText('AB123CD');
 
     const addPerson = page.getByRole('form', { name: 'Agregar persona' });
@@ -194,28 +200,28 @@ test.describe('con la sesión de la administradora del barrio', () => {
     await shot(page, '06-lote');
 
     const dora = page.getByRole('row', { name: /Dora Empleada/ });
-    await dora.getByRole('button', { name: 'Quitar del lote' }).click();
+    await dora.getByRole('button', { name: 'Quitar de la UF' }).click();
     await dora.getByRole('button', { name: 'Sí, quitar a Dora Empleada' }).click();
     await expect(page.getByRole('row', { name: /Dora Empleada/ })).toHaveCount(0);
 
-    const data = page.getByRole('form', { name: 'Datos del lote' });
+    const data = page.getByRole('form', { name: 'Datos de la UF' });
     await data.getByLabel('Estado').selectOption({ label: 'En obra' });
     await data.getByRole('button', { name: 'Guardar cambios' }).click();
     await expect(page.getByText('Cambios guardados')).toBeVisible();
     await expect(page.locator('.encabezado p')).toContainText('En obra');
   });
 
-  test('agrega un lote a mano y rechaza un código repetido', async ({ page }) => {
-    await page.getByRole('button', { name: 'Agregar lote' }).click();
-    await page.getByLabel('Lote', { exact: true }).fill('12');
-    await page.getByRole('button', { name: 'Agregar lote' }).click();
-    await expect(page.locator('.aviso.error')).toHaveText('Ya existe un lote con ese código');
+  test('agrega una UF a mano y rechaza un código repetido', async ({ page }) => {
+    await page.getByRole('button', { name: 'Agregar UF' }).click();
+    await page.getByLabel('UF', { exact: true }).fill('12');
+    await page.getByRole('button', { name: 'Agregar UF' }).click();
+    await expect(page.locator('.aviso.error')).toHaveText('Ya existe una UF con ese código');
 
-    await page.getByLabel('Lote', { exact: true }).fill('30');
+    await page.getByLabel('UF', { exact: true }).fill('30');
     await page.getByLabel('Manzana', { exact: true }).fill('Manzana 7');
-    await page.getByRole('button', { name: 'Agregar lote' }).click();
-    await expect(page.getByRole('heading', { name: 'Lote 30' })).toBeVisible();
-    await expect(page.getByText('Este lote no tiene personas vinculadas')).toBeVisible();
+    await page.getByRole('button', { name: 'Agregar UF' }).click();
+    await expect(page.getByRole('heading', { name: 'UF 30' })).toBeVisible();
+    await expect(page.getByText('Esta UF no tiene personas vinculadas')).toBeVisible();
   });
 
   test('configura un acceso con su puesto de guardia', async ({ page }) => {

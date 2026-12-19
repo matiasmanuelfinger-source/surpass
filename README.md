@@ -9,30 +9,45 @@ dentro de la misma plataforma, y una administradora o empresa de seguridad puede
 
 Fase 1, entrega 6 de 7: libro de novedades con traspaso de turno, comunicados, reportes,
 auditoría, reglas de acceso y revisión de seguridad. De la entrega 5 está la primera parte (la
-consulta al lote por el portal); la app, las notificaciones y WhatsApp son la segunda.
+consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la segunda.
 
 | Listo | Qué hace |
 | --- | --- |
 | Base de datos | Organizaciones, barrios, usuarios, roles, accesos, puestos, padrón y auditoría, con aislamiento por barrio en la propia base |
 | Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña, y otro si después se la olvida |
 | Roles y permisos | 13 roles en tres ámbitos (plataforma, organización, barrio) y la matriz de permisos de la fase 1 |
-| Padrón | Lotes, personas, vínculo con el lote (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas. Todo se corrige y se da de baja desde la ficha del lote |
+| Padrón | UF, personas, vínculo con la UF (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas. Todo se corrige y se da de baja desde la ficha de la UF |
 | Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
 | Panel web | Ingreso, activación de cuenta, barrios, padrón, importación, usuarios, accesos y puestos de guardia (con cambio de nombre, baja y reactivación) |
-| Portal del propietario | El residente invita por un día o por varios, comparte el enlace por WhatsApp, ve si su invitado ya entró, anula o repite una invitación y consulta los movimientos de su lote. La administración le da el acceso desde la ficha del lote |
+| Portal del propietario | El residente invita por un día o por varios, comparte el enlace por WhatsApp, ve si su invitado ya entró, anula o repite una invitación y consulta los movimientos de su UF. La administración le da el acceso desde la ficha de la UF. El titular (o el inquilino, si la UF está alquilada) arma su grupo familiar: suma a su familia y al personal de la casa, y le da portal a su familia |
 | Autorizaciones permanentes | El titular autoriza a personal de la casa, proveedores o visitas frecuentes con días y horarios, con o sin fecha de fin |
-| Consulta al lote por el portal | Por una visita sin invitación, el guardia consulta al lote con nombre, foto y motivo. El residente lo ve en cualquier pantalla de su portal y aprueba o rechaza. Si nadie responde a tiempo, el puesto muestra los teléfonos |
+| Consulta a la UF por el portal | Por una visita sin invitación, el guardia consulta a la UF con nombre, foto y motivo. El residente lo ve en cualquier pantalla de su portal y aprueba o rechaza. Mientras espera, el guardia puede avisarle por WhatsApp desde el teléfono del puesto. Si nadie responde a tiempo, el puesto muestra los teléfonos |
 | Página del invitado | Sin cuenta ni instalación: abre el enlace, completa su documento y recibe un código QR firmado |
-| Puesto de guardia | Turnos por puesto, búsqueda por nombre, DNI, patente o lote, lectura del código de barras del DNI y del QR de una invitación, ingresos con autorización del padrón, de una invitación o de un residente consultado por el portal o por teléfono, rechazos, egresos, foto, quién está adentro y movimientos en vivo entre puestos |
+| Puesto de guardia | Turnos por puesto, búsqueda por nombre, DNI, patente o UF, lectura del código de barras del DNI y del QR de una invitación, ingresos con autorización del padrón, de una invitación o de un residente consultado por el portal o por teléfono, rechazos, egresos, foto, quién está adentro y movimientos en vivo entre puestos |
 | Movimientos | Lista del turno para la guardia y del día para la administración. Correcciones y anulaciones de supervisores, que nunca modifican el registro original |
 | Libro de novedades | La guardia anota novedades, incidentes y mantenimiento con fotos. Al cerrar el turno deja una nota, y quien toma el puesto la lee y deja constancia antes de empezar. La administración lee el libro de todos los puestos |
 | Comunicados | La administración publica o programa un comunicado, ve quién lo leyó y lo retira. El residente lo ve en su portal, con aviso de los que tiene sin leer |
-| Reportes | Movimientos de cualquier período por lote, persona, patente, guardia, sentido y tipo, y descarga como planilla |
+| Reportes | Movimientos de cualquier período por UF, persona, patente, guardia, sentido y tipo, y descarga como planilla |
 | Auditoría | Quién hizo qué y cuándo, con filtros. La administración ve todo; el jefe de seguridad, lo de la guardia. Nadie la cambia ni la borra |
+| Lista de bloqueo | La administración y el jefe de seguridad bloquean a una persona por documento o a un vehículo por patente, con motivo y, si quieren, fecha de fin. El puesto la ve en rojo al buscarla y SurPass no deja registrarle el ingreso. Un bloqueo se levanta con motivo y queda en la historia |
+| Botón de emergencias | El residente avisa desde el portal una emergencia médica, un robo, un incendio u otra, en su UF. El puesto la ve en rojo arriba de todo (con un pitido), un guardia de turno la toma y el vecino ve quién va en camino. Se cierra contando qué pasó, o la cancela el vecino si fue sin querer. La administración y el jefe de seguridad leen el historial |
+| Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido |
+| Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó |
+| Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
+| Equipos del acceso | La administración da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision) y asigna los TAG a los vehículos del padrón. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
+| Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
+| Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
-Lo que sigue: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
+La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su personal, los
+eventos con lista de invitados, el puesto sin internet y los equipos del acceso (barreras,
+patentes, facial y TAG), por ahora con equipos simulados.
+
+La fase 3 tiene la paquetería y las reservas de espacios comunes; siguen los pedidos y
+reclamos, las rondas y el presentismo de la guardia, y la guardia en el teléfono.
+
+Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
 y la nube).
 
@@ -48,7 +63,7 @@ apps/api            API (NestJS + PostgreSQL)
   src/registry      Padrón e importación desde planilla
   src/guard         Puesto de guardia: turnos, búsqueda, lectura del DNI, ingresos, egresos y correcciones
   src/authorizations Invitaciones, autorizaciones permanentes, código QR, portal del residente y página del invitado
-  src/consultations Consulta al lote por el portal
+  src/consultations Consulta a la UF por el portal
   src/logbook       Libro de novedades
   src/announcements Comunicados y constancias de lectura
   src/reports       Reporte de movimientos y planilla
@@ -124,7 +139,7 @@ Al salir, el panel le avisa a la API y el token deja de servir, aunque alguien l
 
 ## Recuperar la contraseña
 
-- Quien administra a una persona genera, desde Usuarios o desde la ficha del lote, un enlace de un
+- Quien administra a una persona genera, desde Usuarios o desde la ficha de la UF, un enlace de un
   solo uso que vence en 24 horas, y se lo hace llegar. Con el enlace (`/cambiar-clave`) la persona
   elige una contraseña nueva.
 - Valen los mismos límites que para activar una cuenta (el jefe de seguridad solo para la guardia;
@@ -146,10 +161,10 @@ alcanza para cruzar datos entre barrios.
 ## Reglas del puesto de guardia
 
 - Sin turno abierto en un puesto no se registra nada. Todo movimiento guarda puesto, guardia y hora.
-- Un vínculo vigente con el lote (propietario, conviviente, inquilino, empleado, proveedor) alcanza
-  para entrar a ese lote. Sin vínculo vigente, decide un residente del lote: el guardia lo llama y
+- Un vínculo vigente con la UF (propietario, conviviente, inquilino, empleado, proveedor) alcanza
+  para entrar a esa UF. Sin vínculo vigente, decide un residente de la UF: el guardia lo llama y
   deja asentado quién atendió y si aprobó o rechazó.
-- Un rechazo frena nuevos intentos de la misma visita al mismo lote durante 12 horas, aunque otro
+- Un rechazo frena nuevos intentos de la misma visita a la misma UF durante 12 horas, aunque otro
   residente diga que sí. Solo un supervisor lo pasa por alto, con motivo escrito.
 - Si quien entra figura adentro sin salida, el sistema avisa. Si el guardia confirma, se cierra la
   permanencia anterior con una salida marcada como no registrada en su momento.
@@ -159,23 +174,23 @@ alcanza para cruzar datos entre barrios.
   corrección o una anulación es un registro nuevo que apunta al anterior.
 - El puesto se actualiza solo cada 2 segundos, así lo que registra un puesto aparece en los demás.
 
-## Reglas de la consulta al lote
+## Reglas de la consulta a la UF
 
-- Por una visita sin invitación el guardia consulta al lote. Si algún residente vigente del lote usa
+- Por una visita sin invitación el guardia consulta a la UF. Si algún residente vigente de la UF usa
   el portal, puede consultar por ahí; si no, llama por teléfono como siempre.
 - La consulta lleva nombre, tipo de ingreso, patente, acompañantes, observaciones y foto. El
   documento de la visita no viaja al portal.
-- Responde cualquier residente vigente del lote (titular, conviviente o inquilino) con su cuenta
+- Responde cualquier residente vigente de la UF (titular, conviviente o inquilino) con su cuenta
   activa. Vale la primera respuesta; el resto se entera de quién respondió.
 - La guardia espera 60 segundos antes de llamar por teléfono (`consultationTimeoutSeconds` en la
   configuración del barrio, entre 15 y 600). La consulta se puede responder desde el portal
   durante 10 minutos; al asentar una respuesta por teléfono, el puesto la retira.
-- Una aprobación sirve para un solo ingreso, de esa visita a ese lote, durante 30 minutos. El
+- Una aprobación sirve para un solo ingreso, de esa visita a esa UF, durante 30 minutos. El
   ingreso guarda la foto y el tipo con los que se consultó.
 - Un rechazo desde el portal vale lo mismo que uno por teléfono: frena a esa visita 12 horas y solo
   un supervisor lo pasa por alto. El puesto lo sigue viendo 10 minutos entre sus consultas.
 - La respuesta queda asentada como una consulta más, con el canal (portal o teléfono), y se ve en
-  Movimientos y en los movimientos del lote.
+  Movimientos y en los movimientos de la UF.
 - El portal pregunta cada 3 segundos si hay consultas. Tiene que estar abierto: el aviso con el
   teléfono bloqueado llega con la app (segunda parte de la entrega).
 
@@ -195,7 +210,7 @@ alcanza para cruzar datos entre barrios.
 - Publica la administración (`announcements.publish`). Un comunicado sale en el momento o queda
   programado hasta con un año de anticipación.
 - Lo leen los residentes del barrio con cuenta activa, en su portal. Los guardias no los reciben.
-- Al abrirlo queda como leído; la administración ve quién lo leyó y quién falta, con sus lotes.
+- Al abrirlo queda como leído; la administración ve quién lo leyó y quién falta, con sus UF.
 - Un comunicado no se edita. Se puede retirar: deja de verse en el portal y queda en el historial.
 - El aviso llega con el portal abierto. El correo y la notificación en el teléfono son parte de la
   segunda mitad de la entrega 5.
@@ -204,11 +219,11 @@ alcanza para cruzar datos entre barrios.
 
 - Los datos de una persona (nombre, documento, nacimiento, teléfono, correo) los corrige quien
   administra el padrón (`registry.manage`). La auditoría anota qué datos cambiaron, no sus valores.
-- La vigencia de un vínculo se corrige sin quitar a la persona del lote. Un inquilino no puede
+- La vigencia de un vínculo se corrige sin quitar a la persona de la UF. Un inquilino no puede
   quedar sin fecha de fin.
 - Borrar a una persona es para una carga hecha por error: no se puede si tiene cuenta del portal
   (primero se le quita el acceso en Usuarios) ni si tiene movimientos, consultas o invitaciones.
-  En ese caso se la quita del lote y su historia queda.
+  En ese caso se la quita de la UF y su historia queda.
 - Un vehículo o una mascota se corrigen o se quitan. Los movimientos ya registrados guardan su
   propia patente, así que no cambian.
 - Un acceso o un puesto no se borran: se dan de baja (`retired_at`) y se pueden reactivar. Dado de
@@ -218,7 +233,7 @@ alcanza para cruzar datos entre barrios.
 
 ## Reportes, auditoría y reglas de acceso
 
-- El reporte de movimientos busca por período (hasta un año), lote, persona, patente, guardia,
+- El reporte de movimientos busca por período (hasta un año), UF, persona, patente, guardia,
   sentido y tipo. Sin fechas trae los últimos 7 días. Muestra la última versión de cada
   movimiento corregido. En pantalla se ven los 500 más nuevos; la planilla trae hasta 10.000.
 - La planilla es un CSV con punto y coma que Excel abre directo. Lo que empieza con `=`, `+`, `-`
@@ -238,18 +253,199 @@ alcanza para cruzar datos entre barrios.
   **Varios días:** entre dos fechas, sin límite de ingresos, hasta 30 días. **Permanente:** días de
   la semana y horario, con o sin fecha de fin. El margen y el máximo de días se ajustan en la
   configuración del barrio (`invitationMarginHours`, `maxInvitationDays`).
-- Invitan el titular, el conviviente y el inquilino, cada uno para los lotes donde es residente
+- Invitan el titular, el conviviente y el inquilino, cada uno para las UF donde es residente
   vigente. Las permanentes las crea solo el titular.
-- Una invitación la anula quien la creó o el titular del lote, y deja de valer al instante. También
-  deja de valer sola si quien la creó ya no es residente vigente del lote.
+- Una invitación la anula quien la creó o el titular de la UF, y deja de valer al instante. También
+  deja de valer sola si quien la creó ya no es residente vigente de la UF.
 - El invitado recibe su QR recién cuando la invitación tiene un documento, cargado por el residente
   o por él mismo. El documento se carga una sola vez; la patente se puede cambiar.
 - El QR lleva el identificador de la credencial, el barrio, el vencimiento y una firma Ed25519. No
   lleva datos personales. La guardia lo lee con el lector, que escribe el texto como un teclado, y
   el servidor verifica la firma y el estado. La clave de la firma se deriva de `JWT_SECRET`.
-- Con una autorización vigente no hace falta consultar al lote. Si el documento o la patente no
+- Con una autorización vigente no hace falta consultar a la UF. Si el documento o la patente no
   coinciden con lo declarado, el ingreso sigue y queda marcado para el supervisor en Movimientos.
-- El residente ve los movimientos de su lote de los últimos 60 días, sin números de documento.
+- El residente ve los movimientos de su UF de los últimos 60 días, sin números de documento.
+
+## Reglas del grupo familiar de la UF
+
+- El grupo lo arma el titular de hoy: el propietario, o el inquilino mientras la UF está alquilada.
+  Suma a su familia (conviviente) y al personal de la casa (empleado); los dos entran por padrón,
+  sin consulta. A su familia le puede dar portal: crea la cuenta y recibe el enlace de activación
+  para mandárselo. El personal de la casa no tiene portal.
+- Cada miembro queda con un vínculo que apunta al de su titular (`lot_links.household_link_id`).
+  Los dos propietarios de una UF comparten el grupo; del lado del inquilino se ve solo el de los
+  contratos que rigen hoy.
+- Si el titular deja de regir, su grupo también. El grupo del inquilino dura lo que dura su
+  contrato: si la administración lo extiende, el grupo lo acompaña.
+- Mientras rige un contrato de alquiler, el propietario y su grupo no figuran como residentes: no
+  entran por padrón, no invitan, no reciben consultas y sus invitaciones dejan de valer. Vuelven
+  solos cuando vence el contrato. Quien cargó la administración sin grupo sigue con sus fechas.
+- La regla vive en la base, en `lot_link_current` (migración 013), y la usa toda consulta que
+  pregunta si un vínculo rige (`linkIsCurrent`).
+- Desde el portal no se suma a alguien que ya está en el padrón del barrio (lo hace la
+  administración), ni se usa un correo que ya tiene cuenta. El titular genera un enlace nuevo solo
+  para cuentas sin activar que no tienen otro rol.
+
+## Reglas de la lista de bloqueo
+
+- La cargan la administración y el jefe de seguridad (`blocklist.manage`). La guardia no la
+  administra: la ve en la búsqueda del puesto.
+- Un bloqueo frena por documento, por patente o por persona del padrón. Con el nombre solo no se
+  carga, porque dos personas pueden llamarse igual. En la búsqueda sí aparece también por nombre,
+  para que el guardia lo vea aunque todavía no le pidió el documento.
+- Mientras rige (no se levantó y no pasó su fecha de fin, contada en hora de Argentina), la API
+  rechaza el ingreso y la consulta a la UF de esa persona o patente, aunque tenga invitación o
+  figure en el padrón. Cada intento frenado queda en la auditoría (`block.hit`).
+- Un bloqueo no se edita ni se borra. Se levanta una sola vez, con motivo, y queda en la historia
+  con quién lo cargó y quién lo levantó (`block_list_entries` y `block_list_lifts`, de solo
+  agregado, migración 014).
+
+## Reglas del botón de emergencias
+
+- Avisa un residente vigente de la UF (`emergencies.raise`, con `residentLink`): el propietario,
+  su familia o el inquilino. Mientras la UF está alquilada, el propietario no avisa por ella.
+- Una UF tiene una sola emergencia abierta a la vez. Si alguien de la casa vuelve a apretar, o
+  aprietan dos a la vez, la API devuelve la que ya está (`repeated`) en lugar de crear otra.
+- La guardia (`emergencies.respond`) ve las que no están cerradas en el puesto, que pregunta cada
+  3 segundos. La toma una sola persona, con turno abierto ("Voy en camino"); antes de tomarla no
+  se cierra. Al cerrarla se elige si fue atendida o falsa alarma y se cuenta qué pasó.
+- El residente la cancela mientras no esté cerrada; queda como "Cancelada por quien avisó".
+- Nada se edita ni se borra: el estado sale de `emergency_acknowledgements` y
+  `emergency_closures`, de solo agregado (migración 015). La administración y el jefe de seguridad
+  ven el historial (`emergencies.view_all`).
+- El aviso llega mientras el puesto tiene el panel abierto. Sin app ni notificaciones todavía,
+  el portal recuerda llamar también al 107, al 911 o al 100.
+
+## Reglas de obras y contratistas
+
+- La cargan la administración y su personal (`works.manage`): una obra por UF, con empresa,
+  responsable opcional, plazo (hasta dos años), días de la semana y horario. Se le cambia el plazo,
+  el horario y el responsable; no se borra: se da por terminada, con motivo, y ya no entra nadie.
+- El personal de la obra va con documento (obligatorio, no se repite en la misma obra) y la fecha
+  hasta la que tiene seguro. El seguro se renueva; a quien deja de trabajar se lo quita y queda en
+  la historia.
+- El puesto encuentra al obrero por nombre o documento. Entra solo si la obra está en curso, es
+  día y hora de trabajo en hora de Argentina y su seguro no venció. Si no, la API rechaza el
+  ingreso con el motivo (`usableWorker` en `src/works/work-data.ts`), y la lista de bloqueo
+  también lo frena.
+- El ingreso queda como movimiento de proveedor con `basis = 'work'` y apunta al obrero
+  (`work_worker_id`); una corrección conserva ese vínculo. Tablas `works` y `work_workers`,
+  migración 016.
+
+## Reglas de los eventos
+
+- Lo arma un residente vigente de la UF desde el portal (`invitations.create`, con `residentLink`):
+  día (hasta 90 días antes), hora de comienzo y de fin. Si la de fin es menor, termina al día
+  siguiente; un evento dura como mucho 24 horas. Lleva hasta 300 invitados, con DNI opcional y sin
+  repetir el mismo DNI.
+- Lo modifican quien lo armó o el titular de hoy (propietario, o inquilino si la UF está
+  alquilada): sumar o quitar invitados y cancelarlo. Terminado o cancelado, ya no se modifica.
+  Nada se borra: el evento se cancela (`cancelled_at`) y a un invitado se lo quita (`removed_at`).
+- El puesto ve los eventos del día que no terminaron (`guard/events`) y encuentra a cada invitado al
+  buscar por nombre o DNI. Entra como visita con `basis = 'event'` (`usableEventGuest` en
+  `src/events/event-data.ts`), sin consultar a la UF, desde una hora antes del comienzo hasta el
+  final. Si en la lista no tiene DNI, el guardia anota el que muestra; si lo tiene, tiene que
+  coincidir. La lista de bloqueo también frena a un invitado.
+- Como una invitación, el evento vale mientras quien lo armó siga siendo residente de la UF.
+- Tablas `events` y `event_guests` (migración 017). El ingreso apunta al invitado
+  (`event_guest_id`) y en movimientos y planillas se lee "Evento de" quien lo armó.
+
+## Reglas del puesto sin internet
+
+- Con el turno abierto, el puesto baja el paquete del puesto (`GET guard/offline-package`, con
+  `movements.register` y `Cache-Control: private, no-store`): UF, personas con un vínculo vigente
+  (con teléfono), sus vehículos, las invitaciones vigentes o por empezar (de ayer a mañana) con las
+  credenciales de su QR, el personal de obras en plazo, los invitados de los eventos de hoy, los
+  bloqueos vigentes y quién está adentro. Cada descarga se audita (`guard.offline_package`). El
+  panel lo renueva cada 30 minutos y lo guarda en `localStorage`, por barrio.
+- Sin conexión, el panel busca en el paquete (`src/lib/offline.ts`), lee el DNI y el QR igual que
+  la API (sin verificar la firma del QR) y anota cada ingreso o salida con un `clientId` (UUID) y la
+  hora de la computadora. No deja anotar a alguien bloqueado. La visita que no figura entra con la
+  autorización telefónica de un residente vigente de la UF, como en línea.
+- Al volver la conexión, sube lo anotado (`POST movements/offline`, hasta 200 por envío). La API
+  procesa cada registro aparte (un punto de guardado por registro) y contesta por cada uno:
+  `recorded`, `flagged` (registrado y marcado para revisar), `already` (ya subido: reintentar no
+  duplica, por `movements.offline_client_id` único), `skipped` (una salida que ya estaba) o
+  `rejected` (con el motivo).
+- Lo que la API no puede verificar al subirlo (por ejemplo, una invitación anulada mientras
+  tanto) se registra igual, porque la persona ya entró: `basis = 'offline'`, revisión
+  `offline_unverified` y el motivo en las notas. Si tenía un bloqueo, revisión `offline_blocked` y
+  el intento en la auditoría (`block.hit` con `offline: true`). Las reglas de horario se miran a la
+  hora de la subida, así que un ingreso en regla puede quedar marcado.
+- Se rechaza lo que tiene una hora posterior a la subida (más de 2 minutos), lo de hace más de 72
+  horas y lo registrado fuera de un turno de quien lo sube. Mientras hay algo por subir no se
+  cierra el turno.
+- Al salir del sistema se borra todo lo guardado sin conexión (`forgetOfflineData`).
+- Sin un service worker, la página no se puede volver a abrir sin conexión: hay que dejarla
+  abierta. Lo anotado sí sobrevive a cerrar el navegador.
+- Migración 018. En movimientos se ve la etiqueta "Sin conexión" (`recordedOffline`).
+
+## Reglas de los equipos del acceso
+
+- Un equipo (`devices`) es una cámara de patentes, un terminal facial o un lector de TAG de
+  ZKTeco, Dahua o Hikvision, en un puesto y en un sentido (entrada o salida). Lo da de alta quien
+  tiene `devices.manage` (super admin, administración de la organización y del barrio). No se
+  borra: se da de baja (`retired_at`) y se reactiva; dado de baja no recibe lecturas.
+- Cada equipo tiene una clave (`sp.<barrio>.<equipo>.<secreto>`) que se muestra una sola vez; la
+  base guarda solo su huella SHA-256. Generar una nueva invalida la anterior. Con esa clave, el
+  agente del barrio manda lo que leyó (`POST device-agent/reads`, encabezado `x-device-key`) y
+  recoge las órdenes de abrir (`GET device-agent/commands`, que las marca entregadas). Son rutas
+  sin sesión de usuario: sin una clave vigente de un equipo en servicio responden 401.
+- La API decide con cada lectura (`processRead` en `src/devices/device-reads.ts`) y la guarda en
+  `device_reads`, de solo agregado, con la decisión: `opened` (abrió y registró el movimiento),
+  `guard` (lo decide el guardia), `refused` (bloqueado, y el intento se audita como `block.hit`),
+  `no_shift` (no hay guardia de turno en el puesto: la barrera no se abre sola) o `repeat` (la
+  misma lectura abrió hace menos de 60 segundos).
+- Al entrar abre para: un residente vigente de la UF por su patente, su TAG o su documento (el
+  facial reconoce a la persona por su DNI); una invitación vigente con esa patente
+  (`usableAuthorization`); y personal de obra en regla, por documento (`usableWorker`). Al salir,
+  registra la salida de quien está adentro con esa patente o documento, o de un residente. El
+  movimiento queda con el método `plate`, `face` o `tag` y a nombre del guardia de turno; la
+  auditoría (`movement.entry`) lleva el equipo y no un usuario.
+- Los TAG (`vehicle_tags`) se asignan a un vehículo del padrón; un número activo vale para un solo
+  vehículo del barrio. Se quitan (`removed_at`), no se borran.
+- El puesto ve las lecturas de sus equipos de las últimas 12 horas (cada 3 segundos) y abre a mano
+  solo los equipos de su puesto, siempre con un motivo, que se audita (`device.open`).
+- El simulador del panel (`POST devices/:id/simulate`) pasa por las mismas reglas que una lectura
+  real y queda marcado como simulado.
+- Migración 019.
+
+## Reglas de la paquetería
+
+- Recibe y entrega quien tiene `parcels.receive` (guardia, supervisor y jefe de seguridad), con un
+  turno abierto. Ven lo que espera y el historial también quienes tienen `parcels.view_all`
+  (administración, su personal y el jefe de seguridad). El vecino tiene `parcels.view_own_lot`.
+- Un paquete (`parcels`) es para una UF y lleva para quién, como dice la etiqueta (puede no estar
+  en el padrón), la empresa, qué es y los bultos (1 a 20). Queda el turno y el puesto donde se
+  recibió.
+- Lo que espera lo ven todos los puestos del barrio, el más viejo primero, con los teléfonos de
+  los residentes vigentes de la UF (el titular primero) para avisar por WhatsApp. En una UF
+  alquilada se avisa al inquilino.
+- Sale de la guardia una sola vez (`parcel_handoffs`, único por paquete): lo retiran (con quién),
+  se devuelve al remitente o se anula porque se cargó por error (los dos con motivo). Paquetes y
+  salidas no se editan ni se borran; todo se audita (`parcel.receive`, `parcel.hand_off`).
+- El vecino ve los paquetes de sus UF vigentes: lo que espera y lo que salió en los últimos 30
+  días, sin los teléfonos ni los nombres de la guardia.
+- Migración 020.
+
+## Reglas de las reservas de espacios comunes
+
+- Los espacios (`amenities`) los arma quien tiene `amenities.manage` (administración y su
+  personal): nombre único entre los que están en servicio, horario dentro del día (hora de
+  Argentina), horas por reserva (1 a 24), días de anticipación (1 a 90) y reservas por venir por
+  UF (1 a 10). No se borran: se dan de baja (`retired_at`) y se reactivan; dado de baja no se
+  ofrece ni se reserva.
+- Reserva un residente vigente de la UF (`amenities.book` y `residentLink`), de media hora en
+  media hora, dentro del horario, sin pasar las horas por reserva, en el futuro y dentro de la
+  anticipación. Dos reservas vigentes de un espacio no se pisan: lo asegura la base con una
+  restricción de exclusión (`amenity_bookings_no_overlap`, con `btree_gist`), y la API además
+  ordena los pedidos con un candado por espacio para respetar el tope por UF.
+- Una reserva no se mueve ni se borra: se cancela una vez (la API solo puede escribir las
+  columnas de la cancelación). La cancela un residente de la UF antes de que empiece, con motivo
+  opcional, o la administración en cualquier momento, con motivo.
+- De un día, el vecino ve lo ocupado; de quién es, solo lo de sus UF. Ve sus reservas por venir y
+  las de los últimos 30 días, también las canceladas y por qué.
+- Todo se audita en el área "Reservas". Migración 021.
 
 ## Glosario del código
 
@@ -259,21 +455,40 @@ alcanza para cruzar datos entre barrios.
 | `community` | Barrio, country o club |
 | `gate` | Acceso o portería |
 | `guard_post` | Puesto de guardia |
-| `lot` | Lote o unidad funcional |
+| `lot` | UF o unidad funcional |
 | `person` | Persona del padrón (puede no tener usuario) |
-| `lot_link` | Vínculo de una persona con un lote |
+| `lot_link` | Vínculo de una persona con una UF |
 | `member` | Usuario con un rol en el barrio |
 | `role_assignment` | Rol de un usuario en un ámbito |
 | `shift` | Turno de un guardia en un puesto |
 | `movement` | Ingreso o egreso registrado en un puesto |
-| `consultation` | Respuesta del lote por una visita sin aviso: quién respondió, qué dijo y por dónde (teléfono o portal) |
-| `consultation_request` | Consulta que la guardia le manda al lote por el portal y espera respuesta |
+| `consultation` | Respuesta de la UF por una visita sin aviso: quién respondió, qué dijo y por dónde (teléfono o portal) |
+| `consultation_request` | Consulta que la guardia le manda a la UF por el portal y espera respuesta |
 | `origin_id` | Primer registro de una cadena de correcciones |
-| `authorization` | Invitación (un día o varios) o autorización permanente de un lote para una persona |
+| `authorization` | Invitación (un día o varios) o autorización permanente de una UF para una persona |
 | `logbook_entry` | Novedad del libro: la escribe un guardia en su turno, o es la nota de traspaso al cerrarlo |
 | `handover` | Traspaso de turno: lo que deja un turno y la constancia de que el siguiente lo leyó |
 | `announcement` | Comunicado de la administración a los residentes |
 | `access rules` | Reglas de acceso del barrio: tiempos y máximos que la administración puede ajustar |
 | `login_attempt` | Intento de ingreso que todavía no terminó bien; con cinco se frena el correo |
 | `revoked_session` | Sesión cerrada con "Salir", cuyo token ya no sirve |
+| `block_list_entry` | Bloqueo: persona o vehículo que no puede entrar al barrio |
+| `block_list_lift` | Levantamiento de un bloqueo, con su motivo |
+| `emergency` | Emergencia avisada por un residente desde el portal |
+| `emergency_acknowledgement` | Un guardia de turno tomó la emergencia y va en camino |
+| `emergency_closure` | Cierre de una emergencia: atendida, falsa alarma o cancelada por quien avisó |
+| `work` | Obra de una UF, con empresa, plazo, días y horario de trabajo |
+| `work_worker` | Persona del personal de una obra, con su documento y el vencimiento del seguro |
+| `event` | Evento de una UF que arma un residente, con día, horario y lista de invitados |
+| `event_guest` | Invitado de la lista de un evento; entra sin consulta mientras el evento está abierto |
 | `credential` | Lo que el invitado muestra para entrar con su autorización: hoy, el código QR |
+| `offline package` | Datos que el puesto guarda en la computadora para trabajar sin conexión |
+| `device` | Equipo del acceso: cámara de patentes, terminal facial o lector de TAG de un puesto |
+| `device_read` | Lo que leyó un equipo y qué decidió SurPass con eso |
+| `device_command` | Orden de abrir que espera el agente del barrio para mandarla al equipo |
+| `vehicle_tag` | TAG pegado en un vehículo del padrón |
+| `parcel` | Paquete que llegó para una UF y quedó en la guardia |
+| `parcel_handoff` | Salida de un paquete de la guardia: retirado, devuelto o anulado |
+| `amenity` | Espacio común que se reserva: SUM, cancha, parrilla |
+| `amenity_booking` | Reserva de un espacio común para una UF, con su horario |
+| `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |

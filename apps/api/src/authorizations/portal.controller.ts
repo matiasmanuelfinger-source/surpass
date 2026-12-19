@@ -38,7 +38,7 @@ const RESIDENT: Action[] = ['invitations.create', 'movements.view_own_lot'];
 
 /** Hasta cuántos días hacia adelante se puede dejar cargada una invitación. */
 const MAX_DAYS_AHEAD = 90;
-/** Cuántos días de movimientos del lote ve el residente. */
+/** Cuántos días de movimientos de la UF ve el residente. */
 const HISTORY_DAYS = 60;
 
 const isoDate = z
@@ -91,9 +91,9 @@ const createSchema = z.discriminatedUnion('kind', [
 ]);
 type CreateInput = z.output<typeof createSchema>;
 
-const NOT_RESIDENT = 'No sos residente vigente de ese lote.';
+const NOT_RESIDENT = 'No sos residente vigente de esa UF.';
 
-/** Portal del propietario: lo que un residente hace sobre su propio lote. */
+/** Portal del propietario: lo que un residente hace sobre su propia UF. */
 @Controller('communities/:communityId')
 export class PortalController {
   constructor(
@@ -103,13 +103,14 @@ export class PortalController {
   ) {}
 
   /**
-   * Quién es el residente en el padrón, sobre qué lotes puede actuar y con qué reglas del barrio
+   * Quién es el residente en el padrón, sobre qué UF puede actuar y con qué reglas del barrio
    * se arma una invitación, para que el portal no tenga que saberlas por su cuenta.
    */
   @Get('portal')
   async portal(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assertAny(user, RESIDENT, communityId);
     const mayPermanent = await this.access.has(user, 'authorizations.create_permanent', communityId);
+    const mayHousehold = await this.access.has(user, 'household.manage', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       const rules = {
         today: localToday(),
@@ -133,7 +134,12 @@ export class PortalController {
       );
       return {
         person: person.rows[0],
-        lots: lots.rows.map((lot) => ({ ...lot, canAuthorizePermanent: mayPermanent && lot.kind === 'owner' })),
+        lots: lots.rows.map((lot) => ({
+          ...lot,
+          canAuthorizePermanent: mayPermanent && lot.kind === 'owner',
+          // El grupo familiar lo arma quien es titular hoy: el propietario, o el inquilino si la UF está alquilada.
+          canManageHousehold: mayHousehold && (lot.kind === 'owner' || lot.kind === 'tenant'),
+        })),
         rules,
       };
     });
@@ -170,7 +176,7 @@ export class PortalController {
     return this.db.withCommunity(communityId, async (tx) => {
       const me = await this.requireResident(tx, user, lotId);
       if (input.kind === 'permanent' && !(mayPermanent && me.kind === 'owner')) {
-        throw new ForbiddenException('Solo el titular del lote puede crear autorizaciones permanentes.');
+        throw new ForbiddenException('Solo el titular de la UF puede crear autorizaciones permanentes.');
       }
       const rules = await communityRules(tx, communityId);
       const dates = this.datesOf(input, rules);
@@ -232,7 +238,7 @@ export class PortalController {
       if (!current) throw new NotFoundException('La autorización no existe en este barrio');
       const me = await this.requireResident(tx, user, current.lot_id);
       if (current.created_by_user_id !== user.id && me.kind !== 'owner') {
-        throw new ForbiddenException('Solo puede anularla quien la creó o el titular del lote.');
+        throw new ForbiddenException('Solo puede anularla quien la creó o el titular de la UF.');
       }
       if (current.revoked_at) throw new ConflictException('Esa autorización ya estaba anulada.');
       await tx.query('update authorizations set revoked_at = now(), revoked_by_user_id = $2 where id = $1', [
@@ -250,7 +256,7 @@ export class PortalController {
     });
   }
 
-  /** Ingresos y egresos del lote. No lleva documentos: al residente le alcanza con saber quién y cuándo. */
+  /** Ingresos y egresos de la UF. No lleva documentos: al residente le alcanza con saber quién y cuándo. */
   @Get('lots/:lotId/movements')
   async movements(
     @CurrentUser() user: AuthUser,

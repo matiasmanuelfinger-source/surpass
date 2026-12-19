@@ -6,7 +6,7 @@ import { Tx } from '../db/database';
  * de fábrica, así un dato mal cargado nunca deja al barrio sin regla.
  */
 export const ACCESS_RULES = {
-  /** Cuánto espera la guardia la respuesta del lote por el portal antes de llamar por teléfono. */
+  /** Cuánto espera la guardia la respuesta de la UF por el portal antes de llamar por teléfono. */
   consultationTimeoutSeconds: { min: 15, max: 600, factory: 60 },
   /** Horas de margen antes y después de una invitación con fecha. */
   invitationMarginHours: { min: 0, max: 12, factory: 3 },

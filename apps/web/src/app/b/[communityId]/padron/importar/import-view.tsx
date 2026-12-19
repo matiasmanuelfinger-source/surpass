@@ -87,8 +87,8 @@ export function ImportView({ communityId }: { communityId: string }) {
     <div className="pila" style={{ gap: '1.5rem' }}>
       <div className="formulario columna">
         <p>
-          La planilla lleva <strong>una fila por persona</strong>, con estas columnas: lote, manzana, nombre,
-          documento, vínculo, teléfono, email, desde, hasta y patente. Solo «lote» es obligatoria. El vínculo puede
+          La planilla lleva <strong>una fila por persona</strong>, con estas columnas: UF, manzana, nombre,
+          documento, vínculo, teléfono, email, desde, hasta y patente. Solo «lote» (o «uf») es obligatoria. El vínculo puede
           ser propietario, conviviente, inquilino, empleado o proveedor; un inquilino necesita la fecha «hasta».
         </p>
         <p>
@@ -177,9 +177,9 @@ export function ImportView({ communityId }: { communityId: string }) {
 
 function Summary({ result, verb }: { result: ImportResult; verb: string }) {
   const items: [string, Tally][] = [
-    ['Lotes', result.lots],
+    ['UF', result.lots],
     ['Personas', result.persons],
-    ['Vínculos con lotes', result.links],
+    ['Vínculos con UF', result.links],
     ['Vehículos', result.vehicles],
   ];
   return (

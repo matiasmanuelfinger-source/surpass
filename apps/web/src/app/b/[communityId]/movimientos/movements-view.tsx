@@ -92,7 +92,7 @@ export function MovementsView({
                 <th>Hora</th>
                 <th>Movimiento</th>
                 <th className="ancha">Persona</th>
-                <th>Lote</th>
+                <th>UF</th>
                 <th>Patente</th>
                 <th>Autorización</th>
                 <th>Puesto y guardia</th>
@@ -121,6 +121,7 @@ export function MovementsView({
                         <span className="apagado bloque">DNI {formatDocument(movement.documentNumber)}</span>
                       )}
                       {movement.voided && <span className="etiqueta roja">Anulado</span>}
+                      {movement.recordedOffline && <span className="etiqueta dorada">Sin conexión</span>}
                       {movement.correction && !movement.voided && <span className="etiqueta dorada">Corregido</span>}
                       {movement.correction && (
                         <span className="apagado bloque">
@@ -200,7 +201,7 @@ export function MovementsView({
                 <tr>
                   <th>Hora</th>
                   <th>Visita</th>
-                  <th>Lote</th>
+                  <th>UF</th>
                   <th>Rechazó</th>
                   <th>Puesto y guardia</th>
                 </tr>

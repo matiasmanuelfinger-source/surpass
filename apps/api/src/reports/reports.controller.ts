@@ -84,6 +84,9 @@ function reason(row: MovementRow): string {
   if (row.direction === 'exit') return '';
   if (row.basis === 'registry') return 'Figura en el padrón';
   if (row.basis === 'authorization') return `Invitación de ${row.invitedBy}`;
+  if (row.basis === 'event') return `Evento de ${row.invitedBy}`;
+  if (row.basis === 'work') return 'Obra de la UF';
+  if (row.basis === 'offline') return 'Sin conexión, sin verificar';
   if (row.basis === 'consultation') return `Autorizó ${row.approvedBy}${row.approvalChannel === 'portal' ? ' desde el portal' : ' por teléfono'}`;
   return 'Autorizó un supervisor de la guardia';
 }
@@ -95,7 +98,7 @@ const HEADER = [
   'Tipo',
   'Nombre',
   'Documento',
-  'Lote',
+  'UF',
   'Patente',
   'Acompañantes',
   'Motivo del ingreso',
@@ -125,7 +128,7 @@ const toLine = (row: MovementRow) => [
 ];
 
 /**
- * Reporte de movimientos para quien ve todo el barrio: busca por período, lote, persona, patente
+ * Reporte de movimientos para quien ve todo el barrio: busca por período, UF, persona, patente
  * y guardia, y lo descarga como planilla. De cada movimiento corregido se ve la última versión.
  */
 @Controller('communities/:communityId/reports')

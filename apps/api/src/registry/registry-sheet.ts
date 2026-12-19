@@ -2,9 +2,9 @@ import { parseCsv } from './csv';
 import { normalizeDocumentNumber, normalizePlate } from './normalize';
 
 /**
- * Interpreta la planilla del padrón: una fila por persona vinculada a un lote.
+ * Interpreta la planilla del padrón: una fila por persona vinculada a una UF.
  *
- * Columnas (el orden no importa): lote (obligatoria), manzana, nombre, documento, vínculo,
+ * Columnas (el orden no importa): UF (obligatoria), manzana, nombre, documento, vínculo,
  * teléfono, email, desde, hasta y patente. No toca la base: devuelve las filas ya normalizadas
  * o la lista completa de errores, cada uno con su número de fila de la planilla.
  */
@@ -43,7 +43,7 @@ export const MAX_SHEET_ROWS = 5000;
 type Column = 'lote' | 'manzana' | 'nombre' | 'documento' | 'vinculo' | 'telefono' | 'email' | 'desde' | 'hasta' | 'patente';
 
 const COLUMN_ALIASES: Record<Column, string[]> = {
-  lote: ['lote', 'uf', 'unidad', 'unidad funcional', 'nro lote', 'numero de lote'],
+  lote: ['lote', 'uf', 'unidad', 'unidad funcional', 'nro lote', 'numero de lote', 'nro uf', 'numero de uf'],
   manzana: ['manzana', 'mza', 'sector'],
   nombre: ['nombre', 'nombre y apellido', 'apellido y nombre', 'nombre completo', 'titular'],
   documento: ['documento', 'dni', 'nro documento', 'numero de documento'],
@@ -151,7 +151,7 @@ export function parseRegistrySheet(text: string): ParsedSheet {
     };
 
     const lotCode = limited('lote', 40);
-    if (lotCode === null) error('lote', 'Falta el lote');
+    if (lotCode === null) error('lote', 'Falta la UF');
     const block = limited('manzana', 40);
     const fullName = limited('nombre', 120);
     const phone = limited('telefono', 40);

@@ -62,7 +62,7 @@ async function Pass({ token, invitation }: { token: string; invitation: PublicIn
         <span>{invitation.communityName}</span>
         <h1>{invitation.guestName}</h1>
         <p>
-          {invitation.hostName} te invitó al lote {invitation.lotCode}.
+          {invitation.hostName} te invitó a la UF {invitation.lotCode}.
         </p>
       </div>
 

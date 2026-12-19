@@ -62,7 +62,7 @@ describe('planilla del padrón', () => {
     });
   });
 
-  test('una fila puede definir solo el lote', () => {
+  test('una fila puede definir solo la UF', () => {
     const result = parseRegistrySheet(sheet('lote;manzana;nombre', '20;B;'));
     expect(result.errors).toEqual([]);
     expect(result.rows).toEqual([expect.objectContaining({ lotCode: '20', block: 'B', fullName: null, plate: null })]);
@@ -95,7 +95,7 @@ describe('planilla del padrón', () => {
       expect(errorsOf('')).toEqual([{ row: 1, field: 'planilla', message: 'La planilla está vacía' }]);
     });
 
-    test('falta la columna del lote', () => {
+    test('falta la columna de la UF', () => {
       expect(errorsOf('nombre;documento', 'Ana;30123456')).toEqual([
         { row: 1, field: 'lote', message: 'Falta la columna «lote»' },
       ]);
@@ -107,8 +107,8 @@ describe('planilla del padrón', () => {
       ]);
     });
 
-    test('una fila sin lote', () => {
-      expect(errorsOf('lote;nombre', ';Ana')).toEqual([{ row: 2, field: 'lote', message: 'Falta el lote' }]);
+    test('una fila sin UF', () => {
+      expect(errorsOf('lote;nombre', ';Ana')).toEqual([{ row: 2, field: 'lote', message: 'Falta la UF' }]);
     });
 
     test('documento sin nombre', () => {

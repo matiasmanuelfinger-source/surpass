@@ -1,0 +1,402 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useId, useState } from 'react';
+import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { api, useSubmit } from '@/lib/client';
+import {
+  DEVICE_BRAND_LABEL,
+  DEVICE_KIND_LABEL,
+  DEVICE_VALUE_LABEL,
+  DIRECTION_LABEL,
+  READ_DECISION_LABEL,
+  READ_DECISION_TAG,
+  formatDayTime,
+} from '@/lib/labels';
+import type { Device, DeviceBrand, DeviceKind, ReadResult, VehicleTag } from '@/lib/types';
+
+const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
+
+/**
+ * Equipos del acceso: la administración los da de alta en cada puesto, le pasa la clave al agente
+ * del barrio, asigna los TAG y prueba cada equipo con el simulador.
+ */
+export function DevicesView({
+  communityId,
+  devices,
+  tags,
+  posts,
+}: {
+  communityId: string;
+  devices: Device[];
+  tags: VehicleTag[];
+  posts: { id: string; label: string }[];
+}) {
+  const id = useId();
+  const router = useRouter();
+  const base = `/communities/${communityId}`;
+  const form = useSubmit();
+  const tagForm = useSubmit();
+  const [notice, setNotice] = useState<string | null>(null);
+  const [newKey, setNewKey] = useState<{ name: string; key: string } | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const active = devices.filter((d) => !d.retiredAt);
+  const retired = devices.filter((d) => d.retiredAt);
+
+  function create(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void form.run(async () => {
+      setNotice(null);
+      const made = await api<Device>('POST', `${base}/devices`, {
+        guardPostId: text(data, 'guardPostId'),
+        name: text(data, 'name'),
+        brand: text(data, 'brand'),
+        kind: text(data, 'kind'),
+        direction: text(data, 'direction'),
+      });
+      setNewKey({ name: made.name, key: made.key ?? '' });
+      setFormKey((k) => k + 1);
+      router.refresh();
+    });
+  }
+
+  function addTag(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    void tagForm.run(async () => {
+      const tag = await api<VehicleTag>('POST', `${base}/vehicle-tags`, {
+        plate: text(data, 'plate'),
+        tagNumber: text(data, 'tagNumber'),
+      });
+      setNotice(`TAG ${tag.tagNumber} asignado a la patente ${tag.plate}.`);
+      form.reset();
+      router.refresh();
+    });
+  }
+
+  return (
+    <>
+      <div className="encabezado">
+        <div>
+          <h1>Equipos</h1>
+          <p>
+            Cámaras de patentes, terminales faciales y lectores de TAG de cada puesto. Abren la barrera solos a
+            residentes, invitados con su patente y personal de obra en regla, siempre que haya un guardia de turno en
+            ese puesto. Lo demás lo decide el guardia.
+          </p>
+        </div>
+      </div>
+
+      {newKey && (
+        <section className="aviso nota con-cierre" role="status" aria-label="Clave del equipo">
+          <div>
+            <p>
+              Clave de <strong>{newKey.name}</strong> para el agente del barrio. Copiala ahora: no se vuelve a mostrar.
+            </p>
+            <code className="clave">{newKey.key}</code>
+          </div>
+          <button type="button" className="enlace-boton" onClick={() => setNewKey(null)}>
+            Ya la copié
+          </button>
+        </section>
+      )}
+      {notice && (
+        <p className="aviso exito" role="status">
+          {notice}
+        </p>
+      )}
+
+      <form key={formKey} className="ficha" aria-labelledby={`${id}-alta`} onSubmit={create}>
+        <h2 id={`${id}-alta`}>Dar de alta un equipo</h2>
+        <div className="ficha-campos">
+          <div className="ficha-fila">
+            <div className="campo">
+              <label htmlFor={`${id}-nombre`}>Nombre</label>
+              <input id={`${id}-nombre`} name="name" maxLength={80} required placeholder="Cámara entrada principal" />
+            </div>
+            <div className="campo">
+              <label htmlFor={`${id}-puesto`}>Puesto</label>
+              <select id={`${id}-puesto`} name="guardPostId" required defaultValue="">
+                <option value="" disabled>
+                  Elegí
+                </option>
+                {posts.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="ficha-fila">
+            <div className="campo">
+              <label htmlFor={`${id}-tipo`}>Tipo</label>
+              <select id={`${id}-tipo`} name="kind" required defaultValue="plate_camera">
+                {(Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]).map((k) => (
+                  <option key={k} value={k}>
+                    {DEVICE_KIND_LABEL[k]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="campo angosto">
+              <label htmlFor={`${id}-marca`}>Marca</label>
+              <select id={`${id}-marca`} name="brand" required defaultValue="hikvision">
+                {(Object.keys(DEVICE_BRAND_LABEL) as DeviceBrand[]).map((b) => (
+                  <option key={b} value={b}>
+                    {DEVICE_BRAND_LABEL[b]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="campo angosto">
+              <label htmlFor={`${id}-sentido`}>Sentido</label>
+              <select id={`${id}-sentido`} name="direction" required defaultValue="entry">
+                <option value="entry">Entrada</option>
+                <option value="exit">Salida</option>
+              </select>
+            </div>
+          </div>
+          <ErrorNote message={form.error} />
+          <div className="acciones">
+            <button type="submit" className="boton grande" disabled={form.pending || posts.length === 0}>
+              {form.pending ? 'Dando de alta…' : 'Dar de alta el equipo'}
+            </button>
+          </div>
+          {posts.length === 0 && <p className="apagado">Primero cargá un acceso con su puesto en Accesos y puestos.</p>}
+        </div>
+      </form>
+
+      <section className="seccion" aria-labelledby={`${id}-servicio`}>
+        <h2 id={`${id}-servicio`}>En servicio ({active.length})</h2>
+        {active.length === 0 ? (
+          <div className="vacio">
+            <strong>No hay equipos</strong>
+            Cuando des de alta uno aparece acá, con un simulador para probarlo.
+          </div>
+        ) : (
+          active.map((device) => (
+            <DeviceCard key={device.id} device={device} base={base} onNotice={setNotice} onKey={setNewKey} />
+          ))
+        )}
+      </section>
+
+      <form className="ficha" aria-labelledby={`${id}-tag`} onSubmit={addTag}>
+        <h2 id={`${id}-tag`}>Asignar un TAG</h2>
+        <div className="ficha-campos">
+          <div className="ficha-fila">
+            <div className="campo angosto">
+              <label htmlFor={`${id}-patente`}>Patente</label>
+              <input id={`${id}-patente`} name="plate" maxLength={10} required />
+            </div>
+            <div className="campo">
+              <label htmlFor={`${id}-numero`}>Número del TAG</label>
+              <input id={`${id}-numero`} name="tagNumber" maxLength={40} required placeholder="E2003412" />
+            </div>
+            <div className="campo angosto al-pie">
+              <button type="submit" className="boton" disabled={tagForm.pending}>
+                Asignar el TAG
+              </button>
+            </div>
+          </div>
+          <small>La patente tiene que estar cargada en el padrón, en la ficha de su UF.</small>
+          <ErrorNote message={tagForm.error} />
+        </div>
+      </form>
+
+      <section className="seccion" aria-labelledby={`${id}-tags`}>
+        <h2 id={`${id}-tags`}>TAG asignados ({tags.length})</h2>
+        {tags.length === 0 ? (
+          <p className="apagado">Todavía no hay TAG asignados.</p>
+        ) : (
+          <div className="tabla-caja">
+            <table>
+              <thead>
+                <tr>
+                  <th>TAG</th>
+                  <th>Patente</th>
+                  <th>UF</th>
+                  <th>Titular del vehículo</th>
+                  <th className="fin">
+                    <span className="solo-lectores">Acciones</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {tags.map((tag) => (
+                  <TagRow key={tag.id} tag={tag} base={base} onNotice={setNotice} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {retired.length > 0 && (
+        <section className="seccion" aria-labelledby={`${id}-baja`}>
+          <h2 id={`${id}-baja`}>Dados de baja</h2>
+          {retired.map((device) => (
+            <DeviceCard key={device.id} device={device} base={base} onNotice={setNotice} onKey={setNewKey} />
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+function DeviceCard({
+  device,
+  base,
+  onNotice,
+  onKey,
+}: {
+  device: Device;
+  base: string;
+  onNotice: (text: string) => void;
+  onKey: (key: { name: string; key: string }) => void;
+}) {
+  const id = useId();
+  const router = useRouter();
+  const action = useSubmit();
+  const simulator = useSubmit();
+  const [result, setResult] = useState<ReadResult | null>(null);
+  const path = `${base}/devices/${device.id}`;
+
+  const run = (fn: () => Promise<void>, message: string) =>
+    void action.run(async () => {
+      await fn();
+      onNotice(message);
+      router.refresh();
+    });
+
+  function simulate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = text(new FormData(event.currentTarget), 'value');
+    void simulator.run(async () => {
+      setResult(await api<ReadResult>('POST', `${path}/simulate`, { value }));
+      router.refresh();
+    });
+  }
+
+  return (
+    <article className={`obra${device.retiredAt ? ' closed' : ''}`} aria-label={`Equipo ${device.name}`}>
+      <div className="obra-cabeza">
+        <div>
+          <h3>{device.name}</h3>
+          <p>
+            {DEVICE_KIND_LABEL[device.kind]} {DEVICE_BRAND_LABEL[device.brand]} · {DIRECTION_LABEL[device.direction]} ·{' '}
+            {device.guardPostName}, {device.gateName}
+          </p>
+          {device.lastRead && (
+            <p className="apagado">
+              Última lectura: {device.lastRead.value}, {formatDayTime(device.lastRead.readAt)} (
+              {READ_DECISION_LABEL[device.lastRead.decision]})
+            </p>
+          )}
+        </div>
+        {device.retiredAt && <span className="etiqueta">Dado de baja</span>}
+      </div>
+
+      {!device.retiredAt && (
+        <form
+          className="ficha-fila obra-sumar"
+          aria-label={`Simular una lectura en ${device.name}`}
+          onSubmit={simulate}
+        >
+          <div className="campo">
+            <label htmlFor={`${id}-valor`}>{DEVICE_VALUE_LABEL[device.kind]}</label>
+            <input id={`${id}-valor`} name="value" maxLength={64} required />
+          </div>
+          <div className="campo angosto al-pie">
+            <button type="submit" className="boton secundario" disabled={simulator.pending}>
+              Simular lectura
+            </button>
+          </div>
+        </form>
+      )}
+      <ErrorNote message={simulator.error} />
+      {result && (
+        <p className="aviso nota" role="status">
+          <span className={`etiqueta ${READ_DECISION_TAG[result.decision]}`}>
+            {READ_DECISION_LABEL[result.decision]}
+          </span>{' '}
+          {result.fullName && (
+            <strong>
+              {result.fullName}
+              {result.lotCode && `, UF ${result.lotCode}`}.{' '}
+            </strong>
+          )}
+          {result.reason}
+        </p>
+      )}
+
+      <ErrorNote message={action.error} />
+      <div className="acciones">
+        {device.retiredAt ? (
+          <button
+            type="button"
+            className="boton chico secundario"
+            disabled={action.pending}
+            onClick={() => run(() => api('POST', `${path}/reactivate`), `${device.name} volvió a estar en servicio.`)}
+          >
+            Volver a poner en servicio
+          </button>
+        ) : (
+          <>
+            <ConfirmButton
+              label="Generar una clave nueva"
+              confirmLabel="Sí, la anterior deja de servir"
+              disabled={action.pending}
+              onConfirm={() =>
+                void action.run(async () => {
+                  const made = await api<Device>('POST', `${path}/new-key`);
+                  onKey({ name: made.name, key: made.key ?? '' });
+                })
+              }
+            />
+            <ConfirmButton
+              label="Dar de baja"
+              confirmLabel="Sí, dar de baja"
+              disabled={action.pending}
+              onConfirm={() =>
+                run(() => api('POST', `${path}/retire`), `${device.name} quedó dado de baja: ya no recibe lecturas.`)
+              }
+            />
+          </>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function TagRow({ tag, base, onNotice }: { tag: VehicleTag; base: string; onNotice: (text: string) => void }) {
+  const router = useRouter();
+  const action = useSubmit();
+  return (
+    <tr>
+      <td>{tag.tagNumber}</td>
+      <td>
+        <span className="patente">{tag.plate}</span>
+      </td>
+      <td>{tag.lotCode ?? 'Sin UF'}</td>
+      <td>{tag.fullName ?? 'Sin titular'}</td>
+      <td className="fin">
+        <ConfirmButton
+          label="Quitar"
+          confirmLabel={`Sí, quitar el TAG de ${tag.plate}`}
+          disabled={action.pending}
+          onConfirm={() =>
+            void action.run(async () => {
+              await api('POST', `${base}/vehicle-tags/${tag.id}/remove`);
+              onNotice(`Se quitó el TAG ${tag.tagNumber} de la patente ${tag.plate}.`);
+              router.refresh();
+            })
+          }
+        />
+        <ErrorNote message={action.error} />
+      </td>
+    </tr>
+  );
+}

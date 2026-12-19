@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { can } from '@/lib/labels';
-import type { ConsultationRequest, Handover, InsideEntry, MovementList, PostOption, Shift } from '@/lib/types';
+import type { CommunityEvent, Device, ConsultationRequest, Emergency, Handover, InsideEntry, MovementList, PostOption, Shift } from '@/lib/types';
 import { apiGet, getCommunity } from '@/server/api';
 import { GuardDesk } from './guard-desk';
 import { LATEST_SHOWN } from './settings';
@@ -19,12 +19,15 @@ export default async function GuardPage({ params }: { params: Promise<{ communit
     const posts = await apiGet<PostOption[]>(`${base}/guard/posts`);
     return <TakePost communityId={communityId} posts={posts} />;
   }
-  const [inside, list, consultations, handover] = await Promise.all([
+  const [inside, list, consultations, handover, emergencies, events, devices] = await Promise.all([
     apiGet<InsideEntry[]>(`${base}/movements/inside`),
     // Quien ve todo el barrio recibe el día; la guardia, su turno. El puesto muestra solo lo último.
     apiGet<MovementList>(`${base}/movements?limit=${LATEST_SHOWN}`),
     apiGet<ConsultationRequest[]>(`${base}/consultation-requests`),
     apiGet<Handover>(`${base}/shifts/current/handover`),
+    apiGet<Emergency[]>(`${base}/guard/emergencies`),
+    apiGet<CommunityEvent[]>(`${base}/guard/events`),
+    apiGet<Device[]>(`${base}/guard/devices`),
   ]);
   return (
     <GuardDesk
@@ -34,7 +37,11 @@ export default async function GuardPage({ params }: { params: Promise<{ communit
       initialList={list}
       initialConsultations={consultations}
       initialHandover={handover}
+      initialEmergencies={emergencies}
+      initialEvents={events}
+      devices={devices}
       canOverride={can.overrideRejection(community.actions)}
+      communityName={community.name}
     />
   );
 }

@@ -39,9 +39,20 @@ export const ACTIONS = [
   'invitations.create',
   'authorizations.create_permanent',
   'household.manage',
+  'blocklist.manage',
+  'works.manage',
+  'devices.manage',
   'guard_queries.respond',
+  'emergencies.raise',
+  'emergencies.respond',
+  'emergencies.view_all',
   'announcements.publish',
   'logbook.write',
+  'parcels.receive',
+  'parcels.view_all',
+  'parcels.view_own_lot',
+  'amenities.manage',
+  'amenities.book',
   'audit.view',
   'audit.view_security',
 ] as const;
@@ -76,8 +87,21 @@ const SCOPE_OF_ROLE: Record<Role, Scope> = {
   tenant: 'community',
 };
 
-const RESIDENT: Action[] = ['movements.view_own_lot', 'invitations.create', 'guard_queries.respond'];
-const GUARD_DUTY: Action[] = ['movements.register', 'movements.view_shift', 'logbook.write'];
+const RESIDENT: Action[] = [
+  'movements.view_own_lot',
+  'invitations.create',
+  'guard_queries.respond',
+  'emergencies.raise',
+  'parcels.view_own_lot',
+  'amenities.book',
+];
+const GUARD_DUTY: Action[] = [
+  'movements.register',
+  'movements.view_shift',
+  'logbook.write',
+  'emergencies.respond',
+  'parcels.receive',
+];
 const SUPERVISION: Action[] = [...GUARD_DUTY, 'movements.correct', 'rejection.override'];
 
 const GRANTS: Record<Role, readonly Action[]> = {
@@ -88,6 +112,12 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'users.manage',
     'users.manage_guards',
     'movements.view_all',
+    'blocklist.manage',
+    'works.manage',
+    'devices.manage',
+    'amenities.manage',
+    'parcels.view_all',
+    'emergencies.view_all',
     'audit.view',
     'audit.view_security',
   ],
@@ -100,6 +130,12 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'users.manage_guards',
     'movements.view_all',
     'announcements.publish',
+    'blocklist.manage',
+    'works.manage',
+    'devices.manage',
+    'amenities.manage',
+    'parcels.view_all',
+    'emergencies.view_all',
     'audit.view',
     'audit.view_security',
   ],
@@ -111,18 +147,41 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'movements.view_all',
     'household.manage',
     'announcements.publish',
+    'blocklist.manage',
+    'works.manage',
+    'devices.manage',
+    'amenities.manage',
+    'parcels.view_all',
+    'emergencies.view_all',
     'audit.view',
     'audit.view_security',
   ],
-  community_staff: ['registry.manage', 'movements.view_all', 'household.manage', 'announcements.publish'],
+  community_staff: [
+    'registry.manage',
+    'movements.view_all',
+    'household.manage',
+    'announcements.publish',
+    'works.manage',
+    'parcels.view_all',
+    'amenities.manage',
+  ],
   maintenance: [],
-  security_chief: [...SUPERVISION, 'users.manage_guards', 'movements.view_all', 'audit.view_security'],
+  security_chief: [
+    ...SUPERVISION,
+    'users.manage_guards',
+    'movements.view_all',
+    'blocklist.manage',
+    'parcels.view_all',
+    'emergencies.view_all',
+    'audit.view_security',
+  ],
   shift_supervisor: SUPERVISION,
   guard: GUARD_DUTY,
   patrol_guard: [],
   owner: [...RESIDENT, 'authorizations.create_permanent', 'household.manage'],
   cohabitant: RESIDENT,
-  tenant: RESIDENT,
+  // El inquilino arma el grupo familiar de la UF mientras dura su contrato.
+  tenant: [...RESIDENT, 'household.manage'],
 };
 
 export function scopeOfRole(role: Role): Scope {

@@ -1,7 +1,19 @@
 import {
+  freeSlots,
+  halfHourSlots,
+  PARCEL_STATE_LABEL,
+  PARCEL_STATE_TAG,
+  piecesText,
+  WORKER_STATE_LABEL,
+  EMERGENCY_KIND_LABEL,
+  EMERGENCY_OUTCOME_LABEL,
   approvedByText,
   argentinaLocalToIso,
   basisText,
+  READ_DECISION_LABEL,
+  DEVICE_KIND_LABEL,
+  DEVICE_BRAND_LABEL,
+  REVIEW_FLAG_LABEL,
   can,
   detailPairs,
   describeValidity,
@@ -51,7 +63,7 @@ describe('vigencia de una autorización en palabras', () => {
   });
 });
 
-describe('cuenta regresiva de una consulta al lote', () => {
+describe('cuenta regresiva de una consulta a la UF', () => {
   test.each([
     [75, '1:15'],
     [60, '1:00'],
@@ -181,6 +193,9 @@ describe('por qué se permitió un ingreso', () => {
     [{ ...entry, basis: 'authorization' as const, invitedBy: 'Ana Gómez' }, 'Invitación de Ana Gómez'],
     [{ ...entry, basis: 'consultation' as const, approvedBy: 'Beto Gómez', approvalChannel: 'portal' as const }, 'Autorizó Beto Gómez desde el portal'],
     [{ ...entry, basis: 'override' as const, overrideReason: 'Es el plomero de siempre' }, 'Supervisor: Es el plomero de siempre'],
+    [{ ...entry, basis: 'work' as const }, 'Obra de la UF'],
+    [{ ...entry, basis: 'event' as const, invitedBy: 'Olga Díaz' }, 'Evento de Olga Díaz'],
+    [{ ...entry, basis: 'offline' as const }, 'Sin conexión, sin verificar'],
     [{ ...entry, direction: 'exit' as const }, ''],
   ])('%j se lee "%s"', (movement, expected) => {
     expect(basisText(movement)).toBe(expected);
@@ -199,5 +214,152 @@ describe('detalle de una entrada de auditoría', () => {
 
   test('sin detalle no hay nada que mostrar', () => {
     expect(detailPairs({})).toEqual([]);
+  });
+});
+
+describe('quién ve "Mi grupo familiar"', () => {
+  test('el titular de la UF, propietario o inquilino', () => {
+    expect(can.manageHousehold(['invitations.create', 'movements.view_own_lot', 'household.manage'])).toBe(true);
+  });
+
+  test('un conviviente no', () => {
+    expect(can.manageHousehold(['invitations.create', 'movements.view_own_lot', 'guard_queries.respond'])).toBe(false);
+  });
+
+  test('la administración tampoco: arma el padrón desde la ficha de la UF', () => {
+    expect(can.manageHousehold(['household.manage', 'registry.manage', 'users.manage'])).toBe(false);
+  });
+});
+
+describe('quién ve la lista de bloqueo', () => {
+  test('la administración y el jefe de seguridad', () => {
+    expect(can.manageBlocks(['blocklist.manage', 'registry.manage'])).toBe(true);
+    expect(can.manageBlocks(['blocklist.manage', 'movements.register', 'movements.correct'])).toBe(true);
+  });
+
+  test('el guardia no: ve los bloqueos en la búsqueda del puesto', () => {
+    expect(can.manageBlocks(['movements.register', 'movements.view_shift', 'logbook.write'])).toBe(false);
+  });
+});
+
+describe('botón de emergencias', () => {
+  test('lo ve el residente, en el portal', () => {
+    expect(can.raiseEmergency(['movements.view_own_lot', 'invitations.create', 'emergencies.raise'])).toBe(true);
+    expect(can.raiseEmergency(['movements.register', 'emergencies.respond'])).toBe(false);
+  });
+
+  test('la guardia las atiende desde el puesto', () => {
+    expect(can.respondEmergencies(['movements.register', 'emergencies.respond'])).toBe(true);
+    expect(can.respondEmergencies(['emergencies.raise'])).toBe(false);
+  });
+
+  test('el historial es de la administración y del jefe de seguridad', () => {
+    expect(can.emergencyHistory(['emergencies.view_all', 'registry.manage'])).toBe(true);
+    expect(can.emergencyHistory(['emergencies.respond', 'movements.register'])).toBe(false);
+  });
+
+  test('cada tipo y cada cierre se leen en castellano', () => {
+    expect(EMERGENCY_KIND_LABEL.medical).toBe('Emergencia médica');
+    expect(EMERGENCY_KIND_LABEL.security).toBe('Robo o intrusión');
+    expect(EMERGENCY_KIND_LABEL.fire).toBe('Incendio');
+    expect(EMERGENCY_KIND_LABEL.other).toBe('Otra emergencia');
+    expect(EMERGENCY_OUTCOME_LABEL.false_alarm).toBe('Falsa alarma');
+    expect(EMERGENCY_OUTCOME_LABEL.cancelled).toBe('Cancelada por quien avisó');
+  });
+});
+
+describe('obras y contratistas', () => {
+  test('las administra la administración y su personal', () => {
+    expect(can.manageWorks(['works.manage', 'registry.manage'])).toBe(true);
+    expect(can.manageWorks(['movements.register', 'blocklist.manage'])).toBe(false);
+  });
+
+  test('el puesto lee por qué un obrero no puede entrar hoy', () => {
+    expect(WORKER_STATE_LABEL.insurance_expired).toBe('Seguro vencido');
+    expect(WORKER_STATE_LABEL.out_of_schedule).toBe('Fuera del día u horario de la obra');
+    expect(WORKER_STATE_LABEL.upcoming).toBe('La obra todavía no empezó');
+    expect(WORKER_STATE_LABEL.ended).toBe('La obra venció');
+  });
+});
+
+describe('lo que se marca para que revise el supervisor', () => {
+  test('lo registrado sin conexión dice por qué se marcó', () => {
+    expect(REVIEW_FLAG_LABEL.offline_unverified).toBe('se registró sin conexión y no se pudo verificar');
+    expect(REVIEW_FLAG_LABEL.offline_blocked).toBe('se registró sin conexión y tenía prohibido el ingreso');
+  });
+});
+
+describe('equipos del acceso', () => {
+  test('la pantalla de equipos la ve quien los administra', () => {
+    expect(can.manageDevices(['devices.manage'])).toBe(true);
+    expect(can.manageDevices(['movements.register'])).toBe(false);
+  });
+
+  test('qué decidió SurPass con cada lectura, dicho para el guardia', () => {
+    expect(READ_DECISION_LABEL).toEqual({
+      opened: 'Abrió',
+      guard: 'Decidí vos',
+      refused: 'Bloqueado',
+      no_shift: 'Sin guardia',
+      repeat: 'Repetida',
+    });
+    expect(DEVICE_KIND_LABEL.plate_camera).toBe('Cámara de patentes');
+    expect(DEVICE_BRAND_LABEL.hikvision).toBe('Hikvision');
+  });
+});
+
+describe('paquetería', () => {
+  test('la pantalla de paquetes la ven la guardia y quien ve todo el barrio; los vecinos tienen la suya', () => {
+    expect(can.parcels(['parcels.receive'])).toBe(true);
+    expect(can.parcels(['parcels.view_all'])).toBe(true);
+    expect(can.parcels(['parcels.view_own_lot'])).toBe(false);
+    expect(can.receiveParcels(['parcels.receive'])).toBe(true);
+    expect(can.receiveParcels(['parcels.view_all'])).toBe(false);
+    expect(can.ownParcels(['parcels.view_own_lot'])).toBe(true);
+    expect(can.ownParcels(['parcels.receive'])).toBe(false);
+  });
+
+  test('cómo está cada paquete, dicho para el vecino y la guardia', () => {
+    expect(PARCEL_STATE_LABEL).toEqual({
+      waiting: 'En la guardia',
+      picked_up: 'Retirado',
+      returned: 'Devuelto',
+      mistake: 'Anulado',
+    });
+    expect(PARCEL_STATE_TAG.waiting).toBe('dorada');
+    expect(PARCEL_STATE_TAG.picked_up).toBe('verde');
+  });
+
+  test('los bultos se cuentan en castellano', () => {
+    expect(piecesText(1)).toBe('1 bulto');
+    expect(piecesText(3)).toBe('3 bultos');
+  });
+});
+
+describe('reservas de espacios comunes', () => {
+  test('la pantalla de espacios la ve la administración; la de reservas, los vecinos', () => {
+    expect(can.manageAmenities(['amenities.manage'])).toBe(true);
+    expect(can.manageAmenities(['amenities.book'])).toBe(false);
+    expect(can.book(['amenities.book'])).toBe(true);
+    expect(can.book(['amenities.manage'])).toBe(false);
+  });
+
+  test('los horarios para elegir van de media hora en media hora, dentro del horario del espacio', () => {
+    expect(halfHourSlots('08:00', '10:00')).toEqual(['08:00', '08:30', '09:00', '09:30', '10:00']);
+    expect(halfHourSlots('21:30', '23:30')).toEqual(['21:30', '22:00', '22:30', '23:00', '23:30']);
+  });
+
+  test('los ratos libres de un día salen del horario del espacio menos lo reservado', () => {
+    expect(
+      freeSlots('08:00', '23:30', [
+        { from: '10:00', until: '12:00' },
+        { from: '20:00', until: '23:30' },
+      ]),
+    ).toEqual([
+      { from: '08:00', until: '10:00' },
+      { from: '12:00', until: '20:00' },
+    ]);
+    expect(freeSlots('08:00', '12:00', [])).toEqual([{ from: '08:00', until: '12:00' }]);
+    expect(freeSlots('08:00', '12:00', [{ from: '08:00', until: '12:00' }])).toEqual([]);
   });
 });

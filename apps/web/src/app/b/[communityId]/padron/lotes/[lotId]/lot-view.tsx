@@ -6,6 +6,7 @@ import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
 import { KIND_LABEL, STATUS_LABEL, formatDate } from '@/lib/labels';
 import type { LinkKind, LotDetail, Person, Pet, Resident, Vehicle } from '@/lib/types';
+import { linkMessage, whatsappLink } from '@/lib/whatsapp';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
@@ -13,17 +14,20 @@ const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim
 interface PortalLink {
   kind: 'activation' | 'reset';
   fullName: string;
+  phone: string | null;
   url: string;
   expiresAt: string;
 }
 
 export function LotView({
   communityId,
+  communityName,
   lot,
   canWrite,
   canGrantPortal,
 }: {
   communityId: string;
+  communityName: string;
   lot: LotDetail;
   canWrite: boolean;
   canGrantPortal: boolean;
@@ -41,7 +45,7 @@ export function LotView({
   const vehicleRemoval = useSubmit();
   const petRemoval = useSubmit();
 
-  /** El lote muestra lo justo de cada persona: para corregirla se traen todos sus datos. */
+  /** La UF muestra lo justo de cada persona: para corregirla se traen todos sus datos. */
   function editPerson(resident: Resident) {
     setEditing(null);
     void opening.run(async () => {
@@ -66,11 +70,12 @@ export function LotView({
     });
   }
 
-  async function activationLink(userId: string, fullName: string) {
+  async function activationLink(userId: string, fullName: string, phone: string | null) {
     const result = await api<{ token: string; expiresAt: string }>('POST', `${base}/members/${userId}/activation-link`);
     setPortalLink({
       kind: 'activation',
       fullName,
+      phone,
       url: `${window.location.origin}/activar?token=${encodeURIComponent(result.token)}`,
       expiresAt: result.expiresAt,
     });
@@ -87,6 +92,7 @@ export function LotView({
       setPortalLink({
         kind: 'reset',
         fullName: resident.fullName,
+        phone: resident.phone,
         url: `${window.location.origin}/cambiar-clave?token=${encodeURIComponent(result.token)}`,
         expiresAt: result.expiresAt,
       });
@@ -102,15 +108,20 @@ export function LotView({
         email,
       });
       setGranting(null);
-      if (!granted.activated) await activationLink(granted.userId, resident.fullName);
+      if (!granted.activated) await activationLink(granted.userId, resident.fullName, resident.phone);
       router.refresh();
     });
   }
 
   function newActivationLink(resident: Resident) {
     setPortalLink(null);
-    void portal.run(() => activationLink(resident.portal.userId as string, resident.fullName));
+    void portal.run(() => activationLink(resident.portal.userId as string, resident.fullName, resident.phone));
   }
+
+  // Lo que muestra la ficha; la regla de quién rige la aplica la API (`current`).
+  const rented = lot.residents.some((r) => r.kind === 'tenant' && !r.householdOf && r.current);
+  const owners = new Set(lot.residents.filter((r) => r.kind === 'owner').map((r) => r.fullName));
+  const isOwnerSide = (r: Resident) => r.kind === 'owner' || (r.householdOf !== null && owners.has(r.householdOf));
 
   function removeResident(linkId: string) {
     void removal.run(async () => {
@@ -123,7 +134,7 @@ export function LotView({
     <>
       <div className="encabezado">
         <div>
-          <h1>Lote {lot.code}</h1>
+          <h1>UF {lot.code}</h1>
           <p>
             {[lot.block, STATUS_LABEL[lot.status]].filter(Boolean).join(', ')}
             {lot.notes ? `. ${lot.notes}` : ''}
@@ -138,7 +149,7 @@ export function LotView({
         <div className="pila">
           {lot.residents.length === 0 ? (
             <div className="vacio">
-              <strong>Este lote no tiene personas vinculadas</strong>
+              <strong>Esta UF no tiene personas vinculadas</strong>
               {canWrite ? 'Agregá al propietario con el formulario de abajo.' : null}
             </div>
           ) : (
@@ -159,13 +170,21 @@ export function LotView({
                     <tr key={r.linkId}>
                       <td>{r.fullName}</td>
                       <td>{r.documentNumber ?? <span className="apagado">Sin documento</span>}</td>
-                      <td>{KIND_LABEL[r.kind]}</td>
+                      <td>
+                        {KIND_LABEL[r.kind]}
+                        {r.householdOf && <span className="apagado bloque">Grupo de {r.householdOf}</span>}
+                      </td>
                       <td>
                         {r.validUntil
                           ? `${r.validFrom ? `Del ${formatDate(r.validFrom)} al` : 'Hasta el'} ${formatDate(r.validUntil)}`
                           : r.validFrom
                             ? `Desde el ${formatDate(r.validFrom)}`
                             : ''}
+                        {!r.current && (
+                          <span className="bloque">
+                            <span className="etiqueta">{rented && isOwnerSide(r) ? 'No figura: la UF está alquilada' : 'No rige hoy'}</span>
+                          </span>
+                        )}
                       </td>
                       {canGrantPortal && (
                         <td>
@@ -225,7 +244,7 @@ export function LotView({
                               Corregir datos
                             </button>
                             <ConfirmButton
-                              label="Quitar del lote"
+                              label="Quitar de la UF"
                               confirmLabel={`Sí, quitar a ${r.fullName}`}
                               disabled={removal.pending}
                               onConfirm={() => {
@@ -266,7 +285,7 @@ export function LotView({
               <label className="campo">
                 <span>Correo de {granting.fullName}</span>
                 <input name="email" type="email" required maxLength={200} defaultValue={granting.email ?? ''} autoFocus />
-                <small>Con este correo va a ingresar al portal para invitar y ver los movimientos de su lote.</small>
+                <small>Con este correo va a ingresar al portal para invitar y ver los movimientos de su UF.</small>
               </label>
               <button className="boton" disabled={portal.pending}>
                 {portal.pending ? 'Creando…' : 'Crear su acceso'}
@@ -300,7 +319,16 @@ export function LotView({
                 {new Date(portalLink.expiresAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', hour12: false })}{' '}
                 h.
               </p>
-              <CopyableLink url={portalLink.url} />
+              <CopyableLink url={portalLink.url}>
+                <a
+                  className="boton dorado"
+                  href={whatsappLink(portalLink.phone, linkMessage(portalLink.kind, portalLink.fullName, communityName, portalLink.url))}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Enviar por WhatsApp a {portalLink.fullName}
+                </a>
+              </CopyableLink>
             </section>
           )}
           {canWrite && <AddResidentForm communityId={communityId} lotId={lot.id} />}
@@ -430,7 +458,7 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
   }
 
   return (
-    <form className="formulario" onSubmit={submit} aria-label="Datos del lote">
+    <form className="formulario" onSubmit={submit} aria-label="Datos de la UF">
       <label className="campo angosto">
         <span>Manzana</span>
         <input name="block" defaultValue={lot.block ?? ''} maxLength={40} />
@@ -438,8 +466,8 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
       <label className="campo angosto">
         <span>Estado</span>
         <select name="status" defaultValue={lot.status}>
-          <option value="occupied">Ocupado</option>
-          <option value="vacant">Desocupado</option>
+          <option value="occupied">Ocupada</option>
+          <option value="vacant">Desocupada</option>
           <option value="under_construction">En obra</option>
         </select>
       </label>
@@ -462,7 +490,7 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
 
 /**
  * Corrige los datos de una persona y, si no es propietaria, la vigencia de su vínculo con este
- * lote. Solo viaja lo que cambió, así la auditoría dice qué se tocó.
+ * UF. Solo viaja lo que cambió, así la auditoría dice qué se tocó.
  */
 function PersonEditForm({
   communityId,
@@ -519,8 +547,8 @@ function PersonEditForm({
       <h3 className="fila-entera">Corregir los datos de {person.fullName}</h3>
       {otherLots.length > 0 && (
         <p className="aviso nota fila-entera">
-          También figura en {otherLots.length === 1 ? `el lote ${otherLots[0]}` : `los lotes ${otherLots.join(', ')}`}: sus
-          datos cambian en todos.{hasDates ? ' La vigencia cambia solo en este lote.' : ''}
+          También figura en {otherLots.length === 1 ? `la UF ${otherLots[0]}` : `las UF ${otherLots.join(', ')}`}: sus
+          datos cambian en todos.{hasDates ? ' La vigencia cambia solo en esta UF.' : ''}
         </p>
       )}
       <label className="campo">
@@ -566,7 +594,7 @@ function PersonEditForm({
       <ErrorNote message={error} />
       <div className="borrar fila-entera">
         <p>
-          Si se cargó por error, podés borrarla del padrón. Si se mudó o dejó de trabajar en el lote, quitala del lote:
+          Si se cargó por error, podés borrarla del padrón. Si se mudó o dejó de trabajar en la UF, quitala del lote:
           así queda su historia.
         </p>
         <ConfirmButton

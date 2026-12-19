@@ -20,7 +20,7 @@ const FILTERS = [
 type Asked = Partial<Record<(typeof FILTERS)[number][0], string>>;
 
 /**
- * Reporte de movimientos: busca en cualquier período por lote, persona, patente y guardia, y lo
+ * Reporte de movimientos: busca en cualquier período por UF, persona, patente y guardia, y lo
  * descarga como planilla. Qué filtros valen lo decide la API; si uno no vale, se muestra por qué.
  */
 export default async function ReportsPage({
@@ -67,7 +67,7 @@ export default async function ReportsPage({
           <input id="reporte-hasta" type="date" name="hasta" defaultValue={value('hasta')} />
         </div>
         <div className="campo angosto">
-          <label htmlFor="reporte-lote">Lote</label>
+          <label htmlFor="reporte-lote">UF</label>
           <input id="reporte-lote" name="lote" defaultValue={value('lote')} maxLength={30} />
         </div>
         <div className="campo">
@@ -144,7 +144,7 @@ export default async function ReportsPage({
                   <th>Día y hora</th>
                   <th>Movimiento</th>
                   <th className="ancha">Persona</th>
-                  <th>Lote</th>
+                  <th>UF</th>
                   <th>Patente</th>
                   <th>Autorización</th>
                   <th>Puesto y guardia</th>

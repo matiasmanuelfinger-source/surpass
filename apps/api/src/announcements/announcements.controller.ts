@@ -70,7 +70,7 @@ async function findManaged(tx: Tx, id: string) {
 }
 
 /**
- * Vecinos con cuenta en el barrio: quienes pueden leer un comunicado. El lote de cada uno sale
+ * Vecinos con cuenta en el barrio: quienes pueden leer un comunicado. La UF de cada uno sale
  * de sus vínculos vigentes en el padrón.
  */
 async function audience(tx: Tx, communityId: string) {

@@ -180,7 +180,7 @@ test('la vecina ve el aviso en cualquier pantalla de su portal, abre el comunica
   await expect(page.getByText(/sin leer/)).toHaveCount(0);
 });
 
-test('la administración ve quién lo leyó y quién todavía no, con su lote', async () => {
+test('la administración ve quién lo leyó y quién todavía no, con su UF', async () => {
   const { page } = admin;
   // La cuenta se pone al día sola.
   await expect(item(page, WATER.title)).toContainText('Lo leyó 1 de 3 vecinos con cuenta.', { timeout: 30_000 });
@@ -189,9 +189,9 @@ test('la administración ve quién lo leyó y quién todavía no, con su lote', 
   const read = item(page, WATER.title).locator('.lecturas > div').first();
   const pending = item(page, WATER.title).locator('.lecturas > div').last();
   await expect(read.getByRole('heading')).toHaveText('Lo leyeron (1)');
-  await expect(read.getByRole('listitem')).toHaveText([/Ana Gómez.*Lote 12/]);
+  await expect(read.getByRole('listitem')).toHaveText([/Ana Gómez.*UF 12/]);
   await expect(pending.getByRole('heading')).toHaveText('Todavía no (2)');
-  await expect(pending.getByRole('listitem')).toHaveText([/Beto Gómez.*Lote 12/, /Carla Ruiz.*Lote 15/]);
+  await expect(pending.getByRole('listitem')).toHaveText([/Beto Gómez.*UF 12/, /Carla Ruiz.*UF 15/]);
   await shot(page, '10-quien-lo-leyo');
 
   await item(page, WATER.title).getByRole('button', { name: 'Ocultar quién lo leyó' }).click();

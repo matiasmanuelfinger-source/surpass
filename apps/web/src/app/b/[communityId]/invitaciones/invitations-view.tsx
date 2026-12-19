@@ -77,17 +77,17 @@ export function InvitationsView({
         <div>
           <h1>Invitaciones</h1>
           <p>
-            Lote {lot.code}
+            UF {lot.code}
             {lot.block ? `, ${lot.block}` : ''}. Quien invites entra mostrando su código, sin que la guardia te llame.
           </p>
         </div>
       </div>
 
       {lots.length > 1 && (
-        <nav className="pestanas" aria-label="Tus lotes">
+        <nav className="pestanas" aria-label="Tus UF">
           {lots.map((option) => (
             <Link key={option.lotId} href={`?lote=${option.lotId}`} aria-current={option.lotId === lot.lotId ? 'page' : undefined}>
-              Lote {option.code}
+              UF {option.code}
             </Link>
           ))}
         </nav>
@@ -132,7 +132,7 @@ export function InvitationsView({
         <h2 id="vigentes-titulo">Vigentes y próximas</h2>
         {live.length === 0 ? (
           <div className="vacio">
-            <strong>No hay invitaciones vigentes para el lote {lot.code}</strong>
+            <strong>No hay invitaciones vigentes para la UF {lot.code}</strong>
             Creá una con el formulario de arriba y compartí el enlace con tu invitado.
           </div>
         ) : (
@@ -249,7 +249,7 @@ function SharePanel({
   const validity = describeValidity(authorization);
   const when = `Vale ${validity[0].toLowerCase()}${validity.slice(1)}`;
   const message =
-    `Hola ${authorization.guestName}, te invito a ${communityName}, lote ${authorization.lotCode}. ` +
+    `Hola ${authorization.guestName}, te invito a ${communityName}, UF ${authorization.lotCode}. ` +
     `${when}. Abrí este enlace, completá tus datos y vas a recibir el código para mostrar en la entrada: ${url}`;
 
   return (

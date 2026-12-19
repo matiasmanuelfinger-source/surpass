@@ -1,7 +1,16 @@
 import type {
+  ParcelState,
   AnnouncementState,
   AuthorizationCategory,
   AuthorizationState,
+  DeviceBrand,
+  DeviceKind,
+  ReadDecision,
+  EmergencyKind,
+  EmergencyOutcome,
+  EventGuestState,
+  EventState,
+  WorkerState,
   LinkKind,
   LogbookKind,
   LotStatus,
@@ -39,12 +48,49 @@ export const KIND_LABEL: Record<LinkKind, string> = {
 };
 
 export const STATUS_LABEL: Record<LotStatus, string> = {
-  occupied: 'Ocupado',
-  vacant: 'Desocupado',
+  occupied: 'Ocupada',
+  vacant: 'Desocupada',
   under_construction: 'En obra',
 };
 
 export const COMMUNITY_KIND_LABEL = { barrio: 'Barrio', country: 'Country', club: 'Club' } as const;
+
+export const WORKER_STATE_LABEL: Record<WorkerState, string> = {
+  valid: 'Puede entrar',
+  upcoming: 'La obra todavía no empezó',
+  ended: 'La obra venció',
+  closed: 'La obra está terminada',
+  insurance_expired: 'Seguro vencido',
+  out_of_schedule: 'Fuera del día u horario de la obra',
+};
+
+export const EVENT_STATE_LABEL: Record<EventState, string> = {
+  upcoming: 'Por empezar',
+  open: 'La guardia ya deja entrar',
+  ended: 'Terminado',
+  cancelled: 'Cancelado',
+};
+
+export const EVENT_GUEST_STATE_LABEL: Record<EventGuestState, string> = {
+  valid: 'Puede entrar',
+  upcoming: 'Todavía no se puede entrar',
+  ended: 'El evento terminó',
+  cancelled: 'El evento se canceló',
+  host_gone: 'Quien lo armó ya no es residente de la UF',
+};
+
+export const EMERGENCY_KIND_LABEL: Record<EmergencyKind, string> = {
+  medical: 'Emergencia médica',
+  security: 'Robo o intrusión',
+  fire: 'Incendio',
+  other: 'Otra emergencia',
+};
+
+export const EMERGENCY_OUTCOME_LABEL: Record<EmergencyOutcome, string> = {
+  attended: 'Atendida',
+  false_alarm: 'Falsa alarma',
+  cancelled: 'Cancelada por quien avisó',
+};
 
 /** 2027-02-28 se muestra como 28/02/2027. */
 export function formatDate(iso: string | null): string {
@@ -122,6 +168,9 @@ export function basisText(
   if (movement.basis === 'registry') return 'Padrón';
   if (movement.basis === 'authorization') return `Invitación de ${movement.invitedBy}`;
   if (movement.basis === 'consultation') return approvedByText(movement.approvedBy, movement.approvalChannel);
+  if (movement.basis === 'work') return 'Obra de la UF';
+  if (movement.basis === 'event') return `Evento de ${movement.invitedBy}`;
+  if (movement.basis === 'offline') return 'Sin conexión, sin verificar';
   return `Supervisor: ${movement.overrideReason}`;
 }
 
@@ -181,6 +230,8 @@ export const LOGBOOK_KIND_LABEL: Record<LogbookKind, string> = {
 export const REVIEW_FLAG_LABEL: Record<string, string> = {
   document_mismatch: 'el documento no coincide con el de la invitación',
   plate_mismatch: 'la patente no coincide con la de la invitación',
+  offline_unverified: 'se registró sin conexión y no se pudo verificar',
+  offline_blocked: 'se registró sin conexión y tenía prohibido el ingreso',
 };
 
 const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
@@ -230,6 +281,29 @@ export const can = {
   /** Dar a un residente su acceso al portal del propietario. */
   grantPortal: (actions: string[]) => actions.includes('users.manage'),
   invite: (actions: string[]) => actions.includes('invitations.create'),
+  /** Cargar y levantar bloqueos. El puesto los ve en la búsqueda, sin esta pantalla. */
+  manageBlocks: (actions: string[]) => actions.includes('blocklist.manage'),
+  /** Cargar obras de las UF y su personal. */
+  manageWorks: (actions: string[]) => actions.includes('works.manage'),
+  /** Dar de alta equipos del acceso, asignar TAG y simular lecturas. */
+  manageDevices: (actions: string[]) => actions.includes('devices.manage'),
+  /** Pantalla de paquetes: la guardia los recibe y entrega; la administración ve el historial. */
+  parcels: (actions: string[]) => actions.includes('parcels.receive') || actions.includes('parcels.view_all'),
+  receiveParcels: (actions: string[]) => actions.includes('parcels.receive'),
+  /** Los paquetes de sus UF, en el portal. */
+  ownParcels: (actions: string[]) => actions.includes('parcels.view_own_lot'),
+  /** Dar de alta los espacios comunes y ver todas las reservas. */
+  manageAmenities: (actions: string[]) => actions.includes('amenities.manage'),
+  /** Reservar un espacio común desde el portal. */
+  book: (actions: string[]) => actions.includes('amenities.book'),
+  /** Avisar una emergencia desde el portal. */
+  raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
+  /** Ver, tomar y cerrar emergencias desde el puesto. */
+  respondEmergencies: (actions: string[]) => actions.includes('emergencies.respond'),
+  /** Historial de emergencias del barrio. */
+  emergencyHistory: (actions: string[]) => actions.includes('emergencies.view_all'),
+  /** Armar el grupo familiar desde el portal. La administración lo hace desde la ficha de la UF. */
+  manageHousehold: (actions: string[]) => actions.includes('household.manage') && actions.includes('invitations.create'),
   viewOwnLot: (actions: string[]) => actions.includes('movements.view_own_lot'),
   /** Leer el libro de novedades: quien lo escribe y quien ve todo lo que pasa en el barrio. */
   logbook: (actions: string[]) => actions.includes('logbook.write') || actions.includes('movements.view_all'),
@@ -260,4 +334,87 @@ export function homeSection(
   if (can.manageUsers(actions)) return 'usuarios';
   if (can.configure(actions)) return 'accesos';
   return null;
+}
+
+export const DEVICE_BRAND_LABEL: Record<DeviceBrand, string> = {
+  zkteco: 'ZKTeco',
+  dahua: 'Dahua',
+  hikvision: 'Hikvision',
+};
+
+export const DEVICE_KIND_LABEL: Record<DeviceKind, string> = {
+  plate_camera: 'Cámara de patentes',
+  face_terminal: 'Terminal facial',
+  tag_reader: 'Lector de TAG',
+};
+
+/** Qué lee cada equipo, para pedirlo en el simulador. */
+export const DEVICE_VALUE_LABEL: Record<DeviceKind, string> = {
+  plate_camera: 'Patente',
+  face_terminal: 'DNI de la persona reconocida',
+  tag_reader: 'Número del TAG',
+};
+
+export const DIRECTION_LABEL: Record<'entry' | 'exit', string> = { entry: 'Entrada', exit: 'Salida' };
+
+export const READ_DECISION_LABEL: Record<ReadDecision, string> = {
+  opened: 'Abrió',
+  guard: 'Decidí vos',
+  refused: 'Bloqueado',
+  no_shift: 'Sin guardia',
+  repeat: 'Repetida',
+};
+
+/** Color de la etiqueta de cada decisión. */
+export const READ_DECISION_TAG: Record<ReadDecision, string> = {
+  opened: 'verde',
+  guard: 'dorada',
+  refused: 'roja',
+  no_shift: 'roja',
+  repeat: '',
+};
+
+export const PARCEL_STATE_LABEL: Record<ParcelState, string> = {
+  waiting: 'En la guardia',
+  picked_up: 'Retirado',
+  returned: 'Devuelto',
+  mistake: 'Anulado',
+};
+
+export const PARCEL_STATE_TAG: Record<ParcelState, string> = {
+  waiting: 'dorada',
+  picked_up: 'verde',
+  returned: '',
+  mistake: 'roja',
+};
+
+export function piecesText(pieces: number): string {
+  return pieces === 1 ? '1 bulto' : `${pieces} bultos`;
+}
+
+const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const toHhmm = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/** Horarios para elegir, de media hora en media hora: de 08:00 a 10:00 da 08:00, 08:30… 10:00. */
+export function halfHourSlots(from: string, until: string): string[] {
+  const slots: string[] = [];
+  for (let m = toMinutes(from); m <= toMinutes(until); m += 30) slots.push(toHhmm(m));
+  return slots;
+}
+
+/** Los ratos libres de un día: el horario del espacio menos lo reservado (ordenado por inicio). */
+export function freeSlots(
+  opensAt: string,
+  closesAt: string,
+  taken: { from: string; until: string }[],
+): { from: string; until: string }[] {
+  const free: { from: string; until: string }[] = [];
+  let cursor = opensAt;
+  for (const t of [...taken].sort((a, b) => a.from.localeCompare(b.from))) {
+    if (t.from > cursor) free.push({ from: cursor, until: t.from });
+    if (t.until > cursor) cursor = t.until;
+  }
+  if (closesAt > cursor) free.push({ from: cursor, until: closesAt });
+  return free;
 }

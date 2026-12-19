@@ -51,18 +51,19 @@ computadora de la red el navegador no deja usar la cámara sin HTTPS, así que e
 
 ## Probar las invitaciones y el portal del propietario (entrega 4)
 
-1. Entrá como administrador, abrí el **Padrón** y entrá a un lote que tenga un propietario.
+1. Entrá como administrador, abrí el **Padrón** y entrá a una UF que tenga un propietario.
    En su fila tocá **Dar acceso al portal**, cargá su correo y copiá el enlace de activación.
 2. Abrí ese enlace en un teléfono conectado al mismo wifi (o en una ventana de incógnito), fijá
-   la contraseña e ingresá. Vas a caer en **Invitaciones**.
+   la contraseña e ingresá. Vas a caer en **Invitaciones**. Si el propietario tiene teléfono
+   cargado, **Enviar por WhatsApp** abre tu WhatsApp con el mensaje y el enlace listos para él.
 3. Creá una invitación de **Un día** con el nombre de tu invitado. Tocá **Enviar por WhatsApp**
    o copiá el enlace y abrilo en otro teléfono del mismo wifi: es lo que ve el invitado.
 4. Como invitado, completá el documento. Aparece el código QR.
 5. Con la cuenta del guardia y el puesto tomado, leé el QR de la pantalla del teléfono con el
-   lector, o buscá al invitado por nombre. La ficha sale autorizada, sin llamar al lote.
+   lector, o buscá al invitado por nombre. La ficha sale autorizada, sin llamar a la UF.
    Registrá el ingreso: en el portal del propietario aparece que ya entró.
 6. Probá también: leer el mismo QR otra vez (ya no sirve), anular una invitación desde el portal,
-   crear una **Permanente** para personal de la casa y mirar **Movimientos de mi lote**.
+   crear una **Permanente** para personal de la casa y mirar **Movimientos de mi UF**.
 
 **El lector** tiene que poder leer códigos QR y estar configurado como teclado. Los lectores 2D
 que se usan para el DNI suelen leerlos; si el tuyo no, avisanos qué modelo es. Mientras tanto,
@@ -72,22 +73,26 @@ buscá al invitado por su nombre: funciona igual.
 `http://localhost:8080` solo abre en esa misma PC: para probar con teléfonos, entrá al panel por
 `http://IP-DE-LA-PC:8080` antes de invitar. Fuera de tu red no abre; para eso hace falta la nube.
 
-## Probar la consulta al lote por el portal (entrega 5, primera parte)
+## Probar la consulta a la UF por el portal (entrega 5, primera parte)
 
-Hace falta un lote con un residente que ya tenga su portal (el paso 1 y 2 de la entrega 4) y un
+Hace falta una UF con un residente que ya tenga su portal (el paso 1 y 2 de la entrega 4) y un
 guardia con el puesto tomado.
 
 1. En un teléfono del mismo wifi, entrá al portal con la cuenta del residente y dejalo abierto en
    cualquier pantalla.
 2. Con la cuenta del guardia, buscá un nombre que no esté en el padrón y tocá **Cargar visita sin
-   aviso**. Completá nombre, lote, observaciones y, si querés, la foto.
-3. Tocá **Consultar al lote por el portal**. Empieza la cuenta regresiva.
+   aviso**. Completá nombre, UF, observaciones y, si querés, la foto.
+3. Tocá **Consultar a la UF por el portal**. Empieza la cuenta regresiva.
 4. En el teléfono aparece el aviso en un par de segundos, con el nombre, la foto y el motivo.
    Tocá **Aprobar el ingreso**.
 5. En el puesto la ficha pasa a **Aprobado** y queda el botón **Registrar ingreso**, sin llamar.
 6. Probá también: **Rechazar** desde el portal, dejar pasar la cuenta regresiva (aparecen los
-   teléfonos del lote), **Retirar la consulta** y volver a la búsqueda mientras esperás (la
-   consulta queda a la derecha, en **Consultas al lote**, con el botón **Retomar**).
+   teléfonos de la UF), **Retirar la consulta** y volver a la búsqueda mientras esperás (la
+   consulta queda a la derecha, en **Consultas a la UF**, con el botón **Retomar**).
+7. Si el residente tiene teléfono cargado, mientras esperás aparece **Avisarle a ... por
+   WhatsApp**: abre el WhatsApp de la computadora o del celular del puesto con el aviso y el
+   enlace para entrar a aprobar. El mensaje sale del número del puesto y la respuesta por
+   WhatsApp no llega a SurPass: el residente aprueba o rechaza desde el portal.
 
 **El aviso llega solo con el portal abierto.** Con el teléfono bloqueado o el portal cerrado no
 suena nada: eso llega con la app, en la segunda parte de esta entrega. Mientras tanto, pasada la
@@ -120,7 +125,7 @@ en **Reglas de acceso**.
 
 **Reportes, auditoría y reglas de acceso.** Con la cuenta de la administración.
 
-1. **Reportes:** buscá los movimientos por fechas, lote, persona, patente o guardia y tocá
+1. **Reportes:** buscá los movimientos por fechas, UF, persona, patente o guardia y tocá
    **Descargar planilla**. El archivo se abre con Excel.
 2. **Auditoría:** se ve quién hizo cada cosa y cuándo, incluida la descarga que acabás de hacer.
    Probá filtrar por área y por persona.
@@ -135,7 +140,7 @@ todo. Al actualizar a esta entrega, todos tienen que ingresar de nuevo una vez.
 
 Con la cuenta de la administración.
 
-1. En **Padrón**, abrí un lote. En la fila de una persona tocá **Corregir datos**: cambiá el
+1. En **Padrón**, abrí una UF. En la fila de una persona tocá **Corregir datos**: cambiá el
    nombre, el documento o el teléfono y guardá. Si es inquilino, ahí mismo se cambia el fin del
    alquiler.
 2. Cargá una persona de prueba, tocá **Corregir datos** y después **Borrar del padrón**. Sirve
@@ -149,9 +154,123 @@ Con la cuenta de la administración.
 
 1. Con un guardia, equivocate la contraseña cinco veces: el ingreso queda frenado.
 2. Con la administración, en **Usuarios**, tocá **Generar enlace para cambiar la contraseña** en la
-   fila del guardia y copiá el enlace. Para un vecino con portal está en la ficha de su lote.
+   fila del guardia y copiá el enlace. Para un vecino con portal está en la ficha de su UF.
 3. Abrí el enlace, elegí una contraseña nueva y entrá con ella. Si el guardia tenía la sesión
    abierta en otra computadora, ahí le pide ingresar de nuevo.
+
+## Probar el grupo familiar de la UF
+
+1. Entrá al portal con un propietario y abrí **Mi grupo familiar**. Sumá a alguien de tu familia
+   con su teléfono y a alguien del personal de la casa.
+2. En la fila del familiar tocá **Darle acceso al portal**, cargá su correo y mandale el enlace con
+   **Enviar por WhatsApp**. Abrilo en otro teléfono, elegí la contraseña y entrá: ve la misma UF.
+3. Con la administración, abrí la ficha de esa UF en el **Padrón**: cada uno dice **Grupo de** y
+   el nombre del titular.
+4. Para probar un alquiler: en la ficha de otra UF, sumá un inquilino con fecha de fin y dale
+   acceso al portal. Mientras dure el contrato, el propietario no figura (la ficha lo dice) y el
+   grupo lo arma el inquilino desde su portal. Si le ponés al contrato una fecha de fin pasada,
+   el grupo del inquilino deja de figurar y el propietario vuelve solo.
+
+## Probar la lista de bloqueo
+
+1. Entrá con la administración o con el jefe de seguridad y abrí **Bloqueos**. Bloqueá a una
+   persona con su documento y el motivo, y a un auto con su patente.
+2. En otra computadora o ventana, entrá con un guardia, tomá un puesto y buscá ese documento o esa
+   patente: aparece arriba de todo en rojo, con el motivo. Si igual intentás registrarle el
+   ingreso como visita, SurPass no lo deja.
+3. Volvé a **Bloqueos**, tocá **Levantar el bloqueo** y escribí por qué. Pasa a **Levantados y
+   vencidos**, y en el puesto la persona ya no aparece en rojo.
+
+## Probar el botón de emergencias
+
+1. En una computadora, entrá con un guardia y tomá un puesto.
+2. En un teléfono o en otra ventana, entrá al portal con un propietario, abrí **Emergencia** y
+   tocá, por ejemplo, **Emergencia médica**. Escribí una indicación y tocá **Avisar a la guardia**.
+3. En el puesto aparece arriba de todo un cartel rojo, con un pitido, el nombre y el teléfono de
+   quien avisó. Tocá **Voy en camino**: en el portal se ve quién va.
+4. Tocá **Terminó: cerrar la emergencia**, elegí **Atendida**, contá qué pasó y cerrala. El cartel
+   desaparece del puesto y el vecino lo ve en **Avisos anteriores**.
+5. Probá también avisar y tocar **Fue sin querer: cancelar el aviso**.
+6. Con la administración o el jefe de seguridad, abrí **Emergencias** para ver el historial.
+
+## Probar obras y contratistas
+
+1. Entrá con la administración y abrí **Obras**. Cargá una obra para una UF con plazo, días y
+   horario, y sumá a una persona con su documento y la fecha hasta la que tiene seguro.
+2. En otra computadora o ventana, entrá con un guardia, tomá un puesto y buscá a esa persona por
+   nombre o documento. Si es día y hora de obra, aparece en verde: tocá **Registrar ingreso** y
+   queda adentro como proveedor de esa UF.
+3. Para ver un rechazo, cargá otra obra sin el día de hoy, o sumá a alguien y después cambiá el
+   horario. En el puesto aparece en dorado con el motivo y sin botón para dejarlo entrar.
+4. Volvé a **Obras**: renová un seguro, quitá a alguien y tocá **Dar por terminada** con el
+   motivo. La obra pasa a **Vencidas y terminadas** y su personal ya no aparece en el puesto.
+
+## Probar los eventos con lista de invitados
+
+1. En un teléfono o en otra ventana, entrá al portal con un propietario y abrí **Eventos**. Poné
+   qué se festeja, el día de hoy y un horario que ya haya empezado. En **Invitados** escribí una
+   persona por renglón, por ejemplo `Ana Gómez 30.111.222` y `Beto Pérez`. Tocá **Armar el
+   evento**. Probá **Avisar a los invitados por WhatsApp**: abre tu WhatsApp con el mensaje listo.
+2. En la computadora del puesto, con un guardia y un puesto tomado, aparece **Eventos de hoy** con
+   cuántos llegaron. Buscá a un invitado por nombre o DNI y tocá **Registrar ingreso**. A quien no
+   tiene DNI en la lista, anotale el que muestra.
+3. En el portal se ve a qué hora llegó cada uno. Sumá y quitá invitados, y al final tocá
+   **Cancelar el evento**: el puesto deja de ofrecerlo.
+
+## Probar el puesto sin internet
+
+1. En la computadora del puesto, con un guardia y un puesto tomado, esperá unos segundos: el
+   puesto baja solo los datos para trabajar sin conexión.
+2. Cortá la conexión: si el puesto es otra computadora o un teléfono, apagale el wifi o
+   desenchufale el cable de red. Si es la misma PC donde corre SurPass, hacé doble clic en
+   `detener.bat` sin cerrar el navegador. Arriba aparece la franja negra **Sin conexión con el
+   servidor**. No recargues la página.
+3. Buscá a un residente y tocá **Entra a la UF**. Buscá a alguien bloqueado: aparece en rojo y no
+   se puede anotar. Buscá un nombre que no figura, tocá **Anotar visita autorizada por teléfono**,
+   elegí la UF y quién atendió. Registrá la salida de alguien desde **Adentro ahora**. Todo queda
+   en **Para subir**.
+4. Volvé a conectar (o doble clic en `iniciar.bat`). En unos segundos
+   el puesto dice cuántos registros subió y cuáles quedaron marcados para revisar. En
+   **Movimientos** se ven con la hora en que pasaron y la etiqueta **Sin conexión**.
+
+## Probar los equipos del acceso (con el simulador)
+
+1. Como administración, en **Accesos y puestos** tené un acceso con su puesto. En el padrón,
+   cargale una patente a un vehículo de una UF.
+2. Entrá a **Equipos** y tocá **Dar de alta el equipo** con una cámara de patentes en ese puesto.
+   Aparece la clave del equipo: es para el agente que se instala en el barrio. Tocá **Ya la
+   copié** (no se vuelve a mostrar).
+3. En la tarjeta del equipo escribí la patente y tocá **Simular lectura**. Sin un guardia de turno
+   dice **Sin guardia**: la barrera no se abre sola.
+4. Con un guardia, tomá el puesto. Volvé a simular la patente: dice **Abrió**, y en el puesto se
+   ve en **Equipos del puesto** y en **Últimos movimientos**. Simulá una patente que no figura: el
+   puesto la ve como **Decidí vos** con el botón **Buscar**.
+5. En el puesto tocá **Abrir** con el nombre del equipo, escribí el motivo y tocá **Abrir la
+   barrera**.
+6. Para los TAG: en **Equipos**, **Asignar un TAG** con la patente y el número. Dale de alta un
+   lector de TAG y simulá ese número.
+
+## Probar la paquetería
+
+1. Con un guardia, tomá un puesto y entrá a **Paquetes**. En **Recibir un paquete** elegí la UF,
+   escribí para quién es y, si querés, la empresa y los bultos. Tocá **Recibir el paquete**.
+2. En la tarjeta del paquete tocá **Avisarle a … por WhatsApp**: se abre WhatsApp con el mensaje
+   listo (la UF tiene que tener un teléfono cargado en el padrón).
+3. Con el usuario del vecino de esa UF, entrá a **Mis paquetes**: el paquete figura en la guardia.
+4. De vuelta en el puesto, tocá **Entregar**, escribí quién lo retira y tocá **Entregar el
+   paquete**. Para otro paquete probá **Devolver o anular** con un motivo.
+5. Con la administración, en **Paquetes** tocá **Ver los últimos 200 paquetes**.
+
+## Probar las reservas de espacios comunes
+
+1. Con la administración, entrá a **Espacios comunes**, escribí el nombre (por ejemplo SUM), el
+   horario y los límites, y tocá **Dar de alta el espacio**.
+2. Con el usuario de un vecino, entrá a **Reservas**: elegí el espacio y el día y fijate qué está
+   libre. Elegí **Desde** y **Hasta** y tocá **Reservar**.
+3. Con otro vecino, mirá el mismo día: ese horario figura como reservado, sin decir de quién.
+   Probá reservar encima: no te deja.
+4. Cancelá una reserva desde **Mis reservas**. Con la administración, cancelá otra con un motivo y
+   probá **Cambiar horario y límites**.
 
 ## Actualizar a una entrega nueva
 

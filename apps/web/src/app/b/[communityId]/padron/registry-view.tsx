@@ -61,7 +61,7 @@ export function RegistryView({
         <div>
           <h1>Padrón</h1>
           <p>
-            {lots.length} {lots.length === 1 ? 'lote' : 'lotes'} y {residents}{' '}
+            {lots.length} UF y {residents}{' '}
             {residents === 1 ? 'persona vinculada' : 'personas vinculadas'}.
           </p>
         </div>
@@ -76,7 +76,7 @@ export function RegistryView({
               onClick={() => setAdding((v) => !v)}
               aria-expanded={adding}
             >
-              {adding ? 'Cancelar' : 'Agregar lote'}
+              {adding ? 'Cancelar' : 'Agregar UF'}
             </button>
           </div>
         )}
@@ -85,7 +85,7 @@ export function RegistryView({
       {adding && <NewLotForm communityId={communityId} onDone={() => setAdding(false)} />}
 
       <label className="campo" style={{ maxWidth: '28rem', margin: '1rem 0' }}>
-        <span>Buscar por lote, manzana, nombre o documento</span>
+        <span>Buscar por UF, manzana, nombre o documento</span>
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
       </label>
 
@@ -98,7 +98,7 @@ export function RegistryView({
                 <tr>
                   <th>Nombre</th>
                   <th>Documento</th>
-                  <th>Lotes</th>
+                  <th>UF</th>
                 </tr>
               </thead>
               <tbody>
@@ -108,7 +108,7 @@ export function RegistryView({
                     <td>{person.documentNumber ?? <span className="apagado">Sin documento</span>}</td>
                     <td>
                       {person.lots.length === 0 ? (
-                        <span className="apagado">Sin lote</span>
+                        <span className="apagado">Sin UF</span>
                       ) : (
                         <span className="acciones" style={{ gap: '0.5rem' }}>
                           {person.lots.map((lot) => (
@@ -127,22 +127,22 @@ export function RegistryView({
         </section>
       )}
 
-      {term !== '' && people !== null && <h2 style={{ marginBottom: '0.75rem' }}>Lotes</h2>}
+      {term !== '' && people !== null && <h2 style={{ marginBottom: '0.75rem' }}>UF</h2>}
       {lots.length === 0 ? (
         <div className="vacio">
           <strong>El padrón está vacío</strong>
           {canWrite
-            ? 'Importá la planilla del barrio o agregá el primer lote a mano.'
-            : 'La administración todavía no cargó lotes.'}
+            ? 'Importá la planilla del barrio o agregá el primera UF a mano.'
+            : 'La administración todavía no cargó UF.'}
         </div>
       ) : shownLots.length === 0 ? (
-        <div className="vacio">Ningún lote coincide con «{term}».</div>
+        <div className="vacio">Ningún UF coincide con «{term}».</div>
       ) : (
         <div className="tabla-caja">
           <table>
             <thead>
               <tr>
-                <th>Lote</th>
+                <th>UF</th>
                 <th>Manzana</th>
                 <th>Estado</th>
                 <th className="numero">Personas</th>
@@ -190,7 +190,7 @@ function NewLotForm({ communityId, onDone }: { communityId: string; onDone: () =
   return (
     <form className="formulario" onSubmit={submit}>
       <label className="campo angosto">
-        <span>Lote</span>
+        <span>UF</span>
         <input name="code" required maxLength={40} autoFocus />
       </label>
       <label className="campo angosto">
@@ -200,13 +200,13 @@ function NewLotForm({ communityId, onDone }: { communityId: string; onDone: () =
       <label className="campo angosto">
         <span>Estado</span>
         <select name="status" defaultValue="occupied">
-          <option value="occupied">Ocupado</option>
-          <option value="vacant">Desocupado</option>
+          <option value="occupied">Ocupada</option>
+          <option value="vacant">Desocupada</option>
           <option value="under_construction">En obra</option>
         </select>
       </label>
       <button className="boton" disabled={pending}>
-        {pending ? 'Agregando…' : 'Agregar lote'}
+        {pending ? 'Agregando…' : 'Agregar UF'}
       </button>
       <ErrorNote message={error} />
     </form>

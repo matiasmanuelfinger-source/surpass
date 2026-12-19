@@ -60,15 +60,15 @@ const search = async (page: Page, text: string) => {
 const insideList = (page: Page) => page.getByRole('region', { name: /Adentro ahora/ });
 const latest = (page: Page) => page.getByRole('region', { name: 'Últimos movimientos' });
 
-/** Carga una visita sin aviso hasta dejar elegido el lote y quién atendió. */
+/** Carga una visita sin aviso hasta dejar elegida la UF y quién atendió. */
 async function fillVisit(page: Page, v: { name: string; document: string; lot: string; answeredBy: string; kind?: string }) {
   await page.getByRole('button', { name: 'Cargar visita sin aviso' }).click();
   await expect(page.getByRole('heading', { name: 'Visita sin aviso' })).toBeVisible();
   await page.getByLabel('Nombre y apellido').fill(v.name);
   await page.getByLabel('Documento').fill(v.document);
   if (v.kind) await page.getByRole('radio', { name: v.kind }).check();
-  await page.getByLabel('Lote al que va').fill(v.lot);
-  await page.getByRole('button', { name: `Lote ${v.lot}`, exact: true }).click();
+  await page.getByLabel('UF a la que va').fill(v.lot);
+  await page.getByRole('button', { name: `UF ${v.lot}`, exact: true }).click();
   await page.getByRole('radio', { name: new RegExp(v.answeredBy) }).check();
 }
 
@@ -154,15 +154,15 @@ test('una propietaria entra en dos pasos, buscándola por apellido sin acento', 
   await search(page, 'gomez');
   const card = page.getByRole('article').filter({ hasText: 'Ana Gómez' });
   await expect(card).toContainText('DNI 30.123.456');
-  await expect(card).toContainText('Propietario del lote 12');
+  await expect(card).toContainText('Propietario de la UF 12');
   await card.getByRole('button', { name: 'Registrar ingreso de Ana Gómez' }).click();
 
   await expect(page.getByRole('heading', { name: 'Ingreso de Ana Gómez' })).toBeVisible();
-  await expect(page.getByText('Autorizado: propietario del lote 12')).toBeVisible();
+  await expect(page.getByText('Autorizado: propietario de la UF 12')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Registrar ingreso', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
 
-  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Ana Gómez, lote 12.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Ana Gómez, UF 12.' })).toBeVisible();
   await expect(page.getByLabel('Quién entra o sale')).toBeFocused();
   await expect(latest(page).getByRole('listitem').first()).toContainText('Entró');
   await expect(latest(page).getByRole('listitem').first()).toContainText('Ana Gómez');
@@ -174,11 +174,11 @@ test('pasar el DNI por el lector lleva directo a la ficha de la persona', async 
   const { page } = gabi;
   await search(page, '00123456789@GOMEZ@BETO@M@31222333@B@22/11/1984@12/03/2018@204');
   await expect(page.getByRole('heading', { name: 'Ingreso de Beto Gómez' })).toBeVisible();
-  await expect(page.getByText('Autorizado: conviviente del lote 12')).toBeVisible();
+  await expect(page.getByText('Autorizado: conviviente de la UF 12')).toBeVisible();
   await page.getByLabel('Patente').fill('ab 123 cd');
   await page.getByLabel('Acompañantes').fill('2');
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Beto Gómez, lote 12.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Beto Gómez, UF 12.' })).toBeVisible();
 });
 
 test('una visita sin aviso entra con foto cuando un residente la autoriza por teléfono', async () => {
@@ -187,15 +187,15 @@ test('una visita sin aviso entra con foto cuando un residente la autoriza por te
   await expect(page.getByText('No hay nadie en el padrón ni adentro que coincida')).toBeVisible();
   await page.getByRole('button', { name: 'Cargar visita sin aviso' }).click();
 
-  await expect(page.getByText('Sin autorización previa: tiene que aprobar el lote.')).toBeVisible();
+  await expect(page.getByText('Sin autorización previa: tiene que aprobar la UF.')).toBeVisible();
   await expect(page.getByLabel('Nombre y apellido')).toHaveValue('Valentín Visita');
   await page.getByLabel('Documento').fill('25.111.222');
-  await page.getByLabel('Lote al que va').fill('1');
-  await expect(page.getByRole('button', { name: 'Lote 15', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Lote 12', exact: true }).click();
+  await page.getByLabel('UF a la que va').fill('1');
+  await expect(page.getByRole('button', { name: 'UF 15', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'UF 12', exact: true }).click();
 
   // A quién llamar: residentes con su teléfono. La empleada no puede autorizar y no aparece.
-  const consult = page.getByRole('group', { name: 'Llamá al lote y marcá quién atendió' });
+  const consult = page.getByRole('group', { name: 'Llamá a la UF y marcá quién atendió' });
   await expect(consult).toContainText('Ana Gómez');
   await expect(consult).toContainText('11 5555-1212');
   await expect(consult).toContainText('Beto Gómez');
@@ -208,10 +208,10 @@ test('una visita sin aviso entra con foto cuando un residente la autoriza por te
   await shot(page, '02-ficha-visita');
 
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Valentín Visita, lote 12.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Valentín Visita, UF 12.' })).toBeVisible();
   await expect(insideList(page).getByRole('listitem')).toHaveCount(1);
   await expect(insideList(page)).toContainText('Valentín Visita');
-  await expect(insideList(page)).toContainText('Visita · Lote 12');
+  await expect(insideList(page)).toContainText('Visita · UF 12');
 });
 
 test('lo que registra un puesto aparece solo en el otro, sin recargar', async () => {
@@ -222,7 +222,7 @@ test('lo que registra un puesto aparece solo en el otro, sin recargar', async ()
   await search(hugo.page, 'x');
   await fillVisit(hugo.page, { name: 'Dani Delivery', document: '40555666', lot: '15', answeredBy: 'Carla Ruiz', kind: 'Delivery' });
   await hugo.page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
-  await expect(hugo.page.getByRole('status').filter({ hasText: 'Ingreso registrado: Dani Delivery, lote 15.' })).toBeVisible();
+  await expect(hugo.page.getByRole('status').filter({ hasText: 'Ingreso registrado: Dani Delivery, UF 15.' })).toBeVisible();
 
   await expect(insideList(gabi.page)).toContainText('Dani Delivery', { timeout: 4000 });
   await expect(insideList(gabi.page).getByRole('listitem')).toHaveCount(2);
@@ -250,11 +250,11 @@ test('si la persona ya figura adentro, el sistema avisa antes de registrar otro 
   await fillVisit(page, { name: 'Dani Delivery', document: '40555666', lot: '15', answeredBy: 'Carla Ruiz', kind: 'Delivery' });
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
   const warning = page.getByRole('alert').filter({ hasText: 'Esta persona figura adentro desde las' });
-  await expect(warning).toContainText('en el lote 15');
+  await expect(warning).toContainText('en la UF 15');
   await expect(insideList(page).getByRole('listitem')).toHaveCount(1);
 
   await warning.getByRole('button', { name: 'Registrar el ingreso igual' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Dani Delivery, lote 15.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Dani Delivery, UF 15.' })).toBeVisible();
   // Se cerró la permanencia anterior: sigue habiendo una sola.
   await expect(insideList(page).getByRole('listitem')).toHaveCount(1);
 });
@@ -263,15 +263,15 @@ test('un rechazo queda registrado y el guardia no puede pasarlo por alto', async
   const { page } = gabi;
   await search(page, 'Víctor Vendedor');
   await fillVisit(page, { name: 'Víctor Vendedor', document: '22333444', lot: '12', answeredBy: 'Ana Gómez' });
-  await page.getByRole('button', { name: 'El lote rechazó la visita' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Rechazo registrado: Víctor Vendedor no ingresa al lote 12.' })).toBeVisible();
+  await page.getByRole('button', { name: 'La UF rechazó la visita' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Rechazo registrado: Víctor Vendedor no ingresa a la UF 12.' })).toBeVisible();
 
   // Vuelve a intentar diciendo que ahora autorizó el otro residente.
   await search(page, 'Víctor Vendedor');
   await fillVisit(page, { name: 'Víctor Vendedor', document: '22333444', lot: '12', answeredBy: 'Beto Gómez' });
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
   await expect(page.locator('.aviso.error')).toHaveText(
-    'El lote rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
+    'La UF rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
   );
   await expect(page.getByLabel('Motivo para autorizar el ingreso a pesar del rechazo')).toHaveCount(0);
   await page.getByRole('button', { name: 'Volver a la búsqueda' }).click();
@@ -292,7 +292,7 @@ test('sin cámara disponible, la foto se elige como archivo', async ({ browser }
   await page.getByLabel('Archivo de la foto').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: SMALL_PNG });
   await expect(page.getByAltText('Foto tomada en el puesto')).toBeVisible();
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Fabi Fotografiada, lote 15.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Fabi Fotografiada, UF 15.' })).toBeVisible();
   await context.close();
 });
 
@@ -325,17 +325,17 @@ test.describe('con la sesión de la supervisora', () => {
     await search(page, 'Víctor Vendedor');
     await page.getByRole('button', { name: 'Cargar visita sin aviso' }).click();
     await page.getByLabel('Documento').fill('22333444');
-    await page.getByLabel('Lote al que va').fill('12');
-    await page.getByRole('button', { name: 'Lote 12', exact: true }).click();
-    await expect(page.getByRole('group', { name: 'Llamá al lote y marcá quién atendió' })).toBeVisible();
+    await page.getByLabel('UF a la que va').fill('12');
+    await page.getByRole('button', { name: 'UF 12', exact: true }).click();
+    await expect(page.getByRole('group', { name: 'Llamá a la UF y marcá quién atendió' })).toBeVisible();
     await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
-    await expect(page.locator('.aviso.error')).toContainText('El lote rechazó esta visita.');
+    await expect(page.locator('.aviso.error')).toContainText('La UF rechazó esta visita.');
 
     const override = page.getByRole('button', { name: 'Autorizar el ingreso con este motivo' });
     await expect(override).toBeDisabled();
     await page.getByLabel('Motivo para autorizar el ingreso a pesar del rechazo').fill('La titular llamó a la guardia y pidió que pase');
     await override.click();
-    await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Víctor Vendedor, lote 12.' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Víctor Vendedor, UF 12.' })).toBeVisible();
   });
 
   test('corrige un nombre mal cargado: queda marcado como corregido con su motivo', async () => {

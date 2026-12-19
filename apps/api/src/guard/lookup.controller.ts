@@ -14,7 +14,10 @@ import { parseBody } from '../common/http';
 import { portalRecipients } from '../consultations/consultation-data';
 import { Database, Tx } from '../db/database';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
+import { GUARD_EVENT_WINDOW, GUARD_GUEST_SELECT } from '../events/event-data';
+import { GUARD_WORKER_SELECT } from '../works/work-data';
 import { parseDniScan } from './dni-scan';
+import { GUARD_BLOCK_COLUMNS, blockIsActive } from './block-list';
 import { RESIDENT_KINDS, TODAY, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
 
 /** Una lectura de DNI del formato anterior ronda los 200 caracteres, y un QR de SurPass, 163. */
@@ -31,7 +34,7 @@ const INSIDE_COLUMNS = `
 
 /**
  * Búsqueda del puesto de guardia: un solo texto que puede ser la lectura de un QR o de un DNI,
- * un nombre, un documento, una patente o un lote. Va por POST para que lo leído del DNI no quede en la
+ * un nombre, un documento, una patente o una UF. Va por POST para que lo leído del DNI no quede en la
  * dirección del pedido.
  */
 @Controller('communities/:communityId/guard')
@@ -161,9 +164,47 @@ export class LookupController {
         .filter((a) => a.state === 'valid' || a.state === 'out_of_schedule')
         .slice(0, 20);
 
+      // Bloqueos vigentes que coinciden con lo buscado, para que el puesto los vea antes de registrar.
+      const blocks = await tx.query(
+        `select ${GUARD_BLOCK_COLUMNS} from block_list_entries b
+          where ${blockIsActive('b')}
+            and (($1 <> '' and position(search_text($1) in search_text(b.full_name)) > 0)
+              or ($2 <> '' and b.document_number like $2 || '%')
+              or ($3 <> '' and b.document_number = $3)
+              or ($4 <> '' and b.plate like $4 || '%')
+              or b.person_id = any($5::uuid[]))
+          order by b.created_at desc limit 10`,
+        [name, documentPrefix, exactDocument, platePrefix, persons.rows.map((p) => p.personId as string)],
+      );
+      // Personal de obras que coincide: el puesto ve si hoy puede entrar y, si no, por qué.
+      const workers = await tx.query(
+        `${GUARD_WORKER_SELECT}
+          where k.removed_at is null and w.closed_at is null
+            and (($1 <> '' and position(search_text($1) in search_text(k.full_name)) > 0)
+              or ($2 <> '' and k.document_number like $2 || '%')
+              or ($3 <> '' and k.document_number = $3))
+          order by lower(k.full_name), k.id limit 20`,
+        [name, documentPrefix, exactDocument],
+      );
+      // Invitados de los eventos del día. Con la lectura de un DNI entran también los que están en la
+      // lista sin documento y llevan un nombre que coincide con el del DNI.
+      const eventGuests = await tx.query(
+        `${GUARD_GUEST_SELECT}
+          where g.removed_at is null and ${GUARD_EVENT_WINDOW('e')}
+            and (($1 <> '' and position(search_text($1) in search_text(g.full_name)) > 0)
+              or ($2 <> '' and g.document_number like $2 || '%')
+              or ($3 <> '' and g.document_number = $3)
+              or ($4 <> '' and g.document_number is null
+                  and string_to_array(search_text(g.full_name), ' ') <@ string_to_array(search_text($4), ' ')))
+          order by lower(g.full_name), g.id limit 20`,
+        [name, documentPrefix, exactDocument, scan?.fullName ?? ''],
+      );
       return {
         scan,
         qr: null,
+        blocks: blocks.rows,
+        workers: workers.rows,
+        eventGuests: eventGuests.rows,
         persons: persons.rows,
         vehicles: vehicles.rows,
         lots: lots.rows,
@@ -178,7 +219,17 @@ export class LookupController {
    * autorización en la base, que es lo que manda: un código auténtico puede estar anulado o usado.
    */
   private async lookupQr(tx: Tx, communityId: string, text: string) {
-    const empty = { scan: null, persons: [], vehicles: [], lots: [], inside: [], authorizations: [] };
+    const empty = {
+      scan: null,
+      blocks: [],
+      workers: [],
+      eventGuests: [],
+      persons: [],
+      vehicles: [],
+      lots: [],
+      inside: [],
+      authorizations: [],
+    };
     const payload = this.codes.readQr(text);
     if (!payload) return { ...empty, qr: 'invalid' };
     if (payload.communityId !== communityId) return { ...empty, qr: 'other_community' };
@@ -192,15 +243,22 @@ export class LookupController {
       `${INSIDE_COLUMNS} where m.authorization_id = $1 and ${isOpenStay('m')} order by m.occurred_at`,
       [row.id],
     );
+    const blocks = await tx.query(
+      `select ${GUARD_BLOCK_COLUMNS} from block_list_entries b
+        where ${blockIsActive('b')}
+          and ((b.document_number is not null and b.document_number = $1) or (b.plate is not null and b.plate = $2))`,
+      [row.guestDocument, row.plate],
+    );
     return {
       ...empty,
       qr: 'ok',
+      blocks: blocks.rows,
       inside: inside.rows,
       authorizations: [toGuardView(row, stateOf(row, await communityRules(tx, communityId)))],
     };
   }
 
-  /** Ficha del lote para el guardia: a quién llamar y quién puede autorizar una visita. */
+  /** Ficha de la UF para el guardia: a quién llamar y quién puede autorizar una visita. */
   @Get('lots/:lotId')
   async lot(
     @CurrentUser() user: AuthUser,

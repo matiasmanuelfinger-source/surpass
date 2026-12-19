@@ -8,6 +8,7 @@ import { parseBody } from '../common/http';
 import { Database } from '../db/database';
 import { requireLot, requireOpenShift } from '../guard/guard-data';
 import { parsePhoto } from '../guard/photo';
+import { refuseIfBlocked } from '../guard/block-list';
 import { activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from '../guard/visit-data';
 import {
   APPROVAL_VALID_MINUTES,
@@ -42,7 +43,7 @@ const requestSchema = z
   });
 
 /**
- * Consulta al lote por el portal, del lado de la guardia: enviar el pedido, mirar si ya
+ * Consulta a la UF por el portal, del lado de la guardia: enviar el pedido, mirar si ya
  * respondieron y retirarlo. La respuesta la da un residente en `PortalConsultationsController`.
  */
 @Controller('communities/:communityId/consultation-requests')
@@ -67,11 +68,12 @@ export class ConsultationRequestsController {
       const lot = await requireLot(tx, input.lotId);
       const who = await identify(tx, input);
       await lock(tx, identityKey(communityId, who));
+      await refuseIfBlocked(this.db, tx, { communityId, userId: user.id, lotId: lot.id, who, plate: input.plate });
 
       if (await activeRejection(tx, lot.id, who)) {
         throw new ConflictException({
           code: 'rejected',
-          message: 'El lote rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
+          message: 'La UF rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
         });
       }
       const waiting = await waitingRequest(tx, lot.id, who);
@@ -86,7 +88,7 @@ export class ConsultationRequestsController {
       if (recipients.length === 0) {
         throw new ConflictException({
           code: 'no_portal',
-          message: 'Ningún residente de ese lote usa el portal. Llamá por teléfono.',
+          message: 'Ningún residente de esa UF usa el portal. Llamá por teléfono.',
         });
       }
 

@@ -180,10 +180,10 @@ describe('reporte de movimientos', () => {
   });
 
   describe('filtros', () => {
-    test('por lote, sin importar mayúsculas', async () => {
+    test('por UF, sin importar mayúsculas', async () => {
       expect(names(await report('adminA', { ...MARCH, lot: '7b' }))).toEqual(['Ana Gómez']);
       expect(names(await report('adminA', { ...MARCH, lot: '15' }))).toEqual(['Nico Nocturno', 'Darío Delivery']);
-      // El lote 1 no existe: no trae los del 12 ni los del 15.
+      // La UF 1 no existe: no trae los del 12 ni los del 15.
       expect(names(await report('adminA', { ...MARCH, lot: '1' }))).toEqual([]);
     });
 
@@ -314,7 +314,7 @@ describe('reporte de movimientos', () => {
     test('trae una fila por movimiento con los mismos filtros que la pantalla, en hora de Argentina', async () => {
       const lines = linesOf(await exported('adminA', { ...MARCH, lot: '15' }));
       expect(lines).toEqual([
-        'Fecha;Hora;Sentido;Tipo;Nombre;Documento;Lote;Patente;Acompañantes;Motivo del ingreso;Guardia;Puesto;Acceso;Estado;Observaciones',
+        'Fecha;Hora;Sentido;Tipo;Nombre;Documento;UF;Patente;Acompañantes;Motivo del ingreso;Guardia;Puesto;Acceso;Estado;Observaciones',
         '05/03/2021;23:30;Ingreso;Visita;Nico Nocturno;;15;;0;Figura en el padrón;Gabi Guardia;Puesto 1;Acceso principal;Vigente;',
         '03/03/2021;09:00;Ingreso;Delivery;Darío Delivery;;15;;0;Figura en el padrón;Hugo Guardia;Puesto 1;Acceso principal;Vigente;',
       ]);

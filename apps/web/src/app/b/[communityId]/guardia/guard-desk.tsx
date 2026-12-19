@@ -6,17 +6,27 @@ import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { ApiError, api, panel, useSubmit } from '@/lib/client';
 import {
+  EVENT_GUEST_STATE_LABEL,
+  WORKER_STATE_LABEL,
+  weekdaysText,
   AUTHORIZATION_CATEGORY_LABEL,
   AUTHORIZATION_STATE_LABEL,
   CATEGORY_LABEL,
   KIND_LABEL,
   describeValidity,
+  formatDate,
   formatDocument,
   formatMinutes,
   formatTime,
 } from '@/lib/labels';
 import { useLive } from '@/lib/live';
+import { SyncReport, forgetOfflineData, useOfflinePost } from '@/lib/offline-client';
 import type {
+  CommunityEvent,
+  Device,
+  LookupEventGuest,
+  LookupWorker,
+  Emergency,
   ConsultationRequest,
   Handover,
   InsideEntry,
@@ -29,7 +39,10 @@ import type {
   ShiftSummary,
 } from '@/lib/types';
 import { LogbookItem } from '../novedades/logbook-view';
+import { EmergencyAlerts } from './emergency-alerts';
 import { EntryDraft, EntryForm } from './entry-form';
+import { DevicePanel } from './device-panel';
+import { OfflineDesk } from './offline-desk';
 import { LATEST_SHOWN } from './settings';
 
 const blankDraft = (over: Partial<EntryDraft> = {}): EntryDraft => ({
@@ -43,7 +56,7 @@ const blankDraft = (over: Partial<EntryDraft> = {}): EntryDraft => ({
   ...over,
 });
 
-/** Ficha de quien entra con una invitación: sus datos salen de lo que cargó el lote o el invitado. */
+/** Ficha de quien entra con una invitación: sus datos salen de lo que cargó la UF o el invitado. */
 const authorizationDraft = (authorization: LookupAuthorization, over: Partial<EntryDraft> = {}): EntryDraft =>
   blankDraft({
     fullName: authorization.guestName,
@@ -81,7 +94,11 @@ export function GuardDesk({
   initialList,
   initialConsultations,
   initialHandover,
+  initialEmergencies,
+  initialEvents,
+  devices,
   canOverride,
+  communityName,
 }: {
   communityId: string;
   shift: Shift;
@@ -89,7 +106,11 @@ export function GuardDesk({
   initialList: MovementList;
   initialConsultations: ConsultationRequest[];
   initialHandover: Handover;
+  initialEmergencies: Emergency[];
+  initialEvents: CommunityEvent[];
+  devices: Device[];
   canOverride: boolean;
+  communityName: string;
 }) {
   const router = useRouter();
   const base = `/communities/${communityId}`;
@@ -111,6 +132,20 @@ export function GuardDesk({
   const inside = useLive<InsideEntry[]>(closed ? null : `${base}/movements/inside`, initialInside);
   const list = useLive<MovementList>(closed ? null : `${base}/movements?limit=${LATEST_SHOWN}`, initialList);
   const consultations = useLive<ConsultationRequest[]>(closed ? null : `${base}/consultation-requests`, initialConsultations);
+  // Los eventos cambian poco: alcanza con mirar cada medio minuto quién va llegando.
+  const events = useLive<CommunityEvent[]>(closed ? null : `${base}/guard/events`, initialEvents, 30_000);
+  // Sin conexión con el servidor el puesto sigue con los datos bajados y anota lo que registra.
+  const offline = useOfflinePost(communityId, !closed && inside.stale);
+  const workingOffline = !closed && !offline.connected && offline.pkg !== null;
+  const recordedOffline = offline.report?.recorded ?? 0;
+
+  // Lo que se subió al volver la conexión aparece enseguida en las listas.
+  useEffect(() => {
+    if (recordedOffline === 0) return;
+    void inside.refresh();
+    void list.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recordedOffline]);
 
   // Al volver a la búsqueda el cursor queda en el campo, listo para el próximo.
   useEffect(() => {
@@ -140,15 +175,15 @@ export function GuardDesk({
     void consultations.refresh();
   };
 
-  function lookup() {
-    const text = query.trim();
+  function lookup(typed = query) {
+    const text = typed.trim();
     if (text === '') return;
     setNotice(null);
     void search.run(() =>
       guard(async () => {
         const found = await api<LookupResult>('POST', `${base}/guard/lookup`, { query: text });
         setSearched(text);
-        // Un QR vigente va directo a la ficha: la invitación ya dice quién es y a qué lote va.
+        // Un QR vigente va directo a la ficha: la invitación ya dice quién es y a qué UF va.
         if (found.qr === 'ok' && found.inside.length === 0 && found.authorizations[0]?.state === 'valid') {
           setDraft(authorizationDraft(found.authorizations[0], { method: 'qr' }));
           setResult(null);
@@ -174,6 +209,40 @@ export function GuardDesk({
     );
   }
 
+  /** Un obrero con su obra en regla entra en un toque: la obra ya dice a qué UF va y en qué horario. */
+  const registerWorker = (worker: LookupWorker) =>
+    action.run(() =>
+      guard(async () => {
+        await api<Movement>('POST', `${base}/movements/entries`, {
+          visitor: { fullName: worker.fullName, documentNumber: worker.documentNumber },
+          lotId: worker.lotId,
+          workerId: worker.workerId,
+          plate: plateFromSearch,
+          method: result?.scan ? 'dni_scan' : 'manual',
+        });
+        backToSearch(`Ingreso registrado: ${worker.fullName}, obra de la UF ${worker.lotCode}.`);
+      }),
+    );
+
+  /**
+   * Un invitado de un evento del día entra en un toque: el evento ya dice a qué UF va. Si en la
+   * lista no tiene documento, se anota el que muestra en la puerta.
+   */
+  const registerEventGuest = (guest: LookupEventGuest, shownDocument: string | null) =>
+    action.run(() =>
+      guard(async () => {
+        await api<Movement>('POST', `${base}/movements/entries`, {
+          visitor: { fullName: guest.fullName, documentNumber: guest.documentNumber ?? shownDocument },
+          lotId: guest.lotId,
+          eventGuestId: guest.guestId,
+          plate: plateFromSearch,
+          method: result?.scan ? 'dni_scan' : 'manual',
+        });
+        backToSearch(`Ingreso registrado: ${guest.fullName}, invitado a ${guest.title} en la UF ${guest.lotCode}.`);
+        void events.refresh();
+      }),
+    );
+
   const registerExit = (body: Record<string, unknown>, who: string) =>
     action.run(() =>
       guard(async () => {
@@ -197,6 +266,7 @@ export function GuardDesk({
     );
 
   async function logout() {
+    forgetOfflineData();
     await panel('DELETE', '/api/session').catch(() => undefined);
     window.location.assign('/ingresar');
   }
@@ -260,6 +330,27 @@ export function GuardDesk({
     return /\d/.test(searched) ? {} : { fullName: searched };
   };
 
+  if (workingOffline && offline.pkg) {
+    return (
+      <div className="puesto">
+        <header className="puesto-barra">
+          <div>
+            <h1>{shift.guardPostName}</h1>
+            <span>
+              {shift.gateName} · turno desde las {formatTime(shift.startedAt)}
+            </span>
+          </div>
+        </header>
+        <p className="aviso sin-conexion" role="status">
+          <strong>Sin conexión con el servidor.</strong> Trabajás con los datos bajados a las{' '}
+          {formatTime(offline.pkg.generatedAt)}. Lo que registres queda anotado en esta computadora y se sube solo cuando
+          vuelva la conexión. No cierres el navegador ni salgas del sistema.
+        </p>
+        <OfflineDesk pkg={offline.pkg} queue={offline.queue} onRecord={offline.record} />
+      </div>
+    );
+  }
+
   return (
     <div className="puesto">
       <header className="puesto-barra">
@@ -274,12 +365,20 @@ export function GuardDesk({
             Libro de novedades
           </Link>
           {!closing && (
-            <button type="button" className="boton chico secundario" onClick={() => setClosing(true)} disabled={action.pending}>
+            <button
+              type="button"
+              className="boton chico secundario"
+              onClick={() => setClosing(true)}
+              disabled={action.pending || offline.queue.length > 0}
+              title={offline.queue.length > 0 ? 'Esperá a que se suba lo anotado sin conexión.' : undefined}
+            >
               Cerrar turno
             </button>
           )}
         </div>
       </header>
+
+      <EmergencyAlerts communityId={communityId} initial={initialEmergencies} />
 
       {closing && (
         <section className="cierre" aria-labelledby="cierre-titulo">
@@ -315,6 +414,18 @@ export function GuardDesk({
             </p>
           )}
           <ErrorNote message={action.error} />
+          {!closed && !offline.connected && offline.pkg === null && (
+            <p className="aviso error" role="alert">
+              Sin conexión con el servidor, y esta computadora todavía no bajó los datos para trabajar sin conexión.
+              Registrá a mano en papel hasta que vuelva.
+            </p>
+          )}
+          {offline.queue.length > 0 && offline.connected && (
+            <p className="aviso nota" role="status">
+              Subiendo lo anotado sin conexión: {offline.queue.length === 1 ? 'queda 1 registro' : `quedan ${offline.queue.length} registros`}.
+            </p>
+          )}
+          {offline.report && <SyncNotice report={offline.report} onClose={offline.dismissReport} />}
 
           {handover.from && !handover.readAt && (
             <section className="traspaso" aria-labelledby="traspaso-titulo">
@@ -344,6 +455,7 @@ export function GuardDesk({
             <EntryForm
               key={`${draft.consultation?.id ?? draft.authorization?.authorizationId ?? draft.person?.personId ?? draft.documentNumber}-${draft.lot?.lotId ?? ''}`}
               communityId={communityId}
+              communityName={communityName}
               draft={draft}
               canOverride={canOverride}
               onDone={backToSearch}
@@ -369,7 +481,7 @@ export function GuardDesk({
                     ref={input}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Nombre, DNI, patente, lote o código QR"
+                    placeholder="Nombre, DNI, patente, UF o código QR"
                     autoComplete="off"
                     spellCheck={false}
                     maxLength={500}
@@ -389,6 +501,8 @@ export function GuardDesk({
                   pending={action.pending}
                   onEntry={(person, lot) => setDraft(blankDraft({ person, lot, plate: plateFromSearch }))}
                   onAuthorizedEntry={(authorization) => setDraft(fromAuthorization(authorization))}
+                  onWorkerEntry={(worker) => void registerWorker(worker)}
+                  onEventGuestEntry={(guest, document) => void registerEventGuest(guest, document)}
                   onExitEntry={(entryId, who) => registerExit({ entryId }, who)}
                   onResidentExit={(person, lotId) =>
                     registerExit({ personId: person.personId, lotId, plate: plateFromSearch }, person.fullName)
@@ -409,7 +523,7 @@ export function GuardDesk({
           {consultations.data.length > 0 && (
             <section aria-labelledby="consultas-titulo">
               <h2 id="consultas-titulo">
-                Consultas al lote <span className="cuenta">{consultations.data.length}</span>
+                Consultas a la UF <span className="cuenta">{consultations.data.length}</span>
               </h2>
               <ul className="adentro">
                 {consultations.data.map((request) => (
@@ -417,7 +531,7 @@ export function GuardDesk({
                     <div>
                       <strong>{request.fullName}</strong>
                       <span className="apagado">
-                        {CATEGORY_LABEL[request.category]} · Lote {request.lotCode} · desde las {formatTime(request.createdAt)}
+                        {CATEGORY_LABEL[request.category]} · UF {request.lotCode} · desde las {formatTime(request.createdAt)}
                       </span>
                       <span
                         className={`etiqueta ${request.state === 'approved' ? 'verde' : request.state === 'rejected' ? 'roja' : 'dorada'}`}
@@ -442,6 +556,17 @@ export function GuardDesk({
               </ul>
             </section>
           )}
+          {devices.length > 0 && (
+            <DevicePanel
+              communityId={communityId}
+              devices={devices}
+              onSearch={(value) => {
+                setDraft(null);
+                setQuery(value);
+                lookup(value);
+              }}
+            />
+          )}
           <section aria-labelledby="adentro-titulo">
             <h2 id="adentro-titulo">
               Adentro ahora <span className="cuenta">{inside.data.length}</span>
@@ -455,7 +580,7 @@ export function GuardDesk({
                     <div>
                       <strong>{entry.fullName}</strong>
                       <span className="apagado">
-                        {CATEGORY_LABEL[entry.category]} · Lote {entry.lotCode} · desde las {formatTime(entry.since)}
+                        {CATEGORY_LABEL[entry.category]} · UF {entry.lotCode} · desde las {formatTime(entry.since)}
                       </span>
                       {entry.overdue && entry.maxStayMinutes !== null && (
                         <span className="etiqueta roja">
@@ -479,6 +604,8 @@ export function GuardDesk({
             )}
           </section>
 
+          {events.data.length > 0 && <TodayEvents events={events.data} />}
+
           <section aria-labelledby="ultimos-titulo">
             <h2 id="ultimos-titulo">Últimos movimientos</h2>
             {list.data.movements.length === 0 ? (
@@ -495,7 +622,7 @@ export function GuardDesk({
                       {movement.fullName}
                       <span className="apagado">
                         {' '}
-                        · Lote {movement.lotCode} · {movement.guardPostName}
+                        · UF {movement.lotCode} · {movement.guardPostName}
                       </span>
                     </span>
                   </li>
@@ -518,6 +645,8 @@ function Results({
   pending,
   onEntry,
   onAuthorizedEntry,
+  onWorkerEntry,
+  onEventGuestEntry,
   onExitEntry,
   onResidentExit,
   onVisit,
@@ -527,12 +656,17 @@ function Results({
   pending: boolean;
   onEntry: (person: LookupPerson, lot: { lotId: string; code: string } | null) => void;
   onAuthorizedEntry: (authorization: LookupAuthorization) => void;
+  onWorkerEntry: (worker: LookupWorker) => void;
+  onEventGuestEntry: (guest: LookupEventGuest, shownDocument: string | null) => void;
   onExitEntry: (entryId: string, who: string) => void;
   onResidentExit: (person: LookupPerson, lotId: string) => void;
   onVisit: (lot: { lotId: string; code: string } | null) => void;
 }) {
   const nothing =
     result.qr === null &&
+    result.blocks.length === 0 &&
+    result.workers.length === 0 &&
+    result.eventGuests.length === 0 &&
     result.inside.length === 0 &&
     result.persons.length === 0 &&
     result.lots.length === 0 &&
@@ -550,6 +684,28 @@ function Results({
           Ese código es de una invitación para otro barrio. Acá no sirve.
         </p>
       )}
+      {result.blocks.map((block) => (
+        <article key={block.id} className="resultado bloqueado" aria-label={`${block.fullName} tiene prohibido el ingreso`}>
+          <div>
+            <p className="etiqueta roja">No puede entrar</p>
+            <h3>{block.fullName}</h3>
+            <p>
+              {[
+                block.documentNumber && `DNI ${formatDocument(block.documentNumber)}`,
+                block.plate && `patente ${block.plate}`,
+                block.validUntil ? `bloqueado hasta el ${formatDate(block.validUntil)}` : 'bloqueado sin fecha de fin',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+            <p>
+              <strong>Motivo:</strong> {block.reason}
+            </p>
+            <p className="apagado">No registres el ingreso. Si insiste, avisale al jefe de seguridad.</p>
+          </div>
+        </article>
+      ))}
+
       {nothing && (
         <p className="apagado">
           No hay nadie en el padrón ni adentro que coincida con <strong>{searched.slice(0, 40)}</strong>.
@@ -562,7 +718,7 @@ function Results({
             <h3>{entry.fullName}</h3>
             <p>
               {entry.documentNumber && <>DNI {formatDocument(entry.documentNumber)} · </>}
-              {CATEGORY_LABEL[entry.category]} · adentro desde las {formatTime(entry.since)} · Lote {entry.lotCode}
+              {CATEGORY_LABEL[entry.category]} · adentro desde las {formatTime(entry.since)} · UF {entry.lotCode}
             </p>
             {entry.plate && <span className="patente">{entry.plate}</span>}
           </div>
@@ -586,7 +742,7 @@ function Results({
               <h3>{authorization.guestName}</h3>
               <p>
                 {authorization.guestDocument && <>DNI {formatDocument(authorization.guestDocument)} · </>}
-                {AUTHORIZATION_CATEGORY_LABEL[authorization.category]} con invitación de {authorization.invitedBy} · Lote{' '}
+                {AUTHORIZATION_CATEGORY_LABEL[authorization.category]} con invitación de {authorization.invitedBy} · UF{' '}
                 {authorization.lotCode}
               </p>
               <p>{describeValidity(authorization)}</p>
@@ -610,6 +766,47 @@ function Results({
         );
       })}
 
+      {result.workers.map((worker) => {
+        const valid = worker.state === 'valid';
+        return (
+          <article key={worker.workerId} className={`resultado ${valid ? 'autorizado' : 'a-consultar'}`}>
+            <div>
+              <h3>{worker.fullName}</h3>
+              <p>
+                DNI {formatDocument(worker.documentNumber)} · obra de la UF {worker.lotCode}: {worker.description} (
+                {worker.contractor})
+              </p>
+              <p>
+                {weekdaysText(worker.weekdays)}, de {worker.timeFrom} a {worker.timeUntil} · seguro hasta el{' '}
+                {formatDate(worker.insuranceUntil)}
+              </p>
+              {!valid && <p className="etiqueta roja">{WORKER_STATE_LABEL[worker.state]}: hoy no puede entrar</p>}
+            </div>
+            {valid && (
+              <button
+                type="button"
+                className="boton dorado"
+                disabled={pending}
+                aria-label={`Registrar ingreso de ${worker.fullName} a la obra`}
+                onClick={() => onWorkerEntry(worker)}
+              >
+                Registrar ingreso
+              </button>
+            )}
+          </article>
+        );
+      })}
+
+      {result.eventGuests.map((guest) => (
+        <EventGuestCard
+          key={guest.guestId}
+          guest={guest}
+          scannedDocument={result.scan?.documentNumber ?? null}
+          pending={pending}
+          onEntry={onEventGuestEntry}
+        />
+      ))}
+
       {result.persons.map((person) => {
         const current = person.links.filter((l) => l.current);
         const residentLink = person.links.find((l) => l.resident);
@@ -620,14 +817,14 @@ function Results({
               <p>
                 {person.documentNumber && <>DNI {formatDocument(person.documentNumber)} · </>}
                 {person.links.length === 0
-                  ? 'Sin lote asociado'
+                  ? 'Sin UF asociada'
                   : person.links
-                      .map((l) => `${KIND_LABEL[l.kind]} del lote ${l.lotCode}${l.current ? '' : ' (vencido)'}`)
+                      .map((l) => `${KIND_LABEL[l.kind]} de la UF ${l.lotCode}${l.current ? '' : ' (vencido)'}`)
                       .join(' · ')}
               </p>
               {person.inside && (
                 <p className="etiqueta dorada">
-                  Figura adentro desde las {formatTime(person.inside.since)}, lote {person.inside.lotCode}
+                  Figura adentro desde las {formatTime(person.inside.since)}, UF {person.inside.lotCode}
                 </p>
               )}
             </div>
@@ -659,11 +856,11 @@ function Results({
       {result.lots.map((lot) => (
         <article key={lot.lotId} className="resultado a-consultar">
           <div>
-            <h3>Lote {lot.code}</h3>
+            <h3>UF {lot.code}</h3>
             {lot.block && <p>{lot.block}</p>}
           </div>
           <button type="button" className="boton secundario" onClick={() => onVisit({ lotId: lot.lotId, code: lot.code })}>
-            Cargar visita para el lote {lot.code}
+            Cargar visita para la UF {lot.code}
           </button>
         </article>
       ))}
@@ -675,5 +872,156 @@ function Results({
         </button>
       </div>
     </div>
+  );
+}
+
+/** Invitado de un evento del día: verde si puede entrar; si no, el motivo. */
+function EventGuestCard({
+  guest,
+  scannedDocument,
+  pending,
+  onEntry,
+}: {
+  guest: LookupEventGuest;
+  scannedDocument: string | null;
+  pending: boolean;
+  onEntry: (guest: LookupEventGuest, shownDocument: string | null) => void;
+}) {
+  const [shown, setShown] = useState(scannedDocument ?? '');
+  const valid = guest.state === 'valid';
+  return (
+    <article
+      className={`resultado ${valid ? 'autorizado' : 'a-consultar'}`}
+      aria-label={`${guest.fullName}, invitado a ${guest.title}`}
+    >
+      <div>
+        <h3>{guest.fullName}</h3>
+        <p>
+          {guest.documentNumber ? <>DNI {formatDocument(guest.documentNumber)} · </> : null}
+          en la lista de {guest.title} · UF {guest.lotCode} · de {guest.timeFrom} a {guest.timeUntil}, armado por{' '}
+          {guest.createdByName}
+        </p>
+        {guest.notes && (
+          <p>
+            <strong>Indicaciones:</strong> {guest.notes}
+          </p>
+        )}
+        {!valid && <p className="etiqueta roja">{EVENT_GUEST_STATE_LABEL[guest.state]}: ahora no puede entrar</p>}
+        {valid && !guest.documentNumber && (
+          <label className="campo angosto">
+            DNI que muestra (opcional)
+            <input
+              value={shown}
+              onChange={(e) => setShown(e.target.value)}
+              inputMode="numeric"
+              maxLength={20}
+              aria-label={`DNI que muestra ${guest.fullName}`}
+            />
+          </label>
+        )}
+      </div>
+      {valid && (
+        <button
+          type="button"
+          className="boton dorado"
+          disabled={pending}
+          aria-label={`Registrar ingreso de ${guest.fullName} al evento`}
+          onClick={() => onEntry(guest, shown.trim() || null)}
+        >
+          Registrar ingreso
+        </button>
+      )}
+    </article>
+  );
+}
+
+/** Los eventos del día con su lista, para saber a quién se espera y quién ya llegó. */
+function TodayEvents({ events }: { events: CommunityEvent[] }) {
+  return (
+    <section aria-labelledby="eventos-titulo">
+      <h2 id="eventos-titulo">
+        Eventos de hoy <span className="cuenta">{events.length}</span>
+      </h2>
+      <ul className="eventos-hoy">
+        {events.map((event) => {
+          const arrived = event.guests.filter((g) => g.arrivedAt !== null).length;
+          return (
+            <li key={event.id}>
+              <details>
+                <summary>
+                  <strong>{event.title}</strong>
+                  <span className="apagado">
+                    UF {event.lotCode} · de {event.timeFrom} a {event.timeUntil} · llegaron {arrived} de{' '}
+                    {event.guests.length}
+                  </span>
+                  {event.state === 'upcoming' && <span className="etiqueta dorada">Todavía no se entra</span>}
+                  {!event.hostCurrent && <span className="etiqueta roja">Quien lo armó ya no es residente</span>}
+                </summary>
+                {event.notes && <p className="apagado">{event.notes}</p>}
+                <ul aria-label={`Lista de ${event.title}`}>
+                  {event.guests.map((guest) => (
+                    <li key={guest.id} className={guest.arrivedAt ? 'llego' : undefined}>
+                      {guest.fullName}
+                      {guest.documentNumber && (
+                        <span className="apagado"> · {formatDocument(guest.documentNumber)}</span>
+                      )}
+                      <span className="apagado">
+                        {' '}
+                        · {guest.arrivedAt ? `llegó a las ${formatTime(guest.arrivedAt)}` : 'no llegó'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Lo que pasó al subir lo anotado sin conexión: lo marcado para revisar y lo que no se pudo subir. */
+function SyncNotice({ report, onClose }: { report: SyncReport; onClose: () => void }) {
+  return (
+    <section className={`aviso con-cierre ${report.rejected.length > 0 || report.error ? 'error' : 'exito'}`} role="status">
+      <div>
+        {report.recorded > 0 && (
+          <p>
+            {report.recorded === 1
+              ? 'Se subió 1 registro anotado sin conexión.'
+              : `Se subieron ${report.recorded} registros anotados sin conexión.`}
+          </p>
+        )}
+        {report.flagged.length > 0 && (
+          <>
+            <p>Quedaron marcados para que los revise el supervisor:</p>
+            <ul>
+              {report.flagged.map((note, i) => (
+                <li key={i}>
+                  <strong>{note.fullName}</strong>: {note.message}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {report.rejected.length > 0 && (
+          <>
+            <p>No se pudieron subir (registralos a mano con el supervisor):</p>
+            <ul>
+              {report.rejected.map((note, i) => (
+                <li key={i}>
+                  <strong>{note.fullName}</strong>: {note.message}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {report.error && <p>No se pudo subir lo anotado sin conexión: {report.error}</p>}
+      </div>
+      <button type="button" className="enlace-boton" onClick={onClose}>
+        Entendido
+      </button>
+    </section>
   );
 }

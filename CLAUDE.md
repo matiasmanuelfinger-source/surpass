@@ -65,7 +65,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   para responder, 30 min para usar una aprobación. El portal y el puesto se enteran preguntando
   cada 2 o 3 segundos (`useLive`), sin conexiones abiertas.
 - La página del invitado (`/i/<token>`) y `public/invitations` son las únicas rutas sin sesión
-  además del ingreso y la activación. Devuelven lo mínimo y nunca el documento completo.
+  además del ingreso, la activación y `device-agent/*` (que pide la clave de un equipo). Devuelven lo mínimo y nunca el documento completo.
 - El archivo `apps/web/e2e/panel.e2e.ts` corre primero (orden alfabético) porque empieza con la
   plataforma vacía. Un recorrido nuevo tiene que llamarse de modo que quede después.
 - SQL escrito a mano con `pg`, sin ORM, para tener control total sobre las políticas por fila.
@@ -109,13 +109,60 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Entorno de pruebas de Matías: una PC propia con Docker (`docker-compose.local.yml`), sin HTTPS
   y solo dentro de su red. La nube queda para cuando el piloto necesite acceso desde afuera.
 
+- En pantallas, mensajes y planillas se dice **UF** (femenino: "la UF", "Ocupada"), nunca "lote".
+  En el código sigue siendo `lot`, y las direcciones (`/padron/lotes/`, `?lote=`) no cambian. La
+  planilla del padrón acepta la columna «lote» o «uf».
+- Grupo familiar de la UF: el titular de hoy (propietario, o inquilino si la UF está alquilada)
+  arma su grupo desde el portal (`household.manage`). Cada miembro apunta al vínculo de su titular
+  (`household_link_id`). Mientras rige un alquiler, el propietario y su grupo no figuran como
+  residentes (decisión de Matías). Si un vínculo rige lo dice solo `lot_link_current` en la base,
+  vía `linkIsCurrent`: no repetir la regla de fechas en otro lado.
+- Lista de bloqueo: la cargan la administración y el jefe de seguridad; frena por documento,
+  patente o persona del padrón, nunca por nombre solo. La API la mira al registrar un ingreso y al
+  pedir la consulta (`refuseIfBlocked` en `src/guard/block-list.ts`), y cada intento frenado se
+  audita aparte, aunque el ingreso se rechace. Un bloqueo no se edita: se levanta con motivo.
+- Emergencias: avisa un residente vigente de la UF (`residentLink`); una UF tiene una sola abierta
+  a la vez y un segundo aviso devuelve esa (se ordenan con `pg_advisory_xact_lock` por UF). Se
+  toma una vez, con turno abierto, y se cierra una vez; el estado sale de
+  `emergency_acknowledgements` y `emergency_closures`. Puesto y portal preguntan cada 3 segundos.
+- Obras y contratistas: la administración (`works.manage`) carga la obra de una UF y su personal
+  con el vencimiento del seguro. Un obrero entra solo si la obra está en curso, es día y hora de
+  trabajo y su seguro rige (`usableWorker` en `src/works/work-data.ts`, que da el motivo si no). Una
+  obra no se borra: se da por terminada con motivo; a un obrero se lo quita (`removed_at`).
+- Eventos: los arma un residente vigente desde el portal, con lista de invitados (DNI opcional);
+  los modifican quien lo armó o el titular. El puesto deja entrar a un invitado sin consulta desde
+  una hora antes hasta el final (`usableEventGuest` en `src/events/event-data.ts`), y el evento
+  vale mientras quien lo armó siga siendo residente. Un evento no se borra: se cancela.
+- WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
+  con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
+  dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
+- Puesto sin internet: con el turno abierto el puesto guarda el paquete del puesto en
+  `localStorage` y, sin conexión, busca y anota ahí (`src/lib/offline.ts`). Al volver sube lo
+  anotado a `movements/offline`; la API verifica cada registro y lo que no puede verificar lo
+  registra igual con `basis = 'offline'` y una revisión, nunca lo pierde. Reintentar no duplica
+  (`offline_client_id`). Las reglas que se comparten con el puesto en línea viven en
+  `src/guard/movement-rules.ts`.
+- Equipos del acceso: la API decide con cada lectura (`processRead` en `src/devices/device-reads.ts`)
+  y la guarda en `device_reads`, de solo agregado. La barrera se abre sola solo con un turno abierto
+  en el puesto del equipo, y el movimiento va a nombre de ese guardia. El facial reconoce por DNI.
+  Un agente del barrio traduce cada marca a `device-agent/*` con la clave del equipo (se ve una vez,
+  la base guarda su huella). Hoy el agente está simulado (`devices/:id/simulate`).
+- Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
+  vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
+  del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.
+- Reservas de espacios comunes: reserva un residente vigente de la UF; que dos reservas vigentes no
+  se pisen lo asegura la base (`amenity_bookings_no_overlap`, extensión `btree_gist`) y la API las
+  ordena con un candado por espacio. Una reserva no se mueve: se cancela (la API solo escribe las
+  columnas de la cancelación). Los horarios son de media hora, en hora de Argentina.
 ## Pendiente conocido de esta base
 
-- Envío de los enlaces de activación y de cambio de contraseña por correo o WhatsApp en lugar de
-  entregarlos a mano, y que la persona pida el suyo sola desde la pantalla de ingreso.
+- Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
+  WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
 - Editar o dar de baja un lote entero, y unir dos personas duplicadas que ya tienen historia.
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
+  Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, y la app de guardia
+  móvil (fase 3) tiene que recibirlas también.
 - Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y
   adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
 - Reportes: hoy hay uno, el de movimientos. Faltan los rechazos, las permanencias excedidas y los
@@ -130,6 +177,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
 - Que el titular habilite a un conviviente a crear autorizaciones permanentes (hoy solo el titular).
+- Grupo familiar: la administración todavía no asigna a un grupo a quien cargó por planilla o desde
+  la ficha (queda sin grupo y no lo afecta el alquiler), y el titular no corrige los datos de su
+  grupo: lo quita y lo vuelve a cargar.
 - Límite de pedidos por minuto en las rutas públicas de la página del invitado.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
   residente comparte el enlace desde su propio WhatsApp.
@@ -138,7 +188,24 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   patente sigue siendo por búsqueda.
 - El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
+- Obras: el propietario todavía no ve ni carga la obra de su UF desde el portal, y no hay aviso
+  al vencer un seguro (hoy se ve en la pantalla Obras y el puesto lo frena).
+- Eventos: la administración todavía no ve los eventos del barrio ni los del salón común (SUM),
+  y la hora de antes en que se deja entrar es fija (una hora), no una regla del barrio.
 - Leer planillas .xlsx directamente (hoy CSV).
 - Política de contenido (CSP) estricta en el panel.
 - Doble factor obligatorio para administradores y super admin.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
+- Puesto sin internet: la página no se vuelve a abrir sin conexión (haría falta un service worker,
+  que pide HTTPS o `localhost`); el QR se reconoce sin verificar la firma; las reglas de horario se
+  miran al subir, y un ingreso en regla puede quedar marcado para revisar.
+- Equipos: falta el agente real del barrio (mini PC) que traduce Hikvision ISAPI, Dahua ITC y
+  ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
+  guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere), y el
+  facial todavía no carga fotos en los terminales.
+- Paquetería: el aviso al vecino es por WhatsApp desde el puesto (sin aviso en el teléfono), no
+  hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
+  retirarlo desde el portal.
+- Reservas: no hay cobro ni seña, ni aprobación previa de la administración, ni lista de espera;
+  el puesto todavía no ve las reservas del día, y no hay aviso al vecino cuando la administración
+  le cancela una (hoy lo ve en el portal).

@@ -31,7 +31,7 @@ describe('importación del padrón desde planilla', () => {
     }[];
   const lotDetail = async (barrio: string, who: string, code: string) => {
     const lot = (await lotsOf(barrio, who)).find((l) => l.code === code);
-    if (!lot) throw new Error(`No se encontró el lote ${code}`);
+    if (!lot) throw new Error(`No se encontró la UF ${code}`);
     return (await api().get(`/communities/${barrio}/lots/${lot.id}`).set(as(who)).expect(200)).body;
   };
 
@@ -53,7 +53,7 @@ describe('importación del padrón desde planilla', () => {
     await db.close();
   });
 
-  test('crea lotes, personas, vínculos y vehículos de una planilla', async () => {
+  test('crea UF, personas, vínculos y vehículos de una planilla', async () => {
     const [lot1, lot2] = [unique('L'), unique('L')];
     const [doc1, doc2, doc3] = [dni(), dni(), dni()];
     const car = plate();
@@ -139,7 +139,7 @@ describe('importación del padrón desde planilla', () => {
     expect(detail.vehicles).toHaveLength(1);
   });
 
-  test('una persona sin documento no se duplica al reimportar su lote', async () => {
+  test('una persona sin documento no se duplica al reimportar su UF', async () => {
     const lot = unique('L');
     const csv = sheet('lote;nombre', `${lot};Hugo Sin Documento`);
     await importInto(barrioA, 'staffA', csv).expect(200);
@@ -148,7 +148,7 @@ describe('importación del padrón desde planilla', () => {
     expect((await lotDetail(barrioA, 'staffA', lot)).residents).toHaveLength(1);
   });
 
-  test('una misma persona puede figurar en dos lotes y se crea una sola vez', async () => {
+  test('una misma persona puede figurar en dos UF y se crea una sola vez', async () => {
     const [lot1, lot2] = [unique('L'), unique('L')];
     const doc = dni();
     const res = await importInto(
@@ -175,14 +175,14 @@ describe('importación del padrón desde planilla', () => {
     expect((await lotDetail(barrioA, 'staffA', lot2)).residents[0].fullName).toBe('Juana Molina');
   });
 
-  test('una patente que ya está en otro lote no se cambia y avisa', async () => {
+  test('una patente que ya está en otra UF no se cambia y avisa', async () => {
     const [lot1, lot2] = [unique('L'), unique('L')];
     const car = plate();
     await importInto(barrioA, 'staffA', sheet('lote;patente', `${lot1};${car}`)).expect(200);
     const res = await importInto(barrioA, 'staffA', sheet('lote;patente', `${lot2};${car}`));
     expect(res.body.vehicles).toEqual({ created: 0, existing: 1 });
     expect(res.body.warnings).toEqual([
-      { row: 2, message: `La patente ${car} ya está registrada en el lote ${lot1}; no se modificó` },
+      { row: 2, message: `La patente ${car} ya está registrada en la UF ${lot1}; no se modificó` },
     ]);
     expect((await lotDetail(barrioA, 'staffA', lot2)).vehicles).toEqual([]);
   });
@@ -235,11 +235,11 @@ describe('importación del padrón desde planilla', () => {
     });
 
     test('sin token responde 401', async () => {
-      const res = await api().post(`/communities/${barrioA}/registry/import`).send({ csv: 'lote\n1' });
+      const res = await api().post(`/communities/${barrioA}/registry/import`).send({ csv: 'UF\n1' });
       expect(res.status).toBe(401);
     });
 
-    test('lo importado en un barrio no aparece en otro, aunque compartan código de lote y documento', async () => {
+    test('lo importado en un barrio no aparece en otro, aunque compartan código de UF y documento', async () => {
       const lot = unique('L');
       const doc = dni();
       const csv = sheet('lote;nombre;documento', `${lot};Mora Gil;${doc}`);

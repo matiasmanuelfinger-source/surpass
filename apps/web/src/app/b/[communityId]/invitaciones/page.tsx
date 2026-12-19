@@ -7,7 +7,7 @@ import { InvitationsView } from './invitations-view';
 
 export const metadata: Metadata = { title: 'Invitaciones' };
 
-/** Portal del propietario: invitar y ver las autorizaciones de su lote. */
+/** Portal del propietario: invitar y ver las autorizaciones de su UF. */
 export default async function InvitationsPage({
   params,
   searchParams,
@@ -27,8 +27,8 @@ export default async function InvitationsPage({
           <h1>Invitaciones</h1>
         </div>
         <div className="vacio">
-          <strong>Tu cuenta no está unida a un lote vigente</strong>
-          Para invitar tenés que figurar como residente de un lote en el padrón. Hablá con la administración del barrio.
+          <strong>Tu cuenta no está unida a una UF vigente</strong>
+          Para invitar tenés que figurar como residente de una UF en el padrón. Hablá con la administración del barrio.
         </div>
       </>
     );

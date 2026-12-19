@@ -25,7 +25,7 @@ const answerSchema = z.object({ outcome: z.enum(['approved', 'rejected']) }).str
 
 /**
  * Consulta de la guardia, del lado del residente: ver quién espera en la entrada y aprobar o
- * rechazar. Responde cualquier residente vigente del lote y vale la primera respuesta.
+ * rechazar. Responde cualquier residente vigente de la UF y vale la primera respuesta.
  */
 @Controller('communities/:communityId/portal/consultation-requests')
 export class PortalConsultationsController {
@@ -64,7 +64,7 @@ export class PortalConsultationsController {
       const row = await lockRequest(tx, requestId);
       if (!row) throw new NotFoundException('La consulta no existe.');
       const link = await residentLink(tx, user.id, row.lotId);
-      if (!link) throw new ForbiddenException('Solo responde un residente vigente de ese lote.');
+      if (!link) throw new ForbiddenException('Solo responde un residente vigente de esa UF.');
       if (row.outcome) throw new ConflictException(`Ya respondió ${row.answeredBy}.`);
       const state = requestState(row);
       if (state === 'cancelled') throw new ConflictException('La guardia retiró esta consulta.');
@@ -91,7 +91,7 @@ export class PortalConsultationsController {
     });
   }
 
-  /** Foto de quien espera, tomada en el puesto. La ve solo un residente del lote consultado. */
+  /** Foto de quien espera, tomada en el puesto. La ve solo un residente de la UF consultada. */
   @Get(':requestId/photo')
   @Header('Cache-Control', 'private, no-store')
   async photo(
@@ -107,7 +107,7 @@ export class PortalConsultationsController {
       );
       if (!rows[0]) throw new NotFoundException('La consulta no existe.');
       if (!(await residentLink(tx, user.id, rows[0].lot_id))) {
-        throw new ForbiddenException('Solo la ve un residente vigente de ese lote.');
+        throw new ForbiddenException('Solo la ve un residente vigente de esa UF.');
       }
       return rows[0].photo;
     });

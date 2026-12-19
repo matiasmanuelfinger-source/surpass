@@ -50,6 +50,11 @@ export interface Resident {
   validFrom: string | null;
   validUntil: string | null;
   email: string | null;
+  phone: string | null;
+  /** Si el vínculo rige hoy: sus fechas, las de su titular y, del lado del propietario, que la UF no esté alquilada. */
+  current: boolean;
+  /** Titular que lo sumó a su grupo familiar desde el portal. */
+  householdOf: string | null;
   /** Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta. */
   portal: { eligible: boolean; state: 'none' | 'pending' | 'active'; userId: string | null };
 }
@@ -159,15 +164,17 @@ export interface Movement {
   plate: string | null;
   companions: number;
   notes: string | null;
-  basis: 'registry' | 'consultation' | 'override' | 'authorization' | null;
+  basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | 'offline' | null;
   approvedBy: string | null;
-  /** Por dónde respondió el lote cuando el ingreso fue con consulta. */
+  /** Por dónde respondió la UF cuando el ingreso fue con consulta. */
   approvalChannel: 'phone' | 'portal' | null;
   authorizationId: string | null;
   /** Residente que creó la invitación o la autorización con la que entró. */
   invitedBy: string | null;
   /** Lo que no coincidió con la invitación y queda para que lo mire el supervisor. */
-  reviewFlags: ('document_mismatch' | 'plate_mismatch')[];
+  reviewFlags: ('document_mismatch' | 'plate_mismatch' | 'offline_unverified' | 'offline_blocked')[];
+  /** Lo registró el puesto sin conexión y lo subió al volver. */
+  recordedOffline: boolean;
   overrideReason: string | null;
   maxStayMinutes: number | null;
   entryId: string | null;
@@ -220,8 +227,141 @@ export interface LookupPerson {
   links: { lotId: string; lotCode: string; kind: LinkKind; current: boolean; resident: boolean }[];
   inside: { entryId: string; since: string; lotCode: string } | null;
 }
+export type EmergencyKind = 'medical' | 'security' | 'fire' | 'other';
+export type EmergencyOutcome = 'attended' | 'false_alarm' | 'cancelled';
+/** Emergencia avisada desde el portal. El estado sale de quién la tomó y de cómo se cerró. */
+export interface Emergency {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  kind: EmergencyKind;
+  note: string | null;
+  raisedByName: string;
+  raisedByPhone: string | null;
+  createdAt: string;
+  state: 'open' | 'attending' | 'closed';
+  attendedByName: string | null;
+  attendedAt: string | null;
+  closedByName: string | null;
+  closedAt: string | null;
+  outcome: EmergencyOutcome | null;
+  closingNotes: string | null;
+  /** Al avisar: la UF ya tenía una abierta y se devolvió esa. */
+  repeated?: boolean;
+}
+
+export type WorkerState = 'valid' | 'upcoming' | 'ended' | 'closed' | 'insurance_expired' | 'out_of_schedule';
+/** Obrero de una obra, como lo ve el puesto al buscarlo. */
+export interface LookupWorker {
+  workerId: string;
+  fullName: string;
+  documentNumber: string;
+  insuranceUntil: string;
+  workId: string;
+  lotId: string;
+  lotCode: string;
+  description: string;
+  contractor: string;
+  weekdays: number[];
+  timeFrom: string;
+  timeUntil: string;
+  validUntil: string;
+  state: WorkerState;
+}
+export type EventState = 'upcoming' | 'open' | 'ended' | 'cancelled';
+export type EventGuestState = 'valid' | 'upcoming' | 'ended' | 'cancelled' | 'host_gone';
+/** Invitado de la lista de un evento, con la hora en que llegó si ya entró. */
+export interface EventGuest {
+  id: string;
+  fullName: string;
+  documentNumber: string | null;
+  arrivedAt: string | null;
+}
+/** Evento de una UF con su lista, como lo ven el residente y el puesto. */
+export interface CommunityEvent {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  title: string;
+  /** Día y horas en hora de Argentina; si `timeUntil` es menor, termina al día siguiente. */
+  date: string;
+  timeFrom: string;
+  timeUntil: string;
+  startsAt: string;
+  endsAt: string;
+  notes: string | null;
+  createdByName: string;
+  cancelledAt: string | null;
+  state: EventState;
+  hostCurrent: boolean;
+  guests: EventGuest[];
+  /** Solo en el portal: si quien mira puede sumar, quitar o cancelar. */
+  canManage?: boolean;
+}
+/** Invitado de un evento del día, como lo ve el puesto al buscarlo. */
+export interface LookupEventGuest {
+  guestId: string;
+  fullName: string;
+  documentNumber: string | null;
+  eventId: string;
+  lotId: string;
+  lotCode: string;
+  title: string;
+  notes: string | null;
+  createdByName: string;
+  date: string;
+  timeFrom: string;
+  timeUntil: string;
+  state: EventGuestState;
+}
+/** Obra de una UF, como la ve la administración. */
+export interface Work {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  description: string;
+  contractor: string;
+  managerName: string | null;
+  managerPhone: string | null;
+  validFrom: string;
+  validUntil: string;
+  weekdays: number[];
+  timeFrom: string;
+  timeUntil: string;
+  createdByName: string;
+  createdAt: string;
+  closedAt: string | null;
+  closeReason: string | null;
+  state: 'upcoming' | 'active' | 'ended' | 'closed';
+  workers: { id: string; fullName: string; documentNumber: string; insuranceUntil: string; state: WorkerState }[];
+}
+
+/** Bloqueo vigente, como lo ve el puesto. */
+export interface GuardBlock {
+  id: string;
+  fullName: string;
+  documentNumber: string | null;
+  plate: string | null;
+  reason: string;
+  validUntil: string | null;
+}
+/** Bloqueo de la lista del barrio, como lo ve quien la administra. */
+export interface Block extends GuardBlock {
+  personId: string | null;
+  createdByName: string;
+  createdAt: string;
+  state: 'active' | 'lifted' | 'expired';
+  liftedByName: string | null;
+  liftReason: string | null;
+  liftedAt: string | null;
+}
 export interface LookupResult {
   scan: { fullName: string; documentNumber: string; birthDate: string | null } | null;
+  /** Bloqueos vigentes que coinciden con lo buscado. */
+  blocks: GuardBlock[];
+  /** Personal de obras que coincide, con lo que dice su obra hoy. */
+  workers: LookupWorker[];
+  eventGuests: LookupEventGuest[];
   persons: LookupPerson[];
   vehicles: {
     plate: string;
@@ -321,6 +461,20 @@ export interface PortalLot {
   block: string | null;
   kind: LinkKind;
   canAuthorizePermanent: boolean;
+  /** Es titular hoy (propietario, o inquilino si la UF está alquilada) y arma su grupo familiar. */
+  canManageHousehold: boolean;
+}
+
+/** Alguien que el titular sumó a su grupo familiar desde el portal. */
+export interface HouseholdMember {
+  linkId: string;
+  personId: string;
+  fullName: string;
+  documentNumber: string | null;
+  phone: string | null;
+  kind: 'cohabitant' | 'employee';
+  addedBy: string;
+  portal: { state: 'none' | 'pending' | 'active'; userId: string | null };
 }
 /** Reglas del barrio con las que el portal arma el formulario de invitación. */
 export interface PortalRules {
@@ -345,16 +499,16 @@ export interface LotMovement {
   plate: string | null;
   companions: number;
   gateName: string;
-  basis: 'registry' | 'consultation' | 'override' | 'authorization' | null;
+  basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | 'offline' | null;
   authorizedBy: string | null;
   approvalChannel: 'phone' | 'portal' | null;
 }
 
-// ---- Consulta al lote por el portal ----
+// ---- Consulta a la UF por el portal ----
 
 export type ConsultationState = 'waiting' | 'approved' | 'rejected' | 'cancelled' | 'expired' | 'used';
 
-/** Consulta al lote como la ve la guardia mientras espera la respuesta. */
+/** Consulta a la UF como la ve la guardia mientras espera la respuesta. */
 export interface ConsultationRequest {
   id: string;
   state: ConsultationState;
@@ -507,4 +661,123 @@ export interface AccessRulesView {
   rules: AccessRules;
   factory: AccessRules;
   limits: Record<AccessRuleKey, { min: number; max: number }>;
+}
+
+// ---- Equipos del acceso ----
+
+export type DeviceBrand = 'zkteco' | 'dahua' | 'hikvision';
+export type DeviceKind = 'plate_camera' | 'face_terminal' | 'tag_reader';
+export type ReadDecision = 'opened' | 'guard' | 'refused' | 'no_shift' | 'repeat';
+
+/** Equipo de un puesto, como lo ve la administración. La clave llega una sola vez, al darla. */
+export interface Device {
+  id: string;
+  name: string;
+  brand: DeviceBrand;
+  kind: DeviceKind;
+  direction: 'entry' | 'exit';
+  guardPostId: string;
+  guardPostName: string;
+  gateName: string;
+  createdAt: string;
+  retiredAt: string | null;
+  lastRead: { value: string; decision: ReadDecision; readAt: string } | null;
+  key?: string;
+}
+
+/** Lo que leyó un equipo y lo que decidió SurPass. */
+export interface DeviceRead {
+  id: string;
+  value: string;
+  decision: ReadDecision;
+  reason: string;
+  fullName: string | null;
+  lotCode: string | null;
+  readAt: string;
+  movementId: string | null;
+  simulated: boolean;
+  deviceId: string;
+  deviceName: string;
+  kind: DeviceKind;
+  direction: 'entry' | 'exit';
+}
+
+export interface ReadResult {
+  readId: string;
+  decision: ReadDecision;
+  reason: string;
+  fullName: string | null;
+  lotCode: string | null;
+  movementId: string | null;
+}
+
+export interface VehicleTag {
+  id: string;
+  tagNumber: string;
+  vehicleId: string;
+  plate: string;
+  fullName: string | null;
+  lotCode: string | null;
+  createdAt: string;
+}
+
+export type ParcelState = 'waiting' | 'picked_up' | 'returned' | 'mistake';
+
+export interface Parcel {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  recipientName: string;
+  carrier: string | null;
+  description: string | null;
+  pieces: number;
+  receivedAt: string;
+  /** Solo para la guardia y la administración. */
+  receivedByName?: string;
+  guardPostName: string;
+  state: ParcelState;
+  handedAt: string | null;
+  pickedUpBy: string | null;
+  handNote: string | null;
+  handedByName?: string | null;
+  /** Residentes de la UF con teléfono, para avisarles. Solo para la guardia y la administración. */
+  contacts?: { fullName: string; phone: string }[];
+}
+
+export interface Amenity {
+  id: string;
+  name: string;
+  description: string | null;
+  opensAt: string;
+  closesAt: string;
+  maxHours: number;
+  advanceDays: number;
+  maxUpcomingPerLot: number;
+  retiredAt: string | null;
+}
+
+export interface Booking {
+  id: string;
+  amenityId: string;
+  amenityName: string;
+  lotId: string;
+  lotCode: string;
+  date: string;
+  from: string;
+  until: string;
+  startsAt: string;
+  endsAt: string;
+  note: string | null;
+  bookedByName: string;
+  createdAt: string;
+  cancelledAt: string | null;
+  cancelledByName: string | null;
+  cancelReason: string | null;
+}
+
+/** Lo ocupado de un día. De lo ajeno, el vecino no sabe de qué UF es. */
+export interface AmenityDay {
+  amenity: Amenity;
+  date: string;
+  bookings: { id: string; from: string; until: string; mine: boolean; lotCode: string | null; bookedByName: string | null }[];
 }

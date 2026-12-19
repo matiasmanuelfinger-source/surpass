@@ -10,9 +10,12 @@ export const RESIDENT_KINDS = ['owner', 'cohabitant', 'tenant'];
 const KIND_ORDER = "array['owner', 'cohabitant', 'tenant', 'employee', 'provider']";
 export const orderByKind = (alias: string) => `array_position(${KIND_ORDER}, ${alias}.kind)`;
 
-/** El vínculo `alias` rige hoy. */
-export const linkIsCurrent = (alias: string) =>
-  `(${alias}.valid_from is null or ${alias}.valid_from <= ${TODAY}) and (${alias}.valid_until is null or ${alias}.valid_until >= ${TODAY})`;
+/**
+ * El vínculo `alias` (una fila de `lot_links`) rige hoy: sus fechas, las del titular de su grupo y,
+ * del lado del propietario, que la UF no esté alquilada. La regla vive en la base
+ * (`lot_link_current`, migración 013) para que toda consulta la aplique igual.
+ */
+export const linkIsCurrent = (alias: string) => `lot_link_current(${alias})`;
 
 /** `alias` es la última versión de su cadena: nadie la corrigió. */
 export const isLatest = (alias: string) =>
@@ -66,7 +69,7 @@ export interface LotRef {
 
 export async function requireLot(tx: Tx, lotId: string): Promise<LotRef> {
   const { rows } = await tx.query<LotRef>('select id, code, block from lots where id = $1', [lotId]);
-  if (!rows[0]) throw new NotFoundException('El lote no existe en este barrio');
+  if (!rows[0]) throw new NotFoundException('La UF no existe en este barrio');
   return rows[0];
 }
 
@@ -78,7 +81,15 @@ export const MOVEMENT_SELECT = `
          m.basis,
          case when m.basis = 'consultation' then q.answered_by_name end as "approvedBy",
          case when m.basis = 'consultation' then q.channel end as "approvalChannel",
-         m.authorization_id as "authorizationId", a.created_by_name as "invitedBy",
+         m.authorization_id as "authorizationId",
+         -- Quien invitó: con una invitación, quien la creó; con un evento, quien lo armó.
+         coalesce(a.created_by_name,
+                  (select ev.created_by_name from event_guests eg join events ev on ev.id = eg.event_id
+                    where eg.id = m.event_guest_id)) as "invitedBy",
+         m.work_worker_id as "workerId",
+         m.event_guest_id as "eventGuestId",
+         exists (select 1 from movements o where o.id = m.origin_id and o.offline_client_id is not null)
+           as "recordedOffline",
          m.review_flags as "reviewFlags",
          m.override_reason as "overrideReason", m.max_stay_minutes as "maxStayMinutes",
          (select e.id from movements e where e.origin_id = m.entry_origin_id and ${isLatest('e')}) as "entryId",

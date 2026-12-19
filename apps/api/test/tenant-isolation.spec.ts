@@ -127,7 +127,7 @@ describe('integridad entre barrios', () => {
     await expect(attempt).rejects.toThrow(/foreign key/);
   });
 
-  test('un vínculo no puede unir un lote de un barrio con una persona de otro', async () => {
+  test('un vínculo no puede unir una UF de un barrio con una persona de otro', async () => {
     const lotOfA = await insertIn(barrioA, 'insert into lots (community_id, code) values ($1, $2) returning id', [
       barrioA,
       '101',
@@ -145,7 +145,7 @@ describe('integridad entre barrios', () => {
     await expect(attempt).rejects.toThrow(/foreign key/);
   });
 
-  test('un vehículo no puede asociarse a un lote de otro barrio', async () => {
+  test('un vehículo no puede asociarse a una UF de otro barrio', async () => {
     const lotOfB = await insertIn(barrioB, 'insert into lots (community_id, code) values ($1, $2) returning id', [
       barrioB,
       '202',
@@ -176,6 +176,23 @@ describe('integridad entre barrios', () => {
     'announcements',
     'announcement_reads',
     'announcement_withdrawals',
+    'block_list_entries',
+    'block_list_lifts',
+    'emergencies',
+    'emergency_acknowledgements',
+    'emergency_closures',
+    'works',
+    'work_workers',
+    'events',
+    'event_guests',
+    'devices',
+    'device_reads',
+    'device_commands',
+    'vehicle_tags',
+    'parcels',
+    'parcel_handoffs',
+    'amenities',
+    'amenity_bookings',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {
@@ -266,7 +283,7 @@ describe('puesto de guardia: integridad y registros que no se tocan', () => {
     const residentId = await insertIn(
       barrioA,
       'insert into persons (community_id, full_name) values ($1, $2) returning id',
-      [barrioA, 'Titular del Lote'],
+      [barrioA, 'Titular de la UF'],
     );
     const movementId = await insertIn(barrioA, MOVEMENT_SQL, [
       barrioA,
@@ -279,7 +296,7 @@ describe('puesto de guardia: integridad y registros que no se tocan', () => {
       barrioA,
       `insert into consultations (community_id, lot_id, visitor_name, outcome, answered_by_person_id, answered_by_name,
                                   shift_id, guard_user_id)
-       values ($1, $2, 'Visita Rechazada', 'rejected', $3, 'Titular del Lote', $4, $5) returning id`,
+       values ($1, $2, 'Visita Rechazada', 'rejected', $3, 'Titular de la UF', $4, $5) returning id`,
       [barrioA, seedA.lotId, residentId, seedA.shiftId, guardId],
     );
     await db.withCommunity(barrioA, (tx) =>
@@ -315,7 +332,7 @@ describe('puesto de guardia: integridad y registros que no se tocan', () => {
     await expect(attempt).rejects.toThrow(/duplicate key/);
   });
 
-  test('un movimiento no puede apuntar a un lote ni a un turno de otro barrio', async () => {
+  test('un movimiento no puede apuntar a una UF ni a un turno de otro barrio', async () => {
     await expect(insertIn(barrioA, MOVEMENT_SQL, [barrioA, a.shiftId, a.postId, guardId, b.lotId])).rejects.toThrow(
       /foreign key/,
     );

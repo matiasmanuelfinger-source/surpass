@@ -24,7 +24,7 @@ describe('invitaciones y autorizaciones: integridad en la base', () => {
       max_uses: 1,
       created_by_user_id: userId,
       created_by_person_id: personId,
-      created_by_name: 'Titular del Lote',
+      created_by_name: 'Titular de la UF',
       ...extra,
     };
     const columns = Object.keys(row);
@@ -43,7 +43,7 @@ describe('invitaciones y autorizaciones: integridad en la base', () => {
     const personId = await insertIn(
       communityId,
       'insert into persons (community_id, full_name) values ($1, $2) returning id',
-      [communityId, 'Titular del Lote'],
+      [communityId, 'Titular de la UF'],
     );
     return { lotId, personId, authorizationId: await authorize(communityId, lotId, personId) };
   };
@@ -73,7 +73,7 @@ describe('invitaciones y autorizaciones: integridad en la base', () => {
     await db.close();
   });
 
-  test('una autorización no puede ser para un lote de otro barrio ni a nombre de una persona de otro barrio', async () => {
+  test('una autorización no puede ser para una UF de otro barrio ni a nombre de una persona de otro barrio', async () => {
     await expect(authorize(barrioA, b.lotId, a.personId)).rejects.toThrow(/foreign key/);
     await expect(authorize(barrioA, a.lotId, b.personId)).rejects.toThrow(/foreign key/);
   });

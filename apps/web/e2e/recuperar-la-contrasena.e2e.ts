@@ -6,7 +6,7 @@ import { E2E_API_URL } from '../playwright.config';
  * Recorrido de la recuperación de contraseña: un guardia la olvida y se queda frenado por los
  * intentos fallidos; la administración le genera un enlace desde Usuarios; con el enlace elige una
  * nueva, la sesión que tenía abierta en otra computadora se cierra, y vuelve a ingresar. Lo mismo
- * para una propietaria, desde la ficha de su lote.
+ * para una propietaria, desde la ficha de su UF.
  *
  * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
  * plataforma sin ningún barrio.
@@ -183,7 +183,7 @@ test('una dirección sin el enlace completo lo explica', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Enlace incompleto' })).toBeVisible();
 });
 
-test('a una propietaria con portal se le genera el enlace desde la ficha del lote', async ({ browser }) => {
+test('a una propietaria con portal se le genera el enlace desde la ficha de la UF', async ({ browser }) => {
   const { page } = ines;
   await nav(page).getByRole('link', { name: 'Padrón' }).click();
   await page.getByRole('link', { name: '3', exact: true }).click();

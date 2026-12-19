@@ -51,7 +51,7 @@ describe('padrón de un barrio', () => {
   });
 
   describe('lotes', () => {
-    test('el administrativo crea un lote y lo ve en la lista', async () => {
+    test('el administrativo crea una UF y lo ve en la lista', async () => {
       const code = unique('Lote');
       const created = await api().post(`${base()}/lots`).set(as('staffA')).send({ code, block: 'Manzana 4' });
       expect(created.status).toBe(201);
@@ -66,7 +66,7 @@ describe('padrón de un barrio', () => {
       expect(list.body).toContainEqual({ ...created.body, residentCount: 0 });
     });
 
-    test('un código de lote repetido en el barrio responde 409', async () => {
+    test('un código de UF repetido en el barrio responde 409', async () => {
       const code = unique('Rep');
       await api().post(`${base()}/lots`).set(as('staffA')).send({ code }).expect(201);
       const again = await api().post(`${base()}/lots`).set(as('staffA')).send({ code });
@@ -80,7 +80,7 @@ describe('padrón de un barrio', () => {
       expect(other.status).toBe(201);
     });
 
-    test('un guardia puede consultar los lotes pero no crearlos', async () => {
+    test('un guardia puede consultar las UF pero no crearlos', async () => {
       const read = await api().get(`${base()}/lots`).set(as('guardA'));
       const write = await api().post(`${base()}/lots`).set(as('guardA')).send({ code: unique('G') });
       expect(read.status).toBe(200);
@@ -99,7 +99,7 @@ describe('padrón de un barrio', () => {
       expect(write.status).toBe(403);
     });
 
-    test('se puede cambiar el estado y las notas de un lote', async () => {
+    test('se puede cambiar el estado y las notas de una UF', async () => {
       const lotId = await newLot();
       const res = await api()
         .patch(`${base()}/lots/${lotId}`)
@@ -115,13 +115,13 @@ describe('padrón de un barrio', () => {
       expect(res.status).toBe(400);
     });
 
-    test('un lote de otro barrio pedido por la ruta de este responde 404', async () => {
+    test('una UF de otro barrio pedido por la ruta de este responde 404', async () => {
       const lotOfB = (await api().post(`${base(barrioB)}/lots`).set(as('staffB')).send({ code: unique('B') }).expect(201)).body.id;
       const res = await api().get(`${base()}/lots/${lotOfB}`).set(as('staffA'));
       expect(res.status).toBe(404);
     });
 
-    test('crear un lote deja una entrada de auditoría', async () => {
+    test('crear una UF deja una entrada de auditoría', async () => {
       const code = unique('Aud');
       const created = await api().post(`${base()}/lots`).set(as('staffA')).send({ code });
       const entries = await db.withCommunity(barrioA, async (tx) => {
@@ -187,7 +187,7 @@ describe('padrón de un barrio', () => {
       expect(res.body.map((p: { documentNumber: string }) => p.documentNumber)).toEqual([number]);
     });
 
-    test('la búsqueda indica en qué lotes figura cada persona y con qué vínculo', async () => {
+    test('la búsqueda indica en qué UF figura cada persona y con qué vínculo', async () => {
       const marker = unique('Vinculada');
       const code = unique('L');
       const lotId = await newLot(code);
@@ -201,7 +201,7 @@ describe('padrón de un barrio', () => {
       expect(res.body).toEqual([{ ...person.body, lots: [{ lotId, code, kind: 'cohabitant' }] }]);
     });
 
-    test('una persona sin lote aparece en la búsqueda con la lista de lotes vacía', async () => {
+    test('una persona sin UF aparece en la búsqueda con la lista de UF vacía', async () => {
       const marker = unique('Suelta');
       await api().post(`${base()}/persons`).set(as('staffA')).send({ fullName: marker }).expect(201);
       const res = await api().get(`${base()}/persons`).query({ search: marker }).set(as('staffA'));
@@ -216,8 +216,8 @@ describe('padrón de un barrio', () => {
     });
   });
 
-  describe('vínculos con el lote', () => {
-    test('vincular a un propietario lo muestra en la ficha del lote', async () => {
+  describe('vínculos con la UF', () => {
+    test('vincular a un propietario lo muestra en la ficha de la UF', async () => {
       const lotId = await newLot();
       const personId = await newPerson();
       const link = await api().post(`${base()}/lots/${lotId}/residents`).set(as('staffA')).send({ personId, kind: 'owner' });
@@ -232,9 +232,12 @@ describe('padrón de un barrio', () => {
           fullName: 'Persona de Prueba',
           documentNumber: expect.any(String),
           email: null,
+          phone: null,
           kind: 'owner',
           validFrom: null,
           validUntil: null,
+          current: true,
+          householdOf: null,
           portal: { eligible: true, state: 'none', userId: null },
         },
       ]);
@@ -288,7 +291,7 @@ describe('padrón de un barrio', () => {
       expect(again.status).toBe(409);
     });
 
-    test('quitar un vínculo lo saca de la ficha del lote', async () => {
+    test('quitar un vínculo lo saca de la ficha de la UF', async () => {
       const lotId = await newLot();
       const personId = await newPerson();
       const link = await api().post(`${base()}/lots/${lotId}/residents`).set(as('staffA')).send({ personId, kind: 'owner' });
@@ -298,7 +301,7 @@ describe('padrón de un barrio', () => {
       expect(detail.body.residents).toEqual([]);
     });
 
-    test('quitar un vínculo por la ruta de otro lote responde 404 y no lo borra', async () => {
+    test('quitar un vínculo por la ruta de otra UF responde 404 y no lo borra', async () => {
       const lotId = await newLot();
       const otherLot = await newLot();
       const personId = await newPerson();
@@ -309,7 +312,7 @@ describe('padrón de un barrio', () => {
       expect(detail.body.residents).toHaveLength(1);
     });
 
-    test('la lista de lotes cuenta los residentes de cada lote', async () => {
+    test('la lista de UF cuenta los residentes de cada UF', async () => {
       const lotId = await newLot();
       for (const kind of ['owner', 'cohabitant']) {
         const personId = await newPerson();
@@ -321,7 +324,7 @@ describe('padrón de un barrio', () => {
   });
 
   describe('vehículos y mascotas', () => {
-    test('la patente se guarda en mayúsculas y sin espacios, y aparece en la ficha del lote', async () => {
+    test('la patente se guarda en mayúsculas y sin espacios, y aparece en la ficha de la UF', async () => {
       const lotId = await newLot();
       const p = plate();
       const spaced = `${p.slice(0, 2).toLowerCase()} ${p.slice(2, 5)} ${p.slice(5).toLowerCase()}`;
@@ -335,7 +338,7 @@ describe('padrón de un barrio', () => {
       expect(detail.body.vehicles).toEqual([res.body]);
     });
 
-    test('un vehículo sin lote ni persona responde 400', async () => {
+    test('un vehículo sin UF ni persona responde 400', async () => {
       const res = await api().post(`${base()}/vehicles`).set(as('staffA')).send({ plate: plate() });
       expect(res.status).toBe(400);
     });
@@ -354,13 +357,13 @@ describe('padrón de un barrio', () => {
       expect(res.status).toBe(400);
     });
 
-    test('un vehículo asociado a un lote de otro barrio responde 404', async () => {
+    test('un vehículo asociado a una UF de otro barrio responde 404', async () => {
       const lotOfB = (await api().post(`${base(barrioB)}/lots`).set(as('staffB')).send({ code: unique('B') }).expect(201)).body.id;
       const res = await api().post(`${base()}/vehicles`).set(as('staffA')).send({ plate: plate(), lotId: lotOfB });
       expect(res.status).toBe(404);
     });
 
-    test('una mascota registrada aparece en la ficha del lote', async () => {
+    test('una mascota registrada aparece en la ficha de la UF', async () => {
       const lotId = await newLot();
       const res = await api().post(`${base()}/lots/${lotId}/pets`).set(as('staffA')).send({ name: 'Toby', species: 'Perro' });
       expect(res.status).toBe(201);

@@ -30,7 +30,7 @@ export function PendingConsultations({ communityId }: { communityId: string }) {
       setResult(
         outcome === 'approved'
           ? { tone: 'exito', text: `Listo: la guardia ya sabe que aprobaste el ingreso de ${request.fullName}.` }
-          : { tone: 'nota', text: `Listo: la guardia ya sabe que ${request.fullName} no entra a tu lote.` },
+          : { tone: 'nota', text: `Listo: la guardia ya sabe que ${request.fullName} no entra a tu UF.` },
       );
     } catch (err) {
       // Otro residente respondió antes, la guardia la retiró o venció: la API lo dice en el mensaje.
@@ -71,9 +71,9 @@ export function PendingConsultations({ communityId }: { communityId: string }) {
               <p className="llamado-origen">
                 La guardia consulta desde {request.gateName}, {request.guardPostName}
               </p>
-              <h2 id={`llamado-${request.id}`}>{request.fullName} quiere entrar a tu lote</h2>
+              <h2 id={`llamado-${request.id}`}>{request.fullName} quiere entrar a tu UF</h2>
               <p className="llamado-datos">
-                {CATEGORY_LABEL[request.category]} para el lote {request.lotCode}
+                {CATEGORY_LABEL[request.category]} para la UF {request.lotCode}
                 {request.companions > 0 && ` · con ${request.companions} ${request.companions === 1 ? 'acompañante' : 'acompañantes'}`}
                 {request.plate && (
                   <>

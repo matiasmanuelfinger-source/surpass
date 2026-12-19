@@ -18,6 +18,7 @@ export default async function MembersPage({ params }: { params: Promise<{ commun
       members={members}
       myUserId={me.id}
       managesEveryone={community.actions.includes('users.manage')}
+      communityName={community.name}
     />
   );
 }

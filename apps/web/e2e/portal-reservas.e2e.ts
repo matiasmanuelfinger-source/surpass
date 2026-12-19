@@ -1,0 +1,191 @@
+import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { SUPER_ADMIN } from './global-setup';
+import { E2E_API_URL } from '../playwright.config';
+
+/**
+ * Reservas de espacios comunes: la administración da de alta el SUM con su horario; dos vecinas
+ * reservan desde el portal, ven lo libre y lo ocupado del día y no pueden pisarse. Una cancela la
+ * suya; la administración cancela otra con motivo y cambia el horario del espacio.
+ *
+ * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
+ * plataforma sin ningún barrio.
+ */
+test.describe.configure({ mode: 'serial' });
+
+const PASSWORD = 'una clave larga de prueba';
+const SHOTS = process.env.E2E_SCREENSHOTS;
+const shot = async (page: Page, name: string) => {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
+};
+const ROSA = { email: 'rosa.reservas@example.com' };
+const TITA = { email: 'tita.reservas@example.com' };
+const ADA = { name: 'Ada Administradora', email: 'ada.reservas@example.com' };
+const TIME_ZONE = 'America/Argentina/Buenos_Aires';
+
+let rosa: { context: BrowserContext; page: Page };
+let tita: { context: BrowserContext; page: Page };
+let ada: { context: BrowserContext; page: Page };
+
+async function seed(api: APIRequestContext) {
+  const token = (await (await api.post('/auth/login', { data: SUPER_ADMIN })).json()).accessToken as string;
+  const headers = { Authorization: `Bearer ${token}` };
+  const post = async (path: string, data: unknown) => {
+    const res = await api.post(path, { data, headers });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
+    return res.json();
+  };
+  const activate = async (base: string, userId: string) => {
+    const link = await post(`${base}/members/${userId}/activation-link`, {});
+    await post('/auth/activate', { token: link.token, password: PASSWORD });
+  };
+  const communityId = (await post('/communities', { name: 'Las Lomas del SUM' })).id;
+  const base = `/communities/${communityId}`;
+  await post(`${base}/registry/import`, {
+    csv: [
+      'lote;nombre;documento;vinculo',
+      '81;Rosa Reserva;28555111;propietario',
+      '82;Tita Vecina;28555222;propietario',
+    ].join('\n'),
+  });
+  const member = await post(`${base}/members`, { email: ADA.email, fullName: ADA.name, role: 'community_admin' });
+  await activate(base, member.userId);
+  for (const [who, dni] of [
+    [ROSA, '28555111'],
+    [TITA, '28555222'],
+  ] as const) {
+    const persons = await (await api.get(`${base}/persons?search=${dni}`, { headers })).json();
+    const access = await post(`${base}/members/residents`, { personId: persons[0].id, email: who.email });
+    await activate(base, access.userId);
+  }
+}
+
+async function session(browser: Browser, email: string) {
+  const context = await browser.newContext({ locale: 'es-AR', timezoneId: TIME_ZONE });
+  const page = await context.newPage();
+  await page.goto('/ingresar');
+  await page.getByLabel('Correo').fill(email);
+  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  return { context, page };
+}
+
+const nav = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
+const dayRegion = (page: Page) => page.getByRole('region', { name: /^Horarios del / });
+
+async function reserve(page: Page, from: string, until: string, note?: string) {
+  const form = page.getByRole('form', { name: 'Reservar' });
+  await form.getByLabel('Desde').selectOption(from);
+  await form.getByLabel('Hasta').selectOption(until);
+  if (note) await form.getByLabel('Para qué (opcional)').fill(note);
+  await form.getByRole('button', { name: 'Reservar' }).click();
+}
+
+test.beforeAll(async ({ browser }) => {
+  const api = await request.newContext({ baseURL: E2E_API_URL });
+  await seed(api);
+  await api.dispose();
+  ada = await session(browser, ADA.email);
+  await expect(ada.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  rosa = await session(browser, ROSA.email);
+  await expect(rosa.page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
+  tita = await session(browser, TITA.email);
+  await expect(tita.page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
+});
+
+test.afterAll(async () => {
+  await rosa?.context.close();
+  await tita?.context.close();
+  await ada?.context.close();
+});
+
+test('sin espacios cargados, el vecino ve que todavía no hay qué reservar', async () => {
+  const { page } = rosa;
+  await nav(page).getByRole('link', { name: 'Reservas' }).click();
+  await expect(page.getByText('Todavía no hay espacios para reservar')).toBeVisible();
+});
+
+test('la administración da de alta el SUM con su horario y sus límites', async () => {
+  const { page } = ada;
+  await nav(page).getByRole('link', { name: 'Espacios comunes' }).click();
+  await expect(page.getByRole('heading', { name: 'Espacios comunes', level: 1 })).toBeVisible();
+  const form = page.getByRole('form', { name: 'Dar de alta un espacio' });
+  await form.getByLabel('Nombre').fill('SUM');
+  await form.getByLabel('Descripción (opcional)').fill('Salón con parrilla');
+  await form.getByLabel('Abre').fill('10:00');
+  await form.getByLabel('Cierra').fill('22:00');
+  await form.getByLabel('Horas por reserva').fill('4');
+  await form.getByRole('button', { name: 'Dar de alta el espacio' }).click();
+  await expect(page.getByRole('status')).toContainText('SUM ya se puede reservar desde el portal.');
+  await expect(page.getByRole('article', { name: 'Espacio SUM' })).toContainText(
+    'Salón con parrilla. De 10:00 a 22:00, hasta 4 horas por reserva',
+  );
+});
+
+test('una vecina ve lo libre del día y reserva para su UF', async () => {
+  const { page } = rosa;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Reservas', level: 1 })).toBeVisible();
+  await expect(dayRegion(page)).toContainText('Libre: 10:00 a 22:00');
+  await reserve(page, '18:00', '22:00', 'Cumpleaños de Sofi');
+  await expect(page.getByRole('status')).toContainText(/Reservaste SUM el .* de 18:00 a 22:00\./);
+  await expect(dayRegion(page)).toContainText('Libre: 10:00 a 18:00');
+  await expect(dayRegion(page)).toContainText('18:00 a 22:00: tu reserva (UF 81, Rosa Reserva)');
+  await expect(page.getByRole('heading', { name: 'Mis reservas (1)' })).toBeVisible();
+  await shot(page, '01-reservar');
+});
+
+test('otra vecina ve ese horario ocupado sin saber de quién, y no lo puede pisar', async () => {
+  const { page } = tita;
+  await nav(page).getByRole('link', { name: 'Reservas' }).click();
+  await expect(dayRegion(page)).toContainText('18:00 a 22:00: reservado');
+  await expect(dayRegion(page)).not.toContainText('Rosa');
+  await reserve(page, '20:00', '22:00');
+  await expect(page.getByRole('form', { name: 'Reservar' }).getByRole('alert')).toContainText(
+    'Ese horario ya está reservado.',
+  );
+  await reserve(page, '12:00', '14:00');
+  await expect(page.getByRole('status')).toContainText('de 12:00 a 14:00.');
+});
+
+test('la vecina cancela su reserva y el horario queda libre', async () => {
+  const { page } = rosa;
+  await page.reload();
+  const booking = page.getByRole('article', { name: /^Reserva de SUM/ });
+  await booking.getByRole('button', { name: 'Cancelar' }).click();
+  await booking.getByLabel('Motivo (opcional)').fill('Se pasó para el sábado');
+  await booking.getByRole('button', { name: 'Cancelar la reserva' }).click();
+  await expect(page.getByRole('status')).toContainText('Cancelaste la reserva de SUM');
+  await expect(page.getByRole('heading', { name: 'Mis reservas (0)' })).toBeVisible();
+  await expect(dayRegion(page)).toContainText('Libre: 10:00 a 12:00, 14:00 a 22:00');
+});
+
+test('la administración ve las reservas, cancela una con motivo y cambia el horario', async () => {
+  const { page } = ada;
+  await page.reload();
+  const titaBooking = page.getByRole('article', { name: /^Reserva de SUM, .* de 12:00 a 14:00$/ });
+  await expect(titaBooking).toContainText('UF 82, la hizo Tita Vecina');
+  await expect(page.getByRole('article', { name: /de 18:00 a 22:00$/ })).toContainText(
+    'Cancelada por Rosa Reserva: Se pasó para el sábado',
+  );
+  await titaBooking.getByRole('button', { name: 'Cancelar' }).click();
+  await titaBooking.getByLabel('Motivo, para avisarle al vecino').fill('Mantenimiento del salón');
+  await titaBooking.getByRole('button', { name: 'Cancelar la reserva' }).click();
+  await expect(page.getByRole('status')).toContainText('Avisale a Tita Vecina.');
+  await expect(page.getByRole('article', { name: /de 12:00 a 14:00$/ })).toContainText(
+    'Cancelada por Ada Administradora: Mantenimiento del salón',
+  );
+
+  const space = page.getByRole('article', { name: 'Espacio SUM' });
+  await space.getByRole('button', { name: 'Cambiar horario y límites' }).click();
+  await space.getByLabel('Cierra').fill('23:00');
+  await space.getByRole('button', { name: 'Guardar los cambios' }).click();
+  await expect(page.getByRole('status')).toContainText('Guardaste el horario y los límites de SUM.');
+  await expect(space).toContainText('De 10:00 a 23:00');
+  await shot(page, '02-espacios-comunes');
+
+  await tita.page.reload();
+  await expect(tita.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText(
+    'Cancelada por Ada Administradora: Mantenimiento del salón',
+  );
+  await expect(dayRegion(tita.page)).toContainText('Libre: 10:00 a 23:00');
+});
