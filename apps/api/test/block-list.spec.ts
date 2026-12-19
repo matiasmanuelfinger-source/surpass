@@ -203,7 +203,11 @@ describe('lista de bloqueo', () => {
         message: 'Esta persona tiene prohibido el ingreso al barrio: Robó en una obra. Avisale al jefe de seguridad.',
       });
       expect(await sql(barrioA, 'select id from movements where document_number = $1', [document])).toHaveLength(0);
-      expect((await auditOf('block.hit')).at(-1)).toMatchObject({ actor_user_id: users.guardA.id, detail: { blockId: entry.id } });
+      expect((await auditOf('block.hit')).at(-1)).toMatchObject({
+        actor_user_id: users.guardA.id,
+        // El reporte de rechazos muestra el documento de quien quiso entrar.
+        detail: { blockId: entry.id, fullName: 'Visita Bloqueada', documentNumber: document },
+      });
     });
 
     test('se frena aunque tenga vínculo con una UF, y entra cuando se levanta', async () => {

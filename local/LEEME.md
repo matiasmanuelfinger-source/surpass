@@ -130,7 +130,11 @@ en **Reglas de acceso**.
 **Reportes, auditoría y reglas de acceso.** Con la cuenta de la administración.
 
 1. **Reportes:** buscá los movimientos por fechas, UF, persona, patente o guardia y tocá
-   **Descargar planilla**. El archivo se abre con Excel.
+   **Descargar planilla**. El archivo se abre con Excel. Arriba están las otras pestañas:
+   **Rechazos** (a quién rechazó la UF y a quién frenó la lista de bloqueo), **Permanencias
+   excedidas** (deliverys y servicios que se quedaron más que el máximo de las reglas de acceso)
+   y **Totales** (ingresos, egresos y rechazos de cada día, de cada puesto y de cada tipo). Cada
+   una tiene su planilla.
 2. **Auditoría:** se ve quién hizo cada cosa y cuándo, incluida la descarga que acabás de hacer.
    Probá filtrar por área y por persona.
 3. **Reglas de acceso:** cambiá, por ejemplo, la espera antes de llamar por teléfono y guardá.

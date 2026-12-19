@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { CATEGORY_LABEL, basisText, can, formatDayTime, formatDocument } from '@/lib/labels';
 import type { MovementCategory, MovementReport } from '@/lib/types';
 import { apiSearch, getCommunity } from '@/server/api';
+import { ReportTabs } from './tabs';
 
 export const metadata: Metadata = { title: 'Reportes' };
 
@@ -56,6 +57,7 @@ export default async function ReportsPage({
           <p>Buscá ingresos y egresos de cualquier período y descargalos como planilla. Sin fechas, se ven los últimos 7 días.</p>
         </div>
       </div>
+      <ReportTabs communityId={communityId} current="movimientos" period={{ desde: value('desde'), hasta: value('hasta') }} />
 
       <form className="filtros" method="get" aria-label="Buscar movimientos">
         <div className="campo angosto">

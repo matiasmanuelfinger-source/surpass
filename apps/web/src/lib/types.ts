@@ -632,6 +632,60 @@ export interface MovementReport {
   guards: { id: string; name: string }[];
 }
 
+export interface RejectionRow {
+  at: string;
+  /** Rechazó la UF (por teléfono o desde el portal) o lo frenó la lista de bloqueo. */
+  kind: 'consultation' | 'block';
+  fullName: string;
+  documentNumber: string | null;
+  lotCode: string | null;
+  detail: string;
+  guardName: string | null;
+  guardPostName: string | null;
+}
+
+export interface RejectionReport {
+  rejections: RejectionRow[];
+  total: number;
+}
+
+export interface OverstayRow {
+  entryId: string;
+  fullName: string;
+  documentNumber: string | null;
+  category: MovementCategory;
+  lotCode: string;
+  plate: string | null;
+  enteredAt: string;
+  /** Sin salida: sigue adentro. */
+  exitedAt: string | null;
+  maxStayMinutes: number;
+  minutesOver: number;
+  guardPostName: string;
+}
+
+export interface OverstayReport {
+  overstays: OverstayRow[];
+  total: number;
+}
+
+export interface DayCounts {
+  entries: number;
+  exits: number;
+  rejections: number;
+  blocked: number;
+  overstays: number;
+}
+
+export interface TotalsReport {
+  from: string;
+  to: string;
+  days: (DayCounts & { day: string })[];
+  posts: { id: string; name: string; entries: number; exits: number }[];
+  categories: { category: MovementCategory; entries: number }[];
+  total: DayCounts;
+}
+
 export interface AuditEntry {
   id: string;
   at: string;

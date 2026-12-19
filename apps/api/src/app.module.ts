@@ -13,6 +13,7 @@ import { AnnouncementsController } from './announcements/announcements.controlle
 import { AuditController } from './audit/audit.controller';
 import { LogbookController } from './logbook/logbook.controller';
 import { AccessRulesController } from './platform/access-rules.controller';
+import { AnalysisReportsController } from './reports/analysis.controller';
 import { ReportsController } from './reports/reports.controller';
 import { ConsultationRequestsController } from './consultations/consultation-requests.controller';
 import { PortalConsultationsController } from './consultations/portal-consultations.controller';
@@ -100,6 +101,7 @@ export class AppModule implements OnModuleDestroy {
         LogbookController,
         AnnouncementsController,
         ReportsController,
+        AnalysisReportsController,
         AuditController,
         AccessRulesController,
       ],

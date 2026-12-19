@@ -93,6 +93,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (valores de fábrica, mínimos y máximos). Viven en `communities.settings`.
 - Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
   como texto lo que empieza con `=`, `+`, `-` o `@`. Toda descarga se audita.
+- Reportes: movimientos, rechazos, permanencias excedidas y totales, en pestañas de `/reportes`.
+  El período y su validación viven en `src/reports/period.ts`. Los frenados por la lista de
+  bloqueo salen de la auditoría (`block.hit`); el resto, de las tablas del puesto.
 - El BFF rechaza también las lecturas que el navegador marca como pedidas desde otro sitio
   (`Sec-Fetch-Site`) y responde `no-store` salvo que la API diga otra cosa.
 - Los mensajes que zod arma solo salen en castellano (`z.config` en `src/common/http.ts`). Los
@@ -223,8 +226,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   HTTPS no hay service worker, ni cámara, ni aviso con el teléfono bloqueado.
 - Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y
   adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
-- Reportes: hoy hay uno, el de movimientos. Faltan los rechazos, las permanencias excedidas y los
-  totales por día o por puesto.
 - Auditoría: el detalle de cada entrada se muestra técnico, con los nombres del código. No hay
   pantalla para la auditoría de la plataforma (acciones sin barrio, como un ingreso frenado).
 - Límite de intentos de ingreso por dirección de red, además del que hay por correo: hace falta

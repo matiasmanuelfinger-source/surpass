@@ -27,7 +27,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Movimientos | Lista del turno para la guardia y del día para la administración. Correcciones y anulaciones de supervisores, que nunca modifican el registro original |
 | Libro de novedades | La guardia anota novedades, incidentes y mantenimiento con fotos. Al cerrar el turno deja una nota, y quien toma el puesto la lee y deja constancia antes de empezar. La administración lee el libro de todos los puestos |
 | Comunicados | La administración publica o programa un comunicado, ve quién lo leyó y lo retira. El residente lo ve en su portal, con aviso de los que tiene sin leer |
-| Reportes | Movimientos de cualquier período por UF, persona, patente, guardia, sentido y tipo, y descarga como planilla |
+| Reportes | Movimientos de cualquier período por UF, persona, patente, guardia, sentido y tipo; rechazos (de la UF y de la lista de bloqueo); permanencias excedidas; totales por día, puesto y tipo. Cada uno se descarga como planilla |
 | Auditoría | Quién hizo qué y cuándo, con filtros. La administración ve todo; el jefe de seguridad, lo de la guardia. Nadie la cambia ni la borra |
 | Lista de bloqueo | La administración y el jefe de seguridad bloquean a una persona por documento o a un vehículo por patente, con motivo y, si quieren, fecha de fin. El puesto la ve en rojo al buscarla y SurPass no deja registrarle el ingreso. Un bloqueo se levanta con motivo y queda en la historia |
 | Botón de emergencias | El residente avisa desde el portal una emergencia médica, un robo, un incendio u otra, en su UF. El puesto la ve en rojo arriba de todo (con un pitido), un guardia de turno la toma y el vecino ve quién va en camino. Se cierra contando qué pasó, o la cancela el vecino si fue sin querer. La administración y el jefe de seguridad leen el historial |
@@ -79,7 +79,7 @@ apps/api            API (NestJS + PostgreSQL)
   src/consultations Consulta a la UF por el portal
   src/logbook       Libro de novedades
   src/announcements Comunicados y constancias de lectura
-  src/reports       Reporte de movimientos y planilla
+  src/reports       Reportes (movimientos, rechazos, permanencias, totales) y planillas
   src/audit         Registro de auditoría, su catálogo de acciones y su lectura
   test/             Pruebas (corren contra un PostgreSQL real)
 apps/web            Panel de administración (Next.js)
@@ -282,6 +282,15 @@ alcanza para cruzar datos entre barrios.
 - El reporte de movimientos busca por período (hasta un año), UF, persona, patente, guardia,
   sentido y tipo. Sin fechas trae los últimos 7 días. Muestra la última versión de cada
   movimiento corregido. En pantalla se ven los 500 más nuevos; la planilla trae hasta 10.000.
+- Rechazos (`reports/rejections`): consultas que la UF rechazó, por teléfono o desde el portal, e
+  intentos frenados por la lista de bloqueo. Estos salen de la auditoría (`block.hit`), que desde
+  ahora guarda también el documento y la patente de quien quiso entrar.
+- Permanencias excedidas (`reports/overstays`): ingresos con tope (delivery y servicio) que
+  salieron después del tope o siguen adentro pasado el tope, contados por el día del ingreso. La
+  salida que vale es la última versión, así una corrección puede dejarla a tiempo.
+- Totales (`reports/totals`): ingresos, egresos, rechazos, frenados por bloqueo y permanencias
+  excedidas de cada día del período (con los días en cero), y movimientos por puesto y por tipo.
+  Los anulados no cuentan. Los tres reportes piden `movements.view_all`, como el de movimientos.
 - La planilla es un CSV con punto y coma que Excel abre directo. Lo que empieza con `=`, `+`, `-`
   o `@` se escribe como texto, para que nadie meta una fórmula por el nombre de una visita. Cada
   descarga queda en la auditoría con sus filtros y la cantidad de filas.

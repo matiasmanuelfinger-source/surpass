@@ -289,7 +289,7 @@ test('la auditoría muestra quién descargó la planilla y se filtra por área y
   const { page } = abel;
   await nav(page).getByRole('link', { name: 'Auditoría' }).click();
   await expect(page.getByRole('heading', { name: 'Auditoría', level: 1 })).toBeVisible();
-  const exported = rows(page).filter({ hasText: 'Descargó una planilla de movimientos' });
+  const exported = rows(page).filter({ hasText: 'Descargó la planilla de un reporte' });
   await expect(exported).toHaveCount(1);
   await expect(exported).toContainText('Abel Administrador');
   await expect(exported).toContainText('Reportes');
@@ -401,7 +401,7 @@ test('el jefe de seguridad ve el reporte y solo la auditoría de la guardia', as
   // Los dos turnos, los tres ingresos y las dos salidas; nada de la administración.
   await expect(rows(page)).toHaveCount(7);
   await expect(rows(page).filter({ hasText: 'Abel Administrador' })).toHaveCount(0);
-  await expect(page.getByText('Descargó una planilla de movimientos')).toHaveCount(0);
+  await expect(page.getByText('Descargó la planilla de un reporte')).toHaveCount(0);
   await shot(page, '17-auditoria-jefe-de-seguridad');
 
   // Pedir otra área a mano no la abre.

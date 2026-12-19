@@ -165,7 +165,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'guard_post.update': { area: 'settings', label: 'Cambió un puesto de guardia: nombre, baja o reactivación' },
   'community.rules_update': { area: 'settings', label: 'Cambió las reglas de acceso del barrio' },
 
-  'report.export': { area: 'reports', label: 'Descargó una planilla de movimientos' },
+  'report.export': { area: 'reports', label: 'Descargó la planilla de un reporte' },
 
   'community.create': { area: null, label: 'Creó un barrio' },
   'organization.create': { area: null, label: 'Creó una organización' },

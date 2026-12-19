@@ -49,7 +49,13 @@ export async function refuseIfBlocked(
       action: 'block.hit',
       entity: 'block',
       entityId: found.id,
-      detail: { blockId: found.id, lotId: c.lotId, fullName: c.who.fullName },
+      detail: {
+        blockId: found.id,
+        lotId: c.lotId,
+        fullName: c.who.fullName,
+        documentNumber: c.who.documentNumber,
+        plate: c.plate,
+      },
     }),
   );
   throw new ConflictException({
