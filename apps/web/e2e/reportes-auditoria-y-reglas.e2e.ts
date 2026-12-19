@@ -182,7 +182,7 @@ test('la administración encuentra reportes, reglas y auditoría en el menú', a
     'Equipos',
     'Sectores',
     'Reglas de acceso',
-    'Marca del barrio',
+    'Ajustes del barrio',
     'Auditoría',
   ]);
 });

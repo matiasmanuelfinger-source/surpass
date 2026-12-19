@@ -15,6 +15,20 @@ const FIELDS: { key: AccessRuleKey; group: string; label: string; unit: string; 
     help: 'Cuánto espera la guardia la respuesta de la UF por el portal. Pasado ese tiempo, el puesto muestra los teléfonos para llamar.',
   },
   {
+    key: 'consultationAnswerMinutes',
+    group: 'Consulta a la UF',
+    label: 'Tiempo para responder la consulta',
+    unit: 'minutos',
+    help: 'Cuánto tiene la UF para aprobar o rechazar desde el portal. Pasado ese tiempo, la guardia tiene que consultar de nuevo.',
+  },
+  {
+    key: 'approvalValidMinutes',
+    group: 'Consulta a la UF',
+    label: 'Validez de una aprobación',
+    unit: 'minutos',
+    help: 'Durante cuánto sirve una aprobación para registrar el ingreso. Sirve para un solo ingreso.',
+  },
+  {
     key: 'invitationMarginHours',
     group: 'Invitaciones',
     label: 'Margen de una invitación con fecha',
@@ -41,6 +55,13 @@ const FIELDS: { key: AccessRuleKey; group: string; label: string; unit: string; 
     label: 'Permanencia máxima de un servicio',
     unit: 'minutos',
     help: 'Pasado ese tiempo sin registrar la salida, el puesto lo marca como excedido.',
+  },
+  {
+    key: 'eventEarlyEntryMinutes',
+    group: 'Eventos',
+    label: 'Entrada a un evento antes de que empiece',
+    unit: 'minutos',
+    help: 'Desde cuánto antes del comienzo el puesto deja entrar a los invitados de la lista. Con 0, recién a la hora del evento.',
   },
 ];
 const GROUPS = [...new Set(FIELDS.map((field) => field.group))];

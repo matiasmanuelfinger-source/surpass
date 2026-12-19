@@ -12,6 +12,7 @@ import {
   formatCountdown,
   formatDocument,
   formatTime,
+  formatMinutes,
 } from '@/lib/labels';
 import { useNow } from '@/lib/live';
 import type {
@@ -420,7 +421,9 @@ export function EntryForm({
             Aprobado: {request.answeredBy} respondió desde el portal
             {request.answeredAt ? ` a las ${formatTime(request.answeredAt)}` : ''}
           </p>
-          <p className="estado-detalle">Registrá el ingreso. La aprobación sirve para un solo ingreso, durante 30 minutos.</p>
+          <p className="estado-detalle">Registrá el ingreso. La aprobación sirve para un solo ingreso, durante{' '}
+            {formatMinutes(request.approvalMinutes)}.
+          </p>
         </div>
       ) : rejectedByPortal && request ? (
         <div className="estado rojo" role="alert">

@@ -75,7 +75,7 @@ const entrySchema = z
     authorizationId: z.string().uuid().optional(),
     // Obrero de una obra de la UF: entra según la obra y su seguro, sin consultar.
     workerId: z.string().uuid().optional(),
-    // Invitado de la lista de un evento de la UF: entra desde una hora antes hasta que termina.
+    // Invitado de la lista de un evento de la UF: entra desde el rato antes que fija el barrio hasta que termina.
     eventGuestId: z.string().uuid().optional(),
     approval: z.object({ answeredByPersonId: z.string().uuid() }).optional(),
     // Consulta por el portal que un residente de la UF ya aprobó.

@@ -75,7 +75,7 @@ export function EventsView({
           <p>
             UF {lot.code}
             {lot.block ? `, ${lot.block}` : ''}. Armá la lista de un festejo: la guardia deja entrar a tus invitados sin
-            llamarte, desde una hora antes hasta que termina.
+            llamarte, desde un rato antes de que empiece (lo fija la administración del barrio) hasta que termina.
           </p>
         </div>
       </div>

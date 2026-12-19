@@ -11,9 +11,9 @@ import { parsePhoto } from '../guard/photo';
 import { refuseIfBlocked } from '../guard/block-list';
 import { activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from '../guard/visit-data';
 import {
-  APPROVAL_VALID_MINUTES,
   REJECTION_SHOWN_MINUTES,
-  REQUEST_LIFETIME_MINUTES,
+  LONGEST_OPEN_MINUTES,
+  consultationLifetimeMinutes,
   REQUEST_SELECT,
   RequestRow,
   consultationTimeout,
@@ -93,6 +93,7 @@ export class ConsultationRequestsController {
       }
 
       const timeout = await consultationTimeout(tx, communityId);
+      const lifetime = await consultationLifetimeMinutes(tx, communityId);
       const { rows } = await tx.query<{ id: string }>(
         `insert into consultation_requests (community_id, lot_id, person_id, visitor_name, visitor_document, category, plate,
                                             companions, notes, photo, shift_id, guard_post_id, guard_user_id,
@@ -115,7 +116,7 @@ export class ConsultationRequestsController {
           shift.guardPostId,
           user.id,
           timeout,
-          REQUEST_LIFETIME_MINUTES * 60,
+          lifetime * 60,
         ],
       );
       const id = rows[0].id;
@@ -144,7 +145,7 @@ export class ConsultationRequestsController {
         `${REQUEST_SELECT}
           where r.cancelled_at is null and r.created_at > now() - make_interval(mins => $1)
           order by r.created_at, r.id`,
-        [REQUEST_LIFETIME_MINUTES + APPROVAL_VALID_MINUTES],
+        [LONGEST_OPEN_MINUTES],
       );
       return rows
         .filter((row) => {

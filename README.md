@@ -32,7 +32,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Lista de bloqueo | La administración y el jefe de seguridad bloquean a una persona por documento o a un vehículo por patente, con motivo y, si quieren, fecha de fin. El puesto la ve en rojo al buscarla y SurPass no deja registrarle el ingreso. Un bloqueo se levanta con motivo y queda en la historia |
 | Botón de emergencias | El residente avisa desde el portal una emergencia médica, un robo, un incendio u otra, en su UF. El puesto la ve en rojo arriba de todo (con un pitido), un guardia de turno la toma y el vecino ve quién va en camino. Se cierra contando qué pasó, o la cancela el vecino si fue sin querer. La administración y el jefe de seguridad leen el historial |
 | Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido. El vecino ve en el portal, en «Obras de mi UF», la obra de su UF con el personal y si cada uno puede entrar hoy |
-| Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó. La administración y el jefe de seguridad ven los de todo el barrio en **Eventos del barrio** |
+| Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde un rato antes (una hora de fábrica, lo ajusta la administración) hasta que termina; el residente ve quién llegó. La administración y el jefe de seguridad ven los de todo el barrio en **Eventos del barrio** |
 | Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
 | Equipos del acceso | Soporte (el super admin) da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision), con la IP, el puerto, el usuario, la clave, el modelo y el número de serie de cada uno. La administración los ve y asigna los TAG a los vehículos del padrón, y carga desde el padrón la foto de cada persona para los faciales; cada facial muestra cuántas fotos tiene cargadas y cuáles faltan o fallaron. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
 | Sectores del barrio | La administración arma el gimnasio, la sauna, el playroom o el SUM con quiénes entran (propietarios, convivientes, inquilinos, empleados, proveedores), qué días y en qué horario, y soporte les da de alta su facial o su lector. El equipo abre solo, sin guardia, si la persona está en regla. La administración y el jefe de seguridad dejan a una persona o a toda una UF sin entrar a un sector con el motivo, y lo levantan cuando corresponde; el facial del sector deja de tener su foto. Cada sector muestra sus últimas lecturas |
@@ -48,7 +48,8 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Expensas | La administración o su personal liquidan el mes con el monto de cada UF (con un atajo para poner el mismo en todas), registran los pagos (transferencia, efectivo, cheque) y anulan con motivo lo cargado por error. Una multa resuelta pasa sola a la cuenta de su UF. Cada UF tiene su cuenta con el saldo, y la planilla de saldos se descarga. El vecino ve la cuenta de su UF en el portal |
 | Facturación de SurPass | Consola de la plataforma: el precio de cada plan (Accesos, Accesos y guardia, Completo) por UF activa y la puesta en marcha, el abono de cada barrio (a quién se le factura: al barrio o a su organización), facturar el mes, registrar pagos, anular con motivo y descargar la planilla |
 | Cobro en línea | La administración carga la cuenta de Mercado Pago del barrio (o, para probar, el cobro simulado). El vecino paga el saldo de su UF desde el portal con Mercado Pago y el pago entra solo a la cuenta de la UF cuando Mercado Pago avisa que se aprobó |
-| Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
+| Reglas de acceso | La administración ajusta la espera de la consulta, el tiempo para responderla y cuánto sirve una aprobación, el margen y el largo de las invitaciones, las permanencias máximas y desde cuándo entran los invitados de un evento |
+| Ajustes del barrio | La administración corrige el nombre y el tipo del barrio y carga su dirección y el teléfono de la guardia, que el invitado ve en su invitación. Desde ahí llega a las reglas, la marca, los accesos, el cobro en línea, los equipos y los sectores |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
 La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su personal, los
@@ -261,8 +262,10 @@ alcanza para cruzar datos entre barrios.
   activa. Vale la primera respuesta; el resto se entera de quién respondió.
 - La guardia espera 60 segundos antes de llamar por teléfono (`consultationTimeoutSeconds` en la
   configuración del barrio, entre 15 y 600). La consulta se puede responder desde el portal
-  durante 10 minutos; al asentar una respuesta por teléfono, el puesto la retira.
-- Una aprobación sirve para un solo ingreso, de esa visita a esa UF, durante 30 minutos. El
+  durante 10 minutos (`consultationAnswerMinutes`, entre 2 y 60); al asentar una respuesta por
+  teléfono, el puesto la retira.
+- Una aprobación sirve para un solo ingreso, de esa visita a esa UF, durante 30 minutos
+  (`approvalValidMinutes`, entre 5 y 240; la base la lee con `ruleSql`). El
   ingreso guarda la foto y el tipo con los que se consultó.
 - Un rechazo desde el portal vale lo mismo que uno por teléfono: frena a esa visita 12 horas y solo
   un supervisor lo pasa por alto. El puesto lo sigue viendo 10 minutos entre sus consultas.
@@ -429,8 +432,8 @@ alcanza para cruzar datos entre barrios.
   Nada se borra: el evento se cancela (`cancelled_at`) y a un invitado se lo quita (`removed_at`).
 - El puesto ve los eventos del día que no terminaron (`guard/events`) y encuentra a cada invitado al
   buscar por nombre o DNI. Entra como visita con `basis = 'event'` (`usableEventGuest` en
-  `src/events/event-data.ts`), sin consultar a la UF, desde una hora antes del comienzo hasta el
-  final. Si en la lista no tiene DNI, el guardia anota el que muestra; si lo tiene, tiene que
+  `src/events/event-data.ts`), sin consultar a la UF, desde `eventEarlyEntryMinutes` antes del
+  comienzo (una hora de fábrica, entre 0 y 240 minutos) hasta el final. Si en la lista no tiene DNI, el guardia anota el que muestra; si lo tiene, tiene que
   coincidir. La lista de bloqueo también frena a un invitado.
 - Como una invitación, el evento vale mientras quien lo armó siga siendo residente de la UF.
 - La administración, su personal y el jefe de seguridad ven los eventos de todo el barrio
@@ -564,6 +567,16 @@ alcanza para cruzar datos entre barrios.
   entran deja su foto por quitar en ese facial.
 - La pantalla **Sectores** muestra cada sector con sus equipos, sus bloqueos y las últimas
   lecturas.
+
+## Ajustes del barrio
+
+- **Ajustes del barrio** (`community.configure`) junta todo lo que se ajusta del barrio. Ahí se
+  cambian el nombre, el tipo (barrio, country, club), la dirección y el teléfono de la guardia
+  (`communities.address`, `guard_phone`, migración 039; `GET/PUT communities/:id/profile`,
+  auditado como `community.profile_update`). El invitado ve la dirección (con enlace al mapa) y
+  el teléfono en su página.
+- Lo que antes era fijo pasó a ser regla del barrio, en Reglas de acceso: tiempo para responder
+  la consulta, validez de una aprobación y entrada a un evento antes de que empiece.
 
 ## Marca del barrio
 

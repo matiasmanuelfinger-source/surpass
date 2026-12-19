@@ -88,6 +88,28 @@ async function Pass({ token, invitation }: { token: string; invitation: PublicIn
               <dd>{invitation.companions}</dd>
             </div>
           )}
+          {invitation.communityAddress && (
+            <div>
+              <dt>Dónde queda</dt>
+              <dd>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(invitation.communityAddress)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {invitation.communityAddress}
+                </a>
+              </dd>
+            </div>
+          )}
+          {invitation.guardPhone && (
+            <div>
+              <dt>Guardia</dt>
+              <dd>
+                <a href={`tel:${invitation.guardPhone.replace(/[^+0-9]/g, '')}`}>{invitation.guardPhone}</a>
+              </dd>
+            </div>
+          )}
         </dl>
 
         {ended ? (

@@ -2,21 +2,22 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { hostIsCurrent } from '../authorizations/authorization-data';
 import { Tx } from '../db/database';
 import { TIME_ZONE, isEffective } from '../guard/guard-data';
+import { ruleSql } from '../platform/access-rules';
 
-/** Cuánto antes del comienzo ya se deja entrar a los invitados. */
-export const EARLY_ENTRY = `interval '1 hour'`;
+/** Cuánto antes del comienzo ya se deja entrar a los invitados: lo fija cada barrio (de fábrica, una hora). */
+export const earlyEntry = (e: string) => `make_interval(mins => ${ruleSql('eventEarlyEntryMinutes', `${e}.community_id`)})`;
 
 /** Un horario en hora de Argentina, para leerlo en la pantalla. */
 const local = (column: string, format: string) => `to_char(${column} at time zone '${TIME_ZONE}', '${format}')`;
 
 /**
- * Estado del evento según el reloj de la base: `open` desde una hora antes del comienzo hasta el
+ * Estado del evento según el reloj de la base: `open` desde el rato antes del comienzo que fija el barrio hasta el
  * final, que es cuando el puesto deja entrar a los invitados.
  */
 export const eventState = (e: string) => `case
     when ${e}.cancelled_at is not null then 'cancelled'
     when now() >= ${e}.ends_at then 'ended'
-    when now() < ${e}.starts_at - ${EARLY_ENTRY} then 'upcoming'
+    when now() < ${e}.starts_at - ${earlyEntry(e)} then 'upcoming'
     else 'open' end`;
 
 /**
@@ -27,7 +28,7 @@ export const guestState = (e: string) => `case
     when ${e}.cancelled_at is not null then 'cancelled'
     when now() >= ${e}.ends_at then 'ended'
     when not ${hostIsCurrent(e)} then 'host_gone'
-    when now() < ${e}.starts_at - ${EARLY_ENTRY} then 'upcoming'
+    when now() < ${e}.starts_at - ${earlyEntry(e)} then 'upcoming'
     else 'valid' end`;
 
 export type EventState = 'upcoming' | 'open' | 'ended' | 'cancelled';
@@ -59,7 +60,7 @@ export const EVENT_SELECT = `
  */
 export const GUARD_EVENT_WINDOW = (e: string, now = 'now()') => `${e}.cancelled_at is null and ${e}.ends_at > ${now}
   and ((${e}.starts_at at time zone '${TIME_ZONE}')::date <= (${now} at time zone '${TIME_ZONE}')::date
-       or ${now} >= ${e}.starts_at - ${EARLY_ENTRY})`;
+       or ${now} >= ${e}.starts_at - ${earlyEntry(e)})`;
 
 /** Invitado tal como lo ve el puesto al buscarlo. */
 export const GUARD_GUEST_SELECT = `
@@ -81,6 +82,8 @@ interface GuestRow {
   state: GuestState;
   from: string;
   until: string;
+  /** Desde qué hora deja entrar el puesto, según el barrio. */
+  entryFrom: string;
 }
 
 /**
@@ -98,7 +101,8 @@ export async function usableEventGuest(
     `select g.id as "guestId", g.document_number as "documentNumber", e.lot_id as "lotId", l.code as "lotCode",
             g.removed_at is not null as removed, ${guestState('e')} as state,
             ${local('e.starts_at', 'HH24:MI "del" DD/MM/YYYY')} as "from",
-            ${local('e.ends_at', 'HH24:MI "del" DD/MM/YYYY')} as until
+            ${local('e.ends_at', 'HH24:MI "del" DD/MM/YYYY')} as until,
+            ${local(`(e.starts_at - ${earlyEntry('e')})`, 'HH24:MI')} as "entryFrom"
        from event_guests g join events e on e.id = g.event_id join lots l on l.id = e.lot_id
       where g.id = $1`,
     [guestId],
@@ -118,7 +122,7 @@ export async function usableEventGuest(
     case 'host_gone':
       throw refuse('Quien armó el evento ya no es residente de la UF: consultá a la UF.');
     case 'upcoming':
-      throw refuse(`El evento empieza a las ${guest.from}. Se puede entrar desde una hora antes.`);
+      throw refuse(`El evento empieza a las ${guest.from}. Se puede entrar desde las ${guest.entryFrom}.`);
   }
   return { id: guest.guestId };
 }
