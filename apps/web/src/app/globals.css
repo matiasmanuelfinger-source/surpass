@@ -100,6 +100,8 @@ a {
   position: sticky;
   top: 0;
   height: 100vh;
+  /* Con muchas secciones o una pantalla baja, la barra se desplaza sola: ninguna queda fuera de alcance. */
+  overflow-y: auto;
 }
 .marca {
   display: flex;
@@ -2348,6 +2350,24 @@ code.clave {
   color: var(--gris);
 }
 
+/* ---- Presentismo ---- */
+/* El cuadrante se lee por día: cada día con su título y su tabla. */
+.dia-cuadrante {
+  margin-top: 1.75rem;
+}
+.dia-cuadrante > h2 {
+  margin-bottom: 0.5rem;
+  font-size: 1.05rem;
+}
+.ayuda {
+  margin: 0.5rem 0 0;
+  color: var(--gris);
+  font-size: 0.875rem;
+}
+.resumen-presentismo {
+  margin: 0;
+  font-weight: 600;
+}
 @media print {
   .lateral,
   .no-imprimir {
@@ -2377,4 +2397,15 @@ code.clave {
   .hoja-punto .codigo-punto {
     font-size: 1.75rem;
   }
+}
+
+/* El turno del rondín va arriba de su ronda, separado. */
+.turno-rondin {
+  margin-bottom: 1.5rem;
+}
+.turno-rondin .acciones p {
+  margin: 0;
+}
+.turno-rondin > * + * {
+  margin-top: 0.75rem;
 }

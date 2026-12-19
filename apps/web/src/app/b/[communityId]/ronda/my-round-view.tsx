@@ -16,10 +16,13 @@ export function MyRoundView({
   communityId,
   routes,
   initial,
+  shiftCard,
 }: {
   communityId: string;
   routes: PatrolRoute[];
   initial: PatrolRound | null;
+  /** El turno del rondín, si lo toma desde acá. */
+  shiftCard?: React.ReactNode;
 }) {
   const id = useId();
   const base = `/communities/${communityId}/patrols`;
@@ -82,6 +85,8 @@ export function MyRoundView({
           <p>Al pasar por cada punto, leé el QR con el lector o escribí el código que figura en la hoja.</p>
         </div>
       </div>
+
+      {shiftCard}
 
       {notice && (
         <p className="aviso exito" role="status">

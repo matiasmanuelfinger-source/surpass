@@ -297,6 +297,18 @@ Con la cuenta de la administración.
 6. Con un supervisor o el jefe, entrá a **Rondas**: figuran las rondas del día, cuántos puntos
    marcó cada una y el motivo de las incompletas.
 
+## Probar el presentismo
+
+1. Con la administración o el jefe de seguridad, entrá a **Presentismo**. En **Cargar un turno**
+   elegí a un guardia, su puesto, el día de hoy y un horario que haya empezado hace una hora.
+   Cargá otro a un segundo guardia empezando ahora, y uno al rondín **Sin puesto**.
+2. Probá cargarle al primer guardia otro turno a la misma hora: no lo deja.
+3. Con el segundo guardia, tomá su puesto en **Puesto de guardia**. Con el rondín, entrá a **Mi
+   ronda** y tocá **Tomar turno**.
+4. Volvé a **Presentismo**: el primero figura **Faltó**, el segundo **En el puesto** y el rondín
+   también. Si alguien toma un puesto sin tener turno, figura en **Turnos fuera del cuadrante**.
+5. Tocá **Descargar planilla** y abrila con Excel. Después probá **Quitar del cuadrante**.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

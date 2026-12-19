@@ -39,6 +39,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo |
 | Pedidos y reclamos | El vecino escribe desde el portal por su UF (mantenimiento, seguridad, administración y expensas, convivencia u otro) y sigue la conversación. La administración, su personal y la intendencia ven la bandeja con lo pendiente, contestan, lo toman, lo dan por resuelto o lo rechazan con su motivo. Cerrado, el vecino ya no escribe ahí: abre uno nuevo |
 | Rondas | La administración o el jefe de seguridad dan de alta los puntos de control, imprimen la hoja de cada uno con su QR y su código y arman recorridos con los puntos en orden y los minutos para hacerlos. El rondín o el guardia elige un recorrido en «Mi ronda» y marca cada punto con el lector o escribiendo el código; la ronda termina sola con el último punto, y cortarla antes pide el motivo. El supervisor ve las rondas de cada día, las incompletas y las demoradas |
+| Presentismo | La administración o el jefe de seguridad cargan el cuadrante de la guardia: quién, en qué puesto (o sin puesto, el rondín), qué día y de qué hora a qué hora. Cada turno se compara con el que la persona abrió y cerró en el puesto: llegó tarde, se fue antes, faltó, sigue de turno, con las horas trabajadas. Los turnos que nadie planeó figuran aparte, y la planilla baja con todo para liquidar horas. El rondín toma turno desde «Mi ronda» |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -46,8 +47,8 @@ La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su 
 eventos con lista de invitados, el puesto sin internet y los equipos del acceso (barreras,
 patentes, facial y TAG), por ahora con equipos simulados.
 
-La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos y las
-rondas; siguen el presentismo de la guardia y la guardia en el teléfono.
+La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos, las
+rondas y el presentismo de la guardia; sigue la guardia en el teléfono.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -489,6 +490,23 @@ alcanza para cruzar datos entre barrios.
 - El supervisor, el jefe y la administración (`patrols.view_all`) ven las rondas de cada día, en
   hora de Argentina. Todo se audita en el área "Guardia". Migración 023.
 
+## Reglas del presentismo
+
+- El cuadrante (`duty_slots`) lo arman quienes tienen `attendance.manage`: la administración y el
+  jefe de seguridad. Se carga solo a gente de la guardia del barrio (jefe, supervisor, guardia y
+  rondín), en un puesto en servicio o sin puesto. Si la hora de salida es igual o anterior a la de
+  entrada, el turno termina al día siguiente; dura hasta 24 horas.
+- Una persona no tiene dos turnos que se pisen: lo asegura la base (`duty_slots_no_overlap`, con
+  `btree_gist`). Un turno no se edita ni se borra: se quita del cuadrante (`cancelled_at`).
+- Cómo se cumplió cada turno no se guarda: sale de los turnos que la persona abrió y cerró
+  (`shifts`) que pisan ese horario, con el reloj de la base. Llegó con el primero y se fue con el
+  último; las horas trabajadas suman la duración de esos turnos. Hay 10 minutos de margen para
+  llegar y para irse. Sin ningún turno, pasados los 10 minutos, faltó; antes, está por venir.
+- Los turnos que alguien abrió sin tener uno en el cuadrante a esa hora figuran aparte.
+- El rondín (`patrols.walk`) toma y cierra turno para figurar; no lee el traspaso ni deja nota en
+  el libro. La planilla (CSV) va hasta 31 días y su descarga se audita. Todo se audita en el área
+  "Guardia". Migración 024.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -539,4 +557,5 @@ alcanza para cruzar datos entre barrios.
 | `patrol_route` | Recorrido: puntos de control en orden y minutos para hacerlo |
 | `patrol` | Ronda: una persona de la guardia haciendo un recorrido |
 | `patrol_scan` | Marca de un punto de control durante una ronda |
+| `duty_slot` | Turno del cuadrante de la guardia: quién, dónde y de qué hora a qué hora |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |

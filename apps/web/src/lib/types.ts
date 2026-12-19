@@ -849,3 +849,58 @@ export interface PatrolRound {
   total: number;
   points: { checkpointId: string; name: string; scannedAt: string | null }[];
 }
+
+export type DutySlotStatus = 'upcoming' | 'absent' | 'present';
+
+/** Un turno del cuadrante de la guardia y cómo se cumplió. */
+export interface DutySlot {
+  id: string;
+  userId: string;
+  guardName: string;
+  guardPostId: string | null;
+  guardPostName: string | null;
+  /** Día en que empieza, AAAA-MM-DD; "until" menor que "from" termina al día siguiente. */
+  date: string;
+  from: string;
+  until: string;
+  startsAt: string;
+  endsAt: string;
+  plannedMinutes: number;
+  status: DutySlotStatus;
+  late: boolean;
+  lateMinutes: number;
+  leftEarly: boolean;
+  onDuty: boolean;
+  arrivedAt: string | null;
+  leftAt: string | null;
+  workedMinutes: number;
+}
+
+/** Un turno que alguien abrió sin tenerlo en el cuadrante. */
+export interface UnplannedShift {
+  shiftId: string;
+  userId: string;
+  guardName: string;
+  guardPostName: string;
+  startedAt: string;
+  endedAt: string | null;
+  onDuty: boolean;
+  workedMinutes: number;
+}
+
+export interface AttendanceReport {
+  slots: DutySlot[];
+  unplanned: UnplannedShift[];
+}
+
+export interface DutyGuard {
+  id: string;
+  fullName: string;
+  role: string;
+}
+
+export interface DutyPost {
+  id: string;
+  name: string;
+  gateName: string;
+}

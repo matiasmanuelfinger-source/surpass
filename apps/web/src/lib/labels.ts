@@ -1,4 +1,5 @@
 import type {
+  DutySlot,
   ParcelState,
   PatrolStatus,
   RequestCategory,
@@ -310,6 +311,8 @@ export const can = {
   patrols: (actions: string[]) => actions.includes('patrols.view_all') || actions.includes('patrols.manage'),
   /** Hacer una ronda marcando los puntos. */
   walkPatrols: (actions: string[]) => actions.includes('patrols.walk'),
+  /** Armar el cuadrante de la guardia y ver quién vino. */
+  attendance: (actions: string[]) => actions.includes('attendance.manage'),
   /** Avisar una emergencia desde el portal. */
   raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
   /** Ver, tomar y cerrar emergencias desde el puesto. */
@@ -477,4 +480,30 @@ export function freeSlots(
   }
   if (closesAt > cursor) free.push({ from: cursor, until: closesAt });
   return free;
+}
+
+/** Cómo se cumplió un turno del cuadrante, en una frase y con el color de su etiqueta. */
+export function attendanceSummary(slot: Pick<DutySlot, 'status' | 'late' | 'lateMinutes' | 'leftEarly' | 'onDuty'>): {
+  text: string;
+  tag: '' | 'verde' | 'dorada' | 'roja';
+} {
+  if (slot.status === 'upcoming') return { text: 'Por venir', tag: '' };
+  if (slot.status === 'absent') return { text: 'Faltó', tag: 'roja' };
+  const parts = [slot.late ? `llegó tarde (${slot.lateMinutes} min)` : null, slot.leftEarly ? 'se fue antes' : null].filter(
+    (part): part is string => part !== null,
+  );
+  if (parts.length === 0) return { text: slot.onDuty ? 'En el puesto' : 'Presente', tag: 'verde' };
+  const text = parts.join(', ');
+  return { text: text.charAt(0).toUpperCase() + text.slice(1), tag: 'dorada' };
+}
+
+/** 460 minutos se leen 7:40. */
+export const hoursText = (minutes: number) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+
+/** La semana (de lunes a domingo) de un día AAAA-MM-DD. */
+export function weekOf(day: string): { from: string; to: string } {
+  const date = new Date(`${day}T12:00:00Z`);
+  const monday = new Date(date.getTime() - ((date.getUTCDay() + 6) % 7) * 86_400_000);
+  const sunday = new Date(monday.getTime() + 6 * 86_400_000);
+  return { from: monday.toISOString().slice(0, 10), to: sunday.toISOString().slice(0, 10) };
 }

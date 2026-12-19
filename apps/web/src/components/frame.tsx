@@ -35,6 +35,7 @@ export function Frame({
         can.logbook(community.actions) && { href: `/b/${community.id}/novedades`, label: 'Libro de novedades' },
         can.parcels(community.actions) && { href: `/b/${community.id}/paquetes`, label: 'Paquetes' },
         can.patrols(community.actions) && { href: `/b/${community.id}/rondas`, label: 'Rondas' },
+        can.attendance(community.actions) && { href: `/b/${community.id}/presentismo`, label: 'Presentismo' },
         can.announcements(community.actions) && { href: `/b/${community.id}/comunicados`, label: 'Comunicados' },
         can.manageAmenities(community.actions) && { href: `/b/${community.id}/espacios`, label: 'Espacios comunes' },
         can.manageRequests(community.actions) && { href: `/b/${community.id}/pedidos`, label: 'Pedidos y reclamos' },

@@ -163,6 +163,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `JWT_SECRET`, más la versión del punto) y no se guarda. Una ronda por persona a la vez; guarda
   los puntos del recorrido al empezar y termina sola con el último. No pide turno abierto, porque
   el rondín puede no tener puesto. Rondas, marcas y finales son de solo agregado.
+- Presentismo: el cuadrante (`duty_slots`) lo arman la administración y el jefe de seguridad
+  (`attendance.manage`); la base impide que una persona tenga dos turnos que se pisen. Cómo se
+  cumplió no se guarda: sale de los `shifts` que pisan el horario (`attendanceOf` en
+  `src/attendance/attendance.ts`, 10 minutos de margen). El rondín toma turno (`patrols.walk`)
+  pero no deja nota de traspaso. Un turno del cuadrante no se edita: se quita.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -220,6 +225,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   le cancela una (hoy lo ve en el portal).
 - Pedidos y reclamos: sin fotos adjuntas, sin aviso al vecino cuando le contestan (lo ve al abrir
   el portal), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
+- Presentismo: sin francos, licencias ni reemplazos; sin cuadrante que se repita por semana (se
+  carga turno por turno) y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
+  seguidos del cuadrante suma sus horas en los dos.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
   se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
-  se hizo, y el rondín no abre turno (lo resuelve el presentismo).
+  se hizo.

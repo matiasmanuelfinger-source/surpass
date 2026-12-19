@@ -1,4 +1,7 @@
 import {
+  attendanceSummary,
+  hoursText,
+  weekOf,
   PATROL_STATUS_LABEL,
   PATROL_STATUS_TAG,
   formatCheckpointCode,
@@ -439,5 +442,43 @@ describe('rondas', () => {
 
   test('el código del punto se muestra en grupos, fácil de copiar', () => {
     expect(formatCheckpointCode('PCK7QM2XPA')).toBe('PC K7QM 2XPA');
+  });
+});
+
+describe('presentismo', () => {
+  const base = { late: false, lateMinutes: 0, leftEarly: false, onDuty: false };
+
+  test('arman el cuadrante la administración y el jefe de seguridad', () => {
+    expect(can.attendance(['attendance.manage'])).toBe(true);
+    expect(can.attendance(['patrols.view_all', 'movements.register'])).toBe(false);
+  });
+
+  test('cómo se cumplió cada turno, en castellano y con su color', () => {
+    expect(attendanceSummary({ ...base, status: 'upcoming' })).toEqual({ text: 'Por venir', tag: '' });
+    expect(attendanceSummary({ ...base, status: 'absent' })).toEqual({ text: 'Faltó', tag: 'roja' });
+    expect(attendanceSummary({ ...base, status: 'present' })).toEqual({ text: 'Presente', tag: 'verde' });
+    expect(attendanceSummary({ ...base, status: 'present', onDuty: true })).toEqual({ text: 'En el puesto', tag: 'verde' });
+    expect(attendanceSummary({ ...base, status: 'present', late: true, lateMinutes: 25 })).toEqual({
+      text: 'Llegó tarde (25 min)',
+      tag: 'dorada',
+    });
+    expect(attendanceSummary({ ...base, status: 'present', late: true, lateMinutes: 25, leftEarly: true })).toEqual({
+      text: 'Llegó tarde (25 min), se fue antes',
+      tag: 'dorada',
+    });
+    expect(attendanceSummary({ ...base, status: 'present', leftEarly: true })).toEqual({ text: 'Se fue antes', tag: 'dorada' });
+  });
+
+  test('las horas trabajadas se leen como en un reloj', () => {
+    expect(hoursText(460)).toBe('7:40');
+    expect(hoursText(5)).toBe('0:05');
+    expect(hoursText(0)).toBe('0:00');
+  });
+
+  test('la semana de un día va de lunes a domingo', () => {
+    expect(weekOf('2026-12-19')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
+    expect(weekOf('2026-12-14')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
+    expect(weekOf('2026-12-20')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
+    expect(weekOf('2027-01-01')).toEqual({ from: '2026-12-28', to: '2027-01-03' });
   });
 });
