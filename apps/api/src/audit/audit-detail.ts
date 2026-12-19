@@ -161,6 +161,8 @@ const FIELD_LABEL: Record<string, string> = {
   block: 'Manzana',
   birthDate: 'Fecha de nacimiento',
   phone: 'Teléfono',
+  arrival: 'Cómo llega',
+  vehicle: 'Vehículo',
   email: 'Correo',
   curfewTime: 'Toque de queda propio',
   model: 'Modelo',

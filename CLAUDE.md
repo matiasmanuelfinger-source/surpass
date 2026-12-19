@@ -52,7 +52,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Invitaciones: el QR y el enlace del invitado no guardan nada secreto en la base. El QR va
   firmado con Ed25519 y el enlace con HMAC, las dos claves derivadas de `JWT_SECRET` (HKDF, en
   `CredentialCodes`). Cambiar `JWT_SECRET` invalida todos los QR y enlaces ya entregados.
-- El QR se entrega solo con documento cargado, y el documento se carga una sola vez. Una invitación
+- El QR se entrega solo con los datos del invitado completos (`missingGuestFields`): nombre y
+  apellido, documento, fecha de nacimiento, teléfono y cómo llega (en vehículo, patente y marca,
+  modelo y color), los mismos que pediría la guardia, que los ve al leer el QR. Se cargan una sola
+  vez; después solo cambia cómo llega. La página no devuelve el documento, la fecha ni el teléfono.
+  El documento se carga una sola vez. Una invitación
   de un día tiene 3 horas de margen de cada lado; una permanente, ninguno.
 - Una autorización vale mientras quien la creó siga siendo residente vigente del lote
   (`hostIsCurrent`). No hay que anularlas al quitar a alguien del padrón.
