@@ -155,6 +155,10 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
 
   'authorization.create': { area: 'invitations', label: 'Creó una invitación' },
   'authorization.revoke': { area: 'invitations', label: 'Anuló una invitación' },
+  'authorization.phone_create': {
+    area: 'invitations',
+    label: 'La guardia cargó una invitación porque el vecino avisó por teléfono',
+  },
   'authorization.guest_update': { area: 'invitations', label: 'Un invitado cargó sus datos con su enlace' },
 
   'announcement.create': { area: 'announcements', label: 'Publicó o programó un comunicado' },

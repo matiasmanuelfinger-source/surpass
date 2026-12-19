@@ -3,15 +3,22 @@
 import { useId, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { DIRECTION_LABEL, READ_DECISION_LABEL, READ_DECISION_TAG, formatTime } from '@/lib/labels';
+import { DEVICE_KIND_LABEL, DIRECTION_LABEL, READ_DECISION_LABEL, READ_DECISION_TAG, formatTime } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type { Device, DeviceRead } from '@/lib/types';
 
 /** Cuántas lecturas muestra el puesto: las últimas, la más nueva arriba. */
 const SHOWN = 6;
 
+/** Qué es cada equipo en la portería: el carril por la patente o el TAG, el facial por la cara. */
+const LANE_KIND: Record<Device['kind'], string> = {
+  plate_camera: 'Carril',
+  tag_reader: 'Carril',
+  face_terminal: 'Facial',
+};
+
 /**
- * Los equipos del puesto: lo que van leyendo (cada 3 segundos), lo que decidió SurPass con cada
+ * Carriles y faciales del puesto: cada equipo con lo último que leyó y su barrera, y lo que van leyendo (cada 3 segundos), lo que decidió SurPass con cada
  * lectura y la apertura a mano de la barrera, con motivo. Una lectura que decide el guardia se
  * busca en un toque.
  */
@@ -44,14 +51,56 @@ export function DevicePanel({
     });
   }
 
+  /** Lo último que leyó cada equipo: lo que trae la lista que se actualiza o, al abrir, lo que vino con el equipo. */
+  const lastOf = (device: Device) => {
+    const read = reads.data.find((r) => r.deviceId === device.id);
+    if (read) return { value: read.fullName ?? read.value, decision: read.decision, readAt: read.readAt };
+    return device.lastRead;
+  };
+
   return (
     <section aria-labelledby={`${id}-titulo`}>
-      <h2 id={`${id}-titulo`}>Equipos del puesto</h2>
+      <h2 id={`${id}-titulo`}>Carriles y faciales</h2>
       {notice && (
         <p className="aviso exito" role="status">
           {notice}
         </p>
       )}
+      <ul className="carriles" aria-label="Equipos del puesto">
+        {devices.map((device) => {
+          const last = lastOf(device);
+          return (
+            <li key={device.id} className={last ? `carril ${READ_DECISION_TAG[last.decision]}` : 'carril'}>
+              <div>
+                <strong>{device.name}</strong>
+                <span className="apagado">
+                  {LANE_KIND[device.kind]} de {DIRECTION_LABEL[device.direction].toLowerCase()} · {DEVICE_KIND_LABEL[device.kind]}
+                </span>
+                {last ? (
+                  <span>
+                    <span className={`etiqueta ${READ_DECISION_TAG[last.decision]}`}>{READ_DECISION_LABEL[last.decision]}</span>{' '}
+                    {last.value} <span className="apagado">a las {formatTime(last.readAt)}</span>
+                  </span>
+                ) : (
+                  <span className="apagado">Todavía no leyó nada.</span>
+                )}
+              </div>
+              {opening?.id !== device.id && (
+                <button
+                  type="button"
+                  className="boton chico secundario"
+                  onClick={() => {
+                    setNotice(null);
+                    setOpening(device);
+                  }}
+                >
+                  Abrir {device.name}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
       {reads.data.length === 0 ? (
         <p className="apagado">Los equipos de este puesto todavía no leyeron nada.</p>
       ) : (
@@ -112,23 +161,7 @@ export function DevicePanel({
             </button>
           </div>
         </form>
-      ) : (
-        <div className="acciones">
-          {devices.map((device) => (
-            <button
-              key={device.id}
-              type="button"
-              className="boton chico secundario"
-              onClick={() => {
-                setNotice(null);
-                setOpening(device);
-              }}
-            >
-              Abrir {device.name}
-            </button>
-          ))}
-        </div>
-      )}
+      ) : null}
     </section>
   );
 }

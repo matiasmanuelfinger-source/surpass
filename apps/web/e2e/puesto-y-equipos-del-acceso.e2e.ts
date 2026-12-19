@@ -141,7 +141,7 @@ test('sin un guardia de turno, el simulador muestra que la barrera no se abre so
 
 test('con el guardia de turno, la patente de la residente abre y la desconocida la decide el guardia', async () => {
   await nico.page.getByRole('button', { name: 'Tomar Garita principal' }).click();
-  const panel = nico.page.getByRole('region', { name: 'Equipos del puesto' });
+  const panel = nico.page.getByRole('region', { name: 'Carriles y faciales' });
   await expect(panel).toBeVisible();
   const reads = panel.getByRole('list', { name: 'Lecturas de los equipos' });
   // Quien toma el puesto ve también lo que leyeron los equipos mientras no había nadie.
@@ -164,7 +164,7 @@ test('con el guardia de turno, la patente de la residente abre y la desconocida 
 
 test('el guardia abre la barrera a mano con un motivo', async () => {
   const { page } = nico;
-  const panel = page.getByRole('region', { name: 'Equipos del puesto' });
+  const panel = page.getByRole('region', { name: 'Carriles y faciales' });
   await panel.getByRole('button', { name: 'Abrir Cámara entrada' }).click();
   const form = panel.getByRole('form', { name: 'Abrir Cámara entrada' });
   await expect(form.getByRole('button', { name: 'Abrir la barrera' })).toBeDisabled();

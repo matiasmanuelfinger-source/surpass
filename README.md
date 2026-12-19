@@ -219,6 +219,17 @@ alcanza para cruzar datos entre barrios.
 - Movimientos, consultas y fotos son de solo agregado en la base, también para su dueño. Una
   corrección o una anulación es un registro nuevo que apunta al anterior.
 - El puesto se actualiza solo cada 2 segundos, así lo que registra un puesto aparece en los demás.
+- Tablero del puesto: el guardia elige con un toque qué entra (visita, proveedor, delivery,
+  servicio o personal de obra) y si llega a pie o en vehículo. En vehículo se anota la patente y
+  aparte cómo es (`movements.vehicle`: marca, modelo y color); un vehículo sin patente se rechaza.
+  La salida copia el vehículo del ingreso. Migración 032.
+- Esperados hoy (`guard/expected`, quien registra movimientos): las invitaciones que sirven hoy,
+  con `?lotId=` para una UF. Al elegir la UF de una visita, la ficha muestra las de esa UF.
+- Cuando un vecino llama para avisar que viene alguien, el guardia de turno carga una invitación
+  de un día y un ingreso a nombre de quien avisó (`guard/phone-invitations`, `channel =
+  'guard_phone'`). Tiene que ser residente vigente de la UF. El vecino la ve en el portal y la
+  puede anular. Se audita como `authorization.phone_create`.
+- Carriles y faciales: cada equipo del puesto con lo último que leyó y su botón para abrir.
 
 ## Reglas de la consulta a la UF
 

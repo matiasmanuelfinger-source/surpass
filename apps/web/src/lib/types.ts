@@ -152,7 +152,7 @@ export interface PostOption {
 }
 
 export type MovementCategory = 'resident' | 'employee' | 'provider' | 'visit' | 'delivery' | 'service';
-export type VisitCategory = 'visit' | 'delivery' | 'service';
+export type VisitCategory = 'visit' | 'delivery' | 'service' | 'provider';
 
 export interface Movement {
   id: string;
@@ -167,6 +167,8 @@ export interface Movement {
   lotId: string;
   lotCode: string;
   plate: string | null;
+  /** Marca, modelo y color del vehículo con que llegó. Sin patente, llegó a pie. */
+  vehicle: string | null;
   companions: number;
   notes: string | null;
   basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | 'offline' | null;
@@ -216,6 +218,7 @@ export interface InsideEntry {
   lotId: string;
   lotCode: string;
   plate: string | null;
+  vehicle: string | null;
   companions: number;
   since: string;
   minutesInside: number;
@@ -467,6 +470,8 @@ export interface Authorization extends AuthorizationTerms {
   guestDocument: string | null;
   notes: string | null;
   createdByName: string;
+  /** guard_phone: la cargó la guardia porque el vecino avisó por teléfono. */
+  channel: AuthorizationChannel;
   createdAt: string;
   revokedAt: string | null;
   uses: number;
@@ -485,8 +490,11 @@ export interface LookupAuthorization extends AuthorizationTerms {
   guestDocument: string | null;
   notes: string | null;
   invitedBy: string;
+  channel: AuthorizationChannel;
   inside: { entryId: string; since: string } | null;
 }
+
+export type AuthorizationChannel = 'portal' | 'guard_phone';
 
 /** Lo que ve el invitado al abrir su enlace. */
 export interface PublicInvitation extends AuthorizationTerms {

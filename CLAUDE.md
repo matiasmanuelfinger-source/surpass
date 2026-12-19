@@ -231,6 +231,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `billing_*` de plataforma, sin aislamiento por barrio. Abono por UF activa (con un vínculo
   vigente) según el plan, más la puesta en marcha en la primera factura vigente. Facturar el mes
   se repite sin duplicar; una factura no se edita: se paga o se anula con motivo, una vez.
+- Tablero del puesto: el tipo de ingreso y "a pie o en vehículo" se eligen con botones; el
+  vehículo (marca, modelo y color) va en `movements.vehicle` y pide patente. Cuando el vecino avisa
+  por teléfono, la guardia de turno carga una invitación de un día a su nombre (`channel =
+  'guard_phone'`, `guard/phone-invitations`); los esperados del día salen de `guard/expected`.
+  Los tipos que elige la guardia viven en `VISITOR_CATEGORIES` (`guard-data.ts`).
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base

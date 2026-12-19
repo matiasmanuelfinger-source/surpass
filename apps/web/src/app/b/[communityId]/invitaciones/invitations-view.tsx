@@ -225,7 +225,11 @@ function Summary({ authorization: a }: { authorization: Authorization }) {
         )}
         {!a.guestDocument && LIVE.includes(a.state) && <span className="apagado">Falta que complete su documento</span>}
       </span>
-      <span className="apagado">Invitó {a.createdByName}</span>
+      <span className="apagado">
+        {a.channel === 'guard_phone'
+          ? `La cargó la guardia porque ${a.createdByName} avisó por teléfono`
+          : `Invitó ${a.createdByName}`}
+      </span>
     </div>
   );
 }

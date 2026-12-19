@@ -45,6 +45,12 @@ una red de confianza, como la de tu casa. No hay que abrirla a internet tal como
    por el lector, cargar una visita sin aviso, registrar la salida desde **Adentro ahora**.
 4. Para ver dos puestos a la vez, abrí el panel en dos computadoras con dos guardias distintos:
    lo que registra uno aparece en el otro en un par de segundos.
+5. Tablero: tocá **Proveedor**, cargá el nombre, elegí **En vehículo** y anotá patente y marca.
+   Elegí la UF y tocá **El vecino avisó por teléfono: cargar invitación**: marcá quién avisó y
+   la ficha pasa a "Autorizado". Registrá el ingreso y fijate que en **Adentro ahora** cuenta
+   "En vehículo".
+6. En **Esperados hoy** tocá **Cargar el aviso de un vecino** para cargar una visita que todavía
+   no llegó. Cuando llegue, entra con **Registrar ingreso** desde esa lista.
 
 **El lector de DNI** tiene que estar configurado como teclado (así vienen casi todos). Si al pasar
 un DNI el sistema no lo reconoce, avisanos qué modelo es.

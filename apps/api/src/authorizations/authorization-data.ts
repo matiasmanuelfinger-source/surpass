@@ -22,6 +22,8 @@ export interface AuthorizationRow {
   maxUses: number | null;
   createdByUserId: string;
   createdByName: string;
+  /** portal: la hizo el vecino. guard_phone: la cargó la guardia porque el vecino avisó por teléfono. */
+  channel: 'portal' | 'guard_phone';
   createdAt: Date;
   revokedAt: Date | null;
   /** Quien la creó sigue siendo residente vigente de la UF. */
@@ -51,7 +53,7 @@ export const AUTHORIZATION_SELECT = `
          to_char(a.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(a.valid_until, 'YYYY-MM-DD') as "validUntil",
          a.weekdays, to_char(a.time_from, 'HH24:MI') as "timeFrom", to_char(a.time_until, 'HH24:MI') as "timeUntil",
          a.max_uses as "maxUses", a.created_by_user_id as "createdByUserId", a.created_by_name as "createdByName",
-         a.created_at as "createdAt", a.revoked_at as "revokedAt", ${hostIsCurrent('a')} as "hostCurrent",
+         a.channel, a.created_at as "createdAt", a.revoked_at as "revokedAt", ${hostIsCurrent('a')} as "hostCurrent",
          (select count(*)::int from movements m
            where m.authorization_id = a.id and m.direction = 'entry' and ${isEffective('m')}) as uses,
          (select max(m.occurred_at) from movements m
@@ -109,6 +111,7 @@ export const toGuardView = (row: AuthorizationRow, state: AuthorizationState) =>
   timeFrom: row.timeFrom,
   timeUntil: row.timeUntil,
   invitedBy: row.createdByName,
+  channel: row.channel,
   state,
   inside: row.inside,
 });

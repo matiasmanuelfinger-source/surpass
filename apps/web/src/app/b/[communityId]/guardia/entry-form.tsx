@@ -39,12 +39,24 @@ export interface EntryDraft {
   authorization: LookupAuthorization | null;
   /** Consulta a la UF ya enviada por esta visita, cuando el guardia la retoma. */
   consultation?: ConsultationRequest;
+  /** Lo que el guardia eligió en el tablero antes de abrir la ficha. */
+  category?: VisitCategory;
+  /** Marca, modelo y color del vehículo. */
+  vehicle?: string;
+}
+
+/** Lo que el guardia ya cargó en la ficha, para no perderlo al pasar a una invitación. */
+export interface TypedVisit {
+  fullName: string;
+  documentNumber: string;
+  plate: string;
+  vehicle: string;
 }
 
 /** Cada cuánto el puesto pregunta si la UF ya respondió. */
 const POLL_MS = 2000;
 
-const VISIT_CATEGORIES: VisitCategory[] = ['visit', 'delivery', 'service'];
+export const VISIT_CATEGORIES: VisitCategory[] = ['visit', 'provider', 'delivery', 'service'];
 
 /**
  * Ficha de ingreso. Quien tiene un vínculo vigente con la UF, o una invitación vigente, entra con un botón. Para el resto
@@ -58,6 +70,7 @@ export function EntryForm({
   canOverride,
   onDone,
   onCancel,
+  onUseAuthorization,
 }: {
   communityId: string;
   communityName: string;
@@ -65,6 +78,8 @@ export function EntryForm({
   canOverride: boolean;
   onDone: (message: string) => void;
   onCancel: () => void;
+  /** Pasa a la ficha de una invitación de la UF, con lo que el guardia ya había cargado. */
+  onUseAuthorization: (authorization: LookupAuthorization, typed: TypedVisit) => void;
 }) {
   const id = useId();
   const base = `/communities/${communityId}`;
@@ -87,8 +102,13 @@ export function EntryForm({
   );
   const [fullName, setFullName] = useState(draft.fullName);
   const [documentNumber, setDocumentNumber] = useState(draft.documentNumber);
-  const [category, setCategory] = useState<VisitCategory>(draft.consultation?.category ?? 'visit');
+  const [category, setCategory] = useState<VisitCategory>(draft.consultation?.category ?? draft.category ?? 'visit');
   const [plate, setPlate] = useState(draft.plate);
+  const [vehicle, setVehicle] = useState(draft.vehicle ?? '');
+  const [arrival, setArrival] = useState<'foot' | 'vehicle'>(draft.plate || draft.vehicle ? 'vehicle' : 'foot');
+  /** A pie no se manda patente ni vehículo, aunque el guardia haya escrito algo antes de cambiar. */
+  const sentPlate = arrival === 'vehicle' ? plate : '';
+  const sentVehicle = arrival === 'vehicle' ? vehicle : '';
   const [companions, setCompanions] = useState(String(authorization?.companions ?? draft.consultation?.companions ?? 0));
   const [notes, setNotes] = useState(draft.consultation?.notes ?? '');
   const [photo, setPhoto] = useState<string | null>(null);
@@ -96,7 +116,12 @@ export function EntryForm({
   const [allLots, setAllLots] = useState<LotListItem[] | null>(null);
   const [lotSearch, setLotSearch] = useState('');
   const [guardLot, setGuardLot] = useState<GuardLot | null>(null);
+  /** Invitaciones de hoy de la UF elegida: si la visita es una de ellas, entra sin consultar. */
+  const [lotInvitations, setLotInvitations] = useState<LookupAuthorization[]>([]);
   const [answeredBy, setAnsweredBy] = useState('');
+  /** El vecino llamó al puesto para avisar: la guardia carga la invitación a su nombre. */
+  const [phoneNotice, setPhoneNotice] = useState(false);
+  const [calledBy, setCalledBy] = useState('');
   /** Consulta por el portal de esta visita y cuándo se supo su último estado. */
   const [consultation, setConsultation] = useState<{ request: ConsultationRequest; at: number } | null>(
     draft.consultation ? { request: draft.consultation, at: Date.now() } : null,
@@ -125,11 +150,17 @@ export function EntryForm({
   useEffect(() => {
     setGuardLot(null);
     setAnsweredBy('');
+    setLotInvitations([]);
+    setPhoneNotice(false);
+    setCalledBy('');
     if (consultLotId === null) return;
     let current = true;
     api<GuardLot>('GET', `${base}/guard/lots/${consultLotId}`)
       .then((data) => current && setGuardLot(data))
       .catch(() => current && setError('No se pudieron traer los residentes de la UF. Probá de nuevo.'));
+    api<LookupAuthorization[]>('GET', `${base}/guard/expected?lotId=${consultLotId}`)
+      .then((data) => current && setLotInvitations(data.filter((a) => a.state === 'valid' && !a.inside)))
+      .catch(() => undefined);
     return () => {
       current = false;
     };
@@ -227,7 +258,7 @@ export function EntryForm({
             ...who,
             lotId: lot.lotId,
             category,
-            plate,
+            plate: sentPlate,
             companions: Number(companions) || 0,
             notes,
             ...(photo ? { photo } : {}),
@@ -268,7 +299,8 @@ export function EntryForm({
         const movement = await api<Movement>('POST', `${base}/movements/entries`, {
           ...who,
           lotId: lot.lotId,
-          plate,
+          plate: sentPlate,
+          vehicle: sentVehicle,
           companions: Number(companions) || 0,
           notes,
           method: draft.method,
@@ -296,6 +328,28 @@ export function EntryForm({
         }
         throw err;
       }
+    });
+  }
+
+  const typed = (): TypedVisit => ({ fullName: name, documentNumber: person?.documentNumber ?? documentNumber, plate: sentPlate, vehicle: sentVehicle });
+
+  function loadPhoneInvitation() {
+    if (!lot) return setError('Elegí la UF a la que va.');
+    if (name === '') return setError('Escribí el nombre y apellido de quien viene.');
+    if (!calledBy) return setError('Marcá quién avisó desde la UF.');
+    void run(async () => {
+      if (!(await withdraw())) return;
+      const created = await api<LookupAuthorization>('POST', `${base}/guard/phone-invitations`, {
+        lotId: lot.lotId,
+        calledByPersonId: calledBy,
+        guestName: name,
+        guestDocument: person?.documentNumber ?? documentNumber,
+        plate: sentPlate,
+        category,
+        companions: Number(companions) || 0,
+        notes,
+      });
+      onUseAuthorization(created, typed());
     });
   }
 
@@ -336,6 +390,9 @@ export function EntryForm({
             {authorization.plate ? ` · Patente declarada: ${authorization.plate}` : ''}
           </p>
           {authorization.notes && <p className="estado-detalle">Nota del lote: {authorization.notes}</p>}
+          {authorization.channel === 'guard_phone' && (
+            <p className="estado-detalle">La cargó la guardia porque {authorization.invitedBy} avisó por teléfono.</p>
+          )}
         </div>
       ) : goesToOwnLot ? (
         <p className="estado verde">
@@ -403,8 +460,8 @@ export function EntryForm({
 
         {!direct && (
           <>
-            <fieldset className="opciones" disabled={locked}>
-              <legend>Tipo de ingreso</legend>
+            <fieldset className="opciones fichas" disabled={locked}>
+              <legend>Qué entra</legend>
               {VISIT_CATEGORIES.map((option) => (
                 <label key={option}>
                   <input type="radio" name={`${id}-tipo`} checked={category === option} onChange={() => setCategory(option)} />
@@ -463,11 +520,44 @@ export function EntryForm({
           </>
         )}
 
+        <fieldset className="opciones fichas" disabled={locked}>
+          <legend>Cómo llega</legend>
+          <label>
+            <input type="radio" name={`${id}-llega`} checked={arrival === 'foot'} onChange={() => setArrival('foot')} />A pie
+          </label>
+          <label>
+            <input type="radio" name={`${id}-llega`} checked={arrival === 'vehicle'} onChange={() => setArrival('vehicle')} />
+            En vehículo
+          </label>
+        </fieldset>
+
+        {arrival === 'vehicle' && (
+          <fieldset className="ficha-fila" disabled={locked}>
+            <div className="campo angosto">
+              <label htmlFor={`${id}-patente`}>Patente</label>
+              <input
+                id={`${id}-patente`}
+                value={plate}
+                onChange={(e) => setPlate(e.target.value)}
+                maxLength={12}
+                autoCapitalize="characters"
+                required
+              />
+            </div>
+            <div className="campo">
+              <label htmlFor={`${id}-vehiculo`}>Marca, modelo y color</label>
+              <input
+                id={`${id}-vehiculo`}
+                value={vehicle}
+                onChange={(e) => setVehicle(e.target.value)}
+                maxLength={80}
+                placeholder="Ford Ka gris, camioneta blanca de reparto"
+              />
+            </div>
+          </fieldset>
+        )}
+
         <fieldset className="ficha-fila" disabled={locked}>
-          <div className="campo angosto">
-            <label htmlFor={`${id}-patente`}>Patente</label>
-            <input id={`${id}-patente`} value={plate} onChange={(e) => setPlate(e.target.value)} maxLength={12} autoCapitalize="characters" />
-          </div>
           <div className="campo angosto">
             <label htmlFor={`${id}-acompanantes`}>Acompañantes</label>
             <input
@@ -491,7 +581,83 @@ export function EntryForm({
           <PhotoField value={photo} onChange={setPhoto} />
         )}
 
-        {!direct && lot && guardLot && !approved && !rejectedByPortal && (
+        {!direct && lot && !locked && lotInvitations.length > 0 && (
+          <section className="invitaciones-uf" aria-label={`Invitaciones de hoy para la UF ${lot.code}`}>
+            <p>
+              <strong>
+                La UF {lot.code} tiene {lotInvitations.length === 1 ? 'una invitación' : `${lotInvitations.length} invitaciones`} para
+                hoy.
+              </strong>{' '}
+              Si viene a nombre de alguna, entra sin consultar.
+            </p>
+            <ul>
+              {lotInvitations.map((invited) => (
+                <li key={invited.authorizationId}>
+                  <span>
+                    <strong>{invited.guestName}</strong>
+                    <span className="apagado">
+                      {' '}
+                      · {AUTHORIZATION_CATEGORY_LABEL[invited.category]} · invitó {invited.invitedBy}
+                      {invited.guestDocument ? ` · DNI ${formatDocument(invited.guestDocument)}` : ''}
+                    </span>
+                    {invited.channel === 'guard_phone' && <span className="etiqueta dorada">Avisó por teléfono</span>}
+                  </span>
+                  <button
+                    type="button"
+                    className="boton chico dorado"
+                    aria-label={`Entra con la invitación de ${invited.guestName}`}
+                    onClick={() => onUseAuthorization(invited, typed())}
+                  >
+                    Entra con esta invitación
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!direct && lot && guardLot && !locked && approvers.length > 0 && (
+          <div className="aviso-telefono">
+            {phoneNotice ? (
+              <fieldset className="consulta">
+                <legend>¿Quién de la UF {lot.code} avisó por teléfono?</legend>
+                {approvers.map((resident) => (
+                  <label key={resident.personId}>
+                    <input
+                      type="radio"
+                      name={`${id}-aviso`}
+                      value={resident.personId}
+                      checked={calledBy === resident.personId}
+                      onChange={() => setCalledBy(resident.personId)}
+                    />
+                    <span>
+                      <strong>{resident.fullName}</strong>
+                      <span className="apagado"> · {KIND_LABEL[resident.kind]}</span>
+                    </span>
+                    <span className="telefono">{resident.phone ?? 'Sin teléfono cargado'}</span>
+                  </label>
+                ))}
+                <p className="apagado">
+                  Queda una invitación de hoy, para un solo ingreso, a nombre de quien avisó. Lo ve en su portal.
+                </p>
+                <div className="acciones">
+                  <button type="button" className="boton dorado" disabled={pending || !calledBy} onClick={loadPhoneInvitation}>
+                    Cargar la invitación de hoy
+                  </button>
+                  <button type="button" className="boton chico secundario" onClick={() => setPhoneNotice(false)}>
+                    Cancelar
+                  </button>
+                </div>
+              </fieldset>
+            ) : (
+              <button type="button" className="boton secundario" onClick={() => setPhoneNotice(true)}>
+                El vecino avisó por teléfono: cargar invitación
+              </button>
+            )}
+          </div>
+        )}
+
+        {!direct && lot && guardLot && !approved && !rejectedByPortal && !phoneNotice && (
           <>
             {waiting && request ? (
               <div className={`espera${timeToCall ? ' vencida' : ''}`}>

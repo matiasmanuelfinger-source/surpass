@@ -22,6 +22,7 @@ import {
   RESIDENT_KINDS,
   Shift,
   TODAY,
+  VISITOR_CATEGORIES,
   linkIsCurrent,
   orderByKind,
   requireLot,
@@ -60,7 +61,7 @@ const entrySchema = z
     companions: companionsField.default(0),
     notes: optionalText(300),
     method: z.enum(['manual', 'dni_scan', 'qr']).default('manual'),
-    category: z.enum(['visit', 'delivery', 'service']).default('visit'),
+    category: z.enum(VISITOR_CATEGORIES).default('visit'),
     // Por qué el guardia lo dejó entrar sin conexión. La API lo verifica al recibirlo.
     basis: z.enum(['registry', 'authorization', 'work', 'event', 'phone']),
     authorizationId: z.string().uuid().optional(),

@@ -32,7 +32,9 @@ import {
   movementById,
   requireActiveLot,
   requireLot,
+  VISITOR_CATEGORIES,
   requireOpenShift,
+  vehicleField,
 } from './guard-data';
 import { ApprovedRequest, usableApproval } from '../consultations/consultation-data';
 import { stayLimit } from '../platform/access-rules';
@@ -63,10 +65,12 @@ const entrySchema = z
     visitor: visitorSchema.optional(),
     lotId: z.string().uuid(),
     plate: blankAsNull(plate),
+    // A pie no lleva patente ni vehículo; en vehículo, la patente y cómo es.
+    vehicle: vehicleField,
     companions: companionsField.default(0),
     notes: optionalText(300),
     method: z.enum(['manual', 'dni_scan', 'qr']).default('manual'),
-    category: z.enum(['visit', 'delivery', 'service']).default('visit'),
+    category: z.enum(VISITOR_CATEGORIES).default('visit'),
     // Invitación o autorización permanente con la que entra: no hace falta consultar a la UF.
     authorizationId: z.string().uuid().optional(),
     // Obrero de una obra de la UF: entra según la obra y su seguro, sin consultar.
@@ -83,7 +87,8 @@ const entrySchema = z
   .refine((v) => (v.personId === undefined) !== (v.visitor === undefined), {
     path: ['visitor'],
     message: 'Indicá una persona del padrón o los datos de la visita',
-  });
+  })
+  .refine((v) => !v.vehicle || v.plate !== null, { path: ['plate'], message: 'Cargá la patente del vehículo' });
 
 const exitSchema = z.union([
   z.object({ entryId: z.string().uuid() }).strict(),
@@ -254,8 +259,8 @@ export class MovementsController {
          insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
                                 category, person_id, full_name, document_number, lot_id, plate, companions, notes,
                                 basis, consultation_id, override_reason, max_stay_minutes, authorization_id,
-                                review_flags, work_worker_id, event_guest_id)
-         select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+                                review_flags, work_worker_id, event_guest_id, vehicle)
+         select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
            from fresh
          returning id`,
         [
@@ -280,6 +285,7 @@ export class MovementsController {
           reviewFlags,
           worker?.id ?? null,
           eventGuest?.id ?? null,
+          input.vehicle ?? null,
         ],
       );
       const id = rows[0].id;
@@ -535,12 +541,12 @@ export class MovementsController {
                                   method, category, person_id, full_name, document_number, lot_id, plate, companions,
                                   notes, basis, consultation_id, override_reason, max_stay_minutes, entry_origin_id,
                                   authorization_id, review_flags, work_worker_id, event_guest_id,
-                                  corrects_movement_id, correction_reason, corrected_by_user_id, voided)
+                                  corrects_movement_id, correction_reason, corrected_by_user_id, voided, vehicle)
            select origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,
                   method, category, person_id, $2, $3, lot_id, $4, $5,
                   $6, basis, consultation_id, override_reason, max_stay_minutes, entry_origin_id,
                   authorization_id, review_flags, work_worker_id, event_guest_id,
-                  id, $7, $8, $9
+                  id, $7, $8, $9, case when $4::text is null then null else vehicle end
              from movements where id = $1
            returning id`,
           [
