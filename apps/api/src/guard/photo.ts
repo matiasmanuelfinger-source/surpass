@@ -11,6 +11,11 @@ const DATA_URL = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/;
  * después se sirven como imagen a otros usuarios.
  */
 export function parsePhoto(dataUrl: string): Buffer {
+  return parsePhotoUpTo(dataUrl, MAX_PHOTO_BYTES);
+}
+
+/** Lo mismo, con otro tope: el de los terminales faciales es más bajo. */
+export function parsePhotoUpTo(dataUrl: string, maxBytes: number): Buffer {
   const match = DATA_URL.exec(dataUrl);
   const bytes = match ? Buffer.from(match[1], 'base64') : null;
   const isJpeg =
@@ -22,6 +27,6 @@ export function parsePhoto(dataUrl: string): Buffer {
     bytes[bytes.length - 2] === 0xff &&
     bytes[bytes.length - 1] === 0xd9;
   if (!isJpeg) throw new BadRequestException('La foto tiene que ser una imagen JPEG.');
-  if (bytes.length > MAX_PHOTO_BYTES) throw new BadRequestException('La foto es demasiado pesada. Probá sacarla de nuevo.');
+  if (bytes.length > maxBytes) throw new BadRequestException('La foto es demasiado pesada. Probá sacarla de nuevo.');
   return bytes;
 }

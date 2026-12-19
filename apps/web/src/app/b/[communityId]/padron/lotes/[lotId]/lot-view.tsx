@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { FacePhoto } from '@/components/face-photo';
 import { InsuranceDocuments } from '@/components/insurance-documents';
 import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
@@ -281,6 +282,11 @@ export function LotView({
               person={editing.person}
               onDone={() => setEditing(null)}
             />
+          )}
+          {editing && (
+            <div className="ficha">
+              <FacePhoto key={editing.person.id} communityId={communityId} person={editing.person} canWrite={canWrite} />
+            </div>
           )}
           {editing && (editing.resident.kind === 'employee' || editing.resident.kind === 'provider') && (
             <div className="ficha">

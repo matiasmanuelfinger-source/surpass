@@ -20,6 +20,8 @@ import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode }
 import { Database, Tx } from '../db/database';
 import { curfewTime } from '../platform/access-rules';
 import { PERSON_INSURANCE_UNTIL } from '../insurance/insurance-documents.controller';
+import { faceTerminalsOf } from '../devices/face-roster';
+import { PHOTO_SELECT } from './person-photo.controller';
 import { PERSON_COLUMNS, PersonRow, READ, WRITE, isoDate, requireLot, toPerson } from './registry.controller';
 
 // En una corrección cada campo es opcional: se cambia solo lo que llega. Un dato que llega vacío
@@ -112,10 +114,13 @@ export class RegistryEditController {
         [personId],
       );
       if (!rows[0]) throw new NotFoundException(PERSON_NOT_FOUND);
+      const photo = (await tx.query(`${PHOTO_SELECT} where ph.person_id = $1`, [personId])).rows[0] ?? null;
       return {
         ...toPerson(rows[0]),
         // Hasta cuándo tiene seguro, según los archivos cargados.
         insuranceUntil: rows[0].insurance_until,
+        photo,
+        faceTerminals: await faceTerminalsOf(tx, personId),
         lots: rows[0].lots,
         hasAccount: rows[0].has_account,
       };

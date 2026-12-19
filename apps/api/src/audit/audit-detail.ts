@@ -2,7 +2,7 @@ import { Tx } from '../db/database';
 import { TIME_ZONE } from '../guard/guard-data';
 
 /** Lo que una referencia de la auditoría nombra: se lee de la base dentro del barrio. */
-type Ref = 'lot' | 'person' | 'user' | 'post' | 'gate' | 'device' | 'amenity' | 'poll';
+type Ref = 'lot' | 'person' | 'user' | 'post' | 'gate' | 'device' | 'amenity' | 'poll' | 'sector';
 
 interface KeySpec {
   label: string;
@@ -36,10 +36,12 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   gateId: ref('Acceso', 'gate'),
   deviceId: ref('Equipo', 'device'),
   amenityId: ref('Espacio', 'amenity'),
+  sectorId: ref('Sector', 'sector'),
   pollId: ref('Encuesta o votación', 'poll'),
   // Números internos.
   authorizationId: null,
   blockId: null,
+  sectorBlockId: null,
   bookingId: null,
   consultationRequestId: null,
   correctsMovementId: null,
@@ -142,6 +144,12 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   port: plain('Puerto'),
   username: plain('Usuario del equipo'),
   model: plain('Modelo'),
+  facesLoaded: plain('Fotos cargadas'),
+  audience: plain('Quiénes entran'),
+  days: plain('Días'),
+  replaced: plain('Reemplazó la foto anterior'),
+  own: plain('La cargó la persona desde el portal'),
+  facesRemoved: plain('Fotos quitadas'),
   serialNumber: plain('Número de serie'),
   passwordChanged: plain('Cambió la clave del equipo'),
 };
@@ -317,6 +325,7 @@ const REF_SQL: Record<Ref, string> = {
   device: 'select id::text, name from devices where id = any($1::uuid[])',
   amenity: 'select id::text, name from amenities where id = any($1::uuid[])',
   poll: 'select id::text, title as name from polls where id = any($1::uuid[])',
+  sector: 'select id::text, name from sectors where id = any($1::uuid[])',
 };
 
 /** Lee de una vez los nombres de todo lo que nombran los detalles. Dentro de un barrio, solo los suyos. */

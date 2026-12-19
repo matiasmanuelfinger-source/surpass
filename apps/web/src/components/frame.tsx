@@ -4,6 +4,7 @@ import type { Community, Me } from '@/lib/types';
 import { Mark } from './brand';
 import { LogoutButton, NavLinks } from './frame-client';
 import { PendingConsultations } from './pending-consultations';
+import { FacePhotoReminder } from './face-photo-reminder';
 import { UnreadAnnouncements } from './unread-announcements';
 
 /** Marco de todas las pantallas con sesión: marca, barrio en uso, secciones y usuario. */
@@ -32,6 +33,7 @@ export function Frame({
         can.createRequests(community.actions) &&
           !can.manageRequests(community.actions) && { href: `/b/${community.id}/pedidos`, label: 'Pedidos y reclamos' },
         can.manageHousehold(community.actions) && { href: `/b/${community.id}/mi-grupo`, label: 'Mi grupo familiar' },
+        can.ownFacePhoto(community.actions) && { href: `/b/${community.id}/mi-foto`, label: 'Mi foto para el facial' },
         can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },
         can.logbook(community.actions) && { href: `/b/${community.id}/novedades`, label: 'Libro de novedades' },
         can.parcels(community.actions) && { href: `/b/${community.id}/paquetes`, label: 'Paquetes' },
@@ -54,6 +56,7 @@ export function Frame({
         can.manageUsers(community.actions) && { href: `/b/${community.id}/usuarios`, label: 'Usuarios' },
         can.configure(community.actions) && { href: `/b/${community.id}/accesos`, label: 'Accesos y puestos' },
         can.viewDevices(community.actions) && { href: `/b/${community.id}/equipos`, label: 'Equipos' },
+        can.sectors(community.actions) && { href: `/b/${community.id}/sectores`, label: 'Sectores' },
         can.configure(community.actions) && { href: `/b/${community.id}/reglas`, label: 'Reglas de acceso' },
         can.audit(community.actions) && { href: `/b/${community.id}/auditoria`, label: 'Auditoría' },
       ].filter((link): link is { href: string; label: string } => Boolean(link))
@@ -92,6 +95,7 @@ export function Frame({
           <PendingConsultations communityId={community.id} />
         )}
         {community && can.readAnnouncements(community.actions) && <UnreadAnnouncements communityId={community.id} />}
+        {community && can.ownFacePhoto(community.actions) && <FacePhotoReminder communityId={community.id} />}
         {children}
       </main>
     </div>

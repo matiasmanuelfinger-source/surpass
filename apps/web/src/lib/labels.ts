@@ -296,6 +296,12 @@ export const can = {
   ownParcels: (actions: string[]) => actions.includes('parcels.view_own_lot'),
   /** Ver en el portal las obras de su UF. */
   ownWorks: (actions: string[]) => actions.includes('works.view_own_lot'),
+  /** Sectores del barrio: armarlos, y bloquear a alguien en uno. */
+  manageSectors: (actions: string[]) => actions.includes('sectors.manage'),
+  blockSectors: (actions: string[]) => actions.includes('sectors.block'),
+  sectors: (actions: string[]) => actions.includes('sectors.manage') || actions.includes('sectors.block'),
+  /** Cargar su propia foto para los faciales desde el portal. */
+  ownFacePhoto: (actions: string[]) => actions.includes('faces.upload_own'),
   allEvents: (actions: string[]) => actions.includes('events.view_all'),
   /** Dar de alta los espacios comunes y ver todas las reservas. */
   manageAmenities: (actions: string[]) => actions.includes('amenities.manage'),

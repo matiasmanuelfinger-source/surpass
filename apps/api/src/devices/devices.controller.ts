@@ -19,6 +19,12 @@ import { requireOpenShift } from '../guard/guard-data';
 import { newDeviceKey } from './device-keys';
 import { DeviceSecrets } from './device-secrets';
 import { DeviceRow, processRead } from './device-reads';
+import { FACE_STATUS, FaceStatusRow, FaceSummary, saveFaceSyncs, summarize } from './face-roster';
+
+async function faceStatus(tx: Tx, deviceId: string): Promise<FaceStatusRow[]> {
+  const { rows } = await tx.query<FaceStatusRow>(`${FACE_STATUS('$1')} order by 2, 1`, [deviceId]);
+  return rows;
+}
 
 /**
  * Dónde está el equipo en la red del barrio y cómo se entra. La clave del aparato: si no llega,
@@ -49,14 +55,19 @@ const connectionFields = {
 const connectionSchema = z.object(connectionFields).strict();
 const deviceSchema = z
   .object({
-    guardPostId: z.string().uuid(),
+    guardPostId: z.string().uuid().nullish().transform((v) => v ?? null),
+    sectorId: z.string().uuid().nullish().transform((v) => v ?? null),
     name: z.string().trim().min(1).max(80),
     brand: z.enum(['zkteco', 'dahua', 'hikvision']),
     kind: z.enum(['plate_camera', 'face_terminal', 'tag_reader']),
     direction: z.enum(['entry', 'exit']),
     ...connectionFields,
   })
-  .strict();
+  .strict()
+  .refine((v) => (v.guardPostId === null) !== (v.sectorId === null), {
+    path: ['guardPostId'],
+    message: 'Elegí dónde va el equipo: en un puesto del acceso o en un sector, uno de los dos',
+  });
 type Connection = z.infer<typeof connectionSchema>;
 const simulateSchema = z.object({ value: z.string().trim().min(1).max(64) });
 const openSchema = z.object({ reason: z.string().trim().min(1).max(200) });
@@ -74,13 +85,14 @@ const CONNECTION_JSON = `json_build_object('host', d.host, 'port', d.port, 'user
 /** Equipo tal como lo ve la administración. Nunca lleva la clave del agente ni su huella. */
 const DEVICE_SELECT = `
   select d.id, d.name, d.brand, d.kind, d.direction, d.guard_post_id as "guardPostId", gp.name as "guardPostName",
-         g.name as "gateName", d.created_at as "createdAt", d.retired_at as "retiredAt",
+         g.name as "gateName", d.sector_id as "sectorId", s.name as "sectorName", d.created_at as "createdAt", d.retired_at as "retiredAt",
          (select json_build_object('value', r.value, 'decision', r.decision, 'readAt', r.read_at)
             from device_reads r where r.device_id = d.id order by r.read_at desc limit 1) as "lastRead",
          ${CONNECTION_JSON} as connection
     from devices d
-    join guard_posts gp on gp.id = d.guard_post_id
-    join gates g on g.id = gp.gate_id`;
+    left join guard_posts gp on gp.id = d.guard_post_id
+    left join gates g on g.id = gp.gate_id
+    left join sectors s on s.id = d.sector_id`;
 
 const READ_SELECT = `
   select r.id, r.value, r.decision, r.reason, r.full_name as "fullName", l.code as "lotCode", r.read_at as "readAt",
@@ -126,9 +138,14 @@ export class DevicesController {
   async list(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     const granted = await this.access.assertAny(user, ['devices.manage', 'devices.view'], communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query<{ connection?: unknown }>(
+      const listed = await tx.query<{ id: string; kind: string; connection?: unknown; faces?: FaceSummary | null }>(
         `${DEVICE_SELECT} order by d.retired_at nulls first, g.name, gp.name, d.name`,
       );
+      const rows = listed.rows;
+      // Cada facial dice cuántas fotos tiene cargadas de las que le tocan.
+      for (const row of rows) {
+        row.faces = row.kind === 'face_terminal' ? summarize(await faceStatus(tx, row.id)) : null;
+      }
       // Dónde está cada equipo y con qué usuario se entra lo ve solo soporte.
       return granted.has('devices.manage') ? rows : rows.map(({ connection: _hidden, ...row }) => row);
     });
@@ -154,17 +171,22 @@ export class DevicesController {
     await this.access.assert(user, 'devices.manage', communityId);
     const input = parseBody(deviceSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
-      const post = await tx.query('select 1 from guard_posts where id = $1 and retired_at is null', [
-        input.guardPostId,
-      ]);
-      if (!post.rows[0]) throw new NotFoundException('El puesto no existe en este barrio');
+      if (input.guardPostId) {
+        const post = await tx.query('select 1 from guard_posts where id = $1 and retired_at is null', [
+          input.guardPostId,
+        ]);
+        if (!post.rows[0]) throw new NotFoundException('El puesto no existe en este barrio');
+      } else {
+        const sector = await tx.query('select 1 from sectors where id = $1 and retired_at is null', [input.sectorId]);
+        if (!sector.rows[0]) throw new NotFoundException('El sector no existe en este barrio');
+      }
       const id = (await tx.query<{ id: string }>('select gen_random_uuid() as id')).rows[0].id;
       const { key, hash } = newDeviceKey(communityId, id);
       const sealed = input.password ? this.secrets.seal(communityId, id, input.password) : null;
       await tx.query(
         `insert into devices (id, community_id, guard_post_id, name, brand, kind, direction, key_hash, created_by,
-                              host, port, username, password_sealed, model, serial_number)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+                              host, port, username, password_sealed, model, serial_number, sector_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
         [
           id,
           communityId,
@@ -181,6 +203,7 @@ export class DevicesController {
           sealed,
           input.model,
           input.serialNumber,
+          input.sectorId,
         ],
       );
       await writeAudit(tx, {
@@ -191,6 +214,7 @@ export class DevicesController {
         entityId: id,
         detail: {
           name: input.name,
+          ...(input.sectorId ? { sectorId: input.sectorId } : {}),
           brand: input.brand,
           kind: input.kind,
           direction: input.direction,
@@ -322,6 +346,64 @@ export class DevicesController {
         detail: { deviceId, value, decision: result.decision },
       });
       return result;
+    });
+  }
+
+  /** Cómo está cada persona en un terminal facial: cargada, pendiente, con error o por quitar. */
+  @Get('devices/:deviceId/faces')
+  async faces(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('deviceId', ParseUUIDPipe) deviceId: string,
+  ) {
+    await this.access.assertAny(user, ['devices.manage', 'devices.view'], communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const device = await this.requireDevice(tx, deviceId);
+      if (device.kind !== 'face_terminal') throw new ConflictException('Este equipo no es un terminal facial.');
+      const people = await faceStatus(tx, deviceId);
+      return { summary: summarize(people), people };
+    });
+  }
+
+  /**
+   * Hace de agente con un facial: anota como cargado todo lo pendiente o con error y como quitado
+   * lo que sobra. Sirve para probar sin el equipo; queda marcado como simulado.
+   */
+  @Post('devices/:deviceId/faces/simulate')
+  async simulateFaces(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('deviceId', ParseUUIDPipe) deviceId: string,
+  ) {
+    await this.access.assert(user, 'devices.manage', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const device = await this.requireDevice(tx, deviceId);
+      if (device.retired_at) throw new ConflictException('El equipo está dado de baja.');
+      if (device.kind !== 'face_terminal') throw new ConflictException('Este equipo no es un terminal facial.');
+      const todo = (await faceStatus(tx, deviceId)).filter((p) => p.state !== 'loaded');
+      await saveFaceSyncs(
+        tx,
+        device,
+        todo.map((p) => ({
+          personId: p.personId,
+          photoId: p.state === 'remove' ? null : p.photoId,
+          result: p.state === 'remove' ? 'removed' : 'loaded',
+          message: null,
+        })),
+        true,
+      );
+      const facesLoaded = todo.filter((p) => p.state !== 'remove').length;
+      const facesRemoved = todo.length - facesLoaded;
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'device.faces_simulate',
+        entity: 'device',
+        entityId: deviceId,
+        detail: { deviceId, facesLoaded, facesRemoved },
+      });
+      const people = await faceStatus(tx, deviceId);
+      return { summary: summarize(people), people };
     });
   }
 

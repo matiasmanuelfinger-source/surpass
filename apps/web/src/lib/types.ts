@@ -92,6 +92,10 @@ export interface Person {
   /** Hora propia de toque de queda (HH:MM), si tiene. */
   curfewTime: string | null;
   lots: { lotId: string; code: string; kind: LinkKind }[];
+  /** Foto para los terminales faciales: hay una sola por persona. */
+  photo?: { id: string; uploadedBy: string; uploadedAt: string } | null;
+  /** En cuántos faciales en servicio está cargada la foto de hoy. */
+  faceTerminals?: { loaded: number; total: number };
 }
 
 export interface Member {
@@ -826,15 +830,53 @@ export interface Device {
   brand: DeviceBrand;
   kind: DeviceKind;
   direction: 'entry' | 'exit';
-  guardPostId: string;
-  guardPostName: string;
-  gateName: string;
+  /** El equipo está en un puesto del acceso o en un sector del barrio: uno de los dos. */
+  guardPostId: string | null;
+  guardPostName: string | null;
+  gateName: string | null;
+  sectorId: string | null;
+  sectorName: string | null;
   createdAt: string;
   retiredAt: string | null;
   lastRead: { value: string; decision: ReadDecision; readAt: string } | null;
   /** Solo la ve soporte, que configura los equipos. Nunca trae la clave del aparato. */
   connection?: DeviceConnection;
   key?: string;
+  /** Solo en los terminales faciales: cómo van las fotos que le tocan. */
+  faces?: FaceSummary | null;
+}
+
+/** La foto propia del vecino para los faciales, como la ve en el portal. */
+export interface OwnFacePhoto {
+  personId: string | null;
+  photo: { id: string; uploadedBy: string; uploadedAt: string } | null;
+  canUpload: boolean;
+  hasDocument: boolean;
+  faceTerminals: { loaded: number; total: number };
+  /** Por qué no puede cargarla, si no puede. */
+  message: string | null;
+}
+
+export type FaceState = 'loaded' | 'pending' | 'failed' | 'remove';
+
+/** Fotos de un facial: las que le tocan y cómo están. */
+export interface FaceSummary {
+  expected: number;
+  loaded: number;
+  pending: number;
+  failed: number;
+  remove: number;
+}
+
+/** Una persona en un terminal facial. */
+export interface FaceStatus {
+  personId: string;
+  fullName: string;
+  lotCodes: string | null;
+  state: FaceState;
+  message: string | null;
+  simulated: boolean;
+  reportedAt: string | null;
 }
 
 /** Dónde está el equipo en la red del barrio y cómo entra el agente. */
@@ -1231,4 +1273,62 @@ export interface InsuranceDocument {
   uploadedBy: string;
   uploadedAt: string;
   state: 'valid' | 'expired';
+}
+
+// ---- Sectores del barrio ----
+
+export type SectorAudience = 'owner' | 'cohabitant' | 'tenant' | 'employee' | 'provider';
+
+/** Gimnasio, sauna, playroom, SUM: con sus equipos, días, horario y quiénes entran. */
+export interface Sector {
+  id: string;
+  name: string;
+  audience: SectorAudience[];
+  /** 0 es domingo. */
+  days: number[];
+  opensAt: string | null;
+  closesAt: string | null;
+  createdAt: string;
+  retiredAt: string | null;
+  devices: {
+    id: string;
+    name: string;
+    kind: DeviceKind;
+    brand: DeviceBrand;
+    direction: 'entry' | 'exit';
+    retiredAt: string | null;
+  }[];
+  activeBlocks: number;
+}
+
+/** Quién no entra a un sector: una persona del padrón o toda una UF. */
+export interface SectorBlock {
+  id: string;
+  sectorId: string;
+  personId: string | null;
+  fullName: string | null;
+  lotId: string | null;
+  lotCode: string | null;
+  reason: string;
+  validUntil: string | null;
+  createdByName: string;
+  createdAt: string;
+  state: 'active' | 'lifted' | 'expired';
+  liftedByName: string | null;
+  liftReason: string | null;
+  liftedAt: string | null;
+}
+
+/** Lo que leyó un equipo del sector y lo que se decidió. */
+export interface SectorRead {
+  id: string;
+  value: string;
+  decision: ReadDecision;
+  reason: string;
+  fullName: string | null;
+  lotCode: string | null;
+  readAt: string;
+  simulated: boolean;
+  deviceName: string;
+  direction: 'entry' | 'exit';
 }
