@@ -35,6 +35,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó. La administración y el jefe de seguridad ven los de todo el barrio en **Eventos del barrio** |
 | Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
 | Equipos del acceso | Soporte (el super admin) da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision), con la IP, el puerto, el usuario, la clave, el modelo y el número de serie de cada uno. La administración los ve y asigna los TAG a los vehículos del padrón, y carga desde el padrón la foto de cada persona para los faciales; cada facial muestra cuántas fotos tiene cargadas y cuáles faltan o fallaron. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
+| Sectores del barrio | La administración arma el gimnasio, la sauna, el playroom o el SUM con quiénes entran (propietarios, convivientes, inquilinos, empleados, proveedores), qué días y en qué horario, y soporte les da de alta su facial o su lector. El equipo abre solo, sin guardia, si la persona está en regla. La administración y el jefe de seguridad dejan a una persona o a toda una UF sin entrar a un sector con el motivo, y lo levantan cuando corresponde; el facial del sector deja de tener su foto. Cada sector muestra sus últimas lecturas |
 | Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
 | Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo. El puesto ve las reservas de hoy y cuál está en uso |
 | Pedidos y reclamos | El vecino escribe desde el portal por su UF (mantenimiento, seguridad, administración y expensas, convivencia u otro) y sigue la conversación. La administración, su personal y la intendencia ven la bandeja con lo pendiente, contestan, lo toman, lo dan por resuelto o lo rechazan con su motivo. Cerrado, el vecino ya no escribe ahí: abre uno nuevo |
@@ -517,7 +518,8 @@ alcanza para cruzar datos entre barrios.
   solo por la API (`GET persons/:id/photo`, `Cache-Control: private, no-store`).
 - Quiénes van a los faciales (`FACE_ROSTER` en `src/devices/face-roster.ts`): personas con foto,
   documento (el facial reconoce por DNI) y un vínculo vigente con una UF activa, sin un bloqueo
-  vigente. Hoy van a todos los faciales del barrio; los sectores van a acotarlo.
+  vigente. Un facial de un sector lleva además solo a quienes ese sector deja entrar (ver Reglas de
+  los sectores).
 - El agente pide la lista de su facial (`GET device-agent/faces`: persona, DNI, nombre y foto),
   baja cada foto (`GET device-agent/faces/:photoId`, solo las de su lista) y avisa qué hizo
   (`POST device-agent/faces/report`: `loaded` con la foto que cargó, `removed` o `failed` con el
@@ -537,6 +539,30 @@ alcanza para cruzar datos entre barrios.
   administración puede guardarla igual.
 - Soporte simula la carga (`POST devices/:id/faces/simulate`): anota como cargado lo pendiente y
   como quitado lo que sobra, marcado como simulado y auditado (`device.faces_simulate`).
+
+## Reglas de los sectores
+
+- Un sector (`sectors`, migración 037) es un lugar del barrio con su propio facial o lector:
+  gimnasio, sauna, playroom, SUM. Lleva quiénes entran (`audience`: propietarios, convivientes,
+  inquilinos, empleados, proveedores; de fábrica, los tres residentes), qué días (0 es domingo) y,
+  si no abre todo el día, de qué hora a qué hora (en hora de Argentina; puede pasar la medianoche).
+  Lo arma, corrige, da de baja y reactiva la administración (`sectors.manage`); no se borra.
+- Un equipo va en un puesto del acceso o en un sector, uno de los dos (`devices_post_or_sector`).
+  Lo da de alta soporte, igual que los del acceso, eligiendo **Puesto o sector**.
+- Bloqueo por sector (`sector_blocks`, de solo agregado): a una persona del padrón o a toda una
+  UF, con motivo y fecha de fin opcional. Lo cargan y lo levantan (con motivo, una vez:
+  `sector_block_lifts`) la administración y el jefe de seguridad (`sectors.block`). Todo se audita
+  (`sector.*`, `sector_block.create`, `sector_block.lift`).
+- Lo que lee un equipo de sector lo decide `decideSectorRead` (`src/sectors/sector-rules.ts`), sin
+  guardia ni turno y sin movimiento del acceso: la salida abre a cualquiera del padrón; la entrada
+  pide, en este orden, que la persona sea de quienes entran, que no tenga un bloqueo del barrio
+  (`block.hit`), que ni ella ni sus UF vigentes estén bloqueadas en el sector
+  (`sector_block.hit`) y que el sector esté abierto. Cada lectura queda en `device_reads` con el
+  motivo.
+- El facial de un sector carga solo a quienes pueden entrar: un bloqueo o un cambio de quiénes
+  entran deja su foto por quitar en ese facial.
+- La pantalla **Sectores** muestra cada sector con sus equipos, sus bloqueos y las últimas
+  lecturas.
 
 ## Reglas de la paquetería
 

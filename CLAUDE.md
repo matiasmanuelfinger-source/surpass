@@ -195,6 +195,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   suya desde el portal solo la primera vez (`faces/mine`); cambiarla es de la administración. La
   API pide al menos 320 px de lado (`jpegSize`) y el panel revisa luz, nitidez y la cara
   (`lib/face-check.ts`) antes de mandarla.
+- Sectores (gimnasio, sauna, playroom, SUM): los arma la administración (`sectors.manage`) con
+  quiénes entran, días y horario; un equipo va en un puesto o en un sector, uno de los dos. Un
+  equipo de sector decide solo, sin guardia ni movimiento (`decideSectorRead` en
+  `src/sectors/sector-rules.ts`). Bloqueo por persona o por UF con motivo (`sectors.block`,
+  también el jefe de seguridad), de solo agregado; se levanta con motivo. El facial de un sector
+  lleva solo a quienes pueden entrar (`FACE_ROSTER(device)`).
 - Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
   vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
   del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.

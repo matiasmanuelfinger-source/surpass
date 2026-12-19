@@ -135,6 +135,7 @@ test.describe('con la sesión de la administradora del barrio', () => {
       'Usuarios',
       'Accesos y puestos',
       'Equipos',
+      'Sectores',
       'Reglas de acceso',
       'Auditoría',
     ]);

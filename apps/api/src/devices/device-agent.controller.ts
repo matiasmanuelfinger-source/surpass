@@ -155,7 +155,8 @@ export class DeviceAgentController {
       const { rows } = await tx.query(
         `select r.person_id as "personId", r.document_number as "documentNumber", r.full_name as "fullName",
                 r.photo_id as "photoId"
-           from (${FACE_ROSTER}) r order by r.full_name, r.person_id`,
+           from (${FACE_ROSTER('$1')}) r order by r.full_name, r.person_id`,
+        [device.id],
       );
       return rows;
     });
@@ -173,8 +174,8 @@ export class DeviceAgentController {
       requireFaceTerminal(device);
       const { rows } = await tx.query<{ content: Buffer }>(
         `select ph.content from person_photos ph
-          where ph.id = $1 and ph.id in (select r.photo_id from (${FACE_ROSTER}) r)`,
-        [photoId],
+          where ph.id = $1 and ph.id in (select r.photo_id from (${FACE_ROSTER('$2')}) r)`,
+        [photoId, device.id],
       );
       return rows[0]?.content;
     });

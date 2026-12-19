@@ -216,6 +216,9 @@ describe('integridad entre barrios', () => {
     'insurance_documents',
     'person_photos',
     'face_syncs',
+    'sectors',
+    'sector_blocks',
+    'sector_block_lifts',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {
