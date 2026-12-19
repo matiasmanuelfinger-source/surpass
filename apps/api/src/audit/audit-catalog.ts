@@ -171,6 +171,10 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
     area: 'invitations',
     label: 'La guardia cargó una invitación porque el vecino avisó por teléfono',
   },
+  'authorization.companion_create': {
+    area: 'invitations',
+    label: 'La guardia generó la invitación de un acompañante que llegó sin la suya',
+  },
   'authorization.guest_update': { area: 'invitations', label: 'Un invitado cargó sus datos con su enlace' },
 
   'announcement.create': { area: 'announcements', label: 'Publicó o programó un comunicado' },

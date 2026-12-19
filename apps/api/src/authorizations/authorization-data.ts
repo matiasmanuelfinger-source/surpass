@@ -27,9 +27,15 @@ export interface AuthorizationRow {
   timeUntil: string | null;
   maxUses: number | null;
   createdByUserId: string;
+  createdByPersonId: string | null;
   createdByName: string;
-  /** portal: la hizo el vecino. guard_phone: la cargó la guardia porque el vecino avisó por teléfono. */
-  channel: 'portal' | 'guard_phone';
+  /**
+   * portal: la hizo el vecino. guard_phone: la cargó la guardia porque el vecino avisó por teléfono.
+   * guard_companion: la generó la guardia para un acompañante que llegó sin invitación propia.
+   */
+  channel: 'portal' | 'guard_phone' | 'guard_companion';
+  /** Invitación con la que llegó, cuando es la de un acompañante. */
+  companionOf: { authorizationId: string; guestName: string } | null;
   createdAt: Date;
   revokedAt: Date | null;
   /** Quien la creó sigue siendo residente vigente de la UF. */
@@ -60,8 +66,11 @@ export const AUTHORIZATION_SELECT = `
          a.guest_arrival as arrival, a.plate, a.vehicle, a.companions, a.notes,
          to_char(a.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(a.valid_until, 'YYYY-MM-DD') as "validUntil",
          a.weekdays, to_char(a.time_from, 'HH24:MI') as "timeFrom", to_char(a.time_until, 'HH24:MI') as "timeUntil",
-         a.max_uses as "maxUses", a.created_by_user_id as "createdByUserId", a.created_by_name as "createdByName",
-         a.channel, a.created_at as "createdAt", a.revoked_at as "revokedAt", ${hostIsCurrent('a')} as "hostCurrent",
+         a.max_uses as "maxUses", a.created_by_user_id as "createdByUserId",
+         a.created_by_person_id as "createdByPersonId", a.created_by_name as "createdByName",
+         a.channel, (select json_build_object('authorizationId', o.id, 'guestName', o.guest_name)
+                       from authorizations o where o.id = a.companion_of) as "companionOf",
+         a.created_at as "createdAt", a.revoked_at as "revokedAt", ${hostIsCurrent('a')} as "hostCurrent",
          (select count(*)::int from movements m
            where m.authorization_id = a.id and m.direction = 'entry' and ${isEffective('m')}) as uses,
          (select max(m.occurred_at) from movements m
@@ -143,6 +152,7 @@ export const toGuardView = (row: AuthorizationRow, state: AuthorizationState) =>
   timeUntil: row.timeUntil,
   invitedBy: row.createdByName,
   channel: row.channel,
+  companionOf: row.companionOf,
   state,
   inside: row.inside,
 });

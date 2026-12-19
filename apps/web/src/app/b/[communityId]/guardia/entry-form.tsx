@@ -29,6 +29,7 @@ import type {
   VisitCategory,
 } from '@/lib/types';
 import { whatsappLink } from '@/lib/whatsapp';
+import { CompanionRow, CompanionsField } from './companions-field';
 import { PhotoField } from './photo-field';
 
 export interface EntryDraft {
@@ -118,6 +119,11 @@ export function EntryForm({
   const sentVehicle = arrival === 'vehicle' ? vehicle : '';
   const [companions, setCompanions] = useState(String(authorization?.companions ?? draft.consultation?.companions ?? 0));
   const [notes, setNotes] = useState(draft.consultation?.notes ?? '');
+  // Acompañantes sin invitación propia: la guardia les genera una al registrar el ingreso.
+  const [companionRows, setCompanionRows] = useState<CompanionRow[]>([]);
+  const [companionAuthorizedBy, setCompanionAuthorizedBy] = useState('');
+  const [companionResidents, setCompanionResidents] = useState<GuardLot['residents'] | null>(null);
+  const [companionInvitations, setCompanionInvitations] = useState<LookupAuthorization[] | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
 
   const [allLots, setAllLots] = useState<LotListItem[] | null>(null);
@@ -172,6 +178,16 @@ export function EntryForm({
       current = false;
     };
   }, [base, consultLotId, setError]);
+
+  // Si vienen más acompañantes de los que dice la invitación, hay que marcar quién de la UF los autorizó.
+  const companionsExceed = authorization !== null && companionRows.length > authorization.companions;
+  const companionLotId = companionsExceed && companionResidents === null ? authorization.lotId : null;
+  useEffect(() => {
+    if (companionLotId === null) return;
+    api<GuardLot>('GET', `${base}/guard/lots/${companionLotId}`)
+      .then((data) => setCompanionResidents(data.residents))
+      .catch(() => setError('No se pudieron traer los residentes de la UF. Probá de nuevo.'));
+  }, [base, companionLotId, setError]);
 
   const request = consultation?.request ?? null;
   const track = useCallback((next: ConsultationRequest) => setConsultation({ request: next, at: Date.now() }), []);
@@ -313,13 +329,28 @@ export function EntryForm({
     void run(async () => {
       const byPortal = approved && !extra.override;
       if (!byPortal && !extra.override && !(await withdraw())) return;
+      // Primero las invitaciones de los acompañantes: si la API no las acepta, no entra nadie.
+      let generated = companionInvitations;
+      if (authorization && companionRows.length > 0 && generated === null) {
+        if (companionRows.some((row) => row.fullName.trim() === '' || row.documentNumber.trim() === '')) {
+          return setError('Cargá el nombre y el documento de cada acompañante.');
+        }
+        if (companionsExceed && !companionAuthorizedBy) return setError('Marcá quién de la UF autorizó a los acompañantes.');
+        generated = await api<LookupAuthorization[]>('POST', `${base}/guard/companion-invitations`, {
+          authorizationId: authorization.authorizationId,
+          companions: companionRows.map((row) => ({ fullName: row.fullName, documentNumber: row.documentNumber })),
+          ...(companionsExceed ? { calledByPersonId: companionAuthorizedBy } : {}),
+        });
+        setCompanionInvitations(generated);
+      }
       try {
         const movement = await api<Movement>('POST', `${base}/movements/entries`, {
           ...who,
           lotId: lot.lotId,
           plate: sentPlate,
           vehicle: sentVehicle,
-          companions: Number(companions) || 0,
+          // Los acompañantes con su propia invitación entran por separado: no se cuentan dos veces.
+          companions: Math.max(0, (Number(companions) || 0) - (generated?.length ?? 0)),
           notes,
           method: draft.method,
           ...(direct ? {} : { category }),
@@ -331,8 +362,29 @@ export function EntryForm({
           ...(extra.override ? { override: extra.override } : {}),
         });
         const flagged = movement.reviewFlags.map((flag) => REVIEW_FLAG_LABEL[flag] ?? flag);
+        // Cada acompañante entra con su invitación. Si alguno falla, queda en Esperados hoy.
+        const companionsIn: string[] = [];
+        for (const invitation of generated ?? []) {
+          try {
+            await api<Movement>('POST', `${base}/movements/entries`, {
+              visitor: { fullName: invitation.guestName, documentNumber: invitation.guestDocument },
+              lotId: invitation.lotId,
+              authorizationId: invitation.authorizationId,
+              method: 'manual',
+              companions: 0,
+            });
+            companionsIn.push(invitation.guestName);
+          } catch {
+            // Sigue con los demás; el que falló se registra desde Esperados hoy.
+          }
+        }
+        const missing = (generated?.length ?? 0) - companionsIn.length;
         onDone(
           `Ingreso registrado: ${movement.fullName}, UF ${movement.lotCode}.` +
+            (companionsIn.length > 0
+              ? ` Con invitación generada en la guardia entraron: ${companionsIn.join(', ')}.`
+              : '') +
+            (missing > 0 ? ` Falta registrar ${missing} acompañante${missing === 1 ? '' : 's'}: está${missing === 1 ? '' : 'n'} en Esperados hoy.` : '') +
             (flagged.length > 0 ? ` Quedó marcado para el supervisor: ${flagged.join(' y ')}.` : ''),
         );
       } catch (err) {
@@ -420,6 +472,11 @@ export function EntryForm({
           {authorization.notes && <p className="estado-detalle">Nota del lote: {authorization.notes}</p>}
           {authorization.channel === 'guard_phone' && (
             <p className="estado-detalle">La cargó la guardia porque {authorization.invitedBy} avisó por teléfono.</p>
+          )}
+          {authorization.companionOf && (
+            <p className="estado-detalle">
+              La generó la guardia: acompaña a {authorization.companionOf.guestName}.
+            </p>
           )}
         </div>
       ) : goesToOwnLot ? (
@@ -604,6 +661,19 @@ export function EntryForm({
             <input id={`${id}-notas`} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={300} />
           </div>
         </fieldset>
+
+        {authorization && (
+          <CompanionsField
+            id={id}
+            rows={companionRows}
+            onChange={setCompanionRows}
+            declared={authorization.companions}
+            residents={companionResidents}
+            authorizedBy={companionAuthorizedBy}
+            onAuthorizedBy={setCompanionAuthorizedBy}
+            disabled={pending || companionInvitations !== null}
+          />
+        )}
 
         {locked && request?.hasPhoto ? (
           <p className="apagado">La foto viajó con la consulta y queda guardada con el ingreso.</p>

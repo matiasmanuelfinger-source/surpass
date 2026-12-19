@@ -268,6 +268,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   por teléfono, la guardia de turno carga una invitación de un día a su nombre (`channel =
   'guard_phone'`, `guard/phone-invitations`); los esperados del día salen de `guard/expected`.
   Los tipos que elige la guardia viven en `VISITOR_CATEGORIES` (`guard-data.ts`).
+- Acompañantes sin invitación propia: en la ficha del ingreso con invitación, la guardia de turno
+  carga nombre y documento de cada uno (`guard/companion-invitations`) y cada uno queda con una
+  invitación de un día (`channel = 'guard_companion'`, `companion_of` apunta a la de origen) y su
+  propio ingreso. Sin llamar, hasta los acompañantes que declaró quien invitó; para más, un
+  residente vigente de la UF los autoriza y la invitación va a su nombre.
 - Toque de queda: hora por tipo de visita en `communities.settings.curfew` (vía
   `src/platform/access-rules.ts`, de fábrica ninguna) y hora propia de una persona del padrón
   (`persons.curfew_time`), que manda. Nunca para residentes. Empieza entre 12:00 y 05:00 y corre

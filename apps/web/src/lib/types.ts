@@ -562,10 +562,12 @@ export interface LookupAuthorization extends AuthorizationTerms {
   notes: string | null;
   invitedBy: string;
   channel: AuthorizationChannel;
+  /** Invitación con la que llegó, cuando la guardia la generó para un acompañante. */
+  companionOf: { authorizationId: string; guestName: string } | null;
   inside: { entryId: string; since: string } | null;
 }
 
-export type AuthorizationChannel = 'portal' | 'guard_phone';
+export type AuthorizationChannel = 'portal' | 'guard_phone' | 'guard_companion';
 
 /** Residente vigente que puede autorizar una visita, como lo busca la guardia. */
 export interface Authorizer {
