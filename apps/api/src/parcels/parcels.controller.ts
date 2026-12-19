@@ -1,0 +1,216 @@
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { writeAudit } from '../audit/audit';
+import { AuthUser, CurrentUser } from '../auth/current-user';
+import { AccessService } from '../authz/access.service';
+import { optionalText } from '../common/fields';
+import { parseBody } from '../common/http';
+import { Database, Tx } from '../db/database';
+import { RESIDENT_KINDS, linkIsCurrent, orderByKind, requireLot, requireOpenShift } from '../guard/guard-data';
+
+const receiveSchema = z
+  .object({
+    lotId: z.string().uuid(),
+    recipientName: z.string().trim().min(1, 'Escribí para quién es el paquete.').max(120),
+    carrier: optionalText(80),
+    description: optionalText(200),
+    pieces: z.number().int().min(1).max(20).default(1),
+  })
+  .strict();
+
+/** Texto que tiene que venir escrito, con el mensaje que ve el guardia si falta. */
+const required = (max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .default('')
+    .refine((v) => v !== '', message);
+
+const handOffSchema = z.discriminatedUnion('outcome', [
+  z.object({ outcome: z.literal('picked_up'), pickedUpBy: required(120, 'Escribí quién lo retira.') }).strict(),
+  z.object({ outcome: z.enum(['returned', 'mistake']), note: required(300, 'Escribí el motivo.') }).strict(),
+]);
+
+const listSchema = z.object({ state: z.enum(['waiting', 'all']).default('waiting') }).strict();
+
+/** Cuánto tiempo ve el vecino lo que ya salió de la guardia. */
+const RESIDENT_HISTORY = "interval '30 days'";
+
+const PARCEL_SELECT = `
+  select p.id, p.lot_id as "lotId", l.code as "lotCode", p.recipient_name as "recipientName", p.carrier,
+         p.description, p.pieces, p.received_at as "receivedAt", p.received_by_name as "receivedByName",
+         gp.name as "guardPostName",
+         coalesce(h.outcome, 'waiting') as state, h.handed_at as "handedAt", h.picked_up_by as "pickedUpBy",
+         h.note as "handNote", h.handed_by_name as "handedByName"
+    from parcels p
+    join lots l on l.id = p.lot_id
+    join shifts s on s.id = p.shift_id
+    join guard_posts gp on gp.id = s.guard_post_id
+    left join parcel_handoffs h on h.parcel_id = p.id`;
+
+interface ParcelView {
+  id: string;
+  lotId: string;
+  state: string;
+  receivedByName?: string;
+  handedByName?: string | null;
+  [key: string]: unknown;
+}
+
+interface Contact {
+  fullName: string;
+  phone: string;
+}
+
+/** Residentes vigentes de la UF con teléfono, para avisarles desde el WhatsApp del puesto. */
+async function contactsOf(tx: Tx, lotId: string): Promise<Contact[]> {
+  const { rows } = await tx.query<Contact>(
+    `select p.full_name as "fullName", p.phone
+       from lot_links k join persons p on p.id = k.person_id
+      where k.lot_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')}
+        and nullif(trim(p.phone), '') is not null
+      order by ${orderByKind('k')}, k.created_at, p.full_name`,
+    [lotId, RESIDENT_KINDS],
+  );
+  return rows;
+}
+
+async function withContacts(tx: Tx, parcels: ParcelView[]) {
+  const byLot = new Map<string, Contact[]>();
+  for (const p of parcels) if (!byLot.has(p.lotId)) byLot.set(p.lotId, await contactsOf(tx, p.lotId));
+  return parcels.map((p) => ({ ...p, contacts: byLot.get(p.lotId) ?? [] }));
+}
+
+/**
+ * Paquetería: la guardia recibe los paquetes de las UF, avisa al vecino y registra cómo sale cada
+ * uno (lo retiran, se devuelve o se anula por error). El vecino ve los suyos desde el portal.
+ */
+@Controller('communities/:communityId/parcels')
+export class ParcelsController {
+  constructor(
+    private readonly db: Database,
+    private readonly access: AccessService,
+  ) {}
+
+  @Post()
+  @HttpCode(201)
+  async receive(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string, @Body() body: unknown) {
+    await this.access.assert(user, 'parcels.receive', communityId);
+    const input = parseBody(receiveSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const shift = await requireOpenShift(tx, user.id);
+      await requireLot(tx, input.lotId);
+      const { rows } = await tx.query<{ id: string }>(
+        `insert into parcels (community_id, lot_id, recipient_name, carrier, description, pieces, shift_id, received_by, received_by_name)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+        [
+          communityId,
+          input.lotId,
+          input.recipientName,
+          input.carrier,
+          input.description,
+          input.pieces,
+          shift.id,
+          user.id,
+          user.fullName,
+        ],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'parcel.receive',
+        entity: 'parcel',
+        entityId: rows[0].id,
+        detail: { parcelId: rows[0].id, lotId: input.lotId, pieces: input.pieces },
+      });
+      const [parcel] = await withContacts(tx, [await parcelById(tx, rows[0].id)]);
+      return parcel;
+    });
+  }
+
+  /** Lo que espera en la guardia (el más viejo primero) o el historial completo (lo último primero). */
+  @Get()
+  async list(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string, @Query() query: unknown) {
+    await this.access.assertAny(user, ['parcels.receive', 'parcels.view_all'], communityId);
+    const { state } = parseBody(listSchema, query);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<ParcelView>(
+        state === 'waiting'
+          ? `${PARCEL_SELECT} where h.id is null order by p.received_at, p.id`
+          : `${PARCEL_SELECT} order by p.received_at desc, p.id limit 200`,
+      );
+      return withContacts(tx, rows);
+    });
+  }
+
+  /** Los paquetes de sus UF: lo que espera en la guardia y lo que salió en los últimos 30 días. */
+  @Get('mine')
+  async mine(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'parcels.view_own_lot', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<ParcelView>(
+        `${PARCEL_SELECT}
+          where p.lot_id in (select k.lot_id from persons r join lot_links k on k.person_id = r.id
+                              where r.user_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')})
+            and (h.id is null or h.handed_at > now() - ${RESIDENT_HISTORY})
+          order by (h.id is null) desc, p.received_at desc, p.id
+          limit 50`,
+        [user.id, RESIDENT_KINDS],
+      );
+      // El vecino no necesita saber qué guardia lo recibió o lo entregó.
+      return rows.map(({ receivedByName: _r, handedByName: _h, ...rest }) => rest);
+    });
+  }
+
+  @Post(':parcelId/hand-off')
+  @HttpCode(201)
+  async handOff(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('parcelId', ParseUUIDPipe) parcelId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'parcels.receive', communityId);
+    const input = parseBody(handOffSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const found = await tx.query('select id from parcels where id = $1', [parcelId]);
+      if (!found.rows[0]) throw new NotFoundException('El paquete no existe en este barrio.');
+      const shift = await requireOpenShift(tx, user.id);
+      const pickedUpBy = input.outcome === 'picked_up' ? input.pickedUpBy : null;
+      const note = input.outcome === 'picked_up' ? null : input.note;
+      const inserted = await tx.query(
+        `insert into parcel_handoffs (community_id, parcel_id, outcome, picked_up_by, note, shift_id, handed_by, handed_by_name)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
+         on conflict (parcel_id) do nothing returning id`,
+        [communityId, parcelId, input.outcome, pickedUpBy, note, shift.id, user.id, user.fullName],
+      );
+      if (!inserted.rows[0]) throw new ConflictException('Ese paquete ya salió de la guardia.');
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'parcel.hand_off',
+        entity: 'parcel',
+        entityId: parcelId,
+        detail: { parcelId, outcome: input.outcome },
+      });
+      return parcelById(tx, parcelId);
+    });
+  }
+}
+
+async function parcelById(tx: Tx, id: string): Promise<ParcelView> {
+  const { rows } = await tx.query<ParcelView>(`${PARCEL_SELECT} where p.id = $1`, [id]);
+  return rows[0];
+}

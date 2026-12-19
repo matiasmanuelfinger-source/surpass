@@ -33,6 +33,8 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'device.reactivate': { area: 'security', label: 'Volvió a poner en servicio un equipo del acceso' },
   'device.simulate': { area: 'security', label: 'Simuló una lectura de un equipo del acceso' },
   'device.open': { area: 'security', label: 'Abrió la barrera a mano desde el puesto' },
+  'parcel.receive': { area: 'security', label: 'Recibió un paquete en la guardia' },
+  'parcel.hand_off': { area: 'security', label: 'Registró la salida de un paquete de la guardia' },
   'vehicle_tag.add': { area: 'registry', label: 'Asignó un TAG a un vehículo' },
   'vehicle_tag.remove': { area: 'registry', label: 'Quitó el TAG de un vehículo' },
   'block.hit': { area: 'security', label: 'Intentó registrar a alguien bloqueado: el ingreso se frenó' },

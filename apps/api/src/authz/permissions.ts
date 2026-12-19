@@ -48,6 +48,9 @@ export const ACTIONS = [
   'emergencies.view_all',
   'announcements.publish',
   'logbook.write',
+  'parcels.receive',
+  'parcels.view_all',
+  'parcels.view_own_lot',
   'audit.view',
   'audit.view_security',
 ] as const;
@@ -82,8 +85,20 @@ const SCOPE_OF_ROLE: Record<Role, Scope> = {
   tenant: 'community',
 };
 
-const RESIDENT: Action[] = ['movements.view_own_lot', 'invitations.create', 'guard_queries.respond', 'emergencies.raise'];
-const GUARD_DUTY: Action[] = ['movements.register', 'movements.view_shift', 'logbook.write', 'emergencies.respond'];
+const RESIDENT: Action[] = [
+  'movements.view_own_lot',
+  'invitations.create',
+  'guard_queries.respond',
+  'emergencies.raise',
+  'parcels.view_own_lot',
+];
+const GUARD_DUTY: Action[] = [
+  'movements.register',
+  'movements.view_shift',
+  'logbook.write',
+  'emergencies.respond',
+  'parcels.receive',
+];
 const SUPERVISION: Action[] = [...GUARD_DUTY, 'movements.correct', 'rejection.override'];
 
 const GRANTS: Record<Role, readonly Action[]> = {
@@ -97,6 +112,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'works.manage',
     'devices.manage',
+    'parcels.view_all',
     'emergencies.view_all',
     'audit.view',
     'audit.view_security',
@@ -113,6 +129,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'works.manage',
     'devices.manage',
+    'parcels.view_all',
     'emergencies.view_all',
     'audit.view',
     'audit.view_security',
@@ -128,17 +145,26 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'works.manage',
     'devices.manage',
+    'parcels.view_all',
     'emergencies.view_all',
     'audit.view',
     'audit.view_security',
   ],
-  community_staff: ['registry.manage', 'movements.view_all', 'household.manage', 'announcements.publish', 'works.manage'],
+  community_staff: [
+    'registry.manage',
+    'movements.view_all',
+    'household.manage',
+    'announcements.publish',
+    'works.manage',
+    'parcels.view_all',
+  ],
   maintenance: [],
   security_chief: [
     ...SUPERVISION,
     'users.manage_guards',
     'movements.view_all',
     'blocklist.manage',
+    'parcels.view_all',
     'emergencies.view_all',
     'audit.view_security',
   ],

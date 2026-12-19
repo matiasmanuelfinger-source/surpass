@@ -49,6 +49,9 @@ const MATRIX: Record<Action, Role[]> = {
   'emergencies.view_all': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   'announcements.publish': ['org_admin', 'community_admin', 'community_staff'],
   'logbook.write': ['security_chief', 'shift_supervisor', 'guard'],
+  'parcels.receive': ['security_chief', 'shift_supervisor', 'guard'],
+  'parcels.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],
+  'parcels.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'audit.view': ['super_admin', 'org_admin', 'community_admin'],
   'audit.view_security': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
 };
