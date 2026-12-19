@@ -112,6 +112,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Cerrar sesiones: la administración cierra todas las de una persona (mismos límites que el enlace
   de contraseña) y cada uno las suyas desde Mi cuenta, subiendo `session_version`. Cerrar el turno
   cierra la sesión con la que se cerró (`revokeSessionIn`, misma transacción); el teléfono sigue.
+- Doble factor (TOTP) obligatorio para super admin y administradores de organización y de barrio
+  (`needsSecondFactor`); hasta activarlo, el guard responde 403 `second_factor_required` salvo en
+  las rutas `@WithoutSecondFactor`. La clave va cifrada con una derivada de `JWT_SECRET`; los
+  códigos de recuperación, como huella. Al super admin se lo quita el script de la PC
+  (`local/quitar-doble-factor`). Las pruebas de la API lo apagan por defecto (`createTestApp`);
+  el e2e lo usa de verdad (`e2e/second-factor.ts`).
 - Desde el panel se dan de alta solo roles de personal y guardia. Los vecinos llegan con el portal
   de propietarios.
 - Entorno de pruebas de Matías: una PC propia con Docker (`docker-compose.local.yml`), sin HTTPS
@@ -244,7 +250,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   y la hora de antes en que se deja entrar es fija (una hora), no una regla del barrio.
 - Leer planillas .xlsx directamente (hoy CSV).
 - Política de contenido (CSP) estricta en el panel.
-- Doble factor obligatorio para administradores y super admin.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
 - Puesto sin internet: la página no se vuelve a abrir sin conexión (haría falta un service worker,
   que pide HTTPS o `localhost`); el QR se reconoce sin verificar la firma; las reglas de horario se

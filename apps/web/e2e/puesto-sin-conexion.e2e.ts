@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Puesto sin internet: con el turno abierto el puesto baja los datos que necesita. Si se corta la
@@ -23,7 +24,7 @@ const TIME_ZONE = 'America/Argentina/Buenos_Aires';
 let sol: { context: BrowserContext; page: Page };
 
 async function seed(api: APIRequestContext) {
-  const token = (await (await api.post('/auth/login', { data: SUPER_ADMIN })).json()).accessToken as string;
+  const token = await apiToken(api, SUPER_ADMIN);
   const headers = { Authorization: `Bearer ${token}` };
   const post = async (path: string, data: unknown) => {
     const res = await api.post(path, { data, headers });
@@ -54,6 +55,7 @@ async function session(browser: Browser, email: string) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
   return { context, page };
 }
 

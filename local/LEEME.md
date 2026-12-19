@@ -23,6 +23,10 @@ una red de confianza, como la de tu casa. No hay que abrirla a internet tal como
 4. Hacé doble clic en **crear-administrador.bat**. Te pide tu correo, tu nombre y una contraseña
    de 12 caracteres o más. La contraseña no se ve mientras la escribís.
 5. Abrí <http://localhost:8080> en el navegador e ingresá con ese correo y esa contraseña.
+6. La primera vez te pide activar el doble factor: instalá en tu teléfono Google Authenticator (o
+   Microsoft Authenticator), tocá **+**, **Escanear un código QR** y apuntá a la pantalla. Escribí
+   el código de 6 números que muestra la app y guardá los 10 códigos de recuperación en un lugar
+   seguro. Desde ahí, cada vez que entres te pide la contraseña y el código de la app.
 
 ## El uso de todos los días
 
@@ -168,6 +172,19 @@ Con la cuenta de la administración.
    todos los dispositivos**: se cierra ahí y en cualquier otro lugar donde la tuvieras abierta.
 4. Con un guardia, tomá un puesto y cerrá el turno: después del resumen, **Ir a ingresar**. La
    computadora del puesto queda lista para que el que sigue entre con su cuenta.
+
+## Probar el doble factor
+
+1. Ingresá con un administrador del barrio que todavía no lo activó: lo manda a **Activá el doble
+   factor**. Escaneá el QR con Google Authenticator, escribí el código y guardá los códigos de
+   recuperación (**Copiar los códigos**).
+2. Salí y volvé a entrar: después de la contraseña pide el **Código de la app**. Probá también con
+   uno de los códigos de recuperación: sirve una sola vez.
+3. Un guardia o un vecino entran como siempre, solo con la contraseña.
+4. Con otro administrador, en **Usuarios**, tocá **Quitar el doble factor** en la fila del primero:
+   se cierran sus sesiones y al entrar le pide activarlo de nuevo.
+5. Si el super admin pierde el teléfono y los códigos de recuperación: en la PC donde corre
+   SurPass, doble clic en **quitar-doble-factor.bat** y escribí su correo.
 
 ## Probar el grupo familiar de la UF
 

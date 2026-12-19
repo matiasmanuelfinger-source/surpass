@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Presentismo: la jefa de seguridad carga el cuadrante de la guardia. Un guardia llega tarde,
@@ -47,7 +48,7 @@ let rufo: { context: BrowserContext; page: Page };
 const others: BrowserContext[] = [];
 
 async function seed(api: APIRequestContext) {
-  const token = (await (await api.post('/auth/login', { data: SUPER_ADMIN })).json()).accessToken as string;
+  const token = await apiToken(api, SUPER_ADMIN);
   const headers = { Authorization: `Bearer ${token}` };
   const post = async (path: string, data: unknown) => {
     const res = await api.post(path, { data, headers });
@@ -73,6 +74,7 @@ async function session(browser: Browser, email: string) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
   return { context, page };
 }
 

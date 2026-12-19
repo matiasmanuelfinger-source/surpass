@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Recorrido de la entrega 3: dos guardias trabajan a la vez en dos puestos del mismo barrio,
@@ -38,6 +39,7 @@ async function login(page: Page, email: string) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
 }
 
 async function session(browser: Browser, email: string) {
@@ -73,8 +75,7 @@ async function fillVisit(page: Page, v: { name: string; document: string; lot: s
 }
 
 async function seed(api: APIRequestContext) {
-  const loginRes = await api.post('/auth/login', { data: SUPER_ADMIN });
-  const auth = { Authorization: `Bearer ${(await loginRes.json()).accessToken}` };
+  const auth = { Authorization: `Bearer ${await apiToken(api, SUPER_ADMIN)}` };
   const post = async (path: string, data: unknown) => {
     const res = await api.post(path, { data, headers: auth });
     expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);

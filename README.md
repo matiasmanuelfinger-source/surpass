@@ -14,7 +14,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Listo | Qué hace |
 | --- | --- |
 | Base de datos | Organizaciones, barrios, usuarios, roles, accesos, puestos, padrón y auditoría, con aislamiento por barrio en la propia base |
-| Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir y al cerrar el turno del puesto. La administración cierra todas las sesiones de una persona, y cada uno las suyas desde Mi cuenta. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña, y otro si después se la olvida |
+| Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir y al cerrar el turno del puesto. La administración cierra todas las sesiones de una persona, y cada uno las suyas desde Mi cuenta. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Super admin y administradores entran además con un código de una app (doble factor), obligatorio para ellos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña, y otro si después se la olvida |
 | Roles y permisos | 13 roles en tres ámbitos (plataforma, organización, barrio) y la matriz de permisos de la fase 1 |
 | Padrón | UF, personas, vínculo con la UF (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas. Todo se corrige y se da de baja desde la ficha de la UF |
 | Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
@@ -159,6 +159,29 @@ Al salir, el panel le avisa a la API y el token deja de servir, aunque alguien l
   El panel borra la cookie solo si la API confirmó el cierre.
 - Cerrar el turno cierra la sesión con la que se cerró, en la misma transacción: quien sigue en
   el puesto ingresa con su cuenta. Las otras sesiones de esa persona (su teléfono) siguen.
+
+## Doble factor
+
+- Obligatorio para el super admin y los administradores de organización y de barrio
+  (`needsSecondFactor` en `src/authz/permissions.ts`). Quien lo tiene activado lo usa siempre,
+  aunque después deje de administrar.
+- Hasta activarlo, la API le responde 403 con `code: 'second_factor_required'` en todo salvo
+  `me`, `logout`, `logout-all` y el alta (`@WithoutSecondFactor`); el panel lo manda a
+  `/doble-factor`. Las pruebas de la API lo apagan con `requireSecondFactor: false`, que no se lee
+  del entorno; `test/second-factor.spec.ts` lo prende.
+- Códigos TOTP (RFC 6238: SHA-1, 6 dígitos, 30 s, uno de margen de cada lado), compatibles con
+  Google Authenticator, Microsoft Authenticator y similares. La clave se guarda cifrada
+  (AES-256-GCM, clave derivada de `JWT_SECRET`, atada a la cuenta) en `users.totp_secret`. Un
+  código no sirve dos veces (`users.totp_last_step`).
+- El ingreso va en dos pasos: con la contraseña la API devuelve un desafío firmado de 5 minutos
+  (el panel lo guarda en una cookie HttpOnly) y con el código entrega la sesión. Los códigos
+  equivocados cuentan para el mismo freno de cinco intentos, con su propia clave por cuenta.
+- Al activarlo se entregan 10 códigos de recuperación de un solo uso (se guarda su huella) y se
+  cierran las demás sesiones.
+- La administración se lo quita a quien administra (mismos límites que cerrar sesiones; nunca a
+  su propia cuenta). Al super admin se lo quita quien maneja la PC: `local/quitar-doble-factor.bat`
+  (`pnpm reset-second-factor` con `CUENTA`). Las dos cosas se auditan y cierran sus sesiones.
+- Cambiar `JWT_SECRET` deja sin servir las claves guardadas: hay que quitarlo y activarlo de nuevo.
 
 ## Recuperar la contraseña
 

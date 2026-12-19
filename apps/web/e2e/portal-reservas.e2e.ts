@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Reservas de espacios comunes: la administración da de alta el SUM con su horario; dos vecinas
@@ -27,7 +28,7 @@ let tita: { context: BrowserContext; page: Page };
 let ada: { context: BrowserContext; page: Page };
 
 async function seed(api: APIRequestContext) {
-  const token = (await (await api.post('/auth/login', { data: SUPER_ADMIN })).json()).accessToken as string;
+  const token = await apiToken(api, SUPER_ADMIN);
   const headers = { Authorization: `Bearer ${token}` };
   const post = async (path: string, data: unknown) => {
     const res = await api.post(path, { data, headers });
@@ -66,6 +67,7 @@ async function session(browser: Browser, email: string) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
   return { context, page };
 }
 

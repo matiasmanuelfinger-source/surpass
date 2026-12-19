@@ -1,6 +1,9 @@
 import { Page, expect, test } from '@playwright/test';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { passSecondFactor } from './second-factor';
 
 /**
  * Recorrido completo de la entrega 2, en el orden en que se pone en marcha un barrio:
@@ -22,6 +25,7 @@ async function login(page: Page, email: string, password: string) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(password);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
 }
 
 const csvFile = (name: string, lines: string[]) => ({
@@ -89,8 +93,22 @@ test('la administradora activa su cuenta con el enlace, que sirve una sola vez',
 });
 
 test.describe('con la sesión de la administradora del barrio', () => {
-  test.beforeEach(async ({ page }) => {
+  // Ingresa una vez, con contraseña y código, y cada prueba sigue con esa sesión: un código de la
+  // app no sirve dos veces, y pedir uno nuevo por prueba haría esperar al siguiente.
+  const STATE = join(tmpdir(), 'surpass-e2e-marta.json');
+  test.use({ storageState: STATE });
+
+  test.beforeAll(async ({ browser }) => {
+    const context = await browser.newContext({ storageState: undefined });
+    const page = await context.newPage();
     await login(page, ADMIN.email, ADMIN.password);
+    await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+    await context.storageState({ path: STATE });
+    await context.close();
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
   });
 

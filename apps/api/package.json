@@ -8,6 +8,7 @@
     "dev": "ts-node src/main.ts",
     "migrate": "ts-node src/db/migrate-cli.ts",
     "create-super-admin": "ts-node src/cli/create-super-admin.ts",
+    "reset-second-factor": "ts-node src/cli/reset-second-factor.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --runInBand"
   },

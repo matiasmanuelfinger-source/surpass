@@ -1,4 +1,13 @@
-import { ACTIONS, Action, Assignment, ROLES, Role, can, scopeOfRole } from '../src/authz/permissions';
+import {
+  ACTIONS,
+  Action,
+  Assignment,
+  ROLES,
+  Role,
+  can,
+  needsSecondFactor,
+  scopeOfRole,
+} from '../src/authz/permissions';
 
 const ORG_X = '11111111-1111-1111-1111-111111111111';
 const ORG_Y = '22222222-2222-2222-2222-222222222222';
@@ -150,5 +159,25 @@ describe('alcance de los roles', () => {
     expect(scopeOfRole('org_admin')).toBe('organization');
     expect(scopeOfRole('guard')).toBe('community');
     expect(scopeOfRole('owner')).toBe('community');
+  });
+});
+
+describe('doble factor obligatorio', () => {
+  // Decisión de matt: lo exigen el super admin y los administradores de organización y de barrio.
+  const REQUIRED: Role[] = ['super_admin', 'org_admin', 'community_admin'];
+  const only = (role: Role): Assignment[] => [
+    { role, scope: scopeOfRole(role), organizationId: null, communityId: null },
+  ];
+
+  test.each(ROLES.map((r) => [r] as const))('%s', (role) => {
+    expect(needsSecondFactor(only(role))).toBe(REQUIRED.includes(role));
+  });
+
+  test('alcanza con uno de esos roles entre varios', () => {
+    expect(needsSecondFactor([...only('guard'), ...only('community_admin')])).toBe(true);
+  });
+
+  test('sin roles no se exige', () => {
+    expect(needsSecondFactor([])).toBe(false);
   });
 });

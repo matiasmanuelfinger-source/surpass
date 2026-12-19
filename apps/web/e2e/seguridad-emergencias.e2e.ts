@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Botón de emergencias: una vecina avisa desde el portal, el puesto lo ve en rojo arriba de todo,
@@ -33,6 +34,7 @@ async function session(browser: Browser, email: string) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
   return { context, page };
 }
 
@@ -40,7 +42,7 @@ const nav = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
 const alertOf = (page: Page, title: string) => page.getByRole('alert').filter({ hasText: title });
 
 async function seed(api: APIRequestContext) {
-  const token = (await (await api.post('/auth/login', { data: SUPER_ADMIN })).json()).accessToken as string;
+  const token = await apiToken(api, SUPER_ADMIN);
   const headers = { Authorization: `Bearer ${token}` };
   const post = async (path: string, data: unknown) => {
     const res = await api.post(path, { data, headers });

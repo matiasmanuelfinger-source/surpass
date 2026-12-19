@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Grupo familiar de la UF desde el portal: la titular carga a su familia y a su empleada, le da
@@ -37,6 +38,7 @@ async function session(browser: Browser, email: string, heading: string) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
   await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
   return { context, page };
 }
@@ -45,7 +47,7 @@ const nav = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
 
 async function seed(api: APIRequestContext) {
   const tokenOf = async (credentials: { email: string; password: string }) =>
-    (await (await api.post('/auth/login', { data: credentials })).json()).accessToken as string;
+    (await apiToken(api, credentials));
   const headers = { Authorization: `Bearer ${await tokenOf(SUPER_ADMIN)}` };
   const post = async (path: string, data: unknown) => {
     const res = await api.post(path, { data, headers });
@@ -164,6 +166,7 @@ test('el hijo activa su cuenta y entra al portal de la UF', async ({ browser }) 
   await page.getByLabel('Correo').fill(LUCAS.email);
   await page.getByLabel('Contraseña').fill(PASSWORD);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, LUCAS.email);
   await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
   await expect(page.getByText('UF 5.')).toBeVisible();
   // Un conviviente no arma el grupo.

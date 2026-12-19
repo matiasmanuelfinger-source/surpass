@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Recorrido de la recuperación de contraseña: un guardia la olvida y se queda frenado por los
@@ -35,6 +36,7 @@ async function login(page: Page, email: string, password = PASSWORD) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(password);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
 }
 
 async function newPage(browser: Browser) {
@@ -50,7 +52,7 @@ const nav = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
 
 async function seed(api: APIRequestContext) {
   const tokenOf = async (credentials: { email: string; password: string }) =>
-    (await (await api.post('/auth/login', { data: credentials })).json()).accessToken as string;
+    (await apiToken(api, credentials));
   const headers = { Authorization: `Bearer ${await tokenOf(SUPER_ADMIN)}` };
   const post = async (path: string, data: unknown) => {
     const res = await api.post(path, { data, headers });

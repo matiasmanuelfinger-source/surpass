@@ -42,6 +42,7 @@ import { MercadoPagoClient } from './fees/mercadopago';
 import { MercadoPagoWebhookController } from './fees/mercadopago-webhook.controller';
 import { OnlinePaymentsController } from './fees/online-payments.controller';
 import { PaymentSecrets } from './fees/payment-secrets';
+import { SecondFactorKeys } from './auth/second-factor';
 import { RequestsController } from './requests/requests.controller';
 import { AmenitiesController } from './amenities/amenities.controller';
 import { ShiftsController } from './guard/shifts.controller';
@@ -111,6 +112,7 @@ export class AppModule implements OnModuleDestroy {
         { provide: CheckpointCodes, useFactory: () => new CheckpointCodes(config.jwtSecret) },
         // Las credenciales de cobro de cada barrio se guardan cifradas con otra clave derivada.
         { provide: PaymentSecrets, useFactory: () => new PaymentSecrets(config.jwtSecret) },
+        { provide: SecondFactorKeys, useFactory: () => new SecondFactorKeys(config.jwtSecret) },
         MercadoPagoClient,
         UsersRepository,
         AccessService,

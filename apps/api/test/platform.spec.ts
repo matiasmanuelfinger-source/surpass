@@ -224,6 +224,7 @@ describe('API de plataforma', () => {
         fullName: 'Persona Nueva',
         role: 'community_staff',
         activated: false,
+        secondFactor: false,
       });
     });
 

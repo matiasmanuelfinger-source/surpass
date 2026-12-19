@@ -16,6 +16,9 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.ts',
   workers: 1,
+  // Los administradores entran con doble factor y un código de la app no sirve dos veces: cuando
+  // la misma persona vuelve a entrar enseguida, el recorrido espera el código siguiente (hasta 30 s).
+  timeout: 90_000,
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',

@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Consola de facturación de SurPass. La plataforma fija el precio del plan Completo, le da ese
@@ -27,7 +28,7 @@ let root: Session;
 let ada: Session;
 
 async function seed(api: APIRequestContext) {
-  const token = (await (await api.post('/auth/login', { data: SUPER_ADMIN })).json()).accessToken as string;
+  const token = await apiToken(api, SUPER_ADMIN);
   const headers = { Authorization: `Bearer ${token}` };
   const post = async (path: string, data: unknown) => {
     const res = await api.post(path, { data, headers });
@@ -56,6 +57,7 @@ async function session(browser: Browser, email: string, password: string) {
   await page.getByLabel('Correo').fill(email);
   await page.getByLabel('Contraseña').fill(password);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, email);
   return { context, page };
 }
 

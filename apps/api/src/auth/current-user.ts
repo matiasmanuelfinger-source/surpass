@@ -7,6 +7,8 @@ export interface AuthUser {
   email: string;
   fullName: string;
   assignments: Assignment[];
+  /** Desde cuándo tiene activado el doble factor, o null. */
+  secondFactorEnabledAt: Date | null;
 }
 
 export const IS_PUBLIC = 'isPublic';

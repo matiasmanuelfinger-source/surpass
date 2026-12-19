@@ -146,6 +146,10 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'account.password_reset': { area: 'users', label: 'Cambió su contraseña con un enlace' },
   'member.sessions_closed': { area: 'users', label: 'Cerró todas las sesiones de una persona' },
   'account.sessions_closed': { area: 'users', label: 'Cerró todas sus sesiones' },
+  'account.second_factor_enabled': { area: 'users', label: 'Activó el doble factor' },
+  'account.recovery_code_used': { area: 'users', label: 'Ingresó con un código de recuperación' },
+  'member.second_factor_reset': { area: 'users', label: 'Le quitó el doble factor a una persona' },
+  'account.second_factor_reset_cli': { area: 'users', label: 'Se quitó el doble factor desde el servidor' },
 
   'authorization.create': { area: 'invitations', label: 'Creó una invitación' },
   'authorization.revoke': { area: 'invitations', label: 'Anuló una invitación' },

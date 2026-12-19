@@ -3,7 +3,11 @@ import {
   SESSION_COOKIE,
   handleActivate,
   handleGuestUpdate,
+  SECOND_FACTOR_COOKIE,
   handleLogin,
+  handleLoginSecondFactor,
+  handleSecondFactorEnable,
+  handleSecondFactorSetup,
   handleLogout,
   handleLogoutEverywhere,
   handleProxy,
@@ -127,6 +131,124 @@ describe('ingreso desde el panel', () => {
     const res = await handleLogin(browserRequest('/api/session', { method: 'POST', body: credentials }), config(down));
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ message: 'No se pudo conectar con el servidor. Probá de nuevo en un momento.' });
+  });
+});
+
+describe('ingreso con doble factor', () => {
+  const credentials = { email: 'ana@example.com', password: 'una-clave-larga' };
+  const challengeCookie = `${SECOND_FACTOR_COOKIE}=paso-firmado`;
+  const second = (opts: { cookie?: string; origin?: string; body?: unknown } = {}) =>
+    browserRequest('/api/session/second-factor', { method: 'POST', body: { code: '123456' }, cookie: challengeCookie, ...opts });
+
+  test('después de la contraseña guarda el paso en una cookie aparte y pide el código, sin abrir sesión', async () => {
+    const api = fakeApi(200, { secondFactor: true, challenge: 'paso-firmado' });
+    const res = await handleLogin(browserRequest('/api/session', { method: 'POST', body: credentials }), config(api.fetchFn));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ secondFactor: true });
+    const cookie = res.headers.get('set-cookie') ?? '';
+    expect(cookie).toContain(`${SECOND_FACTOR_COOKIE}=paso-firmado`);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Max-Age=300');
+    expect(cookie).not.toContain(`${SESSION_COOKIE}=`);
+  });
+
+  test('con el código manda el paso y el código a la API, abre la sesión y borra el paso', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-2fa' });
+    const res = await handleLoginSecondFactor(second(), config(api.fetchFn));
+    expect(res.status).toBe(204);
+    expect(api.calls).toEqual([
+      expect.objectContaining({
+        url: `${API}/auth/login/second-factor`,
+        method: 'POST',
+        body: JSON.stringify({ challenge: 'paso-firmado', code: '123456' }),
+      }),
+    ]);
+    const cookies = res.headers.getSetCookie();
+    expect(cookies.some((c) => c.startsWith(`${SESSION_COOKIE}=jwt-2fa`) && c.includes('HttpOnly'))).toBe(true);
+    expect(cookies.some((c) => c.startsWith(`${SECOND_FACTOR_COOKIE}=;`) && c.includes('Max-Age=0'))).toBe(true);
+  });
+
+  test('con un código equivocado devuelve el mensaje de la API y no abre sesión', async () => {
+    const api = fakeApi(401, { message: 'El código no es válido. Escribí el que muestra la app ahora.' });
+    const res = await handleLoginSecondFactor(second(), config(api.fetchFn));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ message: 'El código no es válido. Escribí el que muestra la app ahora.' });
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  test('sin el paso de la contraseña pide ingresar de nuevo, sin llamar a la API', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-2fa' });
+    const res = await handleLoginSecondFactor(second({ cookie: '' }), config(api.fetchFn));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ message: 'Pasaron más de 5 minutos. Ingresá de nuevo con tu contraseña.' });
+    expect(api.calls).toEqual([]);
+  });
+
+  test('rechaza un código que viene de otro sitio', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-2fa' });
+    const res = await handleLoginSecondFactor(second({ origin: 'https://otro.test' }), config(api.fetchFn));
+    expect(res.status).toBe(403);
+    expect(api.calls).toEqual([]);
+  });
+});
+
+describe('activación del doble factor desde el panel', () => {
+  test('pide la clave para la app con la sesión', async () => {
+    const api = fakeApi(201, { secret: 'ABC', otpauthUrl: 'otpauth://totp/x' });
+    const res = await handleSecondFactorSetup(
+      browserRequest('/api/second-factor/setup', { method: 'POST', cookie: sessionCookie }),
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ secret: 'ABC', otpauthUrl: 'otpauth://totp/x' });
+    expect(api.calls[0]).toMatchObject({ url: `${API}/auth/second-factor/setup`, method: 'POST' });
+    expect(api.calls[0].headers.get('authorization')).toBe('Bearer token-de-prueba');
+  });
+
+  test('al activarlo guarda la sesión nueva en la cookie y a la página le da solo los códigos de recuperación', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-nuevo', recoveryCodes: ['aaaa-bbbb'] });
+    const res = await handleSecondFactorEnable(
+      browserRequest('/api/second-factor/enable', { method: 'POST', cookie: sessionCookie, body: { code: '123456' } }),
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ recoveryCodes: ['aaaa-bbbb'] });
+    expect(res.headers.get('set-cookie')).toContain(`${SESSION_COOKIE}=jwt-nuevo`);
+    expect(api.calls[0]).toMatchObject({
+      url: `${API}/auth/second-factor/enable`,
+      method: 'POST',
+      body: JSON.stringify({ code: '123456' }),
+    });
+  });
+
+  test('con un código equivocado devuelve el mensaje y deja la sesión como estaba', async () => {
+    const api = fakeApi(400, { message: 'El código no es válido. Escribí el que muestra la app ahora.' });
+    const res = await handleSecondFactorEnable(
+      browserRequest('/api/second-factor/enable', { method: 'POST', cookie: sessionCookie, body: { code: '000000' } }),
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(400);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  test('sin sesión o desde otro sitio no llega a la API', async () => {
+    const api = fakeApi(201, {});
+    const noSession = await handleSecondFactorSetup(
+      browserRequest('/api/second-factor/setup', { method: 'POST' }),
+      config(api.fetchFn),
+    );
+    expect(noSession.status).toBe(401);
+    const foreign = await handleSecondFactorEnable(
+      browserRequest('/api/second-factor/enable', {
+        method: 'POST',
+        cookie: sessionCookie,
+        body: { code: '1' },
+        origin: 'https://otro.test',
+      }),
+      config(api.fetchFn),
+    );
+    expect(foreign.status).toBe(403);
+    expect(api.calls).toEqual([]);
   });
 });
 

@@ -13,6 +13,7 @@ interface Person {
   fullName: string;
   email: string;
   activated: boolean;
+  secondFactor: boolean;
   roles: Role[];
 }
 
@@ -73,6 +74,18 @@ export function MembersView({
       setNotice(
         `Se cerraron todas las sesiones de ${nameOf(userId)}. Su contraseña no cambió: para seguir, vuelve a ingresar con la misma.`,
       );
+    });
+  }
+
+  function resetSecondFactor(userId: string) {
+    setLink(null);
+    setNotice(null);
+    void action.run(async () => {
+      await api('POST', `${base}/${userId}/reset-second-factor`);
+      setNotice(
+        `Le quitaste el doble factor a ${nameOf(userId)} y se cerraron sus sesiones. Entra con su contraseña; si administra, le va a pedir activarlo de nuevo.`,
+      );
+      router.refresh();
     });
   }
 
@@ -164,7 +177,10 @@ export function MembersView({
                   <td>
                     {person.activated ? (
                       <span className="pila" style={{ gap: '0.375rem', alignItems: 'flex-start' }}>
-                        <span className="etiqueta verde">Activa</span>
+                        <span className="acciones" style={{ gap: '0.375rem' }}>
+                          <span className="etiqueta verde">Activa</span>
+                          {person.secondFactor && <span className="etiqueta">Doble factor</span>}
+                        </span>
                         {person.roles.every(canTouch) && person.userId !== myUserId && (
                           <button
                             type="button"
@@ -175,6 +191,14 @@ export function MembersView({
                           >
                             Generar enlace para cambiar la contraseña
                           </button>
+                        )}
+                        {person.secondFactor && person.roles.every(canTouch) && person.userId !== myUserId && (
+                          <ConfirmButton
+                            label="Quitar el doble factor"
+                            confirmLabel={`Sí, quitar el doble factor de ${person.fullName}`}
+                            disabled={action.pending}
+                            onConfirm={() => resetSecondFactor(person.userId)}
+                          />
                         )}
                         {person.roles.every(canTouch) && person.userId !== myUserId && (
                           <ConfirmButton

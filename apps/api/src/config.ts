@@ -10,6 +10,12 @@ export interface AppConfig {
   mercadoPagoApiUrl?: string;
   /** Deja configurar el cobro simulado, para probar sin cuenta de Mercado Pago. */
   paymentsSimulator?: boolean;
+  /**
+   * Exige el doble factor a quienes administran (super admin, organización, barrio). Se lee solo
+   * desde el código, nunca del entorno: el servidor lo exige siempre. Las pruebas de la API lo
+   * apagan, salvo las del doble factor.
+   */
+  requireSecondFactor?: boolean;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');

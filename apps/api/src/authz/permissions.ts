@@ -240,6 +240,14 @@ const GRANTS: Record<Role, readonly Action[]> = {
   tenant: [...RESIDENT, 'household.manage'],
 };
 
+/** Roles que deben ingresar con doble factor (decisión de matt): los que administran. */
+const SECOND_FACTOR_ROLES: readonly Role[] = ['super_admin', 'org_admin', 'community_admin'];
+
+/** ¿Esta persona tiene que ingresar con doble factor? Alcanza con uno de sus roles. */
+export function needsSecondFactor(assignments: readonly Assignment[]): boolean {
+  return assignments.some((a) => SECOND_FACTOR_ROLES.includes(a.role));
+}
+
 export function scopeOfRole(role: Role): Scope {
   return SCOPE_OF_ROLE[role];
 }

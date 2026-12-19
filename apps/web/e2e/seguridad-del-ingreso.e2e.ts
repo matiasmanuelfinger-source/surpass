@@ -1,6 +1,7 @@
 import { expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Recorrido de la revisión de seguridad de la entrega 6: cinco contraseñas mal seguidas frenan
@@ -14,7 +15,7 @@ const VERA = { name: 'Vera Guardia', email: 'vera.ingreso@example.com' };
 
 test.beforeAll(async () => {
   const api = await request.newContext({ baseURL: E2E_API_URL });
-  const token = (await (await api.post('/auth/login', { data: SUPER_ADMIN })).json()).accessToken;
+  const token = await apiToken(api, SUPER_ADMIN);
   const post = async (path: string, data: unknown) => {
     const res = await api.post(path, { data, headers: { Authorization: `Bearer ${token}` } });
     expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
@@ -34,6 +35,7 @@ test('después de cinco contraseñas equivocadas el ingreso se frena, aunque lle
     await page.getByLabel('Correo').fill(VERA.email);
     await page.getByLabel('Contraseña').fill(password);
     await page.getByRole('button', { name: 'Ingresar' }).click();
+    await passSecondFactor(page, VERA.email);
   };
   const error = page.locator('p[role=alert]');
 

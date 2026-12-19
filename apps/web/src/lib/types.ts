@@ -18,6 +18,7 @@ export interface Me {
   email: string;
   fullName: string;
   assignments: { role: Role; scope: string; organizationId: string | null; communityId: string | null }[];
+  secondFactor: { required: boolean; enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number };
 }
 
 export interface Community {
@@ -92,6 +93,7 @@ export interface Member {
   fullName: string;
   role: Role;
   activated: boolean;
+  secondFactor: boolean;
 }
 export interface Gate {
   id: string;
