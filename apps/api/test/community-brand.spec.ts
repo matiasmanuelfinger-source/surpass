@@ -28,7 +28,12 @@ describe('marca del barrio', () => {
   let barrioB: string;
   const users: Record<string, TestUser> = {};
   const tokens: Record<string, string> = {};
-  const slug = unique('los-robles').toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 30);
+  // Sin guion al final: el corte a 30 caracteres no puede dejar la dirección terminando en guion.
+  const slug = unique('los-robles')
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-')
+    .slice(0, 30)
+    .replace(/-+$/, '');
 
   const api = () => request(app.getHttpServer());
   const as = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
