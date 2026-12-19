@@ -5,6 +5,33 @@ import { linkIsCurrent } from '../guard/guard-data';
 
 /** Tope de la foto para los faciales: las bibliotecas de caras de los terminales no aceptan más. */
 export const MAX_FACE_PHOTO_BYTES = 200_000;
+/** Lado más corto mínimo: con menos, el facial no encuentra los rasgos de la cara. */
+export const MIN_FACE_PHOTO_SIDE = 320;
+
+/**
+ * Ancho y alto de un JPEG, leídos del bloque que los declara (SOF). Recorre los bloques del
+ * encabezado sin decodificar la imagen. Nulo si no lo encuentra.
+ */
+export function jpegSize(bytes: Buffer): { width: number; height: number } | null {
+  let at = 2;
+  while (at + 4 <= bytes.length) {
+    if (bytes[at] !== 0xff) return null;
+    const marker = bytes[at + 1];
+    if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      at += 2;
+      continue;
+    }
+    if (marker === 0xd9 || marker === 0xda) return null;
+    const length = bytes.readUInt16BE(at + 2);
+    const isFrame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    if (isFrame) {
+      if (at + 9 > bytes.length) return null;
+      return { height: bytes.readUInt16BE(at + 5), width: bytes.readUInt16BE(at + 7) };
+    }
+    at += 2 + length;
+  }
+  return null;
+}
 
 export type FaceState = 'loaded' | 'pending' | 'failed' | 'remove';
 

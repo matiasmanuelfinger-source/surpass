@@ -3,35 +3,126 @@
 import { useRef, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
+import { prepareFacePhoto } from '@/lib/face-photo-prep';
 import { formatDayTime } from '@/lib/labels';
-import type { Person } from '@/lib/types';
+import type { OwnFacePhoto as OwnFacePhotoState, Person } from '@/lib/types';
 
-/** Lado mayor de la foto: alcanza para que un facial reconozca la cara. */
-const MAX_SIDE = 640;
-/** Tope que aceptan los terminales faciales (y la API). */
-const MAX_BYTES = 200_000;
-
-const dataUrlBytes = (dataUrl: string) => Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4);
-
-/** Achica la foto a 640 px y baja la calidad hasta que entre en lo que acepta un facial. */
-async function toFaceJpeg(file: File): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  for (const quality of [0.85, 0.7, 0.55, 0.4]) {
-    const dataUrl = canvas.toDataURL('image/jpeg', quality);
-    if (dataUrlBytes(dataUrl) <= MAX_BYTES) return dataUrl;
-  }
-  throw new Error('La foto pesa demasiado aun achicada.');
+/** Cómo sacar una foto que el facial lea bien. */
+export function FacePhotoTips() {
+  return (
+    <ul className="apagado" style={{ margin: 0, paddingLeft: '1.25rem' }}>
+      <li>De frente, mirando a la cámara, con la cara entera a la vista.</li>
+      <li>Sin gorra, capucha ni anteojos de sol.</li>
+      <li>Con buena luz de frente, sin sombras ni reflejos.</li>
+      <li>Solo vos en la foto, sobre un fondo liso.</li>
+    </ul>
+  );
 }
 
 /**
- * Foto de una persona para los terminales faciales: de frente, con la cara descubierta. Se ve la
- * de hoy y en cuántos faciales ya está cargada. Cambiarla reemplaza la anterior; quitarla la borra.
+ * Elegir o sacar la foto y revisarla antes de mandarla. Si tiene algo que impide que el facial la
+ * lea, se dice qué y se pide otra; la administración puede guardarla igual, el vecino no.
+ */
+function FacePhotoPicker({
+  who,
+  label,
+  disabled,
+  allowOverride,
+  onReady,
+}: {
+  who: string;
+  label: string;
+  disabled: boolean;
+  allowOverride: boolean;
+  onReady: (dataUrl: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [checking, setChecking] = useState(false);
+  const [rejected, setRejected] = useState<{ dataUrl: string; problems: string[] } | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
+
+  async function pick(file: File | undefined) {
+    setPickError(null);
+    setRejected(null);
+    if (input.current) input.current.value = '';
+    if (!file) return;
+    setChecking(true);
+    try {
+      const prepared = await prepareFacePhoto(file);
+      if (prepared.problems.length > 0) setRejected(prepared);
+      else onReady(prepared.dataUrl);
+    } catch {
+      setPickError('Ese archivo no es una foto que se pueda usar. Probá con otra.');
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="acciones">
+        <button
+          type="button"
+          className="boton chico secundario"
+          disabled={disabled || checking}
+          onClick={() => input.current?.click()}
+        >
+          {checking ? 'Revisando la foto…' : label}
+        </button>
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        capture="user"
+        className="solo-lectores"
+        aria-label={`Archivo de la foto de ${who}`}
+        tabIndex={-1}
+        onChange={(event) => void pick(event.target.files?.[0])}
+      />
+      {pickError && (
+        <p className="aviso error" role="alert">
+          {pickError}
+        </p>
+      )}
+      {rejected && (
+        <div className="aviso error" role="alert">
+          <strong>Esta foto no sirve para el facial:</strong>
+          <ul style={{ margin: '0.25rem 0 0', paddingLeft: '1.25rem' }}>
+            {rejected.problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+          {allowOverride && (
+            <button
+              type="button"
+              className="boton chico secundario"
+              style={{ marginTop: '0.5rem' }}
+              disabled={disabled}
+              onClick={() => {
+                const dataUrl = rejected.dataUrl;
+                setRejected(null);
+                onReady(dataUrl);
+              }}
+            >
+              Guardarla igual
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function terminalsText(t: { loaded: number; total: number }): string {
+  if (t.total === 0) return 'Todavía no hay faciales en el barrio.';
+  return `Cargada en ${t.loaded} de ${t.total} ${t.total === 1 ? 'facial' : 'faciales'}.`;
+}
+
+/**
+ * Foto de una persona del padrón para los terminales faciales, como la ve la administración. Se
+ * ve la de hoy y en cuántos faciales ya está cargada. Cambiarla reemplaza la anterior; quitarla la
+ * borra.
  */
 export function FacePhoto({
   communityId,
@@ -46,8 +137,6 @@ export function FacePhoto({
   const [photo, setPhoto] = useState(person.photo ?? null);
   const [terminals, setTerminals] = useState(person.faceTerminals ?? { loaded: 0, total: 0 });
   const [notice, setNotice] = useState<string | null>(null);
-  const [pickError, setPickError] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   const save = useSubmit();
 
   async function refresh() {
@@ -56,18 +145,8 @@ export function FacePhoto({
     setTerminals(fresh.faceTerminals ?? { loaded: 0, total: 0 });
   }
 
-  async function pick(file: File | undefined) {
-    setPickError(null);
+  function upload(dataUrl: string) {
     setNotice(null);
-    if (input.current) input.current.value = '';
-    if (!file) return;
-    let dataUrl: string;
-    try {
-      dataUrl = await toFaceJpeg(file);
-    } catch {
-      setPickError('Ese archivo no es una foto que se pueda usar. Probá con otra.');
-      return;
-    }
     void save.run(async () => {
       await api('POST', `${path}/photo`, { photo: dataUrl });
       await refresh();
@@ -90,17 +169,9 @@ export function FacePhoto({
       {photo ? (
         <div className="foto-fila">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={`/api/backend${path}/photo?v=${photo.id}`}
-            alt={`Foto de ${person.fullName}`}
-            className="foto-vista"
-          />
+          <img src={`/api/backend${path}/photo?v=${photo.id}`} alt={`Foto de ${person.fullName}`} className="foto-vista" />
           <div className="pila" style={{ gap: '0.25rem' }}>
-            <span>
-              {terminals.total === 0
-                ? 'Todavía no hay faciales en el barrio.'
-                : `Cargada en ${terminals.loaded} de ${terminals.total} ${terminals.total === 1 ? 'facial' : 'faciales'}.`}
-            </span>
+            <span>{terminalsText(terminals)}</span>
             <span className="apagado">
               La cargó {photo.uploadedBy} el {formatDayTime(photo.uploadedAt)}.
             </span>
@@ -114,39 +185,89 @@ export function FacePhoto({
         </p>
       )}
       {canWrite && (
-        <div className="acciones">
-          <button
-            type="button"
-            className="boton chico secundario"
+        <>
+          <FacePhotoTips />
+          <FacePhotoPicker
+            who={person.fullName}
+            label={photo ? 'Cambiar la foto' : 'Cargar la foto'}
             disabled={save.pending}
-            onClick={() => input.current?.click()}
-          >
-            {photo ? 'Cambiar la foto' : 'Cargar la foto'}
-          </button>
+            allowOverride
+            onReady={upload}
+          />
           {photo && (
-            <ConfirmButton
-              label="Quitar la foto"
-              confirmLabel="Sí, borrar la foto"
-              disabled={save.pending}
-              onConfirm={remove}
-            />
+            <div className="acciones">
+              <ConfirmButton
+                label="Quitar la foto"
+                confirmLabel="Sí, borrar la foto"
+                disabled={save.pending}
+                onConfirm={remove}
+              />
+            </div>
           )}
-        </div>
+        </>
       )}
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        capture="user"
-        className="solo-lectores"
-        aria-label={`Archivo de la foto de ${person.fullName}`}
-        tabIndex={-1}
-        onChange={(event) => void pick(event.target.files?.[0])}
-      />
-      {pickError && (
-        <p className="aviso error" role="alert">
-          {pickError}
+      <ErrorNote message={save.error} />
+      {notice && (
+        <p className="aviso exito" role="status">
+          {notice}
         </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * La foto propia del vecino, en el portal. La carga él mismo la primera vez, con la revisión de
+ * foto apta; para cambiarla se la pide a la administración.
+ */
+export function OwnFacePhoto({ communityId, initial }: { communityId: string; initial: OwnFacePhotoState }) {
+  const path = `/communities/${communityId}/faces/mine`;
+  const [state, setState] = useState(initial);
+  const [notice, setNotice] = useState<string | null>(null);
+  const save = useSubmit();
+
+  function upload(dataUrl: string) {
+    setNotice(null);
+    void save.run(async () => {
+      await api('POST', path, { photo: dataUrl });
+      setState(await api<OwnFacePhotoState>('GET', path));
+      setNotice('¡Listo! Tu foto quedó guardada. En un rato los faciales del barrio te van a reconocer.');
+    });
+  }
+
+  return (
+    <section className="ficha pila" aria-label="Mi foto para el facial" style={{ gap: '0.75rem' }}>
+      {state.photo ? (
+        <div className="foto-fila">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/backend${path}/photo?v=${state.photo.id}`} alt="Mi foto para el facial" className="foto-vista" />
+          <div className="pila" style={{ gap: '0.25rem' }}>
+            <span>{terminalsText(state.faceTerminals)}</span>
+            <span className="apagado">Cargada el {formatDayTime(state.photo.uploadedAt)}.</span>
+            <span className="apagado">Para cambiarla, pedíselo a la administración.</span>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p>
+            Cargá una foto tuya para entrar con el facial, sin esperar en la guardia. La revisamos antes de
+            guardarla para que el facial te reconozca bien.
+          </p>
+          {!state.hasDocument && (
+            <p className="aviso nota">
+              En el padrón no figura tu documento: pedile a la administración que lo cargue, porque el facial
+              reconoce por DNI.
+            </p>
+          )}
+          <FacePhotoTips />
+          <FacePhotoPicker
+            who="vos"
+            label="Sacar o elegir mi foto"
+            disabled={save.pending}
+            allowOverride={false}
+            onReady={upload}
+          />
+        </>
       )}
       <ErrorNote message={save.error} />
       {notice && (

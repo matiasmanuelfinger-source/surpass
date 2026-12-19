@@ -843,6 +843,17 @@ export interface Device {
   faces?: FaceSummary | null;
 }
 
+/** La foto propia del vecino para los faciales, como la ve en el portal. */
+export interface OwnFacePhoto {
+  personId: string | null;
+  photo: { id: string; uploadedBy: string; uploadedAt: string } | null;
+  canUpload: boolean;
+  hasDocument: boolean;
+  faceTerminals: { loaded: number; total: number };
+  /** Por qué no puede cargarla, si no puede. */
+  message: string | null;
+}
+
 export type FaceState = 'loaded' | 'pending' | 'failed' | 'remove';
 
 /** Fotos de un facial: las que le tocan y cómo están. */

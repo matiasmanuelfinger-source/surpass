@@ -338,6 +338,10 @@ Con la cuenta de la administración.
    la persona pasa a **Cargada (simulado)**.
 4. Con la administración, volvé a la persona: dice **Cargada en 1 de 1 facial**. Tocá **Quitar la
    foto** y confirmá: la foto se borra y el facial la muestra **Por quitar** hasta la próxima carga.
+5. Con el usuario de un vecino que figura en el padrón con su DNI, entrá al portal: arriba aparece
+   **Cargá tu foto para entrar con el facial**. Tocá **Cargar mi foto** y probá primero con una
+   foto oscura o movida: dice por qué no sirve. Con una buena, queda guardada y ya no la puede
+   cambiar él (se lo pide a la administración).
 
 ## Probar la paquetería
 

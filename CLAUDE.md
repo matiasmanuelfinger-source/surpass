@@ -191,7 +191,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   reemplaza y quitarla borra, porque es un dato biométrico. Quién va a cada facial y cómo está
   salen de `src/devices/face-roster.ts` (`FACE_ROSTER`, `FACE_STATUS`): foto, DNI, vínculo
   vigente con UF activa y sin bloqueo. El agente baja la lista y las fotos (`device-agent/faces`)
-  y avisa qué hizo (`face_syncs`, de solo agregado; el último aviso manda).
+  y avisa qué hizo (`face_syncs`, de solo agregado; el último aviso manda). El vecino carga la
+  suya desde el portal solo la primera vez (`faces/mine`); cambiarla es de la administración. La
+  API pide al menos 320 px de lado (`jpegSize`) y el panel revisa luz, nitidez y la cara
+  (`lib/face-check.ts`) antes de mandarla.
 - Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
   vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
   del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.

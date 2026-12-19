@@ -46,6 +46,7 @@ export const ACTIONS = [
   'devices.manage',
   'devices.view',
   'tags.manage',
+  'faces.upload_own',
   'guard_queries.respond',
   'emergencies.raise',
   'emergencies.respond',
@@ -117,6 +118,7 @@ const RESIDENT: Action[] = [
   'polls.vote',
   'fees.view_own_lot',
   'works.view_own_lot',
+  'faces.upload_own',
 ];
 const GUARD_DUTY: Action[] = [
   'movements.register',

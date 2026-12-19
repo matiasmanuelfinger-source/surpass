@@ -526,6 +526,15 @@ alcanza para cruzar datos entre barrios.
   agente cargó la foto de hoy, con error, por cargar (también cuando cambió la foto) o por quitar
   (ya no va y figura cargada). **Equipos** lo muestra en cada facial (`GET devices/:id/faces`, con
   `devices.manage` o `devices.view`) y la ficha de la persona dice en cuántos faciales está.
+- El vecino carga la suya desde el portal (**Mi foto para el facial**, `faces/mine`, acción
+  `faces.upload_own`) la primera vez, si es residente vigente de una UF activa; para cambiarla se
+  la pide a la administración, así nadie pone la cara de otro en su ficha. Hasta que la carga, el
+  portal le muestra un aviso arriba.
+- Foto apta: la API pide JPEG de hasta 200 KB con el lado más corto de al menos 320 px (lo lee del
+  encabezado, `jpegSize`). El panel la recorta vertical 3:4 a 480 × 640 y revisa luz, contraste y
+  nitidez (`src/lib/face-check.ts`) y, si el navegador sabe buscar caras (`FaceDetector`), que haya
+  una sola, cerca y centrada. Si no sirve dice por qué; el vecino tiene que sacar otra y la
+  administración puede guardarla igual.
 - Soporte simula la carga (`POST devices/:id/faces/simulate`): anota como cargado lo pendiente y
   como quitado lo que sobra, marcado como simulado y auditado (`device.faces_simulate`).
 

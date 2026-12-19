@@ -12,9 +12,21 @@ import {
   unique,
 } from './helpers';
 
-/** JPEG mínimo: alcanza con el encabezado y el cierre para que la API lo tome como foto. */
-const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0xff, 0xd9]);
-const OTHER_JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x10, 0x45, 0x78, 0x69, 0x66, 0x00, 0xff, 0xd9]);
+/**
+ * JPEG armado a mano con lo que la API mira: el comienzo, el bloque que dice el tamaño de la imagen
+ * (SOF0) y el cierre. `tone` cambia un byte para tener dos fotos distintas del mismo tamaño.
+ */
+function jpeg(width: number, height: number, tone = 0x10): Buffer {
+  return Buffer.from([
+    0xff, 0xd8,
+    0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, tone,
+    0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 0xff, width >> 8, width & 0xff, 0x03,
+    0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01,
+    0xff, 0xd9,
+  ]);
+}
+const JPEG = jpeg(480, 640);
+const OTHER_JPEG = jpeg(480, 640, 0x20);
 const photoOf = (bytes: Buffer, type = 'image/jpeg') => `data:${type};base64,${bytes.toString('base64')}`;
 /** Una foto que pasa el tope de los terminales faciales (200 KB). */
 const heavy = () => {
@@ -189,11 +201,13 @@ describe('fotos para los faciales', () => {
       ['una imagen que no es JPEG', photoOf(Buffer.from('<svg onload="alert(1)"/>'), 'image/svg+xml')],
       ['un texto disfrazado de JPEG', photoOf(Buffer.from('hola'))],
       ['una foto de más de 200 KB', photoOf(heavy())],
+      ['una foto muy chica para que el facial reconozca la cara', photoOf(jpeg(240, 320))],
+      ['un JPEG que no dice su tamaño', photoOf(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xd9]))],
     ])('rechaza %s', async (_name, photo) => {
       const id = await person('Rita Rechazo', uf10, 'owner');
       const res = await upload(id, photo);
       expect(res.status).toBe(400);
-      expect(JSON.stringify(res.body)).toMatch(/JPEG|pesada/);
+      expect(JSON.stringify(res.body)).toMatch(/JPEG|pesada|chica/);
     });
 
     test('la carga la administración; la guardia y el vecino no, y nadie de otro barrio', async () => {
@@ -442,6 +456,68 @@ describe('fotos para los faciales', () => {
       expect(res.body.summary.remove).toBe(0);
       await api().post(`${base()}/devices/${face.id}/faces/simulate`).set(as('adminA')).expect(403);
       expect((await auditOf('device.faces_simulate')).at(-1)?.detail).toMatchObject({ facesLoaded: expect.any(Number) });
+    });
+  });
+
+  describe('la foto propia desde el portal', () => {
+    let vecino: TestUser;
+    let vecinoId: string;
+    const mine = (who = 'vecino') => api().get(`${base()}/faces/mine`).set(as(who));
+    const uploadMine = (bytes: Buffer, who = 'vecino') =>
+      api().post(`${base()}/faces/mine`).set(as(who)).send({ photo: photoOf(bytes) });
+
+    beforeAll(async () => {
+      vecino = await createUser(db, { role: 'owner', communityId: barrioA });
+      tokens.vecino = await login(app, vecino);
+      vecinoId = await person('Vicente Portal', uf10, 'owner');
+      await sql(barrioA, 'update persons set user_id = $2 where id = $1', [vecinoId, vecino.id]);
+      const sinFicha = await createUser(db, { role: 'tenant', communityId: barrioA });
+      tokens.sinFicha = await login(app, sinFicha);
+    });
+
+    test('el vecino ve que no tiene foto y la carga él mismo la primera vez; se audita', async () => {
+      let res = await mine().expect(200);
+      expect(res.body).toMatchObject({ personId: vecinoId, photo: null, canUpload: true, message: null });
+      const up = await uploadMine(JPEG);
+      expect(up.status).toBe(201);
+      res = await mine().expect(200);
+      expect(res.body).toMatchObject({ photo: { id: up.body.id }, canUpload: false, faceTerminals: expect.any(Object) });
+      const file = await api().get(`${base()}/faces/mine/photo`).set(as('vecino')).expect(200);
+      expect(file.headers['cache-control']).toBe('private, no-store');
+      expect(Buffer.compare(file.body, JPEG)).toBe(0);
+      expect((await auditOf('person.photo_upload')).at(-1)).toMatchObject({
+        entity_id: vecinoId,
+        detail: expect.objectContaining({ own: true }),
+      });
+    });
+
+    test('para cambiarla después se la pide a la administración: no la reemplaza solo', async () => {
+      const res = await uploadMine(OTHER_JPEG);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toMatch(/administración/);
+      // Si la administración la quita, la vuelve a cargar él.
+      await api().delete(`${base()}/persons/${vecinoId}/photo`).set(as('adminA')).expect(200);
+      await uploadMine(OTHER_JPEG).expect(201);
+    });
+
+    test('la misma revisión que en el padrón: muy chica o que no es JPEG, no', async () => {
+      await api().delete(`${base()}/persons/${vecinoId}/photo`).set(as('adminA')).expect(200);
+      expect((await uploadMine(jpeg(200, 260))).status).toBe(400);
+      expect((await uploadMine(Buffer.from('hola'))).status).toBe(400);
+      expect((await mine()).body.photo).toBeNull();
+    });
+
+    test('solo un vecino con ficha en el padrón y una UF vigente; la guardia y la administración no usan esta ruta', async () => {
+      const res = await mine('sinFicha').expect(200);
+      expect(res.body).toMatchObject({ personId: null, canUpload: false, message: expect.stringMatching(/padrón/) });
+      const up = await uploadMine(JPEG, 'sinFicha');
+      expect(up.status).toBe(404);
+      expect(up.body.message).toMatch(/padrón/);
+      await mine('guardA').expect(403);
+      await mine('adminA').expect(403);
+      await sql(barrioA, "update lot_links set valid_until = '2020-01-01' where person_id = $1", [vecinoId]);
+      expect((await mine()).body.personId).toBeNull();
+      await sql(barrioA, 'update lot_links set valid_until = null where person_id = $1', [vecinoId]);
     });
   });
 });
