@@ -36,6 +36,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
 | Equipos del acceso | Soporte (el super admin) da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision), con la IP, el puerto, el usuario, la clave, el modelo y el número de serie de cada uno. La administración los ve y asigna los TAG a los vehículos del padrón, y carga desde el padrón la foto de cada persona para los faciales; cada facial muestra cuántas fotos tiene cargadas y cuáles faltan o fallaron. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
 | Sectores del barrio | La administración arma el gimnasio, la sauna, el playroom o el SUM con quiénes entran (propietarios, convivientes, inquilinos, empleados, proveedores), qué días y en qué horario, y soporte les da de alta su facial o su lector. El equipo abre solo, sin guardia, si la persona está en regla. La administración y el jefe de seguridad dejan a una persona o a toda una UF sin entrar a un sector con el motivo, y lo levantan cuando corresponde; el facial del sector deja de tener su foto. Cada sector muestra sus últimas lecturas |
+| Marca del barrio | La administración carga el logo del barrio y elige sus colores; el menú del panel se pinta con ellos. Con una dirección propia, el barrio tiene su pantalla de ingreso con su nombre, su logo y sus colores (por ejemplo `/ingresar/los-robles`) |
 | Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
 | Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo. El puesto ve las reservas de hoy y cuál está en uso |
 | Pedidos y reclamos | El vecino escribe desde el portal por su UF (mantenimiento, seguridad, administración y expensas, convivencia u otro) y sigue la conversación. La administración, su personal y la intendencia ven la bandeja con lo pendiente, contestan, lo toman, lo dan por resuelto o lo rechazan con su motivo. Cerrado, el vecino ya no escribe ahí: abre uno nuevo |
@@ -563,6 +564,25 @@ alcanza para cruzar datos entre barrios.
   entran deja su foto por quitar en ese facial.
 - La pantalla **Sectores** muestra cada sector con sus equipos, sus bloqueos y las últimas
   lecturas.
+
+## Marca del barrio
+
+- La administración del barrio y soporte (`community.configure`) eligen en **Marca del barrio** el
+  logo, el color principal, el color de acento y la dirección de la pantalla de ingreso propia
+  (`/ingresar/<dirección>`). Sin nada elegido, el barrio usa la marca de SurPass.
+- Los colores viven en `communities` (`brand_color`, `accent_color`, migración 038). El principal
+  va de fondo en el menú y en el ingreso con texto claro encima: la API exige contraste de al
+  menos 4,5 con ese texto y de 3 entre el acento y el principal (`src/platform/brand.ts`).
+- La dirección de ingreso (`login_slug`) es única entre barrios: minúsculas, números y guiones,
+  de 3 a 40 caracteres, sin las palabras reservadas del panel.
+- El logo es un PNG de hasta 300 KB y de 64 a 2000 px de lado (`community_logos`, uno por barrio,
+  con aislamiento por barrio); el panel lo convierte y lo achica a 512 px. Lo ve cualquiera con un
+  rol en el barrio (`GET communities/:id/brand/logo`). `logo_version` cambia con cada carga y va en
+  la dirección de la imagen.
+- La pantalla de ingreso del barrio usa dos rutas públicas que devuelven lo mínimo:
+  `GET public/brand/:dirección` (nombre, colores, versión del logo) y `GET public/brand/:dirección/logo`.
+- Todo cambio se audita (`community.brand_update` con lo que cambió, `community.logo_upload`,
+  `community.logo_remove`).
 
 ## Reglas de la paquetería
 

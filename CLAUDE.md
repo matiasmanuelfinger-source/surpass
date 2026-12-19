@@ -65,7 +65,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   para responder, 30 min para usar una aprobación. El portal y el puesto se enteran preguntando
   cada 2 o 3 segundos (`useLive`), sin conexiones abiertas.
 - La página del invitado (`/i/<token>`) y `public/invitations` son las únicas rutas sin sesión
-  además del ingreso, la activación, `device-agent/*` (que pide la clave de un equipo) y
+  además del ingreso (también el de cada barrio, `/ingresar/<dirección>` con `public/brand/*`), la
+  activación, `device-agent/*` (que pide la clave de un equipo) y
   `public/payments/mercadopago/*` (que pide la firma de Mercado Pago). Devuelven lo mínimo y nunca el documento completo.
 - El archivo `apps/web/e2e/panel.e2e.ts` corre primero (orden alfabético) porque empieza con la
   plataforma vacía. Un recorrido nuevo tiene que llamarse de modo que quede después.
@@ -201,6 +202,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `src/sectors/sector-rules.ts`). Bloqueo por persona o por UF con motivo (`sectors.block`,
   también el jefe de seguridad), de solo agregado; se levanta con motivo. El facial de un sector
   lleva solo a quienes pueden entrar (`FACE_ROSTER(device)`).
+- Marca del barrio: logo (PNG en `community_logos`), color principal, acento y dirección de
+  ingreso propia, en **Marca del barrio** (`community.configure`). Los colores pisan `--negro` y
+  `--dorado` solo en el lateral y en la portada; la API exige contraste (`src/platform/brand.ts`)
+  para que el texto claro se lea encima. Sin marca, el barrio usa la de SurPass.
 - Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
   vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
   del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.
