@@ -88,7 +88,8 @@ const workerUpdateSchema = z
 const WORKER_JSON = (w: string) => `
   coalesce((select json_agg(json_build_object(
              'id', k.id, 'fullName', k.full_name, 'documentNumber', k.document_number,
-             'insuranceUntil', to_char(k.insurance_until, 'YYYY-MM-DD'), 'state', ${workerState(w, 'k')})
+             'insuranceUntil', to_char(k.insurance_until, 'YYYY-MM-DD'), 'state', ${workerState(w, 'k')},
+             'insuranceDocuments', (select count(*)::int from insurance_documents d where d.work_worker_id = k.id))
            order by lower(k.full_name), k.id)
      from work_workers k where k.work_id = ${w}.id and k.removed_at is null), '[]'::json)`;
 
@@ -105,7 +106,8 @@ const WORK_SELECT = `
 
 const WORKER_SELECT = `
   select k.id, k.full_name as "fullName", k.document_number as "documentNumber",
-         to_char(k.insurance_until, 'YYYY-MM-DD') as "insuranceUntil", ${workerState('w', 'k')} as state
+         to_char(k.insurance_until, 'YYYY-MM-DD') as "insuranceUntil", ${workerState('w', 'k')} as state,
+         (select count(*)::int from insurance_documents d where d.work_worker_id = k.id) as "insuranceDocuments"
     from work_workers k join works w on w.id = k.work_id`;
 
 /**
@@ -384,7 +386,7 @@ interface WorkRef {
 }
 
 /** La obra, bloqueada para este cambio, y todavía sin terminar. */
-async function lockOpenWork(tx: Tx, workId: string): Promise<WorkRef> {
+export async function lockOpenWork(tx: Tx, workId: string): Promise<WorkRef> {
   const { rows } = await tx.query<WorkRef & { closed: boolean }>(
     `select id, to_char(valid_from, 'YYYY-MM-DD') as "validFrom", to_char(valid_until, 'YYYY-MM-DD') as "validUntil",
             to_char(time_from, 'HH24:MI') as "timeFrom", to_char(time_until, 'HH24:MI') as "timeUntil",
@@ -397,7 +399,7 @@ async function lockOpenWork(tx: Tx, workId: string): Promise<WorkRef> {
   return rows[0];
 }
 
-async function requireActiveWorker(tx: Tx, workId: string, workerId: string): Promise<void> {
+export async function requireActiveWorker(tx: Tx, workId: string, workerId: string): Promise<void> {
   const { rows } = await tx.query('select 1 from work_workers where id = $1 and work_id = $2 and removed_at is null', [
     workerId,
     workId,

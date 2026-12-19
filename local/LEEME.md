@@ -267,6 +267,12 @@ Con la cuenta de la administración.
    motivo. La obra pasa a **Vencidas y terminadas** y su personal ya no aparece en el puesto.
 5. Entrá con un residente de esa UF (con su portal activado) y abrí **Obras de mi UF**: ve la
    obra, el personal y si cada uno puede entrar hoy. Las obras de otras UF no las ve.
+6. Seguros y ART: en **Obras**, al lado del seguro de cada persona tocá **Cargar PDF o foto**.
+   Elegí el PDF de la póliza (desde el teléfono podés sacarle una foto), escribí la aseguradora,
+   el número de póliza y hasta cuándo vale, y tocá **Guardar seguro**. Cargá también uno vencido:
+   quedan los dos, cada uno con **Vigente** o **Vencido** y su botón **Ver PDF** o **Ver foto**.
+   A un empleado o proveedor del **Padrón** se le cargan igual desde **Corregir datos**, y en el
+   puesto su ficha dice si el seguro está al día o vencido.
 
 ## Probar los eventos con lista de invitados
 

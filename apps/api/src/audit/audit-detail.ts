@@ -52,6 +52,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   infractionId: null,
   intentId: null,
   invoiceId: null,
+  documentId: null,
   parcelId: null,
   periodId: null,
   requestId: null,
@@ -64,6 +65,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   // Datos que se leen tal cual o con su formato.
   advanceDays: plain('Días de anticipación'),
   amount: money('Monto'),
+  insurer: plain('Aseguradora'),
   authorizations: plain('Invitaciones'),
   basis: enumerated('Por qué entró'),
   blocks: plain('Bloqueos'),

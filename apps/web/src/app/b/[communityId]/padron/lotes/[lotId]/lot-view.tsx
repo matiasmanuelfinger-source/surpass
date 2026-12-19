@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { InsuranceDocuments } from '@/components/insurance-documents';
 import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
 import { KIND_LABEL, STATUS_LABEL, formatDate, formatDayTime } from '@/lib/labels';
@@ -280,6 +281,17 @@ export function LotView({
               person={editing.person}
               onDone={() => setEditing(null)}
             />
+          )}
+          {editing && (editing.resident.kind === 'employee' || editing.resident.kind === 'provider') && (
+            <div className="ficha">
+              <InsuranceDocuments
+                key={editing.person.id}
+                communityId={communityId}
+                path={`persons/${editing.person.id}/insurance-documents`}
+                who={editing.person.fullName}
+                canUpload
+              />
+            </div>
           )}
           {granting && (
             <form

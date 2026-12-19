@@ -19,6 +19,7 @@ import { blankAsNull, documentNumber, optionalText, plate } from '../common/fiel
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { curfewTime } from '../platform/access-rules';
+import { PERSON_INSURANCE_UNTIL } from '../insurance/insurance-documents.controller';
 import { PERSON_COLUMNS, PersonRow, READ, WRITE, isoDate, requireLot, toPerson } from './registry.controller';
 
 // En una corrección cada campo es opcional: se cambia solo lo que llega. Un dato que llega vacío
@@ -99,8 +100,9 @@ export class RegistryEditController {
   ) {
     await this.access.assertAny(user, READ, communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query<PersonRow & { has_account: boolean; lots: unknown[] }>(
+      const { rows } = await tx.query<PersonRow & { has_account: boolean; insurance_until: string | null; lots: unknown[] }>(
         `select ${PERSON_COLUMNS}, user_id is not null as has_account,
+                ${PERSON_INSURANCE_UNTIL('persons.id')} as insurance_until,
                 coalesce(
                   (select json_agg(json_build_object('lotId', l.id, 'code', l.code, 'kind', k.kind) order by l.code, k.kind)
                      from lot_links k join lots l on l.id = k.lot_id
@@ -110,7 +112,13 @@ export class RegistryEditController {
         [personId],
       );
       if (!rows[0]) throw new NotFoundException(PERSON_NOT_FOUND);
-      return { ...toPerson(rows[0]), lots: rows[0].lots, hasAccount: rows[0].has_account };
+      return {
+        ...toPerson(rows[0]),
+        // Hasta cuándo tiene seguro, según los archivos cargados.
+        insuranceUntil: rows[0].insurance_until,
+        lots: rows[0].lots,
+        hasAccount: rows[0].has_account,
+      };
     });
   }
 

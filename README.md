@@ -240,6 +240,14 @@ alcanza para cruzar datos entre barrios.
   también sin conexión y desde los equipos); quien la pasó va primero en "Adentro ahora", en rojo,
   con aviso arriba y su contador. La ficha de ingreso la muestra antes de registrar
   (`guard/curfew`). Migración 033.
+- Seguros y ART con su archivo: a cada obrero de una obra y a cada empleado o proveedor del padrón
+  se le cargan los seguros que presenta, cada uno con su PDF o foto (hasta 2 MB; la foto se achica
+  a 1800 px), aseguradora, póliza y vencimiento (`insurance_documents`, de solo agregado: quedan
+  vencidos y vigentes). El archivo se abre solo por la API con `Cache-Control: private, no-store`
+  (`insurance-documents/:id/file`). Si el seguro nuevo vence después, renueva el del obrero
+  (`work_workers.insurance_until`). En el puesto, la ficha de un empleado o proveedor dice hasta
+  cuándo tiene seguro o desde cuándo está vencido; avisa, no frena. Se audita como
+  `insurance.upload`. Migración 034.
 
 ## Reglas de la consulta a la UF
 

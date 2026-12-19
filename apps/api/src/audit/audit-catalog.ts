@@ -104,6 +104,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'work.worker_add': { area: 'registry', label: 'Sumó a una persona al personal de una obra' },
   'work.worker_update': { area: 'registry', label: 'Renovó el seguro de una persona de una obra' },
   'work.worker_remove': { area: 'registry', label: 'Quitó a una persona del personal de una obra' },
+  'insurance.upload': { area: 'registry', label: 'Cargó el archivo de un seguro o ART' },
   'event.create': { area: 'invitations', label: 'Armó un evento con su lista de invitados' },
   'event.guests_add': { area: 'invitations', label: 'Sumó invitados a la lista de un evento' },
   'event.guest_remove': { area: 'invitations', label: 'Quitó a un invitado de la lista de un evento' },

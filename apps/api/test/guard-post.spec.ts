@@ -283,6 +283,7 @@ describe('puesto de guardia', () => {
           fullName: 'Ana Gómez',
           documentNumber: anaDni,
           curfewTime: null,
+          insuranceUntil: null,
           links: [{ lotId: lot10, lotCode: '10', kind: 'owner', current: true, resident: true }],
           inside: null,
         },

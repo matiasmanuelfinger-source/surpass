@@ -13,6 +13,7 @@ import {
   CATEGORY_LABEL,
   KIND_LABEL,
   describeValidity,
+  dayOf,
   formatDate,
   formatDocument,
   formatMinutes,
@@ -74,7 +75,7 @@ const authorizationDraft = (authorization: LookupAuthorization, over: Partial<En
 const consultationDraft = (request: ConsultationRequest): EntryDraft =>
   blankDraft({
     person: request.personId
-      ? { personId: request.personId, fullName: request.fullName, documentNumber: request.documentNumber, curfewTime: null, links: [], inside: null }
+      ? { personId: request.personId, fullName: request.fullName, documentNumber: request.documentNumber, curfewTime: null, insuranceUntil: null, links: [], inside: null }
       : null,
     fullName: request.fullName,
     documentNumber: request.documentNumber ?? '',
@@ -968,6 +969,12 @@ function Results({
                   Figura adentro desde las {formatTime(person.inside.since)}, UF {person.inside.lotCode}
                 </p>
               )}
+              {person.insuranceUntil &&
+                (person.insuranceUntil < dayOf(new Date()) ? (
+                  <p className="etiqueta roja">Seguro o ART vencido el {formatDate(person.insuranceUntil)}</p>
+                ) : (
+                  <p className="etiqueta verde">Seguro o ART hasta el {formatDate(person.insuranceUntil)}</p>
+                ))}
             </div>
             <div className="acciones">
               <button

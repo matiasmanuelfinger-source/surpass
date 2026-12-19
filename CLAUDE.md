@@ -241,6 +241,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`persons.curfew_time`), que manda. Nunca para residentes. Empieza entre 12:00 y 05:00 y corre
   hasta las 6 (`curfew_start` en la base). Queda fija al entrar en `movements.curfew_at` (online, sin
   conexión y equipos); "Adentro ahora" calcula si ya pasó con el reloj de la base.
+- Seguros y ART: cada uno con su archivo en `insurance_documents` (PDF o JPEG de hasta 2 MB en la
+  base, de solo agregado, vencidos y vigentes), de un obrero (`works.manage`) o de un empleado o
+  proveedor del padrón (`registry.manage`). Se sirven solo por la API con `Cache-Control: private,
+  no-store`. Uno que vence después renueva `work_workers.insurance_until`; al del padrón el puesto
+  lo muestra pero no lo frena.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
@@ -316,6 +321,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pasaron a la cuenta.
 - Toque de queda: todavía no sale en Reportes ni en la planilla, no suena en el puesto y no hay
   hora por UF ni para un visitante frecuente (falta la ficha de terceros frecuentes).
+- Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), no hay aviso
+  antes de que venza y un seguro vencido de alguien del padrón no le frena la entrada.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
   se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
   se hizo.

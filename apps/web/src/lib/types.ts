@@ -242,6 +242,8 @@ export interface LookupPerson {
   documentNumber: string | null;
   /** Hora propia de toque de queda, si la administración le puso una. */
   curfewTime: string | null;
+  /** Hasta cuándo tiene seguro o ART, según los archivos cargados; nulo sin ninguno. */
+  insuranceUntil: string | null;
   /** `current`: el vínculo rige hoy. `resident`: además le permite entrar y salir como residente. */
   links: { lotId: string; lotCode: string; kind: LinkKind; current: boolean; resident: boolean }[];
   inside: { entryId: string; since: string; lotCode: string } | null;
@@ -372,7 +374,15 @@ export interface Work {
   closedAt: string | null;
   closeReason: string | null;
   state: 'upcoming' | 'active' | 'ended' | 'closed';
-  workers: { id: string; fullName: string; documentNumber: string; insuranceUntil: string; state: WorkerState }[];
+  workers: {
+    id: string;
+    fullName: string;
+    documentNumber: string;
+    insuranceUntil: string;
+    state: WorkerState;
+    /** Archivos de seguros cargados, vencidos y vigentes. */
+    insuranceDocuments: number;
+  }[];
 }
 
 /** Obra de su UF, como la ve el vecino en el portal: sin documentos del personal. */
@@ -1194,4 +1204,19 @@ export interface FeePeriod {
   createdAt: string;
   units: number;
   total: number;
+}
+
+// ---- Seguros y ART con archivo ----
+
+export interface InsuranceDocument {
+  id: string;
+  insurer: string | null;
+  policyNumber: string | null;
+  validUntil: string;
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  size: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  state: 'valid' | 'expired';
 }

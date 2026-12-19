@@ -24,6 +24,7 @@ import { GuardEmergenciesController } from './emergencies/guard-emergencies.cont
 import { CommunityEventsController } from './events/community-events.controller';
 import { EventsController } from './events/events.controller';
 import { GuardEventsController } from './events/guard-events.controller';
+import { InsuranceDocumentsController } from './insurance/insurance-documents.controller';
 import { WorksController } from './works/works.controller';
 import { LookupController } from './guard/lookup.controller';
 import { HouseholdController } from './household/household.controller';
@@ -77,6 +78,7 @@ export class AppModule implements OnModuleDestroy {
         EmergenciesController,
         GuardEmergenciesController,
         WorksController,
+        InsuranceDocumentsController,
         EventsController,
         CommunityEventsController,
         GuardEventsController,

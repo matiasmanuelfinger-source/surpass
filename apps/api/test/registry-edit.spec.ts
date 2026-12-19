@@ -113,6 +113,7 @@ describe('editar y dar de baja en el padrón', () => {
         phone: '11 5555-1212',
         email: 'ana@example.com',
         curfewTime: null,
+        insuranceUntil: null,
         lots: [{ lotId, code: expect.any(String), kind: 'owner' }],
         hasAccount: false,
       });
