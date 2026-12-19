@@ -3402,3 +3402,11 @@ button.enlace {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* En el teléfono una etiqueta larga dentro de una tarjeta baja de renglón en vez de salirse. */
+@media (max-width: 40rem) {
+  table.tarjetas .etiqueta {
+    white-space: normal;
+    max-width: 100%;
+  }
+}
