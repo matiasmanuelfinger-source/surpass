@@ -37,6 +37,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Equipos del acceso | La administración da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision) y asigna los TAG a los vehículos del padrón. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
 | Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
 | Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo |
+| Pedidos y reclamos | El vecino escribe desde el portal por su UF (mantenimiento, seguridad, administración y expensas, convivencia u otro) y sigue la conversación. La administración, su personal y la intendencia ven la bandeja con lo pendiente, contestan, lo toman, lo dan por resuelto o lo rechazan con su motivo. Cerrado, el vecino ya no escribe ahí: abre uno nuevo |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -44,8 +45,8 @@ La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su 
 eventos con lista de invitados, el puesto sin internet y los equipos del acceso (barreras,
 patentes, facial y TAG), por ahora con equipos simulados.
 
-La fase 3 tiene la paquetería y las reservas de espacios comunes; siguen los pedidos y
-reclamos, las rondas y el presentismo de la guardia, y la guardia en el teléfono.
+La fase 3 tiene la paquetería, las reservas de espacios comunes y los pedidos y reclamos; siguen
+las rondas y el presentismo de la guardia, y la guardia en el teléfono.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -447,6 +448,25 @@ alcanza para cruzar datos entre barrios.
   las de los últimos 30 días, también las canceladas y por qué.
 - Todo se audita en el área "Reservas". Migración 021.
 
+## Reglas de los pedidos y reclamos
+
+- Escribe un residente vigente de la UF (`requests.create` y `residentLink`): tipo, asunto y qué
+  pasa. Lo atienden quienes tienen `requests.manage`: la administración, su personal y la
+  intendencia (rol `maintenance`, que entra directo a la bandeja).
+- El pedido y sus mensajes no se editan ni se borran (`requests` y `request_updates`, de solo
+  agregado). El estado no se guarda aparte: sale del último mensaje que lo cambió y, sin ninguno,
+  está abierto.
+- Solo quien atiende pedidos cambia el estado (abierto, en curso, resuelto, rechazado). Todo
+  mensaje lleva texto, así un rechazo siempre dice por qué. El vecino escribe con su nombre del
+  padrón.
+- Resuelto o rechazado, el pedido está cerrado: nadie escribe más salvo que la administración lo
+  vuelva a abrir. La API ordena los mensajes de un pedido con un candado para que nadie escriba
+  sobre uno que se acaba de cerrar.
+- El vecino ve los pedidos de sus UF vigentes, sea quien sea que los escribió; otra UF responde
+  que no existe. La bandeja muestra lo pendiente, el más viejo primero, o todo, con lo pendiente
+  arriba.
+- Todo se audita en el área "Pedidos y reclamos". Migración 022.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -491,4 +511,6 @@ alcanza para cruzar datos entre barrios.
 | `parcel_handoff` | Salida de un paquete de la guardia: retirado, devuelto o anulado |
 | `amenity` | Espacio común que se reserva: SUM, cancha, parrilla |
 | `amenity_booking` | Reserva de un espacio común para una UF, con su horario |
+| `request` | Pedido o reclamo de una UF a la administración |
+| `request_update` | Mensaje de un pedido, que puede cambiar su estado |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |

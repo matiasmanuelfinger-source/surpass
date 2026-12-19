@@ -781,3 +781,35 @@ export interface AmenityDay {
   date: string;
   bookings: { id: string; from: string; until: string; mine: boolean; lotCode: string | null; bookedByName: string | null }[];
 }
+
+export type RequestCategory = 'maintenance' | 'security' | 'administration' | 'neighbors' | 'other';
+export type RequestStatus = 'open' | 'in_progress' | 'resolved' | 'rejected';
+
+/** Un pedido o reclamo de una UF, como lo listan el portal y la bandeja de la administración. */
+export interface ServiceRequest {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  category: RequestCategory;
+  title: string;
+  description: string;
+  createdByName: string;
+  createdAt: string;
+  status: RequestStatus;
+  updatesCount: number;
+  lastActivityAt: string;
+}
+
+export interface RequestUpdate {
+  id: string;
+  message: string;
+  /** El estado al que pasó el pedido con este mensaje; nulo si solo se escribió. */
+  status: RequestStatus | null;
+  fromStaff: boolean;
+  authorName: string;
+  createdAt: string;
+}
+
+export interface ServiceRequestDetail extends ServiceRequest {
+  updates: RequestUpdate[];
+}
