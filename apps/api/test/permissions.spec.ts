@@ -59,6 +59,7 @@ const MATRIX: Record<Action, Role[]> = {
   'patrols.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   'patrols.walk': ['security_chief', 'shift_supervisor', 'guard', 'patrol_guard'],
   'patrols.view_all': ['super_admin', 'org_admin', 'community_admin', 'security_chief', 'shift_supervisor'],
+  'attendance.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   'audit.view': ['super_admin', 'org_admin', 'community_admin'],
   'audit.view_security': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
 };

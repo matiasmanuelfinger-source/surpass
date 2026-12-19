@@ -1,8 +1,9 @@
-import { Body, ConflictException, Controller, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
+import { Action } from '../authz/permissions';
 import { optionalText } from '../common/fields';
 import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
@@ -44,6 +45,12 @@ async function handoverOf(tx: Tx, shiftId: string) {
   return { from: from.rows[0] as { shiftId: string }, entries, readAt: shift.read_at };
 }
 
+/**
+ * Toman turno quien registra en el puesto y el rondín, que no registra pero tiene que figurar en
+ * el presentismo.
+ */
+const SHIFT_TAKERS: Action[] = ['movements.register', 'patrols.walk'];
+
 /** Turnos: un guardia toma un puesto para poder registrar y lo cierra al irse. */
 @Controller('communities/:communityId/shifts')
 export class ShiftsController {
@@ -54,7 +61,7 @@ export class ShiftsController {
 
   @Get('current')
   async current(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
-    await this.access.assert(user, 'movements.register', communityId);
+    await this.access.assertAny(user, SHIFT_TAKERS, communityId);
     return this.db.withCommunity(communityId, async (tx) => ({ shift: await findOpenShift(tx, user.id) }));
   }
 
@@ -64,7 +71,7 @@ export class ShiftsController {
     @Param('communityId', ParseUUIDPipe) communityId: string,
     @Body() body: unknown,
   ): Promise<Shift> {
-    await this.access.assert(user, 'movements.register', communityId);
+    await this.access.assertAny(user, SHIFT_TAKERS, communityId);
     const input = parseBody(openShiftSchema, body);
     try {
       return await this.db.withCommunity(communityId, async (tx) => {
@@ -141,8 +148,12 @@ export class ShiftsController {
     @Param('communityId', ParseUUIDPipe) communityId: string,
     @Body() body: unknown,
   ) {
-    await this.access.assert(user, 'movements.register', communityId);
+    const allowed = await this.access.assertAny(user, SHIFT_TAKERS, communityId);
     const input = parseBody(closeShiftSchema, body ?? {});
+    // La nota de traspaso va al libro del puesto: la deja solo quien registra en él.
+    if (input.handoverNote && !allowed.has('movements.register')) {
+      throw new ForbiddenException('No tenés permiso para dejar una nota en el libro del puesto.');
+    }
     return this.db.withCommunity(communityId, async (tx) => {
       const closed = await tx.query<{ id: string; guard_post_id: string }>(
         'update shifts set ended_at = now() where user_id = $1 and ended_at is null returning id, guard_post_id',

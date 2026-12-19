@@ -1,0 +1,91 @@
+/** Minutos de gracia: llegar o irse dentro de este margen no cuenta como tarde ni como antes. */
+export const TOLERANCE_MINUTES = 10;
+
+const MINUTE = 60_000;
+
+export interface PlannedSlot {
+  startsAt: Date;
+  endsAt: Date;
+}
+
+export interface WorkedShift {
+  startedAt: Date;
+  endedAt: Date | null;
+}
+
+export type SlotStatus = 'upcoming' | 'absent' | 'present';
+
+export interface SlotAttendance {
+  status: SlotStatus;
+  late: boolean;
+  lateMinutes: number;
+  leftEarly: boolean;
+  onDuty: boolean;
+  arrivedAt: Date | null;
+  leftAt: Date | null;
+  workedMinutes: number;
+}
+
+/** ¿Este turno real cae dentro del previsto? Basta con que se pisen. */
+export function overlaps(slot: PlannedSlot, shift: WorkedShift, now: Date): boolean {
+  return shift.startedAt < slot.endsAt && (shift.endedAt ?? now) > slot.startsAt;
+}
+
+/**
+ * Cómo se cumplió un turno previsto, con los turnos reales de esa persona que lo pisan: llegó con
+ * el primero y se fue con el último. Sin ninguno, falta; salvo que todavía no haya empezado.
+ */
+export function attendanceOf(slot: PlannedSlot, shifts: WorkedShift[], now: Date): SlotAttendance {
+  const mine = shifts
+    .filter((s) => overlaps(slot, s, now))
+    .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
+  if (mine.length === 0) {
+    const started = now.getTime() >= slot.startsAt.getTime() + TOLERANCE_MINUTES * MINUTE;
+    return {
+      status: started ? 'absent' : 'upcoming',
+      late: false,
+      lateMinutes: 0,
+      leftEarly: false,
+      onDuty: false,
+      arrivedAt: null,
+      leftAt: null,
+      workedMinutes: 0,
+    };
+  }
+  const arrivedAt = mine[0].startedAt;
+  const onDuty = mine.some((s) => s.endedAt === null);
+  const leftAt = onDuty ? null : new Date(Math.max(...mine.map((s) => (s.endedAt as Date).getTime())));
+  const lateBy = Math.round((arrivedAt.getTime() - slot.startsAt.getTime()) / MINUTE);
+  const late = lateBy > TOLERANCE_MINUTES;
+  const workedMinutes = mine.reduce(
+    (sum, s) => sum + Math.round(((s.endedAt ?? now).getTime() - s.startedAt.getTime()) / MINUTE),
+    0,
+  );
+  return {
+    status: 'present',
+    late,
+    lateMinutes: late ? lateBy : 0,
+    leftEarly: leftAt !== null && leftAt.getTime() < slot.endsAt.getTime() - TOLERANCE_MINUTES * MINUTE,
+    onDuty,
+    arrivedAt,
+    leftAt,
+    workedMinutes,
+  };
+}
+
+/** El estado como se lee en la planilla. */
+export function attendanceText(a: SlotAttendance): string {
+  if (a.status === 'upcoming') return 'Por venir';
+  if (a.status === 'absent') return 'Faltó';
+  const parts = [a.late ? `Llegó tarde (${a.lateMinutes} min)` : null, a.leftEarly ? 'se fue antes' : null].filter(
+    Boolean,
+  );
+  if (parts.length === 0) return a.onDuty ? 'En el puesto' : 'Presente';
+  const text = parts.join(', ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** 460 minutos se leen 7:40. */
+export function hoursText(minutes: number): string {
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+}
