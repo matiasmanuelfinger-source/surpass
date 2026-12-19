@@ -90,7 +90,10 @@ async function fillVisit(
   if (v.kind) await page.getByRole('radio', { name: v.kind }).check();
   await page.getByLabel('UF a la que va').fill(v.lot);
   await page.getByRole('button', { name: `UF ${v.lot}`, exact: true }).click();
-  if (v.plate) await page.getByLabel('Patente').fill(v.plate);
+  if (v.plate) {
+    await page.getByRole('radio', { name: 'En vehículo' }).check();
+    await page.getByLabel('Patente').fill(v.plate);
+  }
   if (v.notes) await page.getByLabel('Observaciones').fill(v.notes);
   if (v.photo) {
     await page.getByLabel('Archivo de la foto').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: portrait() });
@@ -194,7 +197,7 @@ test('el guardia consulta a la UF por el portal, con la foto y el motivo', async
   await expect(page.getByText('Ana Gómez y Beto Gómez responden desde el portal.')).toBeVisible();
   // Hasta que el guardia elige, no se ven los teléfonos ni se puede registrar el ingreso.
   await expect(page.getByRole('group', { name: 'Llamá a la UF y marcá quién atendió' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Registrar ingreso' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Registrar ingreso', exact: true })).toHaveCount(0);
   await shot(page, '01-guardia-elige-como-consultar');
 
   await consult(page);
@@ -204,7 +207,7 @@ test('el guardia consulta a la UF por el portal, con la foto y el motivo', async
   // Lo que vio la UF ya no se cambia.
   await expect(page.getByLabel('Nombre y apellido')).toBeDisabled();
   await expect(page.getByLabel('Patente')).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Registrar ingreso' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Registrar ingreso', exact: true })).toHaveCount(0);
   await shot(page, '02-guardia-espera-la-respuesta');
 });
 
@@ -243,7 +246,7 @@ test('aprueba desde el teléfono y el guardia registra el ingreso sin llamar', a
   await expect(page.getByText('Aprobado: Ana Gómez respondió desde el portal')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Llamá a la UF y marcá quién atendió' })).toHaveCount(0);
   await shot(page, '05-guardia-ve-la-aprobacion');
-  await page.getByRole('button', { name: 'Registrar ingreso' }).click();
+  await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
   await expect(done(page, 'Ingreso registrado: Pedro Visita, UF 12.')).toBeVisible();
   await expect(insideList(page)).toContainText('Pedro Visita');
   await expect(openConsultations(page)).toHaveCount(0);
@@ -291,7 +294,7 @@ test('el conviviente rechaza desde el portal: la visita no entra y el guardia se
   await item.getByRole('button', { name: 'Retomar la consulta por Raúl Vendedor' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Rechazado: Beto Gómez respondió desde el portal que no entra' })).toBeVisible();
   await expect(page.getByText('Solo un supervisor puede autorizar el ingreso, con motivo escrito.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Registrar ingreso' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Registrar ingreso', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Consultar a la UF por el portal' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Volver a la búsqueda' }).click();
 
@@ -338,7 +341,7 @@ test('si nadie responde a tiempo aparecen los teléfonos y el guardia asienta la
   await expect(call(ana.page, 'Nora Tardía')).toBeVisible();
 
   await phones.getByRole('radio', { name: /Ana Gómez/ }).check();
-  await page.getByRole('button', { name: 'Registrar ingreso' }).click();
+  await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
   await expect(done(page, 'Ingreso registrado: Nora Tardía, UF 12.')).toBeVisible();
   // Resuelta por teléfono, la consulta se retira sola del portal.
   await expect(call(ana.page, 'Nora Tardía')).toHaveCount(0);

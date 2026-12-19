@@ -176,6 +176,7 @@ test('pasar el DNI por el lector lleva directo a la ficha de la persona', async 
   await search(page, '00123456789@GOMEZ@BETO@M@31222333@B@22/11/1984@12/03/2018@204');
   await expect(page.getByRole('heading', { name: 'Ingreso de Beto Gómez' })).toBeVisible();
   await expect(page.getByText('Autorizado: conviviente de la UF 12')).toBeVisible();
+  await page.getByRole('radio', { name: 'En vehículo' }).check();
   await page.getByLabel('Patente').fill('ab 123 cd');
   await page.getByLabel('Acompañantes').fill('2');
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();

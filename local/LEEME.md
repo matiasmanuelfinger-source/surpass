@@ -45,6 +45,17 @@ una red de confianza, como la de tu casa. No hay que abrirla a internet tal como
    por el lector, cargar una visita sin aviso, registrar la salida desde **Adentro ahora**.
 4. Para ver dos puestos a la vez, abrí el panel en dos computadoras con dos guardias distintos:
    lo que registra uno aparece en el otro en un par de segundos.
+5. Tablero: tocá **Proveedor**, cargá el nombre, elegí **En vehículo** y anotá patente y marca.
+   Elegí la UF y tocá **El vecino avisó por teléfono: cargar invitación**: marcá quién avisó y
+   la ficha pasa a "Autorizado". Registrá el ingreso y fijate que en **Adentro ahora** cuenta
+   "En vehículo".
+6. En **Esperados hoy** tocá **Cargar el aviso de un vecino**: buscá al vecino por nombre, UF o
+   teléfono y cargá a quien viene, aunque todavía no llegó. Cuando llegue, entra con **Registrar ingreso** desde esa lista.
+7. Toque de queda: con la administración, en **Reglas de acceso**, escribí una hora en
+   **Proveedores y personal de obra** (por ejemplo, la hora de ahora más cinco minutos) y guardá. En
+   el **Padrón**, a un empleado de una UF tocale **Corregir datos** y ponele un **Toque de queda
+   propio**. Con el guardia, al registrar su ingreso la ficha dice la hora. Cuando la hora pasa,
+   en **Adentro ahora** aparece en rojo, arriba, y el contador **Toque de queda** se pone rojo.
 
 **El lector de DNI** tiene que estar configurado como teclado (así vienen casi todos). Si al pasar
 un DNI el sistema no lo reconoce, avisanos qué modelo es.
@@ -256,6 +267,12 @@ Con la cuenta de la administración.
    motivo. La obra pasa a **Vencidas y terminadas** y su personal ya no aparece en el puesto.
 5. Entrá con un residente de esa UF (con su portal activado) y abrí **Obras de mi UF**: ve la
    obra, el personal y si cada uno puede entrar hoy. Las obras de otras UF no las ve.
+6. Seguros y ART: en **Obras**, al lado del seguro de cada persona tocá **Cargar PDF o foto**.
+   Elegí el PDF de la póliza (desde el teléfono podés sacarle una foto), escribí la aseguradora,
+   el número de póliza y hasta cuándo vale, y tocá **Guardar seguro**. Cargá también uno vencido:
+   quedan los dos, cada uno con **Vigente** o **Vencido** y su botón **Ver PDF** o **Ver foto**.
+   A un empleado o proveedor del **Padrón** se le cargan igual desde **Corregir datos**, y en el
+   puesto su ficha dice si el seguro está al día o vencido.
 
 ## Probar los eventos con lista de invitados
 
@@ -292,10 +309,15 @@ Con la cuenta de la administración.
 
 1. Como administración, en **Accesos y puestos** tené un acceso con su puesto. En el padrón,
    cargale una patente a un vehículo de una UF.
-2. Entrá a **Equipos** y tocá **Dar de alta el equipo** con una cámara de patentes en ese puesto.
-   Aparece la clave del equipo: es para el agente que se instala en el barrio. Tocá **Ya la
-   copié** (no se vuelve a mostrar).
-3. En la tarjeta del equipo escribí la patente y tocá **Simular lectura**. Sin un guardia de turno
+2. Los equipos los da de alta solo soporte: entrá con la cuenta de la plataforma (la de
+   **crear-administrador.bat**), abrí el barrio y andá a **Equipos**. Completá una cámara de
+   patentes en ese puesto, con la IP, el puerto, el usuario, la clave y el modelo del aparato, y
+   tocá **Dar de alta el equipo**. Aparece la clave del equipo: es para el agente que se instala
+   en el barrio. Tocá **Ya la copié** (no se vuelve a mostrar). Con **Corregir la conexión**
+   cambiás esos datos sin volver a escribir la clave del aparato.
+   Con la administración, **Equipos** muestra los equipos sin los datos de conexión y sin
+   botones: solo asigna los TAG.
+3. Con soporte, en la tarjeta del equipo escribí la patente y tocá **Simular lectura**. Sin un guardia de turno
    dice **Sin guardia**: la barrera no se abre sola.
 4. Con un guardia, tomá el puesto. Volvé a simular la patente: dice **Abrió**, y en el puesto se
    ve en **Equipos del puesto** y en **Últimos movimientos**. Simulá una patente que no figura: el

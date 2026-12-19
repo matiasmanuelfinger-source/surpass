@@ -182,7 +182,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   y la guarda en `device_reads`, de solo agregado. La barrera se abre sola solo con un turno abierto
   en el puesto del equipo, y el movimiento va a nombre de ese guardia. El facial reconoce por DNI.
   Un agente del barrio traduce cada marca a `device-agent/*` con la clave del equipo (se ve una vez,
-  la base guarda su huella). Hoy el agente está simulado (`devices/:id/simulate`).
+  la base guarda su huella). Hoy el agente está simulado (`devices/:id/simulate`). Los equipos los
+  da de alta y configura solo soporte, el super admin (`devices.manage`, decisión de Matías); la
+  administración y el jefe de seguridad los ven (`devices.view`) y la administración asigna los TAG
+  (`tags.manage`). La clave de cada aparato va cifrada (`DeviceSecrets`) y solo la recibe el agente
+  (`device-agent/config`).
 - Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
   vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
   del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.
@@ -231,6 +235,21 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `billing_*` de plataforma, sin aislamiento por barrio. Abono por UF activa (con un vínculo
   vigente) según el plan, más la puesta en marcha en la primera factura vigente. Facturar el mes
   se repite sin duplicar; una factura no se edita: se paga o se anula con motivo, una vez.
+- Tablero del puesto: el tipo de ingreso y "a pie o en vehículo" se eligen con botones; el
+  vehículo (marca, modelo y color) va en `movements.vehicle` y pide patente. Cuando el vecino avisa
+  por teléfono, la guardia de turno carga una invitación de un día a su nombre (`channel =
+  'guard_phone'`, `guard/phone-invitations`); los esperados del día salen de `guard/expected`.
+  Los tipos que elige la guardia viven en `VISITOR_CATEGORIES` (`guard-data.ts`).
+- Toque de queda: hora por tipo de visita en `communities.settings.curfew` (vía
+  `src/platform/access-rules.ts`, de fábrica ninguna) y hora propia de una persona del padrón
+  (`persons.curfew_time`), que manda. Nunca para residentes. Empieza entre 12:00 y 05:00 y corre
+  hasta las 6 (`curfew_start` en la base). Queda fija al entrar en `movements.curfew_at` (online, sin
+  conexión y equipos); "Adentro ahora" calcula si ya pasó con el reloj de la base.
+- Seguros y ART: cada uno con su archivo en `insurance_documents` (PDF o JPEG de hasta 2 MB en la
+  base, de solo agregado, vencidos y vigentes), de un obrero (`works.manage`) o de un empleado o
+  proveedor del padrón (`registry.manage`). Se sirven solo por la API con `Cache-Control: private,
+  no-store`. Uno que vence después renueva `work_workers.insurance_until`; al del padrón el puesto
+  lo muestra pero no lo frena.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
@@ -304,6 +323,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   gasto total, sin intereses por mora, sin aviso al vecino al liquidar y sin que el vecino informe
   un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
+- Toque de queda: todavía no sale en Reportes ni en la planilla, no suena en el puesto y no hay
+  hora por UF ni para un visitante frecuente (falta la ficha de terceros frecuentes).
+- Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), no hay aviso
+  antes de que venza y un seguro vencido de alguien del padrón no le frena la entrada.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
   se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
   se hizo.

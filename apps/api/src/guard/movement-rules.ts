@@ -25,6 +25,7 @@ export interface MovementRow {
   document_number: string | null;
   lot_id: string;
   plate: string | null;
+  vehicle: string | null;
   companions: number;
   notes: string | null;
   basis: string | null;
@@ -207,9 +208,9 @@ export async function insertExit(
     `with fresh as (select gen_random_uuid() as id)
      insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
                             category, person_id, full_name, document_number, lot_id, plate, companions,
-                            entry_origin_id, notes, occurred_at, offline_client_id)
+                            entry_origin_id, notes, occurred_at, offline_client_id, vehicle)
      select id, id, $1, 'exit', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-            coalesce($15::timestamptz, now()), $16 from fresh
+            coalesce($15::timestamptz, now()), $16, $17 from fresh
      returning id`,
     [
       communityId,
@@ -228,6 +229,7 @@ export async function insertExit(
       method === 'regularization' ? 'Salida no registrada: se cerró al registrar un nuevo ingreso.' : null,
       offline?.occurredAt ?? null,
       offline?.clientId ?? null,
+      entry.vehicle,
     ],
   );
   return rows[0].id;

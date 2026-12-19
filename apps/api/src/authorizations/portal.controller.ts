@@ -345,6 +345,7 @@ export class PortalController {
       timeFrom: row.timeFrom,
       timeUntil: row.timeUntil,
       createdByName: row.createdByName,
+      channel: row.channel,
       createdAt: row.createdAt,
       revokedAt: row.revokedAt,
       state,

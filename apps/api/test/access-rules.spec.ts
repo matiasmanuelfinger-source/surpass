@@ -91,6 +91,7 @@ describe('reglas de acceso del barrio', () => {
           deliveryStayMinutes: { min: 5, max: 1440 },
           serviceStayMinutes: { min: 15, max: 1440 },
         },
+        curfew: { visit: null, delivery: null, service: null, provider: null, employee: null },
       });
     });
 
@@ -173,6 +174,7 @@ describe('reglas de acceso del barrio', () => {
         invitationMarginHours: 1,
         maxInvitationDays: 15,
         stayLimits: { delivery: 45, service: 480, otro: 7 },
+        curfew: { visit: null, delivery: null, service: null, provider: null, employee: null },
       });
       expect(await settingsOf(barrioB)).toEqual(before);
     });

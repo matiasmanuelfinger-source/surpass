@@ -152,6 +152,7 @@ describe('padrón de un barrio', () => {
         birthDate: null,
         phone: '11 5555-0000',
         email: null,
+        curfewTime: null,
       });
     });
 
@@ -236,6 +237,7 @@ describe('padrón de un barrio', () => {
           email: null,
           phone: null,
           kind: 'owner',
+          curfewTime: null,
           validFrom: null,
           validUntil: null,
           current: true,

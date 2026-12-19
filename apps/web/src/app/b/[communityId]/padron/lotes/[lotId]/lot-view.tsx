@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { InsuranceDocuments } from '@/components/insurance-documents';
 import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
 import { KIND_LABEL, STATUS_LABEL, formatDate, formatDayTime } from '@/lib/labels';
@@ -180,6 +181,7 @@ export function LotView({
                       <td>
                         {KIND_LABEL[r.kind]}
                         {r.householdOf && <span className="apagado bloque">Grupo de {r.householdOf}</span>}
+                        {r.curfewTime && <span className="etiqueta dorada">Toque de queda {r.curfewTime}</span>}
                       </td>
                       <td>
                         {r.validUntil
@@ -279,6 +281,17 @@ export function LotView({
               person={editing.person}
               onDone={() => setEditing(null)}
             />
+          )}
+          {editing && (editing.resident.kind === 'employee' || editing.resident.kind === 'provider') && (
+            <div className="ficha">
+              <InsuranceDocuments
+                key={editing.person.id}
+                communityId={communityId}
+                path={`persons/${editing.person.id}/insurance-documents`}
+                who={editing.person.fullName}
+                canUpload
+              />
+            </div>
           )}
           {granting && (
             <form
@@ -595,6 +608,8 @@ function PersonEditForm({
   const { pending, error, run } = useSubmit();
   const base = `/communities/${communityId}`;
   const hasDates = resident.kind !== 'owner';
+  // Un residente nunca tiene toque de queda: solo quien trabaja en la UF.
+  const mayHaveCurfew = resident.kind === 'employee' || resident.kind === 'provider';
   const otherLots = person.lots.filter((l) => l.lotId !== lot.id).map((l) => l.code);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -606,9 +621,12 @@ function PersonEditForm({
       birthDate: text(data, 'birthDate') || null,
       phone: text(data, 'phone') || null,
       email: text(data, 'email') || null,
+      ...(mayHaveCurfew ? { curfewTime: text(data, 'curfewTime') || null } : {}),
     };
     const changed = Object.fromEntries(
-      (Object.keys(typed) as (keyof typeof typed)[]).filter((k) => typed[k] !== person[k]).map((k) => [k, typed[k]]),
+      (Object.keys(typed) as (keyof typeof typed)[])
+        .filter((k) => typed[k] !== (person[k as keyof Person] ?? null))
+        .map((k) => [k, typed[k]]),
     );
     const dates = { validFrom: text(data, 'validFrom') || null, validUntil: text(data, 'validUntil') || null };
     const datesChanged = hasDates && (dates.validFrom !== resident.validFrom || dates.validUntil !== resident.validUntil);
@@ -657,6 +675,22 @@ function PersonEditForm({
         <span>Correo</span>
         <input name="email" type="email" maxLength={254} defaultValue={person.email ?? ''} />
       </label>
+      {mayHaveCurfew && (
+        <label className="campo angosto">
+          <span>Toque de queda propio</span>
+          <input
+            name="curfewTime"
+            inputMode="numeric"
+            placeholder="18:00"
+            maxLength={5}
+            pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+            title="Escribí la hora como 18:00"
+            defaultValue={person.curfewTime ?? ''}
+            aria-describedby="toque-propio"
+          />
+          <small id="toque-propio">Vacío: rige la del barrio.</small>
+        </label>
+      )}
       {hasDates && (
         <>
           <label className="campo angosto">

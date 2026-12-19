@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
+import { InsuranceDocuments } from '@/components/insurance-documents';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { WORKER_STATE_LABEL, dayOf, formatDate, formatDocument, weekdaysText } from '@/lib/labels';
@@ -181,7 +182,7 @@ export function WorksView({
             Cuando cargues una aparece acá, con su personal.
           </div>
         ) : (
-          current.map((work) => <WorkCard key={work.id} work={work} base={base} onNotice={setNotice} />)
+          current.map((work) => <WorkCard key={work.id} communityId={communityId} work={work} base={base} onNotice={setNotice} />)
         )}
       </section>
 
@@ -189,7 +190,7 @@ export function WorksView({
         <section className="seccion" aria-labelledby={`${id}-pasadas`}>
           <h2 id={`${id}-pasadas`}>Vencidas y terminadas</h2>
           {past.map((work) => (
-            <WorkCard key={work.id} work={work} base={base} onNotice={setNotice} />
+            <WorkCard key={work.id} communityId={communityId} work={work} base={base} onNotice={setNotice} />
           ))}
         </section>
       )}
@@ -197,12 +198,24 @@ export function WorksView({
   );
 }
 
-function WorkCard({ work, base, onNotice }: { work: Work; base: string; onNotice: (text: string) => void }) {
+function WorkCard({
+  communityId,
+  work,
+  base,
+  onNotice,
+}: {
+  communityId: string;
+  work: Work;
+  base: string;
+  onNotice: (text: string) => void;
+}) {
   const id = useId();
   const router = useRouter();
   const action = useSubmit();
   const [mode, setMode] = useState<'idle' | 'schedule' | 'close'>('idle');
   const [renewing, setRenewing] = useState<string | null>(null);
+  /** Obrero del que se están mirando los seguros cargados. */
+  const [files, setFiles] = useState<string | null>(null);
   const [workerKey, setWorkerKey] = useState(0);
   const path = `${base}/${work.id}`;
   const open = work.state !== 'closed';
@@ -307,7 +320,8 @@ function WorkCard({ work, base, onNotice }: { work: Work; base: string; onNotice
             </tr>
           )}
           {work.workers.map((worker) => (
-            <tr key={worker.id}>
+            <Fragment key={worker.id}>
+            <tr>
               <td>{worker.fullName}</td>
               <td>{formatDocument(worker.documentNumber)}</td>
               <td>
@@ -315,6 +329,17 @@ function WorkCard({ work, base, onNotice }: { work: Work; base: string; onNotice
                 {worker.state === 'insurance_expired' && (
                   <span className="etiqueta roja">{WORKER_STATE_LABEL.insurance_expired}</span>
                 )}
+                <button
+                  type="button"
+                  className="enlace bloque"
+                  aria-expanded={files === worker.id}
+                  aria-label={`Seguros y ART de ${worker.fullName}`}
+                  onClick={() => setFiles(files === worker.id ? null : worker.id)}
+                >
+                  {worker.insuranceDocuments === 0
+                    ? 'Cargar PDF o foto'
+                    : `${worker.insuranceDocuments} ${worker.insuranceDocuments === 1 ? 'archivo' : 'archivos'}`}
+                </button>
               </td>
               {open && (
                 <td>
@@ -360,6 +385,20 @@ function WorkCard({ work, base, onNotice }: { work: Work; base: string; onNotice
                 </td>
               )}
             </tr>
+            {files === worker.id && (
+              <tr className="seguros-fila">
+                <td colSpan={open ? 4 : 3}>
+                  <InsuranceDocuments
+                    communityId={communityId}
+                    path={`works/${work.id}/workers/${worker.id}/insurance-documents`}
+                    who={worker.fullName}
+                    canUpload={open}
+                    onUploaded={() => router.refresh()}
+                  />
+                </td>
+              </tr>
+            )}
+            </Fragment>
           ))}
         </tbody>
       </table>

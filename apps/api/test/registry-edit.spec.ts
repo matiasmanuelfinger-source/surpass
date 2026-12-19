@@ -112,6 +112,8 @@ describe('editar y dar de baja en el padrón', () => {
         birthDate: '1980-05-17',
         phone: '11 5555-1212',
         email: 'ana@example.com',
+        curfewTime: null,
+        insuranceUntil: null,
         lots: [{ lotId, code: expect.any(String), kind: 'owner' }],
         hasAccount: false,
       });
@@ -144,6 +146,7 @@ describe('editar y dar de baja en el padrón', () => {
         birthDate: '1980-05-17',
         phone: '11 4444-0000',
         email: 'ana@example.com',
+        curfewTime: null,
       });
       expect((await person(ana.id)).body).toMatchObject(res.body);
     });

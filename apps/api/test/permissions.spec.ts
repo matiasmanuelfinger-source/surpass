@@ -53,7 +53,11 @@ const MATRIX: Record<Action, Role[]> = {
   'works.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
   'works.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'events.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],
-  'devices.manage': ['super_admin', 'org_admin', 'community_admin'],
+  // Dar de alta y configurar equipos es tarea de soporte (decisión de Matías). La administración
+  // los ve y asigna los TAG, que es del día a día.
+  'devices.manage': ['super_admin'],
+  'devices.view': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
+  'tags.manage': ['super_admin', 'org_admin', 'community_admin'],
   'guard_queries.respond': ['owner', 'cohabitant', 'tenant'],
   'emergencies.raise': ['owner', 'cohabitant', 'tenant'],
   'emergencies.respond': ['security_chief', 'shift_supervisor', 'guard'],

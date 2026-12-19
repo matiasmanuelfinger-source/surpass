@@ -29,6 +29,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   lotId: ref('UF', 'lot'),
   personId: ref('Persona', 'person'),
   answeredByPersonId: ref('Respondió', 'person'),
+  calledByPersonId: ref('Avisó por teléfono', 'person'),
   userId: ref('Cuenta', 'user'),
   guardId: ref('Guardia', 'user'),
   guardPostId: ref('Puesto', 'post'),
@@ -51,6 +52,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   infractionId: null,
   intentId: null,
   invoiceId: null,
+  documentId: null,
   parcelId: null,
   periodId: null,
   requestId: null,
@@ -63,6 +65,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   // Datos que se leen tal cual o con su formato.
   advanceDays: plain('Días de anticipación'),
   amount: money('Monto'),
+  insurer: plain('Aseguradora'),
   authorizations: plain('Invitaciones'),
   basis: enumerated('Por qué entró'),
   blocks: plain('Bloqueos'),
@@ -88,6 +91,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   fineAmount: money('Multa'),
   from: plain('Desde'),
   fullName: plain('Nombre'),
+  guestName: plain('Invitado'),
   guests: plain('Invitados'),
   inside: plain('Adentro al cerrar'),
   insuranceUntil: plain('Seguro hasta'),
@@ -134,6 +138,12 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   vehicles: { label: 'Vehículos', tally: 'm' },
   voided: plain('Anulado'),
   workers: plain('Obreros'),
+  host: plain('IP o nombre del equipo'),
+  port: plain('Puerto'),
+  username: plain('Usuario del equipo'),
+  model: plain('Modelo'),
+  serialNumber: plain('Número de serie'),
+  passwordChanged: plain('Cambió la clave del equipo'),
 };
 
 /** Nombres de los campos que una corrección cambió, además de los que ya son datos del detalle. */
@@ -143,6 +153,7 @@ const FIELD_LABEL: Record<string, string> = {
   birthDate: 'Fecha de nacimiento',
   phone: 'Teléfono',
   email: 'Correo',
+  curfewTime: 'Toque de queda propio',
   model: 'Modelo',
   color: 'Color',
   species: 'Especie',
@@ -165,6 +176,11 @@ const RULE_LABEL: Record<string, string> = {
   maxInvitationDays: 'Largo máximo de una invitación por varios días (días)',
   deliveryStayMinutes: 'Permanencia máxima de un delivery (minutos)',
   serviceStayMinutes: 'Permanencia máxima de un servicio (minutos)',
+  curfewVisit: 'Toque de queda de las visitas',
+  curfewDelivery: 'Toque de queda de los delivery',
+  curfewService: 'Toque de queda de los servicios',
+  curfewProvider: 'Toque de queda de los proveedores',
+  curfewEmployee: 'Toque de queda de los empleados de las UF',
 };
 const RULE_ORDER = Object.keys(RULE_LABEL);
 

@@ -13,6 +13,7 @@ import {
   CATEGORY_LABEL,
   KIND_LABEL,
   describeValidity,
+  dayOf,
   formatDate,
   formatDocument,
   formatMinutes,
@@ -30,6 +31,7 @@ import type {
   ConsultationRequest,
   Handover,
   InsideEntry,
+  CurfewRules,
   LookupAuthorization,
   LookupPerson,
   LookupResult,
@@ -37,10 +39,12 @@ import type {
   MovementList,
   Shift,
   ShiftSummary,
+  VisitCategory,
 } from '@/lib/types';
 import { LogbookItem } from '../novedades/logbook-view';
 import { EmergencyAlerts } from './emergency-alerts';
 import { EntryDraft, EntryForm } from './entry-form';
+import { ExpectedToday } from './expected-today';
 import { DevicePanel } from './device-panel';
 import { OfflineDesk } from './offline-desk';
 import { LATEST_SHOWN } from './settings';
@@ -71,7 +75,7 @@ const authorizationDraft = (authorization: LookupAuthorization, over: Partial<En
 const consultationDraft = (request: ConsultationRequest): EntryDraft =>
   blankDraft({
     person: request.personId
-      ? { personId: request.personId, fullName: request.fullName, documentNumber: request.documentNumber, links: [], inside: null }
+      ? { personId: request.personId, fullName: request.fullName, documentNumber: request.documentNumber, curfewTime: null, insuranceUntil: null, links: [], inside: null }
       : null,
     fullName: request.fullName,
     documentNumber: request.documentNumber ?? '',
@@ -79,6 +83,15 @@ const consultationDraft = (request: ConsultationRequest): EntryDraft =>
     plate: request.plate ?? '',
     consultation: request,
   });
+
+/** Lo que más entra por la portería, para abrir la ficha con un toque. */
+const ENTRY_TILES: { category: VisitCategory | 'work'; label: string; hint: string }[] = [
+  { category: 'visit', label: 'Visita', hint: 'Familia y amigos de una UF' },
+  { category: 'provider', label: 'Proveedor', hint: 'Gas, agua, materiales, mudanzas' },
+  { category: 'delivery', label: 'Delivery', hint: 'Comida, compras y paquetes' },
+  { category: 'service', label: 'Servicio', hint: 'Jardinería, pileta, plomería' },
+  { category: 'work', label: 'Personal de obra', hint: 'Obreros de una obra cargada' },
+];
 
 const CONSULTATION_STATE_TEXT: Partial<Record<ConsultationRequest['state'], string>> = {
   waiting: 'Esperando respuesta',
@@ -97,6 +110,8 @@ export function GuardDesk({
   initialEmergencies,
   initialEvents,
   initialBookings,
+  initialExpected,
+  curfew,
   devices,
   canOverride,
   communityName,
@@ -110,6 +125,8 @@ export function GuardDesk({
   initialEmergencies: Emergency[];
   initialEvents: CommunityEvent[];
   initialBookings: GuardBooking[];
+  initialExpected: LookupAuthorization[];
+  curfew: CurfewRules;
   devices: Device[];
   canOverride: boolean;
   communityName: string;
@@ -120,6 +137,8 @@ export function GuardDesk({
   const [searched, setSearched] = useState('');
   const [draft, setDraft] = useState<EntryDraft | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** El guardia eligió Personal de obra en el tablero: la búsqueda es por obrero. */
+  const [workSearch, setWorkSearch] = useState(false);
   const [summary, setSummary] = useState<ShiftSummary | null>(null);
   const [handover, setHandover] = useState(initialHandover);
   /** Al cerrar el turno se abre un panel para dejarle una nota al que sigue. */
@@ -131,12 +150,15 @@ export function GuardDesk({
 
   const closed = summary !== null;
   const inside = useLive<InsideEntry[]>(closed ? null : `${base}/movements/inside`, initialInside);
+  const pastCurfew = inside.data.filter((entry) => entry.pastCurfew);
   const list = useLive<MovementList>(closed ? null : `${base}/movements?limit=${LATEST_SHOWN}`, initialList);
   const consultations = useLive<ConsultationRequest[]>(closed ? null : `${base}/consultation-requests`, initialConsultations);
   // Los eventos cambian poco: alcanza con mirar cada medio minuto quién va llegando.
   const events = useLive<CommunityEvent[]>(closed ? null : `${base}/guard/events`, initialEvents, 30_000);
   // Las reservas se arman con anticipación: con mirar cada minuto alcanza.
   const bookings = useLive<GuardBooking[]>(closed ? null : `${base}/guard/bookings`, initialBookings, 60_000);
+  // Las invitaciones se cargan durante el día: cada medio minuto se mira si hay alguna nueva.
+  const expected = useLive<LookupAuthorization[]>(closed ? null : `${base}/guard/expected`, initialExpected, 30_000);
   // Sin conexión con el servidor el puesto sigue con los datos bajados y anota lo que registra.
   const offline = useOfflinePost(communityId, !closed && inside.stale);
   const workingOffline = !closed && !offline.connected && offline.pkg !== null;
@@ -173,9 +195,11 @@ export function GuardDesk({
     setQuery('');
     setResult(null);
     setNotice(message);
+    setWorkSearch(false);
     void inside.refresh();
     void list.refresh();
     void consultations.refresh();
+    void expected.refresh();
   };
 
   function lookup(typed = query) {
@@ -410,6 +434,28 @@ export function GuardDesk({
         </section>
       )}
 
+      <dl className="contadores" aria-label="Contadores del puesto">
+        <div>
+          <dt>Visitas adentro</dt>
+          <dd>{inside.data.length}</dd>
+        </div>
+        <div>
+          <dt>Vehículos adentro</dt>
+          <dd>{inside.data.filter((entry) => entry.plate).length}</dd>
+        </div>
+        <div className={inside.data.some((entry) => entry.overdue) ? 'alerta' : undefined}>
+          <dt>Excedidas</dt>
+          <dd>{inside.data.filter((entry) => entry.overdue).length}</dd>
+        </div>
+        <div className={pastCurfew.length > 0 ? 'alerta' : undefined}>
+          <dt>Toque de queda</dt>
+          <dd>{pastCurfew.length}</dd>
+        </div>
+        <div>
+          <dt>Esperados hoy</dt>
+          <dd>{expected.data.filter((a) => !a.inside).length}</dd>
+        </div>
+      </dl>
       <div className="puesto-cuerpo">
         <div className="puesto-principal">
           {notice && (
@@ -462,14 +508,54 @@ export function GuardDesk({
               communityName={communityName}
               draft={draft}
               canOverride={canOverride}
+              curfew={curfew}
               onDone={backToSearch}
               onCancel={() => {
                 setDraft(null);
                 void consultations.refresh();
               }}
+              onUseAuthorization={(authorization, typed) => {
+                setDraft(
+                  authorizationDraft(authorization, {
+                    person: draft.person,
+                    fullName: typed.fullName || authorization.guestName,
+                    // Lo que guardó la API ya viene normalizado: vale eso antes que lo escrito.
+                    documentNumber: authorization.guestDocument || typed.documentNumber,
+                    plate: authorization.plate || typed.plate,
+                    vehicle: typed.vehicle,
+                    method: draft.method,
+                  }),
+                );
+                void expected.refresh();
+              }}
             />
           ) : (
             <>
+              <section className="tablero" aria-labelledby="tablero-titulo">
+                <h2 id="tablero-titulo">¿Qué entra?</h2>
+                <div className="tablero-fichas">
+                  {ENTRY_TILES.map((tile) => (
+                    <button
+                      key={tile.category}
+                      type="button"
+                      className={`ficha-tablero${tile.category === 'work' && workSearch ? ' elegida' : ''}`}
+                      onClick={() => {
+                        setNotice(null);
+                        if (tile.category === 'work') {
+                          setWorkSearch(true);
+                          input.current?.focus();
+                          return;
+                        }
+                        setWorkSearch(false);
+                        setDraft(blankDraft({ category: tile.category }));
+                      }}
+                    >
+                      <strong>{tile.label}</strong>
+                      <span>{tile.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
               <form
                 className="buscador"
                 role="search"
@@ -478,7 +564,7 @@ export function GuardDesk({
                   lookup();
                 }}
               >
-                <label htmlFor="buscar-en-puesto">Quién entra o sale</label>
+                <label htmlFor="buscar-en-puesto">{workSearch ? 'Obrero que entra' : 'Quién entra o sale'}</label>
                 <div className="buscador-fila">
                   <input
                     id="buscar-en-puesto"
@@ -486,7 +572,7 @@ export function GuardDesk({
                     ref={input}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Nombre, DNI, patente, UF o código QR"
+                    placeholder={workSearch ? 'Nombre o DNI del obrero' : 'Nombre, DNI, patente, UF o código QR'}
                     autoComplete="off"
                     spellCheck={false}
                     maxLength={500}
@@ -495,7 +581,11 @@ export function GuardDesk({
                     Buscar
                   </button>
                 </div>
-                <small>Pasá el DNI o el QR de la invitación por el lector, o escribí y apretá Enter.</small>
+                <small>
+                  {workSearch
+                    ? 'El puesto te muestra si su obra está en curso y su seguro vigente.'
+                    : 'Pasá el DNI o el QR de la invitación por el lector, o escribí y apretá Enter.'}
+                </small>
               </form>
               <ErrorNote message={search.error} />
 
@@ -561,6 +651,18 @@ export function GuardDesk({
               </ul>
             </section>
           )}
+          <ExpectedToday
+            communityId={communityId}
+            expected={expected.data}
+            onEntry={(authorization) => {
+              setNotice(null);
+              setDraft(authorizationDraft(authorization));
+            }}
+            onLoaded={(message) => {
+              setNotice(message);
+              void expected.refresh();
+            }}
+          />
           {devices.length > 0 && (
             <DevicePanel
               communityId={communityId}
@@ -576,12 +678,30 @@ export function GuardDesk({
             <h2 id="adentro-titulo">
               Adentro ahora <span className="cuenta">{inside.data.length}</span>
             </h2>
+            {inside.data.length > 0 && (
+              <p className="como-llegaron">
+                <span>
+                  A pie <strong>{inside.data.filter((entry) => !entry.plate).length}</strong>
+                </span>
+                <span>
+                  En vehículo <strong>{inside.data.filter((entry) => entry.plate).length}</strong>
+                </span>
+              </p>
+            )}
+            {pastCurfew.length > 0 && (
+              <p className="aviso error" role="alert">
+                {pastCurfew.length === 1
+                  ? `${pastCurfew[0].fullName} pasó el toque de queda y sigue adentro.`
+                  : `${pastCurfew.length} personas pasaron el toque de queda y siguen adentro.`}{' '}
+                Avisale a la UF o registrá la salida.
+              </p>
+            )}
             {inside.data.length === 0 ? (
               <p className="apagado">No hay visitas adentro.</p>
             ) : (
               <ul className="adentro">
                 {inside.data.map((entry) => (
-                  <li key={entry.entryId} className={entry.overdue ? 'excedido' : undefined}>
+                  <li key={entry.entryId} className={entry.overdue || entry.pastCurfew ? 'excedido' : undefined}>
                     <div>
                       <strong>{entry.fullName}</strong>
                       <span className="apagado">
@@ -592,7 +712,23 @@ export function GuardDesk({
                           Lleva {formatMinutes(entry.minutesInside)}; el máximo es {formatMinutes(entry.maxStayMinutes)}
                         </span>
                       )}
-                      {entry.plate && <span className="patente">{entry.plate}</span>}
+                      {entry.curfewAt &&
+                        (entry.pastCurfew ? (
+                          <span className="etiqueta roja">
+                            Pasó el toque de queda de las {formatTime(entry.curfewAt)}
+                            {entry.minutesPastCurfew ? ` hace ${formatMinutes(entry.minutesPastCurfew)}` : ''}
+                          </span>
+                        ) : (
+                          <span className="apagado">Toque de queda {formatTime(entry.curfewAt)}</span>
+                        ))}
+                      {entry.plate ? (
+                        <span>
+                          <span className="patente">{entry.plate}</span>
+                          {entry.vehicle && <span className="apagado"> {entry.vehicle}</span>}
+                        </span>
+                      ) : (
+                        <span className="apagado">A pie</span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -833,6 +969,12 @@ function Results({
                   Figura adentro desde las {formatTime(person.inside.since)}, UF {person.inside.lotCode}
                 </p>
               )}
+              {person.insuranceUntil &&
+                (person.insuranceUntil < dayOf(new Date()) ? (
+                  <p className="etiqueta roja">Seguro o ART vencido el {formatDate(person.insuranceUntil)}</p>
+                ) : (
+                  <p className="etiqueta verde">Seguro o ART hasta el {formatDate(person.insuranceUntil)}</p>
+                ))}
             </div>
             <div className="acciones">
               <button

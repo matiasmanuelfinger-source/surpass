@@ -55,6 +55,8 @@ export interface Resident {
   validUntil: string | null;
   email: string | null;
   phone: string | null;
+  /** Hora propia de toque de queda (HH:MM), si tiene. */
+  curfewTime: string | null;
   /** Si el vínculo rige hoy: sus fechas, las de su titular y, del lado del propietario, que la UF no esté alquilada. */
   current: boolean;
   /** Titular que lo sumó a su grupo familiar desde el portal. */
@@ -87,6 +89,8 @@ export interface Person {
   birthDate: string | null;
   phone: string | null;
   email: string | null;
+  /** Hora propia de toque de queda (HH:MM), si tiene. */
+  curfewTime: string | null;
   lots: { lotId: string; code: string; kind: LinkKind }[];
 }
 
@@ -152,7 +156,7 @@ export interface PostOption {
 }
 
 export type MovementCategory = 'resident' | 'employee' | 'provider' | 'visit' | 'delivery' | 'service';
-export type VisitCategory = 'visit' | 'delivery' | 'service';
+export type VisitCategory = 'visit' | 'delivery' | 'service' | 'provider';
 
 export interface Movement {
   id: string;
@@ -167,6 +171,8 @@ export interface Movement {
   lotId: string;
   lotCode: string;
   plate: string | null;
+  /** Marca, modelo y color del vehículo con que llegó. Sin patente, llegó a pie. */
+  vehicle: string | null;
   companions: number;
   notes: string | null;
   basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event' | 'offline' | null;
@@ -182,6 +188,7 @@ export interface Movement {
   recordedOffline: boolean;
   overrideReason: string | null;
   maxStayMinutes: number | null;
+  curfewAt: string | null;
   entryId: string | null;
   guardName: string;
   guardPostName: string;
@@ -216,11 +223,16 @@ export interface InsideEntry {
   lotId: string;
   lotCode: string;
   plate: string | null;
+  vehicle: string | null;
   companions: number;
   since: string;
   minutesInside: number;
   maxStayMinutes: number | null;
   overdue: boolean;
+  /** Toque de queda fijado al entrar, si tiene; `pastCurfew` dice si ya empezó. */
+  curfewAt: string | null;
+  pastCurfew: boolean;
+  minutesPastCurfew: number | null;
   hasPhoto: boolean;
 }
 
@@ -228,6 +240,10 @@ export interface LookupPerson {
   personId: string;
   fullName: string;
   documentNumber: string | null;
+  /** Hora propia de toque de queda, si la administración le puso una. */
+  curfewTime: string | null;
+  /** Hasta cuándo tiene seguro o ART, según los archivos cargados; nulo sin ninguno. */
+  insuranceUntil: string | null;
   /** `current`: el vínculo rige hoy. `resident`: además le permite entrar y salir como residente. */
   links: { lotId: string; lotCode: string; kind: LinkKind; current: boolean; resident: boolean }[];
   inside: { entryId: string; since: string; lotCode: string } | null;
@@ -358,7 +374,15 @@ export interface Work {
   closedAt: string | null;
   closeReason: string | null;
   state: 'upcoming' | 'active' | 'ended' | 'closed';
-  workers: { id: string; fullName: string; documentNumber: string; insuranceUntil: string; state: WorkerState }[];
+  workers: {
+    id: string;
+    fullName: string;
+    documentNumber: string;
+    insuranceUntil: string;
+    state: WorkerState;
+    /** Archivos de seguros cargados, vencidos y vigentes. */
+    insuranceDocuments: number;
+  }[];
 }
 
 /** Obra de su UF, como la ve el vecino en el portal: sin documentos del personal. */
@@ -467,6 +491,8 @@ export interface Authorization extends AuthorizationTerms {
   guestDocument: string | null;
   notes: string | null;
   createdByName: string;
+  /** guard_phone: la cargó la guardia porque el vecino avisó por teléfono. */
+  channel: AuthorizationChannel;
   createdAt: string;
   revokedAt: string | null;
   uses: number;
@@ -485,7 +511,20 @@ export interface LookupAuthorization extends AuthorizationTerms {
   guestDocument: string | null;
   notes: string | null;
   invitedBy: string;
+  channel: AuthorizationChannel;
   inside: { entryId: string; since: string } | null;
+}
+
+export type AuthorizationChannel = 'portal' | 'guard_phone';
+
+/** Residente vigente que puede autorizar una visita, como lo busca la guardia. */
+export interface Authorizer {
+  personId: string;
+  fullName: string;
+  phone: string | null;
+  kind: LinkKind;
+  lotId: string;
+  lotCode: string;
 }
 
 /** Lo que ve el invitado al abrir su enlace. */
@@ -767,7 +806,12 @@ export interface AccessRulesView {
   rules: AccessRules;
   factory: AccessRules;
   limits: Record<AccessRuleKey, { min: number; max: number }>;
+  curfew: CurfewRules;
 }
+
+/** Tipos de visita que pueden tener toque de queda, con la hora desde la que no pueden seguir adentro. */
+export type CurfewCategory = 'visit' | 'delivery' | 'service' | 'provider' | 'employee';
+export type CurfewRules = Record<CurfewCategory, string | null>;
 
 // ---- Equipos del acceso ----
 
@@ -788,7 +832,19 @@ export interface Device {
   createdAt: string;
   retiredAt: string | null;
   lastRead: { value: string; decision: ReadDecision; readAt: string } | null;
+  /** Solo la ve soporte, que configura los equipos. Nunca trae la clave del aparato. */
+  connection?: DeviceConnection;
   key?: string;
+}
+
+/** Dónde está el equipo en la red del barrio y cómo entra el agente. */
+export interface DeviceConnection {
+  host: string | null;
+  port: number | null;
+  username: string | null;
+  model: string | null;
+  serialNumber: string | null;
+  hasPassword: boolean;
 }
 
 /** Lo que leyó un equipo y lo que decidió SurPass. */
@@ -1160,4 +1216,19 @@ export interface FeePeriod {
   createdAt: string;
   units: number;
   total: number;
+}
+
+// ---- Seguros y ART con archivo ----
+
+export interface InsuranceDocument {
+  id: string;
+  insurer: string | null;
+  policyNumber: string | null;
+  validUntil: string;
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  size: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  state: 'valid' | 'expired';
 }

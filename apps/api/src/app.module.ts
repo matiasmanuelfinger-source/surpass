@@ -24,6 +24,7 @@ import { GuardEmergenciesController } from './emergencies/guard-emergencies.cont
 import { CommunityEventsController } from './events/community-events.controller';
 import { EventsController } from './events/events.controller';
 import { GuardEventsController } from './events/guard-events.controller';
+import { InsuranceDocumentsController } from './insurance/insurance-documents.controller';
 import { WorksController } from './works/works.controller';
 import { LookupController } from './guard/lookup.controller';
 import { HouseholdController } from './household/household.controller';
@@ -44,10 +45,12 @@ import { MercadoPagoClient } from './fees/mercadopago';
 import { MercadoPagoWebhookController } from './fees/mercadopago-webhook.controller';
 import { OnlinePaymentsController } from './fees/online-payments.controller';
 import { PaymentSecrets } from './fees/payment-secrets';
+import { DeviceSecrets } from './devices/device-secrets';
 import { SecondFactorKeys } from './auth/second-factor';
 import { RequestsController } from './requests/requests.controller';
 import { AmenitiesController } from './amenities/amenities.controller';
 import { GuardBookingsController } from './amenities/guard-bookings.controller';
+import { GuardDashboardController } from './guard/dashboard.controller';
 import { ShiftsController } from './guard/shifts.controller';
 import { CommunitiesController } from './platform/communities.controller';
 import { MembersController } from './platform/members.controller';
@@ -76,6 +79,7 @@ export class AppModule implements OnModuleDestroy {
         EmergenciesController,
         GuardEmergenciesController,
         WorksController,
+        InsuranceDocumentsController,
         EventsController,
         CommunityEventsController,
         GuardEventsController,
@@ -97,6 +101,7 @@ export class AppModule implements OnModuleDestroy {
         BillingController,
         AmenitiesController,
         GuardBookingsController,
+        GuardDashboardController,
         DeviceAgentController,
         PortalController,
         PublicInvitationsController,
@@ -119,6 +124,7 @@ export class AppModule implements OnModuleDestroy {
         { provide: CheckpointCodes, useFactory: () => new CheckpointCodes(config.jwtSecret) },
         // Las credenciales de cobro de cada barrio se guardan cifradas con otra clave derivada.
         { provide: PaymentSecrets, useFactory: () => new PaymentSecrets(config.jwtSecret) },
+        { provide: DeviceSecrets, useFactory: () => new DeviceSecrets(config.jwtSecret) },
         { provide: SecondFactorKeys, useFactory: () => new SecondFactorKeys(config.jwtSecret) },
         MercadoPagoClient,
         UsersRepository,

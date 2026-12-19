@@ -1,3 +1,4 @@
+import { PERSON_INSURANCE_UNTIL } from '../insurance/insurance-documents.controller';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentUser } from '../auth/current-user';
@@ -104,6 +105,8 @@ export class LookupController {
 
       const persons = await tx.query(
         `select p.id as "personId", p.full_name as "fullName", p.document_number as "documentNumber",
+                to_char(p.curfew_time, 'HH24:MI') as "curfewTime",
+                ${PERSON_INSURANCE_UNTIL('p.id')} as "insuranceUntil",
                 coalesce(
                   (select json_agg(json_build_object('lotId', l.id, 'lotCode', l.code, 'kind', k.kind,
                                                      'current', ${linkIsCurrent('k')},

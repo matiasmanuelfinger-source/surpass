@@ -250,7 +250,7 @@ test('la guardia lee el QR y el invitado entra sin llamar a la UF', async () => 
   await expect(page.getByLabel('Patente')).toHaveValue('AC456DE');
   await shot(page, '06-guardia-ficha-con-invitacion');
 
-  await page.getByRole('button', { name: 'Registrar ingreso' }).click();
+  await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado' })).toHaveText(
     'Ingreso registrado: Pedro Visita, UF 12.',
   );
@@ -346,7 +346,7 @@ test('la titular autoriza a una empleada en forma permanente y la guardia la enc
   await shot(post, '12-guardia-busqueda-con-invitacion');
   await results(post).getByRole('button', { name: 'Registrar ingreso de Rosa Jardín con su invitación' }).click();
   await expect(post.getByText('Autorizado: personal de la casa con invitación de Ana Gómez para la UF 12')).toBeVisible();
-  await post.getByRole('button', { name: 'Registrar ingreso' }).click();
+  await post.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
   await expect(post.getByRole('status').filter({ hasText: 'Ingreso registrado' })).toHaveText(
     'Ingreso registrado: Rosa Jardín, UF 12.',
   );
@@ -359,7 +359,7 @@ test('una autorización permanente sirve otra vez, y un documento distinto queda
   await search(page, 'rosa');
   await results(page).getByRole('button', { name: 'Registrar ingreso de Rosa Jardín con su invitación' }).click();
   await page.getByLabel('Documento').fill('25333999');
-  await page.getByRole('button', { name: 'Registrar ingreso' }).click();
+  await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado' })).toHaveText(
     'Ingreso registrado: Rosa Jardín, UF 12. Quedó marcado para el supervisor: el documento no coincide con el de la invitación.',
   );

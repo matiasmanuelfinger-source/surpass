@@ -34,7 +34,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido. El vecino ve en el portal, en «Obras de mi UF», la obra de su UF con el personal y si cada uno puede entrar hoy |
 | Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó. La administración y el jefe de seguridad ven los de todo el barrio en **Eventos del barrio** |
 | Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
-| Equipos del acceso | La administración da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision) y asigna los TAG a los vehículos del padrón. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
+| Equipos del acceso | Soporte (el super admin) da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision), con la IP, el puerto, el usuario, la clave, el modelo y el número de serie de cada uno. La administración los ve y asigna los TAG a los vehículos del padrón. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
 | Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
 | Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo. El puesto ve las reservas de hoy y cuál está en uso |
 | Pedidos y reclamos | El vecino escribe desde el portal por su UF (mantenimiento, seguridad, administración y expensas, convivencia u otro) y sigue la conversación. La administración, su personal y la intendencia ven la bandeja con lo pendiente, contestan, lo toman, lo dan por resuelto o lo rechazan con su motivo. Cerrado, el vecino ya no escribe ahí: abre uno nuevo |
@@ -219,6 +219,35 @@ alcanza para cruzar datos entre barrios.
 - Movimientos, consultas y fotos son de solo agregado en la base, también para su dueño. Una
   corrección o una anulación es un registro nuevo que apunta al anterior.
 - El puesto se actualiza solo cada 2 segundos, así lo que registra un puesto aparece en los demás.
+- Tablero del puesto: el guardia elige con un toque qué entra (visita, proveedor, delivery,
+  servicio o personal de obra) y si llega a pie o en vehículo. En vehículo se anota la patente y
+  aparte cómo es (`movements.vehicle`: marca, modelo y color); un vehículo sin patente se rechaza.
+  La salida copia el vehículo del ingreso. Migración 032.
+- Esperados hoy (`guard/expected`, quien registra movimientos): las invitaciones que sirven hoy,
+  con `?lotId=` para una UF. Al elegir la UF de una visita, la ficha muestra las de esa UF.
+- Cuando un vecino llama para avisar que viene alguien, el guardia de turno carga una invitación
+  de un día y un ingreso a nombre de quien avisó (`guard/phone-invitations`, `channel =
+  'guard_phone'`). Tiene que ser residente vigente de la UF; el guardia lo busca por nombre, UF o
+  teléfono (`guard/authorizers`). El vecino la ve en el portal y la
+  puede anular. Se audita como `authorization.phone_create`.
+- Carriles y faciales: cada equipo del puesto con lo último que leyó y su botón para abrir.
+- Toque de queda: en Reglas de acceso, la hora desde la que no puede seguir adentro cada tipo
+  (visitas, delivery, servicios, proveedores y personal de obra, empleados de las UF); de fábrica
+  ninguno tiene. La administración le pone una hora propia a un empleado o proveedor del padrón
+  (`persons.curfew_time`), que manda sobre la de su tipo. Un residente nunca tiene. Empieza entre
+  las 12:00 y las 05:00 y corre hasta las 6 de la mañana: lo que entra de madrugada cuenta para la
+  noche anterior (`curfew_start` en la base). La hora queda fija al entrar (`movements.curfew_at`,
+  también sin conexión y desde los equipos); quien la pasó va primero en "Adentro ahora", en rojo,
+  con aviso arriba y su contador. La ficha de ingreso la muestra antes de registrar
+  (`guard/curfew`). Migración 033.
+- Seguros y ART con su archivo: a cada obrero de una obra y a cada empleado o proveedor del padrón
+  se le cargan los seguros que presenta, cada uno con su PDF o foto (hasta 2 MB; la foto se achica
+  a 1800 px), aseguradora, póliza y vencimiento (`insurance_documents`, de solo agregado: quedan
+  vencidos y vigentes). El archivo se abre solo por la API con `Cache-Control: private, no-store`
+  (`insurance-documents/:id/file`). Si el seguro nuevo vence después, renueva el del obrero
+  (`work_workers.insurance_until`). En el puesto, la ficha de un empleado o proveedor dice hasta
+  cuándo tiene seguro o desde cuándo está vencido; avisa, no frena. Se audita como
+  `insurance.upload`. Migración 034.
 
 ## Reglas de la consulta a la UF
 
@@ -441,9 +470,18 @@ alcanza para cruzar datos entre barrios.
 ## Reglas de los equipos del acceso
 
 - Un equipo (`devices`) es una cámara de patentes, un terminal facial o un lector de TAG de
-  ZKTeco, Dahua o Hikvision, en un puesto y en un sentido (entrada o salida). Lo da de alta quien
-  tiene `devices.manage` (super admin, administración de la organización y del barrio). No se
-  borra: se da de baja (`retired_at`) y se reactiva; dado de baja no recibe lecturas.
+  ZKTeco, Dahua o Hikvision, en un puesto y en un sentido (entrada o salida). Lo da de alta, lo
+  configura, le genera la clave y lo prueba con el simulador solo soporte (`devices.manage`, el
+  super admin, decisión de Matías). La administración de la organización y del barrio y el jefe de
+  seguridad lo ven (`devices.view`), sin los datos de conexión. No se borra: se da de baja
+  (`retired_at`) y se reactiva; dado de baja no recibe lecturas.
+- Datos de conexión de cada equipo (migración 035): IP o nombre en la red, puerto, usuario, clave
+  del aparato, modelo y número de serie. La clave va cifrada (`DeviceSecrets`, AES-256-GCM con
+  clave derivada de `JWT_SECRET`, atada al barrio y al equipo) y nunca vuelve al panel: solo dice
+  si hay una. Se corrigen con `POST devices/:id/connection` (sin mandar la clave queda la de
+  antes; vacía se borra) y se auditan (`device.configure`, sin la clave). El agente del barrio los
+  pide al arrancar con la clave del equipo (`GET device-agent/config`, `Cache-Control: no-store`),
+  con la clave del aparato descifrada porque la necesita para entrar.
 - Cada equipo tiene una clave (`sp.<barrio>.<equipo>.<secreto>`) que se muestra una sola vez; la
   base guarda solo su huella SHA-256. Generar una nueva invalida la anterior. Con esa clave, el
   agente del barrio manda lo que leyó (`POST device-agent/reads`, encabezado `x-device-key`) y
@@ -460,7 +498,7 @@ alcanza para cruzar datos entre barrios.
   registra la salida de quien está adentro con esa patente o documento, o de un residente. El
   movimiento queda con el método `plate`, `face` o `tag` y a nombre del guardia de turno; la
   auditoría (`movement.entry`) lleva el equipo y no un usuario.
-- Los TAG (`vehicle_tags`) se asignan a un vehículo del padrón; un número activo vale para un solo
+- Los TAG (`vehicle_tags`) los asigna la administración (`tags.manage`) a un vehículo del padrón; un número activo vale para un solo
   vehículo del barrio. Se quitan (`removed_at`), no se borran.
 - El puesto ve las lecturas de sus equipos de las últimas 12 horas (cada 3 segundos) y abre a mano
   solo los equipos de su puesto, siempre con un motivo, que se audita (`device.open`).

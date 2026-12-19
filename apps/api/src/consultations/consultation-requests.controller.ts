@@ -6,7 +6,7 @@ import { AccessService } from '../authz/access.service';
 import { blankAsNull, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database } from '../db/database';
-import { requireActiveLot, requireOpenShift } from '../guard/guard-data';
+import { VISITOR_CATEGORIES, requireActiveLot, requireOpenShift } from '../guard/guard-data';
 import { parsePhoto } from '../guard/photo';
 import { refuseIfBlocked } from '../guard/block-list';
 import { activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from '../guard/visit-data';
@@ -30,7 +30,7 @@ const requestSchema = z
     personId: z.string().uuid().optional(),
     visitor: visitorSchema.optional(),
     lotId: z.string().uuid(),
-    category: z.enum(['visit', 'delivery', 'service']).default('visit'),
+    category: z.enum(VISITOR_CATEGORIES).default('visit'),
     plate: blankAsNull(plate),
     companions: companionsField.default(0),
     notes: optionalText(300),

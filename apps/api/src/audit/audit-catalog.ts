@@ -47,6 +47,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'block.lift': { area: 'security', label: 'Levantó un bloqueo' },
   'device.create': { area: 'security', label: 'Dio de alta un equipo del acceso' },
   'device.new_key': { area: 'security', label: 'Generó una clave nueva para un equipo del acceso' },
+  'device.configure': { area: 'security', label: 'Corrigió la conexión de un equipo del acceso' },
   'device.retire': { area: 'security', label: 'Dio de baja un equipo del acceso' },
   'device.reactivate': { area: 'security', label: 'Volvió a poner en servicio un equipo del acceso' },
   'device.simulate': { area: 'security', label: 'Simuló una lectura de un equipo del acceso' },
@@ -104,6 +105,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'work.worker_add': { area: 'registry', label: 'Sumó a una persona al personal de una obra' },
   'work.worker_update': { area: 'registry', label: 'Renovó el seguro de una persona de una obra' },
   'work.worker_remove': { area: 'registry', label: 'Quitó a una persona del personal de una obra' },
+  'insurance.upload': { area: 'registry', label: 'Cargó el archivo de un seguro o ART' },
   'event.create': { area: 'invitations', label: 'Armó un evento con su lista de invitados' },
   'event.guests_add': { area: 'invitations', label: 'Sumó invitados a la lista de un evento' },
   'event.guest_remove': { area: 'invitations', label: 'Quitó a un invitado de la lista de un evento' },
@@ -155,6 +157,10 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
 
   'authorization.create': { area: 'invitations', label: 'Creó una invitación' },
   'authorization.revoke': { area: 'invitations', label: 'Anuló una invitación' },
+  'authorization.phone_create': {
+    area: 'invitations',
+    label: 'La guardia cargó una invitación porque el vecino avisó por teléfono',
+  },
   'authorization.guest_update': { area: 'invitations', label: 'Un invitado cargó sus datos con su enlace' },
 
   'announcement.create': { area: 'announcements', label: 'Publicó o programó un comunicado' },

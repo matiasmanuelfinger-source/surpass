@@ -1,4 +1,5 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { z } from 'zod';
 import { Tx } from '../db/database';
 
 /** Todos los barrios de la fase 1 están en Argentina: el "hoy" del puesto se cuenta con esta hora. */
@@ -73,6 +74,12 @@ export async function requireLot(tx: Tx, lotId: string): Promise<LotRef> {
   return rows[0];
 }
 
+/** Tipos de ingreso que la guardia elige para quien no está en el padrón. */
+export const VISITOR_CATEGORIES = ['visit', 'delivery', 'service', 'provider'] as const;
+
+/** Marca, modelo y color del vehículo, escritos como los dice la guardia. */
+export const vehicleField = z.string().trim().max(80).transform((v) => (v === '' ? null : v)).nullish();
+
 export const LOT_RETIRED = 'La UF está dada de baja. Reactivala para cargarle algo nuevo.';
 
 /**
@@ -93,7 +100,7 @@ export async function requireActiveLot(tx: Tx, lotId: string): Promise<LotRef> {
 export const MOVEMENT_SELECT = `
   select m.id, m.origin_id as "originId", m.direction, m.occurred_at as "occurredAt", m.category, m.method,
          m.person_id as "personId", m.full_name as "fullName", m.document_number as "documentNumber",
-         m.lot_id as "lotId", l.code as "lotCode", m.plate, m.companions, m.notes,
+         m.lot_id as "lotId", l.code as "lotCode", m.plate, m.vehicle, m.companions, m.notes,
          m.basis,
          case when m.basis = 'consultation' then q.answered_by_name end as "approvedBy",
          case when m.basis = 'consultation' then q.channel end as "approvalChannel",
@@ -108,6 +115,7 @@ export const MOVEMENT_SELECT = `
            as "recordedOffline",
          m.review_flags as "reviewFlags",
          m.override_reason as "overrideReason", m.max_stay_minutes as "maxStayMinutes",
+         m.curfew_at as "curfewAt",
          (select e.id from movements e where e.origin_id = m.entry_origin_id and ${isLatest('e')}) as "entryId",
          u.full_name as "guardName", gp.name as "guardPostName", g.name as "gateName",
          exists (select 1 from movement_photos ph
@@ -142,13 +150,17 @@ export async function movementById(tx: Tx, id: string): Promise<Record<string, u
   return rows[0];
 }
 
-/** Quién está adentro: ingresos vigentes sin salida, con las permanencias excedidas primero. */
+/** Quién está adentro: ingresos vigentes sin salida. */
 export const INSIDE_SELECT = `
   select m.id as "entryId", m.full_name as "fullName", m.document_number as "documentNumber", m.category,
-         m.lot_id as "lotId", l.code as "lotCode", m.plate, m.companions, m.occurred_at as since,
+         m.lot_id as "lotId", l.code as "lotCode", m.plate, m.vehicle, m.companions, m.occurred_at as since,
          floor(extract(epoch from (now() - m.occurred_at)) / 60)::int as "minutesInside",
          m.max_stay_minutes as "maxStayMinutes",
          coalesce(now() > m.occurred_at + make_interval(mins => m.max_stay_minutes), false) as overdue,
+         m.curfew_at as "curfewAt",
+         coalesce(now() >= m.curfew_at, false) as "pastCurfew",
+         case when now() >= m.curfew_at then floor(extract(epoch from (now() - m.curfew_at)) / 60)::int end
+           as "minutesPastCurfew",
          exists (select 1 from movement_photos ph where ph.movement_id = m.origin_id) as "hasPhoto"
     from movements m
     join lots l on l.id = m.lot_id

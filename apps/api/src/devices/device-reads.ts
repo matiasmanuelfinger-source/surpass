@@ -5,7 +5,7 @@ import { activeBlockFor } from '../guard/block-list';
 import { RESIDENT_KINDS, isOpenStay, linkIsCurrent, orderByKind } from '../guard/guard-data';
 import { MovementRow, insertExit, openStayOf, usableAuthorization } from '../guard/movement-rules';
 import { Identity, identityKey, lock } from '../guard/visit-data';
-import { stayLimit } from '../platform/access-rules';
+import { curfewAt, stayLimit } from '../platform/access-rules';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
 import { usableWorker } from '../works/work-data';
 
@@ -363,12 +363,13 @@ export async function processRead(
     if (open) await insertExit(tx, communityId, open, shift, shift.userId, 'regularization');
   }
   const maxStay = await stayLimit(tx, communityId, match.category);
+  const curfew = await curfewAt(tx, communityId, match.category, match.who.personId);
   const { rows } = await tx.query<{ id: string }>(
     `with fresh as (select gen_random_uuid() as id)
      insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
                             category, person_id, full_name, document_number, lot_id, plate, companions, basis,
-                            max_stay_minutes, authorization_id, work_worker_id)
-     select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0, $12, $13, $14, $15 from fresh
+                            max_stay_minutes, authorization_id, work_worker_id, curfew_at)
+     select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 0, $12, $13, $14, $15, $16 from fresh
      returning id`,
     [
       communityId,
@@ -386,6 +387,7 @@ export async function processRead(
       maxStay,
       match.authorizationId,
       match.workerId,
+      curfew,
     ],
   );
   const movementId = rows[0].id;
