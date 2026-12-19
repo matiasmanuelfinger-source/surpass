@@ -209,7 +209,8 @@ export function EntryForm({
   const hasPortal = recipients.length > 0;
   /** Se muestran los teléfonos: no hay portal, el guardia lo pidió, o pasó el tiempo de espera. */
   const showPhones = !approved && !rejectedByPortal && (waiting ? timeToCall : !hasPortal || byPhone);
-  const canRegister = direct || approved || showPhones;
+  // Mientras carga el aviso del vecino, el guardia termina eso primero: después entra con la invitación.
+  const canRegister = !phoneNotice && (direct || approved || showPhones);
   /** La consulta terminó sin servir para un ingreso: se explica y se vuelve a elegir cómo consultar. */
   const endedNote =
     !request || locked
@@ -820,7 +821,7 @@ export function EntryForm({
               Registrar ingreso
             </button>
           )}
-          {!direct && lot && showPhones && approvers.length > 0 && (
+          {!direct && lot && showPhones && !phoneNotice && approvers.length > 0 && (
             <button type="button" className="boton peligro" disabled={pending} onClick={reject}>
               La UF rechazó la visita
             </button>

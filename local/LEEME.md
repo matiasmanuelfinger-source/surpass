@@ -49,8 +49,8 @@ una red de confianza, como la de tu casa. No hay que abrirla a internet tal como
    Elegí la UF y tocá **El vecino avisó por teléfono: cargar invitación**: marcá quién avisó y
    la ficha pasa a "Autorizado". Registrá el ingreso y fijate que en **Adentro ahora** cuenta
    "En vehículo".
-6. En **Esperados hoy** tocá **Cargar el aviso de un vecino** para cargar una visita que todavía
-   no llegó. Cuando llegue, entra con **Registrar ingreso** desde esa lista.
+6. En **Esperados hoy** tocá **Cargar el aviso de un vecino**: buscá al vecino por nombre, UF o
+   teléfono y cargá a quien viene, aunque todavía no llegó. Cuando llegue, entra con **Registrar ingreso** desde esa lista.
 
 **El lector de DNI** tiene que estar configurado como teclado (así vienen casi todos). Si al pasar
 un DNI el sistema no lo reconoce, avisanos qué modelo es.

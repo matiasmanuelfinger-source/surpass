@@ -156,6 +156,7 @@ test('un proveedor llega en camioneta y el vecino avisó por teléfono: la guard
   const who = page.getByRole('group', { name: '¿Quién de la UF 42 avisó por teléfono?' });
   await who.getByRole('radio', { name: /Hugo Tablero/ }).check();
   await shot(page, '02-aviso-por-telefono');
+  await expect(page.getByRole('button', { name: 'Registrar ingreso', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Cargar la invitación de hoy' }).click();
 
   await expect(page.getByRole('heading', { name: 'Ingreso de Gas del Sur Reparto' })).toBeVisible();
@@ -198,9 +199,11 @@ test('el vecino avisa antes de que llegue el delivery: queda en esperados y entr
   const { page } = tomas;
   await expected(page).getByRole('button', { name: 'Cargar el aviso de un vecino' }).click();
   const form = page.getByRole('form', { name: 'Aviso de un vecino por teléfono' });
-  await form.getByLabel('UF del vecino que avisó').fill('41');
-  await form.getByRole('button', { name: 'UF 41', exact: true }).click();
-  await form.getByRole('radio', { name: /Rosa Tablero/ }).check();
+  // El vecino llamó: la guardia lo busca por el teléfono que le aparece, como en la portería.
+  await form.getByLabel('Vecino que avisó').fill('5555-4141');
+  await form.getByRole('button', { name: 'Buscar vecino' }).click();
+  await form.getByRole('button', { name: 'Avisó Rosa Tablero, UF 41' }).click();
+  await expect(form).toContainText('Avisó Rosa Tablero, propietario de la UF 41');
   await form.getByLabel('Quién viene').fill('Pizzería La Esquina');
   await form.getByRole('radio', { name: 'Delivery' }).check();
   await form.getByRole('radio', { name: 'En vehículo' }).check();

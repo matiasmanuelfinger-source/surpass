@@ -316,6 +316,61 @@ describe('tablero del puesto', () => {
     });
   });
 
+  describe('buscar al vecino que autoriza', () => {
+    const authorizers = (who: string, q: string, barrio = barrioA) =>
+      api()
+        .get(`${base(barrio)}/guard/authorizers`)
+        .query({ q })
+        .set(as(who));
+    let lotId: string;
+    let lotCode: string;
+    let ownerId: string;
+    const surname = 'Autorizante' + unique('x').replace(/[^a-z]/gi, '');
+
+    beforeAll(async () => {
+      lotCode = unique('A');
+      lotId = await newLot(barrioA, lotCode);
+      [{ id: ownerId }] = await sql(
+        barrioA,
+        'insert into persons (community_id, full_name, phone) values ($1, $2, $3) returning id',
+        [barrioA, `Rosa ${surname}`, '11 4777-1234'],
+      );
+      await link(barrioA, lotId, ownerId, 'owner');
+      const employee = await newPerson(barrioA, `Empleada ${surname}`);
+      await link(barrioA, lotId, employee, 'employee');
+      const formerTenant = await newPerson(barrioA, `Inquilino ${surname}`);
+      await link(barrioA, lotId, formerTenant, 'tenant', '2020-01-31');
+      const retiredLot = await newLot();
+      const retiredOwner = await newPerson(barrioA, `Baja ${surname}`);
+      await link(barrioA, retiredLot, retiredOwner, 'owner');
+      await sql(barrioA, `update lots set retired_at = now(), retired_reason = 'Unida' where id = $1`, [retiredLot]);
+    });
+
+    test('por nombre trae solo a los residentes vigentes, con su UF y su teléfono', async () => {
+      const res = await authorizers('guardA', surname.toLowerCase());
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([
+        { personId: ownerId, fullName: `Rosa ${surname}`, phone: '11 4777-1234', kind: 'owner', lotId, lotCode },
+      ]);
+    });
+
+    test('también por UF y por teléfono, aunque se escriba distinto', async () => {
+      for (const q of [lotCode, '47771234', '4777-1234']) {
+        const ids = ((await authorizers('guardA', q)).body as Row[]).map((r) => r.personId);
+        expect(ids).toContain(ownerId);
+      }
+    });
+
+    test('sin texto no trae nada', async () => {
+      expect((await authorizers('guardA', ' ')).body).toEqual([]);
+    });
+
+    test('la administración, los vecinos y la guardia de otro barrio no buscan acá', async () => {
+      for (const who of ['adminA', 'ownerA', 'guardB']) expect((await authorizers(who, surname)).status).toBe(403);
+      expect((await authorizers('guardB', surname, barrioB)).body).toEqual([]);
+    });
+  });
+
   describe('esperados hoy', () => {
     test('trae las invitaciones que sirven hoy, con la UF, quién invitó y si avisó por teléfono', async () => {
       const { lotId, ownerId } = await freshLot();

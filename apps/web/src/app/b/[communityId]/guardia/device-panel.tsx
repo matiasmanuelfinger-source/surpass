@@ -101,9 +101,7 @@ export function DevicePanel({
           );
         })}
       </ul>
-      {reads.data.length === 0 ? (
-        <p className="apagado">Los equipos de este puesto todavía no leyeron nada.</p>
-      ) : (
+      {reads.data.length > 0 && (
         <ol className="adentro lecturas-equipos" aria-label="Lecturas de los equipos">
           {reads.data.slice(0, SHOWN).map((read) => (
             <li key={read.id}>

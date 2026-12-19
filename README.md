@@ -227,7 +227,8 @@ alcanza para cruzar datos entre barrios.
   con `?lotId=` para una UF. Al elegir la UF de una visita, la ficha muestra las de esa UF.
 - Cuando un vecino llama para avisar que viene alguien, el guardia de turno carga una invitación
   de un día y un ingreso a nombre de quien avisó (`guard/phone-invitations`, `channel =
-  'guard_phone'`). Tiene que ser residente vigente de la UF. El vecino la ve en el portal y la
+  'guard_phone'`). Tiene que ser residente vigente de la UF; el guardia lo busca por nombre, UF o
+  teléfono (`guard/authorizers`). El vecino la ve en el portal y la
   puede anular. Se audita como `authorization.phone_create`.
 - Carriles y faciales: cada equipo del puesto con lo último que leyó y su botón para abrir.
 

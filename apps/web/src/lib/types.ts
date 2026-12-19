@@ -496,6 +496,16 @@ export interface LookupAuthorization extends AuthorizationTerms {
 
 export type AuthorizationChannel = 'portal' | 'guard_phone';
 
+/** Residente vigente que puede autorizar una visita, como lo busca la guardia. */
+export interface Authorizer {
+  personId: string;
+  fullName: string;
+  phone: string | null;
+  kind: LinkKind;
+  lotId: string;
+  lotCode: string;
+}
+
 /** Lo que ve el invitado al abrir su enlace. */
 export interface PublicInvitation extends AuthorizationTerms {
   communityName: string;

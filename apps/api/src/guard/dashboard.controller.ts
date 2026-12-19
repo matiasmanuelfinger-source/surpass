@@ -19,11 +19,13 @@ import {
   TODAY,
   VISITOR_CATEGORIES,
   linkIsCurrent,
+  orderByKind,
   requireActiveLot,
   requireOpenShift,
 } from './guard-data';
 
 const expectedQuery = z.object({ lotId: z.string().uuid('UF inválida').optional() });
+const authorizersQuery = z.object({ q: z.string().trim().max(120).default('') });
 
 const phoneInvitationSchema = z
   .object({
@@ -51,6 +53,40 @@ export class GuardDashboardController {
     private readonly db: Database,
     private readonly access: AccessService,
   ) {}
+
+  /**
+   * Quién puede autorizar una visita: residentes vigentes de una UF activa, buscados por nombre, por
+   * UF o por teléfono (escrito con o sin guiones). Es el primer paso para cargar el aviso de un vecino.
+   */
+  @Get('authorizers')
+  async authorizers(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Query() query: unknown,
+  ) {
+    await this.access.assert(user, 'movements.register', communityId);
+    const { q } = parseBody(authorizersQuery, query);
+    if (q === '') return [];
+    const digits = q.replace(/\D/g, '');
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<{ lotCode: string; fullName: string }>(
+        `select distinct on (l.code, p.id) p.id as "personId", p.full_name as "fullName", p.phone, k.kind,
+                l.id as "lotId", l.code as "lotCode"
+           from lot_links k
+           join persons p on p.id = k.person_id
+           join lots l on l.id = k.lot_id
+          where l.retired_at is null and k.kind = any ($1::text[]) and ${linkIsCurrent('k')}
+            and (   position(search_text($2) in search_text(p.full_name)) > 0
+                 or search_text(l.code) = search_text($2)
+                 or (length($3) >= 4 and regexp_replace(coalesce(p.phone, ''), '\\D', '', 'g') like '%' || $3 || '%'))
+          order by l.code, p.id, ${orderByKind('k')}
+          limit 20`,
+        [RESIDENT_KINDS, q, digits],
+      );
+      const collator = new Intl.Collator('es', { numeric: true });
+      return rows.sort((x, y) => collator.compare(x.lotCode, y.lotCode) || collator.compare(x.fullName, y.fullName));
+    });
+  }
 
   /**
    * Invitaciones que sirven hoy: las de un día de hoy, los rangos que incluyen hoy y las permanentes
