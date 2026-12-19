@@ -813,3 +813,39 @@ export interface RequestUpdate {
 export interface ServiceRequestDetail extends ServiceRequest {
   updates: RequestUpdate[];
 }
+
+/** Punto de control, como lo ve quien arma las rondas: con el código para imprimir. */
+export interface Checkpoint {
+  id: string;
+  name: string;
+  hint: string | null;
+  code: string;
+  retiredAt: string | null;
+}
+
+export interface PatrolRoute {
+  id: string;
+  name: string;
+  maxMinutes: number;
+  retiredAt: string | null;
+  /** En el orden del recorrido, sin los códigos. */
+  checkpoints: { id: string; name: string; hint: string | null }[];
+}
+
+export type PatrolStatus = 'in_progress' | 'completed' | 'incomplete';
+
+export interface PatrolRound {
+  id: string;
+  routeId: string;
+  routeName: string;
+  guardName: string;
+  startedAt: string;
+  maxMinutes: number;
+  endedAt: string | null;
+  endNote: string | null;
+  late: boolean;
+  status: PatrolStatus;
+  scanned: number;
+  total: number;
+  points: { checkpointId: string; name: string; scannedAt: string | null }[];
+}

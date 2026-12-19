@@ -161,6 +161,7 @@ test('la administración encuentra reportes, reglas y auditoría en el menú', a
     'Movimientos',
     'Libro de novedades',
     'Paquetes',
+    'Rondas',
     'Comunicados',
     'Espacios comunes',
     'Pedidos y reclamos',

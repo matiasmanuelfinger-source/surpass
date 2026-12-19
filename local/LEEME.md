@@ -283,6 +283,20 @@ Con la cuenta de la administración.
 4. Con la administración, respondé eligiendo **Resuelto**. El pedido sale de **Pendientes** y
    figura en **Todos**. El vecino ya no puede escribir ahí: si el problema sigue, abre uno nuevo.
 
+## Probar las rondas
+
+1. En **Usuarios**, dale a alguien el rol Rondín (o usá un guardia o el jefe de seguridad).
+2. Con la administración o el jefe de seguridad, entrá a **Rondas** y después a **Puntos y
+   recorridos**. Da de alta dos o tres puntos (por ejemplo Garita norte y Plaza central) y fijate
+   el código de cada uno. Tocá **Imprimir los puntos** para ver la hoja con el QR.
+3. En **Armar un recorrido**, escribí el nombre y los minutos, elegí cada punto y tocá **Sumar el
+   punto** en el orden en que se recorren. Tocá **Guardar el recorrido**.
+4. Con el rondín, entrá a **Mi ronda**, tocá **Empezar la ronda** y escribí el código de un punto
+   (o leé el QR con el lector del puesto). Probá un código inventado: no lo acepta.
+5. Terminala antes con un motivo, o marcá todos los puntos y mirá que termina sola.
+6. Con un supervisor o el jefe, entrá a **Rondas**: figuran las rondas del día, cuántos puntos
+   marcó cada una y el motivo de las incompletas.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

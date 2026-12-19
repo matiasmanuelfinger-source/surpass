@@ -158,6 +158,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
   admite mensajes salvo que la administración lo reabra.
+- Rondas: puntos de control y recorridos los arman la administración y el jefe de seguridad
+  (`patrols.manage`). El código de un punto sale de `CheckpointCodes` (HMAC con clave derivada de
+  `JWT_SECRET`, más la versión del punto) y no se guarda. Una ronda por persona a la vez; guarda
+  los puntos del recorrido al empezar y termina sola con el último. No pide turno abierto, porque
+  el rondín puede no tener puesto. Rondas, marcas y finales son de solo agregado.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -215,3 +220,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   le cancela una (hoy lo ve en el portal).
 - Pedidos y reclamos: sin fotos adjuntas, sin aviso al vecino cuando le contestan (lo ve al abrir
   el portal), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
+- Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
+  se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
+  se hizo, y el rondín no abre turno (lo resuelve el presentismo).

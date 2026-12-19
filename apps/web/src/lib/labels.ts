@@ -1,5 +1,6 @@
 import type {
   ParcelState,
+  PatrolStatus,
   RequestCategory,
   RequestStatus,
   AnnouncementState,
@@ -303,6 +304,12 @@ export const can = {
   /** Escribir un pedido o reclamo por su UF desde el portal. */
   createRequests: (actions: string[]) => actions.includes('requests.create'),
   requests: (actions: string[]) => actions.includes('requests.manage') || actions.includes('requests.create'),
+  /** Armar los puntos de control y los recorridos. */
+  managePatrols: (actions: string[]) => actions.includes('patrols.manage'),
+  /** Ver las rondas de cada día. */
+  patrols: (actions: string[]) => actions.includes('patrols.view_all') || actions.includes('patrols.manage'),
+  /** Hacer una ronda marcando los puntos. */
+  walkPatrols: (actions: string[]) => actions.includes('patrols.walk'),
   /** Avisar una emergencia desde el portal. */
   raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
   /** Ver, tomar y cerrar emergencias desde el puesto. */
@@ -332,7 +339,7 @@ export const can = {
 /** Primera sección que este usuario puede abrir en un barrio, o null si ninguna. */
 export function homeSection(
   actions: string[],
-): 'guardia' | 'invitaciones' | 'mi-lote' | 'padron' | 'movimientos' | 'usuarios' | 'accesos' | 'pedidos' | null {
+): 'guardia' | 'invitaciones' | 'mi-lote' | 'padron' | 'movimientos' | 'usuarios' | 'accesos' | 'pedidos' | 'ronda' | null {
   if (can.guardPost(actions)) return 'guardia';
   if (can.invite(actions)) return 'invitaciones';
   if (can.viewOwnLot(actions)) return 'mi-lote';
@@ -341,6 +348,7 @@ export function homeSection(
   if (can.manageUsers(actions)) return 'usuarios';
   if (can.configure(actions)) return 'accesos';
   if (can.manageRequests(actions)) return 'pedidos';
+  if (can.walkPatrols(actions)) return 'ronda';
   return null;
 }
 
@@ -419,6 +427,23 @@ export const REQUEST_STATUS_TAG: Record<RequestStatus, string> = {
 };
 
 /** Resuelto o rechazado: la API ya no admite mensajes salvo que la administración lo reabra. */
+export const PATROL_STATUS_LABEL: Record<PatrolStatus, string> = {
+  in_progress: 'En curso',
+  completed: 'Completa',
+  incomplete: 'Incompleta',
+};
+
+export const PATROL_STATUS_TAG: Record<PatrolStatus, string> = {
+  in_progress: 'dorada',
+  completed: 'verde',
+  incomplete: 'roja',
+};
+
+/** PCK7QM2XPA se lee PC K7QM 2XPA: la API acepta el código con o sin espacios. */
+export function formatCheckpointCode(code: string): string {
+  return `${code.slice(0, 2)} ${code.slice(2, 6)} ${code.slice(6)}`;
+}
+
 export function requestIsClosed(status: RequestStatus): boolean {
   return status === 'resolved' || status === 'rejected';
 }

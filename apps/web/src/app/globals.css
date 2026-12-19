@@ -2264,3 +2264,117 @@ code.clave {
     margin-left: 0.75rem;
   }
 }
+
+/* ---- Rondas ---- */
+
+.obra.punto {
+  border-left-color: var(--dorado);
+}
+.obra.punto.closed {
+  border-left-color: var(--linea);
+}
+.obra.punto h3,
+.obra.punto p {
+  margin: 0;
+}
+/* El código de un punto se dicta y se copia: letras grandes, separadas en grupos. */
+.codigo-punto {
+  font-weight: 700;
+  font-size: 1.0625rem;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.puntos-recorrido {
+  margin: 0;
+  padding-left: 1.5rem;
+}
+.puntos-recorrido li {
+  padding: 0.25rem 0;
+}
+/* Los puntos de la ronda en curso: lo marcado en verde, lo que falta en gris. */
+.puntos-ronda {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.puntos-ronda li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-left: 6px solid var(--linea);
+  border-radius: var(--radio);
+}
+.puntos-ronda li.marcado {
+  border-left-color: var(--verde);
+  background: var(--verde-claro);
+}
+
+/* La hoja de cada punto, para pegar en el lugar: QR grande, nombre y código debajo. */
+.hojas-puntos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+.hoja-punto {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem 1rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-top: 6px solid var(--dorado);
+  border-radius: var(--radio);
+  text-align: center;
+}
+.hoja-punto figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.hoja-punto figcaption strong {
+  font-size: 1.25rem;
+}
+.hoja-punto-barrio {
+  font-size: 0.875rem;
+  color: var(--gris);
+}
+
+@media print {
+  .lateral,
+  .no-imprimir {
+    display: none;
+  }
+  .marco {
+    display: block;
+  }
+  .contenido {
+    padding: 0;
+  }
+  .hojas-puntos {
+    display: block;
+  }
+  .hoja-punto {
+    break-after: page;
+    border: none;
+    padding-top: 3rem;
+  }
+  .hoja-punto img {
+    width: 9cm;
+    height: 9cm;
+  }
+  .hoja-punto figcaption strong {
+    font-size: 2rem;
+  }
+  .hoja-punto .codigo-punto {
+    font-size: 1.75rem;
+  }
+}

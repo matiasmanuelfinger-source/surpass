@@ -21,6 +21,7 @@ export function Frame({
   const links = community
     ? [
         can.guardPost(community.actions) && { href: `/b/${community.id}/guardia`, label: 'Puesto de guardia' },
+        can.walkPatrols(community.actions) && { href: `/b/${community.id}/ronda`, label: 'Mi ronda' },
         can.raiseEmergency(community.actions) && { href: `/b/${community.id}/emergencia`, label: 'Emergencia' },
         can.invite(community.actions) && { href: `/b/${community.id}/invitaciones`, label: 'Invitaciones' },
         can.invite(community.actions) && { href: `/b/${community.id}/eventos`, label: 'Eventos' },
@@ -33,6 +34,7 @@ export function Frame({
         can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },
         can.logbook(community.actions) && { href: `/b/${community.id}/novedades`, label: 'Libro de novedades' },
         can.parcels(community.actions) && { href: `/b/${community.id}/paquetes`, label: 'Paquetes' },
+        can.patrols(community.actions) && { href: `/b/${community.id}/rondas`, label: 'Rondas' },
         can.announcements(community.actions) && { href: `/b/${community.id}/comunicados`, label: 'Comunicados' },
         can.manageAmenities(community.actions) && { href: `/b/${community.id}/espacios`, label: 'Espacios comunes' },
         can.manageRequests(community.actions) && { href: `/b/${community.id}/pedidos`, label: 'Pedidos y reclamos' },

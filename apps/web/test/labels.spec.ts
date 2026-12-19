@@ -1,4 +1,7 @@
 import {
+  PATROL_STATUS_LABEL,
+  PATROL_STATUS_TAG,
+  formatCheckpointCode,
   homeSection,
   REQUEST_CATEGORY_LABEL,
   REQUEST_STATUS_LABEL,
@@ -409,5 +412,32 @@ describe('pedidos y reclamos', () => {
     expect(requestIsClosed('rejected')).toBe(true);
     expect(requestIsClosed('open')).toBe(false);
     expect(requestIsClosed('in_progress')).toBe(false);
+  });
+});
+
+describe('rondas', () => {
+  test('quién arma los puntos, quién ve las rondas y quién las hace', () => {
+    expect(can.managePatrols(['patrols.manage', 'patrols.view_all'])).toBe(true);
+    expect(can.managePatrols(['patrols.view_all'])).toBe(false);
+    expect(can.patrols(['patrols.view_all'])).toBe(true);
+    expect(can.patrols(['patrols.manage'])).toBe(true);
+    expect(can.patrols(['patrols.walk'])).toBe(false);
+    expect(can.walkPatrols(['patrols.walk'])).toBe(true);
+    expect(can.walkPatrols(['patrols.view_all'])).toBe(false);
+  });
+
+  test('el rondín, que solo hace rondas, entra directo a su ronda', () => {
+    expect(homeSection(['patrols.walk'])).toBe('ronda');
+    expect(homeSection(['patrols.walk', 'movements.register'])).toBe('guardia');
+  });
+
+  test('cómo terminó cada ronda, en castellano', () => {
+    expect(PATROL_STATUS_LABEL).toEqual({ in_progress: 'En curso', completed: 'Completa', incomplete: 'Incompleta' });
+    expect(PATROL_STATUS_TAG.completed).toBe('verde');
+    expect(PATROL_STATUS_TAG.incomplete).toBe('roja');
+  });
+
+  test('el código del punto se muestra en grupos, fácil de copiar', () => {
+    expect(formatCheckpointCode('PCK7QM2XPA')).toBe('PC K7QM 2XPA');
   });
 });

@@ -38,6 +38,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
 | Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo |
 | Pedidos y reclamos | El vecino escribe desde el portal por su UF (mantenimiento, seguridad, administración y expensas, convivencia u otro) y sigue la conversación. La administración, su personal y la intendencia ven la bandeja con lo pendiente, contestan, lo toman, lo dan por resuelto o lo rechazan con su motivo. Cerrado, el vecino ya no escribe ahí: abre uno nuevo |
+| Rondas | La administración o el jefe de seguridad dan de alta los puntos de control, imprimen la hoja de cada uno con su QR y su código y arman recorridos con los puntos en orden y los minutos para hacerlos. El rondín o el guardia elige un recorrido en «Mi ronda» y marca cada punto con el lector o escribiendo el código; la ronda termina sola con el último punto, y cortarla antes pide el motivo. El supervisor ve las rondas de cada día, las incompletas y las demoradas |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -45,8 +46,8 @@ La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su 
 eventos con lista de invitados, el puesto sin internet y los equipos del acceso (barreras,
 patentes, facial y TAG), por ahora con equipos simulados.
 
-La fase 3 tiene la paquetería, las reservas de espacios comunes y los pedidos y reclamos; siguen
-las rondas y el presentismo de la guardia, y la guardia en el teléfono.
+La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos y las
+rondas; siguen el presentismo de la guardia y la guardia en el teléfono.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -467,6 +468,27 @@ alcanza para cruzar datos entre barrios.
   arriba.
 - Todo se audita en el área "Pedidos y reclamos". Migración 022.
 
+## Reglas de las rondas
+
+- Los puntos de control (`checkpoints`) y los recorridos (`patrol_routes`) los arman quienes
+  tienen `patrols.manage`: la administración y el jefe de seguridad. Un recorrido lleva de 1 a 50
+  puntos en servicio, sin repetir, en el orden en que se recorren, y de 5 a 480 minutos. Se
+  cambian y se dan de baja (`retired_at`); un punto que está en un recorrido en servicio no se da
+  de baja hasta sacarlo.
+- El código de un punto (PC y ocho letras o números) no se guarda: sale del secreto del servidor,
+  del punto y de su versión (`CheckpointCodes`, clave derivada de `JWT_SECRET`). Cambiar el
+  código pasa el punto a la versión siguiente y el impreso deja de valer. La guardia nunca ve los
+  códigos en pantalla: los lee en el lugar.
+- Hacen rondas quienes tienen `patrols.walk` (rondín, guardia, supervisor y jefe), una a la vez
+  por persona. La ronda guarda lo que pedía el recorrido al empezar, así cambiarlo después no la
+  cambia. Si quien la hace tiene un turno abierto, queda unida a ese turno; el rondín puede no
+  tener puesto.
+- Cada punto se marca una vez por ronda y solo si es de esa ronda. Con el último, la ronda
+  termina sola como completa; terminarla antes pide el motivo y queda incompleta. Pasados sus
+  minutos figura demorada. Rondas, marcas y finales son de solo agregado.
+- El supervisor, el jefe y la administración (`patrols.view_all`) ven las rondas de cada día, en
+  hora de Argentina. Todo se audita en el área "Guardia". Migración 023.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -513,4 +535,8 @@ alcanza para cruzar datos entre barrios.
 | `amenity_booking` | Reserva de un espacio común para una UF, con su horario |
 | `request` | Pedido o reclamo de una UF a la administración |
 | `request_update` | Mensaje de un pedido, que puede cambiar su estado |
+| `checkpoint` | Punto de control de las rondas, con su código impreso |
+| `patrol_route` | Recorrido: puntos de control en orden y minutos para hacerlo |
+| `patrol` | Ronda: una persona de la guardia haciendo un recorrido |
+| `patrol_scan` | Marca de un punto de control durante una ronda |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |
