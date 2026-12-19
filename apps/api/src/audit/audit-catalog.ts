@@ -12,6 +12,7 @@ export const AUDIT_AREAS = [
   'requests',
   'infractions',
   'polls',
+  'fees',
   'settings',
   'reports',
 ] as const;
@@ -27,6 +28,7 @@ export const AUDIT_AREA_LABEL: Record<AuditArea, string> = {
   requests: 'Pedidos y reclamos',
   infractions: 'Infracciones',
   polls: 'Encuestas y votaciones',
+  fees: 'Expensas',
   settings: 'Configuración',
   reports: 'Reportes',
 };
@@ -77,6 +79,11 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'poll.create': { area: 'polls', label: 'Publicó una encuesta o votación' },
   'poll.vote': { area: 'polls', label: 'Votó en una encuesta o votación (el voto es secreto)' },
   'poll.close': { area: 'polls', label: 'Cerró una votación antes de la fecha' },
+  'fee.issue': { area: 'fees', label: 'Liquidó las expensas de un mes' },
+  'fee.payment': { area: 'fees', label: 'Registró un pago de expensas' },
+  'fee.reverse': { area: 'fees', label: 'Anuló un movimiento de la cuenta de una UF' },
+  'fee.fine': { area: 'fees', label: 'Pasó una multa a la cuenta de la UF' },
+  'fees.download': { area: 'fees', label: 'Descargó la planilla de saldos de expensas' },
   'request.create': { area: 'requests', label: 'Abrió un pedido o reclamo' },
   'request.update': { area: 'requests', label: 'Respondió o cambió el estado de un pedido' },
   'vehicle_tag.add': { area: 'registry', label: 'Asignó un TAG a un vehículo' },

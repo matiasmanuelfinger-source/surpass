@@ -36,6 +36,7 @@ import { PatrolsController } from './patrols/patrols.controller';
 import { DutySlotsController } from './attendance/duty-slots.controller';
 import { InfractionsController } from './infractions/infractions.controller';
 import { PollsController } from './polls/polls.controller';
+import { FeesController } from './fees/fees.controller';
 import { RequestsController } from './requests/requests.controller';
 import { AmenitiesController } from './amenities/amenities.controller';
 import { ShiftsController } from './guard/shifts.controller';
@@ -80,6 +81,7 @@ export class AppModule implements OnModuleDestroy {
         DutySlotsController,
         InfractionsController,
     PollsController,
+    FeesController,
         AmenitiesController,
         DeviceAgentController,
         PortalController,

@@ -53,9 +53,13 @@ export const EVENT_SELECT = `
     from events e
     join lots l on l.id = e.lot_id`;
 
-/** Eventos que le importan hoy al puesto: no cancelados, sin terminar, que empiezan hoy o antes. */
-export const GUARD_EVENT_WINDOW = (e: string) => `${e}.cancelled_at is null and ${e}.ends_at > now()
-  and (${e}.starts_at at time zone '${TIME_ZONE}')::date <= (now() at time zone '${TIME_ZONE}')::date`;
+/**
+ * Eventos que le importan hoy al puesto: no cancelados, sin terminar, que empiezan hoy o antes, o
+ * cuyos invitados ya pueden entrar (un evento que empieza pasada la medianoche se ve desde antes).
+ */
+export const GUARD_EVENT_WINDOW = (e: string, now = 'now()') => `${e}.cancelled_at is null and ${e}.ends_at > ${now}
+  and ((${e}.starts_at at time zone '${TIME_ZONE}')::date <= (${now} at time zone '${TIME_ZONE}')::date
+       or ${now} >= ${e}.starts_at - ${EARLY_ENTRY})`;
 
 /** Invitado tal como lo ve el puesto al buscarlo. */
 export const GUARD_GUEST_SELECT = `

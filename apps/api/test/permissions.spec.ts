@@ -75,6 +75,8 @@ const MATRIX: Record<Action, Role[]> = {
   'infractions.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'polls.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
   'polls.vote': ['owner', 'cohabitant', 'tenant'],
+  'fees.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
+  'fees.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'audit.view': ['super_admin', 'org_admin', 'community_admin'],
   'audit.view_security': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
 };

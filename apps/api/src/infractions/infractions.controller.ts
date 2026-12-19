@@ -21,6 +21,7 @@ import { Action } from '../authz/permissions';
 import { optionalText } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
+import { chargeFine } from '../fees/ledger';
 import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
 import { lock } from '../guard/visit-data';
 import { normalizePlate } from '../registry/normalize';
@@ -276,6 +277,8 @@ export class InfractionsController {
          values ($1, $2, $3, $4, $5, $6, $7)`,
         [communityId, infractionId, input.outcome, fineAmount, input.reason, user.id, user.fullName],
       );
+      // La multa pasa sola a la cuenta de la UF, en la misma transacción.
+      if (fineAmount !== null) await chargeFine(tx, user, communityId, infractionId, fineAmount);
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,

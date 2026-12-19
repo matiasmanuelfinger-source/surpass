@@ -65,6 +65,8 @@ export const ACTIONS = [
   'infractions.view_own_lot',
   'polls.manage',
   'polls.vote',
+  'fees.manage',
+  'fees.view_own_lot',
   'audit.view',
   'audit.view_security',
 ] as const;
@@ -109,6 +111,7 @@ const RESIDENT: Action[] = [
   'requests.create',
   'infractions.view_own_lot',
   'polls.vote',
+  'fees.view_own_lot',
 ];
 const GUARD_DUTY: Action[] = [
   'movements.register',
@@ -142,6 +145,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'infractions.manage',
     'infractions.view_all',
     'polls.manage',
+    'fees.manage',
     'audit.view',
     'audit.view_security',
   ],
@@ -168,6 +172,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'infractions.manage',
     'infractions.view_all',
     'polls.manage',
+    'fees.manage',
     'audit.view',
     'audit.view_security',
   ],
@@ -179,6 +184,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'infractions.manage',
     'infractions.view_all',
     'polls.manage',
+    'fees.manage',
     'community.configure',
     'registry.manage',
     'users.manage',
@@ -208,6 +214,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'infractions.report',
     'infractions.view_all',
     'polls.manage',
+    'fees.manage',
   ],
   // La intendencia atiende los pedidos y reclamos de los vecinos.
   maintenance: ['requests.manage'],
