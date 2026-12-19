@@ -1,4 +1,7 @@
 import {
+  parseMoney,
+  balanceText,
+  monthLabel,
   leadingOption,
   voteShare,
   INFRACTION_CATEGORY_LABEL,
@@ -539,5 +542,35 @@ describe('encuestas y votaciones', () => {
     expect(leadingOption(r(2, 1, 0))).toBe('0');
     expect(leadingOption(r(1, 1, 0))).toBeNull();
     expect(leadingOption(r(0, 0))).toBeNull();
+  });
+});
+
+describe('expensas', () => {
+  test('la administración liquida; el vecino ve su cuenta', () => {
+    expect(can.manageFees(['fees.manage'])).toBe(true);
+    expect(can.ownFees(['fees.view_own_lot'])).toBe(true);
+    expect(can.ownFees(['fees.view_own_lot', 'fees.manage'])).toBe(false);
+    expect(can.fees(['movements.register'])).toBe(false);
+  });
+
+  test('el saldo se dice en palabras', () => {
+    expect(balanceText(12500.5)).toBe('Debe $ 12.500,50');
+    expect(balanceText(0)).toBe('Al día');
+    expect(balanceText(-300)).toBe('Saldo a favor $ 300,00');
+  });
+
+  test('un monto se escribe como en Argentina', () => {
+    expect(parseMoney('85.000')).toBe(85000);
+    expect(parseMoney('1.234.567,89')).toBe(1234567.89);
+    expect(parseMoney('92000,5')).toBe(92000.5);
+    expect(parseMoney('$ 1.500')).toBe(1500);
+    expect(parseMoney('120.50')).toBe(120.5);
+    expect(parseMoney('  ')).toBeNull();
+    expect(parseMoney('mucho')).toBeNaN();
+  });
+
+  test('el mes se lee en castellano', () => {
+    expect(monthLabel('2027-01')).toBe('Enero 2027');
+    expect(monthLabel('2026-12')).toBe('Diciembre 2026');
   });
 });

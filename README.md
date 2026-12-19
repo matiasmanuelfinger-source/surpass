@@ -43,6 +43,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Guardia en el teléfono | El panel se instala en la pantalla de inicio del teléfono (Android o iPhone) con el nombre y el ícono de SurPass y abre sin la barra del navegador. En una pantalla táctil todo lo que se toca mide al menos 44 px, y el teclado muestra «Buscar» o «Listo» según el campo. El guardia atiende el puesto y el rondín hace sus rondas desde el teléfono, con las mismas pantallas |
 | Infracciones | La guardia, el rondín o la administración labran el acta contra una UF: tipo (ruidos, velocidad, mascotas, obra fuera de horario, residuos, estacionamiento u otra), cuándo, dónde, patente y qué pasó. Los residentes de esa UF la ven en el portal y mandan su descargo una vez. La administración la resuelve: multa con monto, apercibimiento o anulada. Nada se edita |
 | Encuestas y votaciones | La administración o su personal publican una pregunta con hasta diez opciones y la fecha de cierre (hasta 90 días). En una encuesta vota cada residente; en una votación, una vez por UF (en una UF alquilada, el inquilino). El voto es secreto y no se cambia. La administración ve el conteo en vivo y puede cerrar antes; los vecinos ven el resultado al cerrar, con la opción ganadora |
+| Expensas | La administración o su personal liquidan el mes con el monto de cada UF (con un atajo para poner el mismo en todas), registran los pagos (transferencia, efectivo, cheque) y anulan con motivo lo cargado por error. Una multa resuelta pasa sola a la cuenta de su UF. Cada UF tiene su cuenta con el saldo, y la planilla de saldos se descarga. El vecino ve la cuenta de su UF en el portal |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -53,8 +54,8 @@ patentes, facial y TAG), por ahora con equipos simulados.
 La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos, las
 rondas, el presentismo de la guardia y la guardia en el teléfono.
 
-La fase 4 tiene las infracciones al reglamento y las encuestas y votaciones; siguen las expensas
-con pago en línea y la consola de facturación.
+La fase 4 tiene las infracciones al reglamento, las encuestas y votaciones y las expensas; siguen
+el cobro de expensas en línea y la consola de facturación.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -541,6 +542,20 @@ alcanza para cruzar datos entre barrios.
   votaciones cerradas hasta 60 días después. La guardia no ve votaciones. Área de auditoría
   "Encuestas y votaciones". Migración 026.
 
+## Reglas de las expensas
+
+- Liquidan, registran pagos y anulan la administración y su personal (`fees.manage`). Los
+  residentes vigentes ven la cuenta de su UF (`fees.view_own_lot`); la guardia, nada.
+- Un mes se liquida una sola vez (`fee_periods`), con el monto de cada UF y el vencimiento. Cada
+  monto es un movimiento `fee` en `ledger_entries`.
+- La cuenta es de solo agregado: lo que se debe suma (`fee`, `fine`) y lo pagado resta
+  (`payment`). Un error se anula con motivo, una vez, con un movimiento `reversal` de signo
+  contrario que apunta al original; una anulación no se anula. El saldo es la suma.
+- Una multa resuelta (`infractions/:id/decision` con `fined`) suma un movimiento `fine` a la
+  cuenta de su UF en la misma transacción, con vencimiento a los 10 días.
+- La fecha de un pago no puede ser futura. La planilla de saldos (CSV) se audita. Área de
+  auditoría "Expensas". Migración 027.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -597,5 +612,7 @@ alcanza para cruzar datos entre barrios.
 | `poll` | Encuesta (vota cada residente) o votación (una vez por UF) |
 | `poll_participation` | Constancia de que una persona o una UF ya votó, sin qué votó |
 | `poll_ballot` | Boleta: la opción elegida, sin votante |
+| `fee_period` | Mes liquidado de expensas, con su vencimiento |
+| `ledger_entry` | Movimiento de la cuenta de una UF: expensa, multa, pago o anulación |
 | `duty_slot` | Turno del cuadrante de la guardia: quién, dónde y de qué hora a qué hora |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |

@@ -22,6 +22,8 @@ import type {
   LotStatus,
   Movement,
   MovementCategory,
+  LedgerKind,
+  PaymentMethod,
   PollKind,
   PollResult,
   Role,
@@ -324,6 +326,11 @@ export const can = {
   /** Ver en el portal las actas de su UF y mandar el descargo. */
   ownInfractions: (actions: string[]) =>
     actions.includes('infractions.view_own_lot') && !actions.includes('infractions.view_all'),
+  /** Liquidar expensas, registrar pagos y ver la cuenta de cada UF. */
+  manageFees: (actions: string[]) => actions.includes('fees.manage'),
+  /** Ver en el portal la cuenta de su UF. */
+  ownFees: (actions: string[]) => actions.includes('fees.view_own_lot') && !actions.includes('fees.manage'),
+  fees: (actions: string[]) => actions.includes('fees.manage') || actions.includes('fees.view_own_lot'),
   /** Publicar encuestas y votaciones, ver el conteo en vivo y cerrarlas. */
   managePolls: (actions: string[]) => actions.includes('polls.manage'),
   /** Votar desde el portal. */
@@ -572,4 +579,53 @@ export function leadingOption(results: PollResult[]): string | null {
   const top = Math.max(0, ...results.map((r) => r.votes));
   const leaders = results.filter((r) => r.votes === top);
   return top > 0 && leaders.length === 1 ? leaders[0].optionId : null;
+}
+
+/** El saldo de una UF en palabras: lo que debe, al día o a favor. */
+export function balanceText(balance: number): string {
+  if (Math.abs(balance) < 0.005) return 'Al día';
+  return balance > 0 ? `Debe ${formatMoney(balance)}` : `Saldo a favor ${formatMoney(-balance)}`;
+}
+
+const MONTHS = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
+/** Un mes liquidado (AAAA-MM) como se lee: «Enero 2027». */
+export const monthLabel = (period: string) => `${MONTHS[Number(period.slice(5, 7)) - 1]} ${period.slice(0, 4)}`;
+
+export const LEDGER_KIND_LABEL: Record<LedgerKind, string> = {
+  fee: 'Expensa',
+  fine: 'Multa',
+  payment: 'Pago',
+  reversal: 'Anulación',
+};
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  transfer: 'Transferencia',
+  cash: 'Efectivo',
+  check: 'Cheque',
+  other: 'Otro',
+};
+
+/**
+ * Un monto escrito como en Argentina: punto para los miles y coma para los centavos («85.000»,
+ * «1.234,50»). Sin coma, los puntos que separan grupos de tres son de miles; si no, es decimal.
+ * Vacío da null; lo que no es un número, NaN.
+ */
+export function parseMoney(text: string): number | null {
+  const clean = text.replace(/\$/g, '').replace(/\s/g, '');
+  if (clean === '') return null;
+  if (clean.includes(',')) return Number(clean.replace(/\./g, '').replace(',', '.'));
+  if (/^\d{1,3}(\.\d{3})+$/.test(clean)) return Number(clean.replace(/\./g, ''));
+  return Number(clean);
 }

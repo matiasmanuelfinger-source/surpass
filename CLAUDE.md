@@ -175,13 +175,20 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Infracciones: actas contra una UF (`infractions.report`, también la guardia y el rondín), un
   descargo por acta de un residente vigente y una resolución de la administración
   (`infractions.manage`): multa con monto, apercibimiento o anulada. Todo de solo agregado; el
-  estado sale de si hay resolución y descargo. La multa todavía no pasa a las expensas.
+  estado sale de si hay resolución y descargo. La multa pasa sola a la cuenta de la UF
+  (`chargeFine` en `src/fees/ledger.ts`, en la misma transacción que la resolución).
 - Encuestas y votaciones: publica la administración (`polls.manage`), vota un residente vigente
   (`polls.vote`): una vez por persona en una encuesta (`per_person`) o una vez por UF en una
   votación (`per_unit`, con `residentLink`). Quién votó (`poll_participations`) y qué
   (`poll_ballots`, sin votante ni hora) van separados para que el voto sea secreto; la auditoría
   no guarda la opción. El estado sale de `closes_at` y `poll_closures`. Los vecinos ven el
   resultado al cerrar; la administración, en vivo.
+- Expensas: la cuenta de cada UF es `ledger_entries`, de solo agregado; el saldo es la suma (lo
+  que se debe suma, lo pagado resta). Un mes se liquida una vez (`fee_periods`); un error se anula
+  con un movimiento `reversal` que apunta al original, una sola vez. Liquida y cobra
+  `fees.manage` (administración y su personal); el vecino ve su UF (`fees.view_own_lot`).
+- Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
+  `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -245,10 +252,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   carga turno por turno) y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
 - Infracciones: sin fotos en el acta, sin aviso al vecino (lo ve al abrir el portal), sin
-  reincidencias ni montos de multa fijados por el reglamento del barrio, y la multa todavía no se
-  suma a las expensas.
+  reincidencias ni montos de multa fijados por el reglamento del barrio.
 - Votaciones: sin aviso al vecino cuando se publica una (la ve al abrir el portal), sin voto
   ponderado por superficie o coeficiente de la UF, sin quórum mínimo y sin acta para imprimir.
+- Expensas: sin cobro en línea (sigue en otra entrega), sin coeficiente por UF para repartir un
+  gasto total, sin intereses por mora, sin aviso al vecino al liquidar y sin que el vecino informe
+  un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se
+  pasaron a la cuenta.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
   se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
   se hizo.

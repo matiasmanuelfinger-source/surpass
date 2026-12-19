@@ -166,6 +166,7 @@ test('la administración encuentra reportes, reglas y auditoría en el menú', a
     'Infracciones',
     'Comunicados',
     'Votaciones',
+    'Expensas',
     'Espacios comunes',
     'Pedidos y reclamos',
     'Reportes',

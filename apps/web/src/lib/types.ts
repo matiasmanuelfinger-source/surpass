@@ -956,3 +956,44 @@ export interface Poll {
   voted?: boolean;
   myLots?: { lotId: string; code: string; voted: boolean }[] | null;
 }
+
+export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal';
+export type PaymentMethod = 'transfer' | 'cash' | 'check' | 'other';
+/** Un movimiento de la cuenta de una UF: lo que debe suma, lo que pagó resta. */
+export interface LedgerEntry {
+  id: string;
+  lotId: string;
+  kind: LedgerKind;
+  amount: number;
+  concept: string;
+  dueDate: string | null;
+  method: PaymentMethod | null;
+  reference: string | null;
+  paidOn: string | null;
+  reverses: string | null;
+  reason: string | null;
+  createdByName: string;
+  createdAt: string;
+  reversedBy: string | null;
+}
+export interface FeeAccount {
+  lotId: string;
+  code: string;
+  balance: number;
+  entries: LedgerEntry[];
+}
+export interface FeeBalance {
+  lotId: string;
+  code: string;
+  balance: number;
+  lastPaymentOn: string | null;
+}
+export interface FeePeriod {
+  id: string;
+  period: string;
+  dueDate: string;
+  issuedByName: string;
+  createdAt: string;
+  units: number;
+  total: number;
+}

@@ -2543,3 +2543,42 @@ code.clave {
     grid-row: 2;
   }
 }
+
+/* ---- Expensas ---- */
+/* La cuenta se lee como un resumen: concepto con su detalle chico abajo, montos alineados a la derecha. */
+.cuenta td strong {
+  display: block;
+  font-weight: 500;
+}
+.cuenta td small {
+  display: block;
+  font-size: 0.8125rem;
+}
+.cuenta th.numero,
+.cuenta td.numero {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cuenta tr.anulado td:not(:last-child) {
+  color: var(--gris);
+  text-decoration: line-through;
+}
+.cuenta tr.anulado td small {
+  text-decoration: none;
+}
+.anular {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 12rem;
+}
+.anular label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.liquidar .ficha-fila > .boton {
+  align-self: flex-end;
+}
+.liquidar td input {
+  max-width: 12rem;
+}

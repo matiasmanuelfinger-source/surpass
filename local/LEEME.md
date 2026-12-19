@@ -340,6 +340,17 @@ Con la cuenta de la administración.
 3. Con la administración, mirá el conteo en vivo y tocá **Cerrar ahora** para cerrarla antes.
 4. Volvé al portal: la votación figura **Cerrada** con el resultado y la opción que ganó.
 
+## Probar las expensas
+
+1. Con la administración, entrá a **Expensas**. En **Liquidar un mes**, elegí el mes, escribí un
+   monto en **Mismo monto para todas**, tocá **Poner en todas**, corregí alguna UF si hace falta y
+   tocá **Liquidar el mes**. El saldo de cada UF sube.
+2. Tocá una UF para entrar a su cuenta. Registrá un pago con su monto, medio y comprobante.
+3. Para probar un error, tocá **Anular** en ese pago, escribí el motivo y confirmá: el saldo vuelve
+   a lo de antes y el pago queda tachado.
+4. Resolvé una infracción con multa: aparece sola en la cuenta de esa UF.
+5. Con un vecino, entrá a **Expensas** en el portal: ve la cuenta de su UF y su saldo.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.
