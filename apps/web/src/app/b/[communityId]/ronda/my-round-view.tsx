@@ -121,6 +121,7 @@ export function MyRoundView({
                     autoFocus
                     autoComplete="off"
                     autoCapitalize="characters"
+                    enterKeyHint="done"
                     spellCheck={false}
                     placeholder="PC K7QM 2XPA"
                     maxLength={40}

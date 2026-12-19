@@ -40,6 +40,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Pedidos y reclamos | El vecino escribe desde el portal por su UF (mantenimiento, seguridad, administración y expensas, convivencia u otro) y sigue la conversación. La administración, su personal y la intendencia ven la bandeja con lo pendiente, contestan, lo toman, lo dan por resuelto o lo rechazan con su motivo. Cerrado, el vecino ya no escribe ahí: abre uno nuevo |
 | Rondas | La administración o el jefe de seguridad dan de alta los puntos de control, imprimen la hoja de cada uno con su QR y su código y arman recorridos con los puntos en orden y los minutos para hacerlos. El rondín o el guardia elige un recorrido en «Mi ronda» y marca cada punto con el lector o escribiendo el código; la ronda termina sola con el último punto, y cortarla antes pide el motivo. El supervisor ve las rondas de cada día, las incompletas y las demoradas |
 | Presentismo | La administración o el jefe de seguridad cargan el cuadrante de la guardia: quién, en qué puesto (o sin puesto, el rondín), qué día y de qué hora a qué hora. Cada turno se compara con el que la persona abrió y cerró en el puesto: llegó tarde, se fue antes, faltó, sigue de turno, con las horas trabajadas. Los turnos que nadie planeó figuran aparte, y la planilla baja con todo para liquidar horas. El rondín toma turno desde «Mi ronda» |
+| Guardia en el teléfono | El panel se instala en la pantalla de inicio del teléfono (Android o iPhone) con el nombre y el ícono de SurPass y abre sin la barra del navegador. En una pantalla táctil todo lo que se toca mide al menos 44 px, y el teclado muestra «Buscar» o «Listo» según el campo. El guardia atiende el puesto y el rondín hace sus rondas desde el teléfono, con las mismas pantallas |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -48,7 +49,7 @@ eventos con lista de invitados, el puesto sin internet y los equipos del acceso 
 patentes, facial y TAG), por ahora con equipos simulados.
 
 La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos, las
-rondas y el presentismo de la guardia; sigue la guardia en el teléfono.
+rondas, el presentismo de la guardia y la guardia en el teléfono.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,

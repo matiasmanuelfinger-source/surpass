@@ -309,6 +309,17 @@ Con la cuenta de la administración.
    también. Si alguien toma un puesto sin tener turno, figura en **Turnos fuera del cuadrante**.
 5. Tocá **Descargar planilla** y abrila con Excel. Después probá **Quitar del cuadrante**.
 
+## Usar el panel en el teléfono
+
+1. Conectá el teléfono al mismo wifi que la PC de pruebas y abrí en el navegador la dirección del
+   panel (la misma que usás en las otras computadoras de la casa, con el número de la PC).
+2. En Android (Chrome), tocá los tres puntos y **Agregar a la pantalla principal**. En iPhone
+   (Safari), tocá **Compartir** y **Agregar a inicio**. Queda el ícono de SurPass.
+3. Abrilo desde el ícono e ingresá con un guardia: tomá el puesto, buscá a alguien y cargá una
+   visita. Con el rondín, tomá turno y hacé una ronda escribiendo el código del punto.
+4. Sin HTTPS el teléfono lo guarda como acceso directo: abre igual, pero no puede usar la cámara
+   para la foto ni para leer el QR de los puntos (eso llega con la nube).
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

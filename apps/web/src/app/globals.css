@@ -761,6 +761,10 @@ textarea:focus-visible {
   gap: 1rem;
   margin-top: 1rem;
 }
+/* Un campo suelto en la ficha ocupa su alto: en una columna, el ancho base del campo se volvía alto. */
+.ficha-campos > .campo {
+  flex: none;
+}
 .ficha-fila {
   display: flex;
   flex-wrap: wrap;
@@ -1751,6 +1755,28 @@ fieldset[disabled] input {
   .invitar .boton.grande,
   .compartir .boton {
     width: 100%;
+  }
+}
+
+/* En una pantalla táctil (el teléfono de la guardia) todo lo que se toca mide al menos 44 px, lo
+   que piden iOS y Android para no errarle con el dedo. */
+@media (pointer: coarse) {
+  .boton,
+  .boton.chico,
+  input,
+  select {
+    min-height: 2.75rem;
+  }
+  .boton.chico {
+    padding: 0 0.875rem;
+  }
+  .opciones label,
+  .consulta label {
+    min-height: 2.75rem;
+  }
+  .enlace-boton {
+    min-height: 2.75rem;
+    padding: 0 0.25rem;
   }
 }
 

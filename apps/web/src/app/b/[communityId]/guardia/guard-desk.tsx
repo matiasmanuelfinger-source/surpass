@@ -478,6 +478,7 @@ export function GuardDesk({
                 <div className="buscador-fila">
                   <input
                     id="buscar-en-puesto"
+                    enterKeyHint="search"
                     ref={input}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}

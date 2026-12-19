@@ -97,6 +97,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Los mensajes que zod arma solo salen en castellano (`z.config` en `src/common/http.ts`). Los
   propios siguen yendo escritos a mano, en rioplatense.
 - Hardware soportado: solo ZKTeco, Dahua y Hikvision (fase 2).
+- Guardia en el teléfono: el panel se instala desde el navegador (`app/manifest.ts`, íconos en
+  `public/iconos`). En pantallas táctiles (`pointer: coarse`) lo que se toca mide al menos 44 px;
+  `e2e/seguridad-telefono.e2e.ts` lo mide. En ese recorrido las capturas son del tamaño de la
+  pantalla: la de página completa le quita a Chromium la pantalla táctil simulada.
 - Panel web en Next.js (App Router), con CSS propio y Montserrat; sin librería de componentes.
   Textos de pantalla en español rioplatense, botones que dicen lo que hacen.
 - Un administrador activa cuentas con un enlace de un solo uso (72 h) que él mismo hace llegar.
@@ -175,8 +179,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Editar o dar de baja un lote entero, y unir dos personas duplicadas que ya tienen historia.
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
-  Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, y la app de guardia
-  móvil (fase 3) tiene que recibirlas también.
+  Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, también en el
+  teléfono de la guardia.
+- Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
+  HTTPS no hay service worker, ni cámara, ni aviso con el teléfono bloqueado.
 - Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y
   adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
 - Reportes: hoy hay uno, el de movimientos. Faltan los rechazos, las permanencias excedidas y los
