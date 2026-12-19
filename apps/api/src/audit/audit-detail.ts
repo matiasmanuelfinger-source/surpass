@@ -30,6 +30,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   personId: ref('Persona', 'person'),
   answeredByPersonId: ref('Respondió', 'person'),
   calledByPersonId: ref('Avisó por teléfono', 'person'),
+  // Invitación con la que llegó el acompañante: el detalle ya nombra al acompañante y la UF.
+  companionOf: null,
   userId: ref('Cuenta', 'user'),
   guardId: ref('Guardia', 'user'),
   guardPostId: ref('Puesto', 'post'),

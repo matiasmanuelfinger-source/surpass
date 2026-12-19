@@ -80,6 +80,7 @@ const pkg = (): OfflinePackage => ({
       arrival: 'vehicle',
       plate: 'XY987ZW',
       vehicle: null,
+      companionOf: null,
       companions: 0,
       notes: null,
       validFrom: '2026-12-18',

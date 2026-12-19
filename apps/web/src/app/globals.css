@@ -850,6 +850,23 @@ textarea:focus-visible {
   flex-wrap: wrap;
   gap: 0.75rem 1rem;
 }
+/* Acompañantes sin invitación: un grupo por persona, con su botón para quitarla. */
+.acompanantes {
+  padding-top: 0.75rem;
+  border-top: 1px dashed #c8c8c8;
+}
+.acompanantes > * + * {
+  margin-top: 0.75rem;
+}
+.acompanantes > p {
+  margin-bottom: 0;
+}
+.acompanante .ficha-fila {
+  align-items: flex-end;
+}
+.acompanante .ficha-fila > .campo:first-child {
+  flex: 1 1 14rem;
+}
 .ficha-lote {
   display: flex;
   align-items: center;

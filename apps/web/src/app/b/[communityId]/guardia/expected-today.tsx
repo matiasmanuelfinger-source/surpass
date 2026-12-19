@@ -70,6 +70,7 @@ export function ExpectedToday({
                 </span>
                 <span className="apagado">{describeValidity(a)}</span>
                 {a.channel === 'guard_phone' && <span className="etiqueta dorada">Avisó por teléfono</span>}
+                {a.companionOf && <span className="etiqueta">Acompaña a {a.companionOf.guestName}</span>}
                 {a.state !== 'valid' && <span className="etiqueta roja">{AUTHORIZATION_STATE_LABEL[a.state]}</span>}
                 {a.plate && <span className="patente">{a.plate}</span>}
               </div>

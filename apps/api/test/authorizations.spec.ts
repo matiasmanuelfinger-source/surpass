@@ -938,6 +938,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
           timeUntil: null,
           invitedBy: 'Olga Titular',
           channel: 'portal',
+          companionOf: null,
           state: 'valid',
           inside: null,
         },

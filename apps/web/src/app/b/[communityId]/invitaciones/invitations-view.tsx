@@ -223,12 +223,14 @@ function Summary({ authorization: a }: { authorization: Authorization }) {
         ) : (
           LIVE.includes(a.state) && <span className="apagado">Todavía no entró</span>
         )}
-        {!a.guestReady && LIVE.includes(a.state) && <span className="apagado">Falta que complete sus datos</span>}
+        {!a.guestReady && a.channel === 'portal' && LIVE.includes(a.state) && <span className="apagado">Falta que complete sus datos</span>}
       </span>
       <span className="apagado">
         {a.channel === 'guard_phone'
           ? `La cargó la guardia porque ${a.createdByName} avisó por teléfono`
-          : `Invitó ${a.createdByName}`}
+          : a.channel === 'guard_companion'
+            ? `La generó la guardia para un acompañante de una invitación de ${a.createdByName}`
+            : `Invitó ${a.createdByName}`}
       </span>
     </div>
   );
