@@ -36,6 +36,7 @@ import { PatrolsController } from './patrols/patrols.controller';
 import { DutySlotsController } from './attendance/duty-slots.controller';
 import { InfractionsController } from './infractions/infractions.controller';
 import { PollsController } from './polls/polls.controller';
+import { BillingController } from './billing/billing.controller';
 import { FeesController } from './fees/fees.controller';
 import { MercadoPagoClient } from './fees/mercadopago';
 import { MercadoPagoWebhookController } from './fees/mercadopago-webhook.controller';
@@ -88,6 +89,7 @@ export class AppModule implements OnModuleDestroy {
         FeesController,
         OnlinePaymentsController,
         MercadoPagoWebhookController,
+        BillingController,
         AmenitiesController,
         DeviceAgentController,
         PortalController,

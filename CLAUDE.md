@@ -195,6 +195,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pago de Mercado Pago (`creditIntent` en `src/fees/online-credit.ts`). Paga el residente vigente
   el saldo completo. Sin `PUBLIC_API_URL` no hay Mercado Pago; con `PAYMENTS_SIMULATOR=1` (la PC
   de pruebas y el e2e) hay cobro simulado, aprobado desde una pantalla del panel.
+- Facturación de SurPass (`/facturacion`, rutas `platform/billing/*`): solo el super admin. Tablas
+  `billing_*` de plataforma, sin aislamiento por barrio. Abono por UF activa (con un vínculo
+  vigente) según el plan, más la puesta en marcha en la primera factura vigente. Facturar el mes
+  se repite sin duplicar; una factura no se edita: se paga o se anula con motivo, una vez.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
@@ -266,6 +270,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
   pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que
   Mercado Pago devuelve o contracarga no se descuenta solo: la administración lo anula a mano.
+- Facturación de SurPass: sin factura electrónica de ARCA (se hace aparte con los montos de la
+  consola), sin módulos activados por plan (hoy el plan es solo un precio), sin ajuste automático
+  por IPC ni cobro en línea al barrio.
 - Expensas: sin coeficiente por UF para repartir un
   gasto total, sin intereses por mora, sin aviso al vecino al liquidar y sin que el vecino informe
   un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se

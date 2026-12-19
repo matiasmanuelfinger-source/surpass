@@ -44,6 +44,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Infracciones | La guardia, el rondín o la administración labran el acta contra una UF: tipo (ruidos, velocidad, mascotas, obra fuera de horario, residuos, estacionamiento u otra), cuándo, dónde, patente y qué pasó. Los residentes de esa UF la ven en el portal y mandan su descargo una vez. La administración la resuelve: multa con monto, apercibimiento o anulada. Nada se edita |
 | Encuestas y votaciones | La administración o su personal publican una pregunta con hasta diez opciones y la fecha de cierre (hasta 90 días). En una encuesta vota cada residente; en una votación, una vez por UF (en una UF alquilada, el inquilino). El voto es secreto y no se cambia. La administración ve el conteo en vivo y puede cerrar antes; los vecinos ven el resultado al cerrar, con la opción ganadora |
 | Expensas | La administración o su personal liquidan el mes con el monto de cada UF (con un atajo para poner el mismo en todas), registran los pagos (transferencia, efectivo, cheque) y anulan con motivo lo cargado por error. Una multa resuelta pasa sola a la cuenta de su UF. Cada UF tiene su cuenta con el saldo, y la planilla de saldos se descarga. El vecino ve la cuenta de su UF en el portal |
+| Facturación de SurPass | Consola de la plataforma: el precio de cada plan (Accesos, Accesos y guardia, Completo) por UF activa y la puesta en marcha, el abono de cada barrio (a quién se le factura: al barrio o a su organización), facturar el mes, registrar pagos, anular con motivo y descargar la planilla |
 | Cobro en línea | La administración carga la cuenta de Mercado Pago del barrio (o, para probar, el cobro simulado). El vecino paga el saldo de su UF desde el portal con Mercado Pago y el pago entra solo a la cuenta de la UF cuando Mercado Pago avisa que se aprobó |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
@@ -55,8 +56,9 @@ patentes, facial y TAG), por ahora con equipos simulados.
 La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos, las
 rondas, el presentismo de la guardia y la guardia en el teléfono.
 
-La fase 4 tiene las infracciones al reglamento, las encuestas y votaciones, las expensas y su
-cobro en línea; sigue la consola de facturación.
+La fase 4 tiene las infracciones al reglamento, las encuestas y votaciones, las expensas, su
+cobro en línea y la consola de facturación de la plataforma. Con ella terminan las cuatro fases;
+queda la prueba real en el barrio piloto.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -576,6 +578,20 @@ alcanza para cruzar datos entre barrios.
   simulados. El vecino aprueba el pago en una pantalla del panel que hace de Mercado Pago, sin
   mover plata. Áreas de auditoría: "Expensas". Migración 028.
 
+## Reglas de la facturación de SurPass
+
+- Es de la plataforma (`platform.manage`, solo el super admin): tablas `billing_*` sin barrio en
+  contexto y sin aislamiento por barrio, porque son datos de Sistemas Informáticos del Sur.
+- Tres planes con precio por UF al mes y puesta en marcha, que fija la plataforma (empiezan en 0).
+  El abono de un barrio dice el plan, desde cuándo y a quién se le factura (al barrio o a su
+  organización); se da de baja con el último día.
+- Facturar un mes crea una factura por barrio con abono en ese mes que no tenga una vigente: UF
+  activas (con alguien vigente en el padrón) por el precio del plan, más la puesta en marcha si es
+  su primera factura vigente. Se puede repetir sin duplicar; se factura hasta el mes siguiente.
+- La factura guarda el precio con que se hizo. No se edita: se paga (una vez, sin fecha futura) o
+  se anula con motivo (una vez, nunca pagada), y el mes se vuelve a facturar. La planilla se
+  audita. Las facturas fiscales (ARCA) se hacen aparte con estos montos. Migración 029.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -634,6 +650,9 @@ alcanza para cruzar datos entre barrios.
 | `poll_ballot` | Boleta: la opción elegida, sin votante |
 | `fee_period` | Mes liquidado de expensas, con su vencimiento |
 | `ledger_entry` | Movimiento de la cuenta de una UF: expensa, multa, pago o anulación |
+| `billing_plan` | Plan de SurPass con su precio por UF y su puesta en marcha |
+| `billing_subscription` | Abono de un barrio: plan, desde cuándo y a quién se le factura |
+| `billing_invoice` | Factura de SurPass a un barrio por un mes |
 | `payment_intent` | Pago en línea que empezó un vecino: UF, monto y con qué cobra el barrio |
 | `online_payment_settings` | Cómo cobra en línea un barrio, con sus credenciales cifradas |
 | `duty_slot` | Turno del cuadrante de la guardia: quién, dónde y de qué hora a qué hora |
