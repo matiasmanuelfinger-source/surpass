@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
 import type { ImportResult, Tally } from '@/lib/types';
+import { xlsxToCsv } from '@/lib/xlsx';
 
 interface RowError {
   row: number;
@@ -62,10 +63,11 @@ export function ImportView({ communityId }: { communityId: string }) {
     setFileName(file?.name ?? null);
     if (!file) return;
     void run(async () => {
-      if (/\.xlsx?$/i.test(file.name)) {
-        throw new Error('Ese archivo es de Excel. Guardalo como «CSV UTF-8 (delimitado por comas)» y elegí el archivo .csv.');
+      if (/\.xls$/i.test(file.name)) {
+        throw new Error('Ese archivo es de un Excel viejo (.xls). Guardalo como «Libro de Excel (.xlsx)» y elegilo de nuevo.');
       }
-      const text = await readSheet(file);
+      // Del .xlsx se lee la primera hoja, y la API la recibe igual que un CSV.
+      const text = /\.xlsx$/i.test(file.name) ? await xlsxToCsv(await file.arrayBuffer()) : await readSheet(file);
       setCsv(text);
       setPreview(await send(text, true));
     });
@@ -97,16 +99,19 @@ export function ImportView({ communityId }: { communityId: string }) {
           </a>
         </p>
         <div className="campo" style={{ maxWidth: '28rem' }}>
-          <label htmlFor="archivo-padron">Archivo CSV</label>
+          <label htmlFor="archivo-padron">Planilla de Excel o CSV</label>
           <input
             id="archivo-padron"
             type="file"
-            accept=".csv,text/csv,.txt"
+            accept=".xlsx,.csv,text/csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={chooseFile}
             disabled={pending}
             aria-describedby="archivo-padron-ayuda"
           />
-          <small id="archivo-padron-ayuda">En Excel: Archivo, Guardar como, «CSV UTF-8 (delimitado por comas)».</small>
+          <small id="archivo-padron-ayuda">
+            Sirve el .xlsx tal como lo guarda Excel: se lee la primera hoja. También un CSV separado por comas o punto y
+            coma.
+          </small>
         </div>
       </div>
 

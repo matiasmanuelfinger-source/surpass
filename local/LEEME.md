@@ -150,6 +150,13 @@ auditoría del barrio.
 durante 15 minutos, aunque después escriba la correcta. Y **Salir** ahora cierra la sesión del
 todo. Al actualizar a esta entrega, todos tienen que ingresar de nuevo una vez.
 
+## Cargar el padrón desde Excel
+
+En **Padrón**, tocá **Importar planilla** y elegí el archivo .xlsx tal como lo guarda Excel (se
+lee la primera hoja) o un CSV. Descargá la planilla modelo para ver las columnas. Antes de cargar
+nada muestra el resumen; si hay errores, dice la fila y qué corregir. Un .xls viejo hay que
+guardarlo primero como «Libro de Excel (.xlsx)».
+
 ## Probar las correcciones del padrón, los accesos y los puestos
 
 Con la cuenta de la administración.

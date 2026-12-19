@@ -144,7 +144,7 @@ test.describe('con la sesión de la administradora del barrio', () => {
 
   test('una planilla con errores muestra fila por fila qué corregir y no carga nada', async ({ page }) => {
     await page.getByRole('link', { name: 'Importar planilla' }).click();
-    await page.getByLabel('Archivo CSV').setInputFiles(
+    await page.getByLabel('Planilla de Excel o CSV').setInputFiles(
       csvFile('con-errores.csv', ['lote;nombre;documento;vinculo', '1;Ana Pérez;30123456;propietario', '2;Beto Díaz;12;inquilino']),
     );
     await expect(page.locator('.aviso.error')).toContainText('La planilla tiene 2 errores y no se importó nada');
@@ -158,7 +158,7 @@ test.describe('con la sesión de la administradora del barrio', () => {
 
   test('importa la planilla del barrio después de revisar el resumen', async ({ page }) => {
     await page.getByRole('link', { name: 'Importar planilla' }).click();
-    await page.getByLabel('Archivo CSV').setInputFiles(
+    await page.getByLabel('Planilla de Excel o CSV').setInputFiles(
       csvFile('padron.csv', [
         'lote;manzana;nombre;documento;vinculo;telefono;email;desde;hasta;patente;expensas',
         '12;Manzana 4;Ana Pérez;30.123.456;propietario;1155550000;ana@example.com;;;AB 123 CD;al día',

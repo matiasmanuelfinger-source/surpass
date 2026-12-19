@@ -101,6 +101,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   mascotas, expensas, pagos, actas, obras, ingresos, consultas, paquetes, planilla) y no se ofrece
   en el puesto, el paquete sin conexión, las expensas ni las actas. Lo ya registrado la sigue
   nombrando. Lo anotado sin conexión se sube igual.
+- Padrón desde Excel: el panel lee la primera hoja del .xlsx en el navegador (`src/lib/xlsx.ts`,
+  sin librerías: ZIP con `DecompressionStream` y XML, con tope de 20 MB descomprimido) y le manda a
+  la API el mismo CSV con `;` de siempre. Las fechas de Excel pasan a dd/mm/aaaa. El .xls viejo no se lee.
 - Reglas de acceso del barrio: se leen y se escriben solo por `src/platform/access-rules.ts`
   (valores de fábrica, mínimos y máximos). Viven en `communities.settings`.
 - Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
@@ -267,7 +270,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   el portal, y el puesto lo frena).
 - Eventos: no se cruzan con las reservas del salón común (SUM), y la hora de antes en que se deja
   entrar es fija (una hora), no una regla del barrio.
-- Leer planillas .xlsx directamente (hoy CSV).
 - Política de contenido (CSP) estricta en el panel.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
 - Puesto sin internet: la página no se vuelve a abrir sin conexión (haría falta un service worker,
