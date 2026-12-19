@@ -30,6 +30,7 @@ import { OfflineController } from './guard/offline.controller';
 import { DeviceAgentController } from './devices/device-agent.controller';
 import { DevicesController } from './devices/devices.controller';
 import { ParcelsController } from './parcels/parcels.controller';
+import { AmenitiesController } from './amenities/amenities.controller';
 import { ShiftsController } from './guard/shifts.controller';
 import { CommunitiesController } from './platform/communities.controller';
 import { MembersController } from './platform/members.controller';
@@ -66,6 +67,7 @@ export class AppModule implements OnModuleDestroy {
         OfflineController,
         DevicesController,
         ParcelsController,
+        AmenitiesController,
         DeviceAgentController,
         PortalController,
         PublicInvitationsController,

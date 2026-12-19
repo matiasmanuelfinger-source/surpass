@@ -191,6 +191,8 @@ describe('integridad entre barrios', () => {
     'vehicle_tags',
     'parcels',
     'parcel_handoffs',
+    'amenities',
+    'amenity_bookings',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {

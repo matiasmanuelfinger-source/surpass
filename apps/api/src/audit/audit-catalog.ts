@@ -2,7 +2,16 @@
  * Catálogo de lo que la API deja en la auditoría: a qué área pertenece cada acción y cómo se lee
  * en castellano. Una acción nueva se suma acá (hay una prueba que lo exige).
  */
-export const AUDIT_AREAS = ['security', 'registry', 'users', 'invitations', 'announcements', 'settings', 'reports'] as const;
+export const AUDIT_AREAS = [
+  'security',
+  'registry',
+  'users',
+  'invitations',
+  'announcements',
+  'amenities',
+  'settings',
+  'reports',
+] as const;
 export type AuditArea = (typeof AUDIT_AREAS)[number];
 
 export const AUDIT_AREA_LABEL: Record<AuditArea, string> = {
@@ -11,6 +20,7 @@ export const AUDIT_AREA_LABEL: Record<AuditArea, string> = {
   users: 'Usuarios',
   invitations: 'Invitaciones',
   announcements: 'Comunicados',
+  amenities: 'Reservas',
   settings: 'Configuración',
   reports: 'Reportes',
 };
@@ -35,6 +45,12 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'device.open': { area: 'security', label: 'Abrió la barrera a mano desde el puesto' },
   'parcel.receive': { area: 'security', label: 'Recibió un paquete en la guardia' },
   'parcel.hand_off': { area: 'security', label: 'Registró la salida de un paquete de la guardia' },
+  'amenity.create': { area: 'amenities', label: 'Dio de alta un espacio común' },
+  'amenity.update': { area: 'amenities', label: 'Cambió el horario o los límites de un espacio común' },
+  'amenity.retire': { area: 'amenities', label: 'Dio de baja un espacio común' },
+  'amenity.reactivate': { area: 'amenities', label: 'Volvió a poner en servicio un espacio común' },
+  'booking.create': { area: 'amenities', label: 'Reservó un espacio común' },
+  'booking.cancel': { area: 'amenities', label: 'Canceló una reserva' },
   'vehicle_tag.add': { area: 'registry', label: 'Asignó un TAG a un vehículo' },
   'vehicle_tag.remove': { area: 'registry', label: 'Quitó el TAG de un vehículo' },
   'block.hit': { area: 'security', label: 'Intentó registrar a alguien bloqueado: el ingreso se frenó' },

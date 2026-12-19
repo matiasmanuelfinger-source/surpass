@@ -51,6 +51,8 @@ export const ACTIONS = [
   'parcels.receive',
   'parcels.view_all',
   'parcels.view_own_lot',
+  'amenities.manage',
+  'amenities.book',
   'audit.view',
   'audit.view_security',
 ] as const;
@@ -91,6 +93,7 @@ const RESIDENT: Action[] = [
   'guard_queries.respond',
   'emergencies.raise',
   'parcels.view_own_lot',
+  'amenities.book',
 ];
 const GUARD_DUTY: Action[] = [
   'movements.register',
@@ -112,6 +115,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'works.manage',
     'devices.manage',
+    'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
     'audit.view',
@@ -129,6 +133,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'works.manage',
     'devices.manage',
+    'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
     'audit.view',
@@ -145,6 +150,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'works.manage',
     'devices.manage',
+    'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
     'audit.view',
@@ -157,6 +163,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'announcements.publish',
     'works.manage',
     'parcels.view_all',
+    'amenities.manage',
   ],
   maintenance: [],
   security_chief: [
