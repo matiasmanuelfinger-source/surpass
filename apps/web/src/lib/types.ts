@@ -743,3 +743,41 @@ export interface Parcel {
   /** Residentes de la UF con teléfono, para avisarles. Solo para la guardia y la administración. */
   contacts?: { fullName: string; phone: string }[];
 }
+
+export interface Amenity {
+  id: string;
+  name: string;
+  description: string | null;
+  opensAt: string;
+  closesAt: string;
+  maxHours: number;
+  advanceDays: number;
+  maxUpcomingPerLot: number;
+  retiredAt: string | null;
+}
+
+export interface Booking {
+  id: string;
+  amenityId: string;
+  amenityName: string;
+  lotId: string;
+  lotCode: string;
+  date: string;
+  from: string;
+  until: string;
+  startsAt: string;
+  endsAt: string;
+  note: string | null;
+  bookedByName: string;
+  createdAt: string;
+  cancelledAt: string | null;
+  cancelledByName: string | null;
+  cancelReason: string | null;
+}
+
+/** Lo ocupado de un día. De lo ajeno, el vecino no sabe de qué UF es. */
+export interface AmenityDay {
+  amenity: Amenity;
+  date: string;
+  bookings: { id: string; from: string; until: string; mine: boolean; lotCode: string | null; bookedByName: string | null }[];
+}

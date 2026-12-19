@@ -150,6 +150,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
   vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
   del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.
+- Reservas de espacios comunes: reserva un residente vigente de la UF; que dos reservas vigentes no
+  se pisen lo asegura la base (`amenity_bookings_no_overlap`, extensión `btree_gist`) y la API las
+  ordena con un candado por espacio. Una reserva no se mueve: se cancela (la API solo escribe las
+  columnas de la cancelación). Los horarios son de media hora, en hora de Argentina.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -202,3 +206,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Paquetería: el aviso al vecino es por WhatsApp desde el puesto (sin aviso en el teléfono), no
   hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
   retirarlo desde el portal.
+- Reservas: no hay cobro ni seña, ni aprobación previa de la administración, ni lista de espera;
+  el puesto todavía no ve las reservas del día, y no hay aviso al vecino cuando la administración
+  le cancela una (hoy lo ve en el portal).

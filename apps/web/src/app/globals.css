@@ -2179,3 +2179,31 @@ code.clave {
 .obra.paquete p {
   margin: 0;
 }
+
+/* ---- Reservas de espacios comunes ---- */
+
+.obra.reserva {
+  border-left-color: var(--dorado);
+}
+.obra.reserva.closed {
+  border-left-color: var(--linea);
+}
+.obra.reserva h3,
+.obra.reserva p {
+  margin: 0;
+}
+/* Lo libre y lo ocupado del día elegido, entre el día y los horarios. */
+.lecturas-dia {
+  padding: 0.75rem 1rem;
+  background: var(--blanco);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+}
+.lecturas-dia p {
+  margin: 0;
+}
+.horarios-ocupados {
+  margin: 0.375rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.9375rem;
+}

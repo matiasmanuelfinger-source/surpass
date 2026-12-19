@@ -1,4 +1,6 @@
 import {
+  freeSlots,
+  halfHourSlots,
   PARCEL_STATE_LABEL,
   PARCEL_STATE_TAG,
   piecesText,
@@ -331,5 +333,33 @@ describe('paquetería', () => {
   test('los bultos se cuentan en castellano', () => {
     expect(piecesText(1)).toBe('1 bulto');
     expect(piecesText(3)).toBe('3 bultos');
+  });
+});
+
+describe('reservas de espacios comunes', () => {
+  test('la pantalla de espacios la ve la administración; la de reservas, los vecinos', () => {
+    expect(can.manageAmenities(['amenities.manage'])).toBe(true);
+    expect(can.manageAmenities(['amenities.book'])).toBe(false);
+    expect(can.book(['amenities.book'])).toBe(true);
+    expect(can.book(['amenities.manage'])).toBe(false);
+  });
+
+  test('los horarios para elegir van de media hora en media hora, dentro del horario del espacio', () => {
+    expect(halfHourSlots('08:00', '10:00')).toEqual(['08:00', '08:30', '09:00', '09:30', '10:00']);
+    expect(halfHourSlots('21:30', '23:30')).toEqual(['21:30', '22:00', '22:30', '23:00', '23:30']);
+  });
+
+  test('los ratos libres de un día salen del horario del espacio menos lo reservado', () => {
+    expect(
+      freeSlots('08:00', '23:30', [
+        { from: '10:00', until: '12:00' },
+        { from: '20:00', until: '23:30' },
+      ]),
+    ).toEqual([
+      { from: '08:00', until: '10:00' },
+      { from: '12:00', until: '20:00' },
+    ]);
+    expect(freeSlots('08:00', '12:00', [])).toEqual([{ from: '08:00', until: '12:00' }]);
+    expect(freeSlots('08:00', '12:00', [{ from: '08:00', until: '12:00' }])).toEqual([]);
   });
 });

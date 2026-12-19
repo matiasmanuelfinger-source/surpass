@@ -292,6 +292,10 @@ export const can = {
   receiveParcels: (actions: string[]) => actions.includes('parcels.receive'),
   /** Los paquetes de sus UF, en el portal. */
   ownParcels: (actions: string[]) => actions.includes('parcels.view_own_lot'),
+  /** Dar de alta los espacios comunes y ver todas las reservas. */
+  manageAmenities: (actions: string[]) => actions.includes('amenities.manage'),
+  /** Reservar un espacio común desde el portal. */
+  book: (actions: string[]) => actions.includes('amenities.book'),
   /** Avisar una emergencia desde el portal. */
   raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
   /** Ver, tomar y cerrar emergencias desde el puesto. */
@@ -386,4 +390,31 @@ export const PARCEL_STATE_TAG: Record<ParcelState, string> = {
 
 export function piecesText(pieces: number): string {
   return pieces === 1 ? '1 bulto' : `${pieces} bultos`;
+}
+
+const toMinutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const toHhmm = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/** Horarios para elegir, de media hora en media hora: de 08:00 a 10:00 da 08:00, 08:30… 10:00. */
+export function halfHourSlots(from: string, until: string): string[] {
+  const slots: string[] = [];
+  for (let m = toMinutes(from); m <= toMinutes(until); m += 30) slots.push(toHhmm(m));
+  return slots;
+}
+
+/** Los ratos libres de un día: el horario del espacio menos lo reservado (ordenado por inicio). */
+export function freeSlots(
+  opensAt: string,
+  closesAt: string,
+  taken: { from: string; until: string }[],
+): { from: string; until: string }[] {
+  const free: { from: string; until: string }[] = [];
+  let cursor = opensAt;
+  for (const t of [...taken].sort((a, b) => a.from.localeCompare(b.from))) {
+    if (t.from > cursor) free.push({ from: cursor, until: t.from });
+    if (t.until > cursor) cursor = t.until;
+  }
+  if (closesAt > cursor) free.push({ from: cursor, until: closesAt });
+  return free;
 }

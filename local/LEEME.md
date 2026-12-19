@@ -261,6 +261,17 @@ Con la cuenta de la administración.
    paquete**. Para otro paquete probá **Devolver o anular** con un motivo.
 5. Con la administración, en **Paquetes** tocá **Ver los últimos 200 paquetes**.
 
+## Probar las reservas de espacios comunes
+
+1. Con la administración, entrá a **Espacios comunes**, escribí el nombre (por ejemplo SUM), el
+   horario y los límites, y tocá **Dar de alta el espacio**.
+2. Con el usuario de un vecino, entrá a **Reservas**: elegí el espacio y el día y fijate qué está
+   libre. Elegí **Desde** y **Hasta** y tocá **Reservar**.
+3. Con otro vecino, mirá el mismo día: ese horario figura como reservado, sin decir de quién.
+   Probá reservar encima: no te deja.
+4. Cancelá una reserva desde **Mis reservas**. Con la administración, cancelá otra con un motivo y
+   probá **Cambiar horario y límites**.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

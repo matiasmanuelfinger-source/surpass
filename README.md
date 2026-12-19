@@ -36,6 +36,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
 | Equipos del acceso | La administración da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision) y asigna los TAG a los vehículos del padrón. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
 | Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
+| Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -43,7 +44,7 @@ La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su 
 eventos con lista de invitados, el puesto sin internet y los equipos del acceso (barreras,
 patentes, facial y TAG), por ahora con equipos simulados.
 
-La fase 3 empezó con la paquetería; siguen las reservas de espacios comunes, los pedidos y
+La fase 3 tiene la paquetería y las reservas de espacios comunes; siguen los pedidos y
 reclamos, las rondas y el presentismo de la guardia, y la guardia en el teléfono.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
@@ -427,6 +428,25 @@ alcanza para cruzar datos entre barrios.
   días, sin los teléfonos ni los nombres de la guardia.
 - Migración 020.
 
+## Reglas de las reservas de espacios comunes
+
+- Los espacios (`amenities`) los arma quien tiene `amenities.manage` (administración y su
+  personal): nombre único entre los que están en servicio, horario dentro del día (hora de
+  Argentina), horas por reserva (1 a 24), días de anticipación (1 a 90) y reservas por venir por
+  UF (1 a 10). No se borran: se dan de baja (`retired_at`) y se reactivan; dado de baja no se
+  ofrece ni se reserva.
+- Reserva un residente vigente de la UF (`amenities.book` y `residentLink`), de media hora en
+  media hora, dentro del horario, sin pasar las horas por reserva, en el futuro y dentro de la
+  anticipación. Dos reservas vigentes de un espacio no se pisan: lo asegura la base con una
+  restricción de exclusión (`amenity_bookings_no_overlap`, con `btree_gist`), y la API además
+  ordena los pedidos con un candado por espacio para respetar el tope por UF.
+- Una reserva no se mueve ni se borra: se cancela una vez (la API solo puede escribir las
+  columnas de la cancelación). La cancela un residente de la UF antes de que empiece, con motivo
+  opcional, o la administración en cualquier momento, con motivo.
+- De un día, el vecino ve lo ocupado; de quién es, solo lo de sus UF. Ve sus reservas por venir y
+  las de los últimos 30 días, también las canceladas y por qué.
+- Todo se audita en el área "Reservas". Migración 021.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -469,4 +489,6 @@ alcanza para cruzar datos entre barrios.
 | `vehicle_tag` | TAG pegado en un vehículo del padrón |
 | `parcel` | Paquete que llegó para una UF y quedó en la guardia |
 | `parcel_handoff` | Salida de un paquete de la guardia: retirado, devuelto o anulado |
+| `amenity` | Espacio común que se reserva: SUM, cancha, parrilla |
+| `amenity_booking` | Reserva de un espacio común para una UF, con su horario |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |
