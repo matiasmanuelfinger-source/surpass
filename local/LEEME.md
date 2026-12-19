@@ -330,6 +330,16 @@ Con la cuenta de la administración.
    descargo, elegí **Multa**, poné el monto y el motivo, y tocá **Guardar la resolución**.
 4. Volvé al portal del vecino: ve la multa con su monto y el motivo.
 
+## Probar las encuestas y votaciones
+
+1. Con la administración, entrá a **Votaciones**, escribí la pregunta, dejá **Votación: un voto por
+   UF**, revisá las opciones (podés sumar más) y la fecha de cierre, y tocá **Publicar la votación**.
+2. Con dos vecinos de UF distintas, entrá a **Votaciones** en el portal, elegí una opción y tocá
+   **Votar**. Mientras está abierta no ven cómo viene; un segundo vecino de la misma UF ya no puede
+   votar.
+3. Con la administración, mirá el conteo en vivo y tocá **Cerrar ahora** para cerrarla antes.
+4. Volvé al portal: la votación figura **Cerrada** con el resultado y la opción que ganó.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

@@ -42,6 +42,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Presentismo | La administración o el jefe de seguridad cargan el cuadrante de la guardia: quién, en qué puesto (o sin puesto, el rondín), qué día y de qué hora a qué hora. Cada turno se compara con el que la persona abrió y cerró en el puesto: llegó tarde, se fue antes, faltó, sigue de turno, con las horas trabajadas. Los turnos que nadie planeó figuran aparte, y la planilla baja con todo para liquidar horas. El rondín toma turno desde «Mi ronda» |
 | Guardia en el teléfono | El panel se instala en la pantalla de inicio del teléfono (Android o iPhone) con el nombre y el ícono de SurPass y abre sin la barra del navegador. En una pantalla táctil todo lo que se toca mide al menos 44 px, y el teclado muestra «Buscar» o «Listo» según el campo. El guardia atiende el puesto y el rondín hace sus rondas desde el teléfono, con las mismas pantallas |
 | Infracciones | La guardia, el rondín o la administración labran el acta contra una UF: tipo (ruidos, velocidad, mascotas, obra fuera de horario, residuos, estacionamiento u otra), cuándo, dónde, patente y qué pasó. Los residentes de esa UF la ven en el portal y mandan su descargo una vez. La administración la resuelve: multa con monto, apercibimiento o anulada. Nada se edita |
+| Encuestas y votaciones | La administración o su personal publican una pregunta con hasta diez opciones y la fecha de cierre (hasta 90 días). En una encuesta vota cada residente; en una votación, una vez por UF (en una UF alquilada, el inquilino). El voto es secreto y no se cambia. La administración ve el conteo en vivo y puede cerrar antes; los vecinos ven el resultado al cerrar, con la opción ganadora |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -52,7 +53,7 @@ patentes, facial y TAG), por ahora con equipos simulados.
 La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos, las
 rondas, el presentismo de la guardia y la guardia en el teléfono.
 
-La fase 4 empieza con las infracciones al reglamento; siguen encuestas y votaciones, expensas
+La fase 4 tiene las infracciones al reglamento y las encuestas y votaciones; siguen las expensas
 con pago en línea y la consola de facturación.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
@@ -526,6 +527,20 @@ alcanza para cruzar datos entre barrios.
   agregado; el estado sale de si hay resolución y descargo. Se audita en el área "Infracciones".
   Migración 025.
 
+## Reglas de las encuestas y votaciones
+
+- Publican la administración y su personal (`polls.manage`): pregunta, detalle opcional, de 2 a
+  10 opciones sin repetir y un cierre entre ahora y 90 días (con el reloj de la base). Una
+  votación no se edita ni se borra; se puede cerrar antes, una vez (`poll_closures`).
+- Votan los residentes vigentes (`polls.vote`). En una encuesta (`per_person`), cada persona una
+  vez. En una votación (`per_unit`), una vez por UF, elegida por un residente vigente de esa UF:
+  si la UF está alquilada vota el inquilino, no el propietario. El voto no se cambia.
+- El voto es secreto: quién votó (`poll_participations`) y qué se votó (`poll_ballots`, sin
+  votante ni hora) se guardan aparte. La auditoría dice que alguien votó, nunca qué.
+- La administración ve el conteo en vivo. Los vecinos ven el resultado recién al cerrar, y las
+  votaciones cerradas hasta 60 días después. La guardia no ve votaciones. Área de auditoría
+  "Encuestas y votaciones". Migración 026.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -579,5 +594,8 @@ alcanza para cruzar datos entre barrios.
 | `infraction` | Acta de infracción al reglamento contra una UF |
 | `infraction_appeal` | Descargo de la UF sobre un acta |
 | `infraction_decision` | Resolución de un acta: multa, apercibimiento o anulada |
+| `poll` | Encuesta (vota cada residente) o votación (una vez por UF) |
+| `poll_participation` | Constancia de que una persona o una UF ya votó, sin qué votó |
+| `poll_ballot` | Boleta: la opción elegida, sin votante |
 | `duty_slot` | Turno del cuadrante de la guardia: quién, dónde y de qué hora a qué hora |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |

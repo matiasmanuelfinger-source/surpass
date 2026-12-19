@@ -930,3 +930,29 @@ export interface Infraction {
     decidedAt: string;
   } | null;
 }
+
+export type PollKind = 'per_person' | 'per_unit';
+export interface PollResult {
+  optionId: string;
+  label: string;
+  votes: number;
+}
+/** Una encuesta o votación. Resultado y total llegan nulos mientras está abierta, salvo a la administración. */
+export interface Poll {
+  id: string;
+  title: string;
+  description: string | null;
+  kind: PollKind;
+  closesAt: string;
+  createdAt: string;
+  createdByName: string;
+  status: 'open' | 'closed';
+  closedAt: string | null;
+  closedByName: string | null;
+  options: { id: string; label: string }[];
+  results: PollResult[] | null;
+  votes: number | null;
+  /** Solo para quien vota: si ya votó, y en una votación por UF, cada UF suya. */
+  voted?: boolean;
+  myLots?: { lotId: string; code: string; voted: boolean }[] | null;
+}

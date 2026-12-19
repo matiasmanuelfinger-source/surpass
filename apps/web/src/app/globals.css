@@ -2468,3 +2468,78 @@ code.clave {
 .acta-parte > p.apagado {
   margin: 0.125rem 0 0;
 }
+
+/* ---- Votaciones ---- */
+/* El resultado se lee de un vistazo: una barra por opción, la ganadora en dorado. */
+.votacion-resultado {
+  margin-top: 1rem;
+}
+.votacion-resultado > p {
+  margin: 0 0 0.5rem;
+}
+.votacion-resultado ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.votacion-resultado li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+.votacion-opcion {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+.votacion-barra {
+  height: 0.75rem;
+  background: var(--papel);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio);
+  overflow: hidden;
+}
+.votacion-barra > span {
+  display: block;
+  height: 100%;
+  background: var(--gris);
+}
+.votacion-resultado li.gana .votacion-barra > span {
+  background: var(--dorado);
+}
+.votacion-votos {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  color: var(--gris);
+}
+.votacion-opciones {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.votacion-opciones legend {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+.votacion-opciones .ficha-fila {
+  width: 100%;
+}
+.votacion form .acciones small {
+  margin-left: 0.25rem;
+}
+@media (max-width: 40rem) {
+  .votacion-resultado li {
+    grid-template-columns: 1fr auto;
+  }
+  .votacion-barra {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

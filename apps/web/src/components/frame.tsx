@@ -40,6 +40,7 @@ export function Frame({
           can.reportInfractions(community.actions) ||
           can.ownInfractions(community.actions)) && { href: `/b/${community.id}/infracciones`, label: 'Infracciones' },
         can.announcements(community.actions) && { href: `/b/${community.id}/comunicados`, label: 'Comunicados' },
+        can.polls(community.actions) && { href: `/b/${community.id}/votaciones`, label: 'Votaciones' },
         can.manageAmenities(community.actions) && { href: `/b/${community.id}/espacios`, label: 'Espacios comunes' },
         can.manageRequests(community.actions) && { href: `/b/${community.id}/pedidos`, label: 'Pedidos y reclamos' },
         can.reports(community.actions) && { href: `/b/${community.id}/reportes`, label: 'Reportes' },

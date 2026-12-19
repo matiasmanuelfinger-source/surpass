@@ -22,6 +22,8 @@ import type {
   LotStatus,
   Movement,
   MovementCategory,
+  PollKind,
+  PollResult,
   Role,
 } from './types';
 
@@ -322,6 +324,11 @@ export const can = {
   /** Ver en el portal las actas de su UF y mandar el descargo. */
   ownInfractions: (actions: string[]) =>
     actions.includes('infractions.view_own_lot') && !actions.includes('infractions.view_all'),
+  /** Publicar encuestas y votaciones, ver el conteo en vivo y cerrarlas. */
+  managePolls: (actions: string[]) => actions.includes('polls.manage'),
+  /** Votar desde el portal. */
+  votePolls: (actions: string[]) => actions.includes('polls.vote'),
+  polls: (actions: string[]) => actions.includes('polls.manage') || actions.includes('polls.vote'),
   /** Armar el cuadrante de la guardia y ver quién vino. */
   attendance: (actions: string[]) => actions.includes('attendance.manage'),
   /** Avisar una emergencia desde el portal. */
@@ -548,3 +555,21 @@ export const INFRACTION_STATUS_TAG: Record<InfractionStatus, string> = {
 const moneyFormat = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** Un monto en pesos: $ 50.000,50. */
 export const formatMoney = (amount: number) => `$ ${moneyFormat.format(amount)}`;
+
+export const POLL_KIND_LABEL: Record<PollKind, string> = {
+  per_person: 'Encuesta: vota cada residente',
+  per_unit: 'Votación: un voto por UF',
+};
+
+/** Cuántos votos sacó una opción, y qué parte del total. */
+export function voteShare(votes: number, total: number): string {
+  const count = `${votes} ${votes === 1 ? 'voto' : 'votos'}`;
+  return total === 0 ? count : `${count} (${Math.round((votes / total) * 100)} %)`;
+}
+
+/** La opción que ganó: la única con más votos. Con empate o sin votos, ninguna. */
+export function leadingOption(results: PollResult[]): string | null {
+  const top = Math.max(0, ...results.map((r) => r.votes));
+  const leaders = results.filter((r) => r.votes === top);
+  return top > 0 && leaders.length === 1 ? leaders[0].optionId : null;
+}

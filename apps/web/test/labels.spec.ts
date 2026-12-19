@@ -1,4 +1,6 @@
 import {
+  leadingOption,
+  voteShare,
   INFRACTION_CATEGORY_LABEL,
   INFRACTION_STATUS_LABEL,
   INFRACTION_STATUS_TAG,
@@ -515,5 +517,27 @@ describe('infracciones', () => {
   test('el monto de una multa se lee en pesos', () => {
     expect(formatMoney(50000.5)).toBe('$ 50.000,50');
     expect(formatMoney(1200)).toBe('$ 1.200,00');
+  });
+});
+
+describe('encuestas y votaciones', () => {
+  test('la administración las publica; el vecino vota', () => {
+    expect(can.managePolls(['polls.manage'])).toBe(true);
+    expect(can.votePolls(['polls.vote'])).toBe(true);
+    expect(can.polls(['polls.vote'])).toBe(true);
+    expect(can.polls(['movements.register'])).toBe(false);
+  });
+
+  test('el resultado dice votos y porcentaje redondeado', () => {
+    expect(voteShare(2, 3)).toBe('2 votos (67 %)');
+    expect(voteShare(1, 3)).toBe('1 voto (33 %)');
+    expect(voteShare(0, 0)).toBe('0 votos');
+  });
+
+  test('la ganadora es la de más votos; si empatan, no hay', () => {
+    const r = (...votes: number[]) => votes.map((v, i) => ({ optionId: String(i), label: String(i), votes: v }));
+    expect(leadingOption(r(2, 1, 0))).toBe('0');
+    expect(leadingOption(r(1, 1, 0))).toBeNull();
+    expect(leadingOption(r(0, 0))).toBeNull();
   });
 });

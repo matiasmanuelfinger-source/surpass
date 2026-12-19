@@ -176,6 +176,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   descargo por acta de un residente vigente y una resolución de la administración
   (`infractions.manage`): multa con monto, apercibimiento o anulada. Todo de solo agregado; el
   estado sale de si hay resolución y descargo. La multa todavía no pasa a las expensas.
+- Encuestas y votaciones: publica la administración (`polls.manage`), vota un residente vigente
+  (`polls.vote`): una vez por persona en una encuesta (`per_person`) o una vez por UF en una
+  votación (`per_unit`, con `residentLink`). Quién votó (`poll_participations`) y qué
+  (`poll_ballots`, sin votante ni hora) van separados para que el voto sea secreto; la auditoría
+  no guarda la opción. El estado sale de `closes_at` y `poll_closures`. Los vecinos ven el
+  resultado al cerrar; la administración, en vivo.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -241,6 +247,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Infracciones: sin fotos en el acta, sin aviso al vecino (lo ve al abrir el portal), sin
   reincidencias ni montos de multa fijados por el reglamento del barrio, y la multa todavía no se
   suma a las expensas.
+- Votaciones: sin aviso al vecino cuando se publica una (la ve al abrir el portal), sin voto
+  ponderado por superficie o coeficiente de la UF, sin quórum mínimo y sin acta para imprimir.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
   se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
   se hizo.
