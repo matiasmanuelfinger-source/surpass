@@ -9,6 +9,9 @@ import { InfractionCard } from './infraction-card';
 
 /** Portal del vecino: las actas de su UF y, mientras no estén resueltas, su descargo. */
 export function ResidentInfractionsView({ communityId, mine }: { communityId: string; mine: Infraction[] }) {
+  // El aviso vive acá y no en el formulario: al actualizarse la página el acta ya no está pendiente
+  // y el formulario desaparece, pero el aviso tiene que quedar a la vista.
+  const [sentId, setSentId] = useState<string | null>(null);
   return (
     <>
       <div className="encabezado">
@@ -26,7 +29,15 @@ export function ResidentInfractionsView({ communityId, mine }: { communityId: st
         <div className="pila">
           {mine.map((infraction) => (
             <InfractionCard key={infraction.id} infraction={infraction}>
-              {infraction.status === 'pending' && <AppealForm communityId={communityId} infraction={infraction} />}
+              {sentId === infraction.id ? (
+                <p className="aviso exito" role="status">
+                  Mandaste tu descargo. La administración lo va a leer antes de resolver.
+                </p>
+              ) : (
+                infraction.status === 'pending' && (
+                  <AppealForm communityId={communityId} infraction={infraction} onSent={() => setSentId(infraction.id)} />
+                )
+              )}
             </InfractionCard>
           ))}
         </div>
@@ -35,29 +46,29 @@ export function ResidentInfractionsView({ communityId, mine }: { communityId: st
   );
 }
 
-function AppealForm({ communityId, infraction }: { communityId: string; infraction: Infraction }) {
+function AppealForm({
+  communityId,
+  infraction,
+  onSent,
+}: {
+  communityId: string;
+  infraction: Infraction;
+  onSent: () => void;
+}) {
   const id = useId();
   const router = useRouter();
   const form = useSubmit();
-  const [sent, setSent] = useState(false);
 
   function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const textValue = String(new FormData(event.currentTarget).get('text') ?? '').trim();
     void form.run(async () => {
       await api('POST', `/communities/${communityId}/infractions/${infraction.id}/appeal`, { text: textValue });
-      setSent(true);
+      onSent();
       router.refresh();
     });
   }
 
-  if (sent) {
-    return (
-      <p className="aviso exito" role="status">
-        Mandaste tu descargo. La administración lo va a leer antes de resolver.
-      </p>
-    );
-  }
   return (
     <form className="acta-parte" aria-labelledby={`${id}-titulo`} onSubmit={send}>
       <h3 id={`${id}-titulo`}>Mandar mi descargo</h3>
