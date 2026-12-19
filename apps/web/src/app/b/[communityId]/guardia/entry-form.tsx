@@ -10,6 +10,7 @@ import {
   REVIEW_FLAG_LABEL,
   describeValidity,
   formatCountdown,
+  formatDate,
   formatDocument,
   formatTime,
   formatMinutes,
@@ -405,7 +406,17 @@ export function EntryForm({
               ? ` · Documento declarado: ${formatDocument(authorization.guestDocument)}`
               : ' · No declaró documento: pedíselo y cargalo'}
             {authorization.plate ? ` · Patente declarada: ${authorization.plate}` : ''}
+            {authorization.vehicle ? ` · ${authorization.vehicle}` : ''}
+            {authorization.arrival === 'foot' ? ' · Dijo que llega a pie' : ''}
           </p>
+          {(authorization.guestBirthDate || authorization.guestPhone) && (
+            <p className="estado-detalle">
+              Lo completó el invitado:
+              {authorization.guestBirthDate ? ` nació el ${formatDate(authorization.guestBirthDate)}` : ''}
+              {authorization.guestBirthDate && authorization.guestPhone ? ' ·' : ''}
+              {authorization.guestPhone ? ` teléfono ${authorization.guestPhone}` : ''}
+            </p>
+          )}
           {authorization.notes && <p className="estado-detalle">Nota del lote: {authorization.notes}</p>}
           {authorization.channel === 'guard_phone' && (
             <p className="estado-detalle">La cargó la guardia porque {authorization.invitedBy} avisó por teléfono.</p>

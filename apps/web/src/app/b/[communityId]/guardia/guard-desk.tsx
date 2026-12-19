@@ -67,6 +67,7 @@ const authorizationDraft = (authorization: LookupAuthorization, over: Partial<En
     documentNumber: authorization.guestDocument ?? '',
     lot: { lotId: authorization.lotId, code: authorization.lotCode },
     plate: authorization.plate ?? '',
+    vehicle: authorization.vehicle ?? '',
     authorization,
     ...over,
   });

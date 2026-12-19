@@ -223,7 +223,7 @@ function Summary({ authorization: a }: { authorization: Authorization }) {
         ) : (
           LIVE.includes(a.state) && <span className="apagado">Todavía no entró</span>
         )}
-        {!a.guestDocument && LIVE.includes(a.state) && <span className="apagado">Falta que complete su documento</span>}
+        {!a.guestReady && LIVE.includes(a.state) && <span className="apagado">Falta que complete sus datos</span>}
       </span>
       <span className="apagado">
         {a.channel === 'guard_phone'
