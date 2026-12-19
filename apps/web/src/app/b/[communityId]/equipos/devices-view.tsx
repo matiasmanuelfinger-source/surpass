@@ -207,12 +207,11 @@ export function DevicesView({
       <div className="encabezado">
         <div>
           <h1>Equipos</h1>
-          <p>
-            Cámaras de patentes, terminales faciales y lectores de TAG de cada puesto. Abren la barrera solos a
-            residentes, invitados con su patente y personal de obra en regla, siempre que haya un guardia de turno en
-            ese puesto. Lo demás lo decide el guardia. Los equipos de un sector (gimnasio, sauna, SUM) abren solos según
-            las reglas del sector, sin guardia.
-          </p>
+          <p>Cámaras de patentes, terminales faciales y lectores de TAG de cada puesto.</p>
+          <details className="como-funciona">
+            <summary>Cómo funciona</summary>
+            <p>Abren la barrera solos a residentes, invitados con su patente y personal de obra en regla, siempre que haya un guardia de turno en ese puesto. Lo demás lo decide el guardia. Los equipos de un sector (gimnasio, sauna, SUM) abren solos según las reglas del sector, sin guardia.</p>
+          </details>
           {!canManage && <p>Los da de alta y los configura soporte de SurPass. Para sumar o cambiar uno, pedíselo.</p>}
         </div>
       </div>

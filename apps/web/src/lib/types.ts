@@ -77,6 +77,8 @@ export interface Lot {
 }
 export interface LotListItem extends Lot {
   residentCount: number;
+  /** Titular de hoy: el inquilino si la UF está alquilada, si no el propietario. */
+  holder: { fullName: string; phone: string | null } | null;
 }
 export interface Resident {
   linkId: string;

@@ -124,6 +124,7 @@ test('el guardia que olvidó su contraseña queda frenado y la administración l
     page.getByRole('row', { name: new RegExp(INES.name) }).getByRole('button', { name: /cambiar la contraseña/ }),
   ).toHaveCount(0);
 
+  await row.getByText('Acciones', { exact: true }).click();
   await row.getByRole('button', { name: `Generar enlace para cambiar la contraseña de ${RAUL.name}` }).click();
   const section = page.getByRole('region', { name: `Enlace para cambiar la contraseña de ${RAUL.name}` });
   await expect(section).toContainText('Sirve una sola vez');

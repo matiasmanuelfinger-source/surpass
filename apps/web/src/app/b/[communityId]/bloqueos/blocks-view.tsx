@@ -75,10 +75,11 @@ export function BlocksView({ communityId, blocks }: { communityId: string; block
       <div className="encabezado">
         <div>
           <h1>Bloqueos</h1>
-          <p>
-            Personas o vehículos que no pueden entrar al barrio. La guardia los ve en rojo cuando los busca, y SurPass
-            no deja registrarles el ingreso ni pedir la consulta a la UF mientras el bloqueo esté vigente.
-          </p>
+          <p>Personas o vehículos que no pueden entrar al barrio.</p>
+          <details className="como-funciona">
+            <summary>Cómo funciona</summary>
+            <p>La guardia los ve en rojo cuando los busca, y SurPass no deja registrarles el ingreso ni pedir la consulta a la UF mientras el bloqueo esté vigente.</p>
+          </details>
         </div>
       </div>
 

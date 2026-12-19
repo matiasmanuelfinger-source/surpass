@@ -235,6 +235,8 @@ a {
 .encabezado p {
   margin-top: 0.25rem;
   color: var(--gris);
+  /* Un renglón cómodo de leer, aunque la pantalla sea ancha. */
+  max-width: 46rem;
 }
 .miga {
   display: inline-block;
@@ -1138,7 +1140,8 @@ input[type='radio'] {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-width: 44rem;
+  /* Mismo ancho que el resto de las pantallas. */
+  max-width: none;
   background: var(--blanco);
   border: 1px solid var(--linea);
   border-radius: var(--radio);
@@ -1441,7 +1444,8 @@ input[type='radio'] {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  max-width: 52rem;
+  /* Mismo ancho que el resto de las pantallas. */
+  max-width: none;
 }
 .comunicado {
   padding: 1rem 1.25rem;
@@ -1614,7 +1618,8 @@ details.comunicado .comunicado-texto {
   display: flex;
   flex-direction: column;
   gap: 1.25rem;
-  max-width: 44rem;
+  /* Mismo ancho que el resto de las pantallas. */
+  max-width: none;
 }
 .reglas-grupo {
   display: flex;
@@ -1622,6 +1627,17 @@ details.comunicado .comunicado-texto {
   gap: 1.25rem;
   margin: 0;
   min-width: 0;
+}
+/* En una pantalla ancha, las reglas de cada grupo van de a dos por renglón. */
+@media (min-width: 64rem) {
+  .reglas-grupo {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem 2.5rem;
+  }
+  .reglas-grupo > legend {
+    grid-column: 1 / -1;
+  }
 }
 /* Flotado, el título deja de cortar el borde de la ficha y queda adentro, como un encabezado. */
 .reglas-grupo legend {
@@ -3296,4 +3312,66 @@ button.enlace {
 }
 .dia-y-hora input[inputmode='numeric'] {
   flex: 0 0 5.5rem;
+}
+
+/* ---- Ayuda de cada pantalla: un renglón y el resto en «Cómo funciona» ---- */
+.como-funciona {
+  margin-top: 0.375rem;
+  max-width: 46rem;
+  color: var(--gris);
+}
+.como-funciona summary {
+  cursor: pointer;
+  width: fit-content;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--tinta);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.como-funciona p {
+  margin-top: 0.375rem;
+}
+@media (pointer: coarse) {
+  .como-funciona summary {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+}
+
+/* ---- Acciones de una fila: un solo botón que despliega las demás ---- */
+.menu-acciones summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--tinta);
+  border-radius: var(--radio);
+  background: var(--blanco);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.menu-acciones summary::-webkit-details-marker {
+  display: none;
+}
+.menu-acciones summary::after {
+  content: '▾';
+}
+.menu-acciones[open] summary::after {
+  content: '▴';
+}
+.menu-acciones > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+@media (pointer: coarse) {
+  .menu-acciones summary {
+    min-height: 2.75rem;
+  }
 }

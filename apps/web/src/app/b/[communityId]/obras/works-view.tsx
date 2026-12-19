@@ -91,10 +91,11 @@ export function WorksView({
       <div className="encabezado">
         <div>
           <h1>Obras</h1>
-          <p>
-            Las obras de las UF y su personal. La guardia deja entrar a cada persona solo si la obra está en curso, es
-            día y hora de trabajo y su seguro no venció. Si no, el puesto le dice por qué.
-          </p>
+          <p>Las obras de las UF y su personal.</p>
+          <details className="como-funciona">
+            <summary>Cómo funciona</summary>
+            <p>La guardia deja entrar a cada persona solo si la obra está en curso, es día y hora de trabajo y su seguro no venció. Si no, el puesto le dice por qué.</p>
+          </details>
         </div>
       </div>
 

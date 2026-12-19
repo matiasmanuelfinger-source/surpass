@@ -96,6 +96,7 @@ test('la administración le cierra todas las sesiones a un guardia sin cambiarle
     page.getByRole('row', { name: new RegExp(SARA.name) }).getByRole('button', { name: 'Cerrar sus sesiones' }),
   ).toHaveCount(0);
   const row = page.getByRole('row', { name: new RegExp(TITO.name) });
+  await row.getByText('Acciones', { exact: true }).click();
   await row.getByRole('button', { name: 'Cerrar sus sesiones' }).click();
   await row.getByRole('button', { name: `Sí, cerrar las sesiones de ${TITO.name}` }).click();
   await expect(page.getByRole('status')).toHaveText(

@@ -87,10 +87,11 @@ export function AttendanceView({
       <div className="encabezado">
         <div>
           <h1>Presentismo</h1>
-          <p>
-            Cargá el cuadrante de la guardia. Cada turno se compara con el que la persona abrió y cerró en el puesto:
-            llegar o irse hasta 10 minutos fuera de hora no cuenta.
-          </p>
+          <p>Cargá el cuadrante de la guardia.</p>
+          <details className="como-funciona">
+            <summary>Cómo funciona</summary>
+            <p>Cada turno se compara con el que la persona abrió y cerró en el puesto: llegar o irse hasta 10 minutos fuera de hora no cuenta.</p>
+          </details>
         </div>
       </div>
 

@@ -46,10 +46,11 @@ export default async function CommunityEventsPage({
       <div className="encabezado">
         <div>
           <h1>Eventos del barrio</h1>
-          <p>
-            Los festejos que armaron los vecinos desde el portal, con su lista de invitados. Los arma y los cambia cada
-            vecino; acá se ven para organizar la guardia. Sin fechas, se ven los de hoy y los próximos 30 días.
-          </p>
+          <p>Los festejos que armaron los vecinos desde el portal, con su lista de invitados.</p>
+          <details className="como-funciona">
+            <summary>Cómo funciona</summary>
+            <p>Los arma y los cambia cada vecino; acá se ven para organizar la guardia. Sin fechas, se ven los de hoy y los próximos 30 días.</p>
+          </details>
         </div>
       </div>
 

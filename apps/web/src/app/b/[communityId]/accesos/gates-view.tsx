@@ -34,11 +34,11 @@ export function GatesView({ communityId, gates, posts }: { communityId: string; 
       <div className="encabezado">
         <div>
           <h1>Accesos y puestos</h1>
-          <p>
-            Un acceso es una entrada del barrio, como la portería principal. Un puesto es cada computadora o garita
-            de guardia que trabaja en ese acceso. Lo que se da de baja deja de ofrecerse a la guardia y conserva su
-            historia.
-          </p>
+          <p>Un acceso es una entrada del barrio, como la portería principal.</p>
+          <details className="como-funciona">
+            <summary>Cómo funciona</summary>
+            <p>Un puesto es cada computadora o garita de guardia que trabaja en ese acceso. Lo que se da de baja deja de ofrecerse a la guardia y conserva su historia.</p>
+          </details>
         </div>
       </div>
 
