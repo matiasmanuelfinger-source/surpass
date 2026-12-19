@@ -59,6 +59,10 @@ export const ACTIONS = [
   'patrols.walk',
   'patrols.view_all',
   'attendance.manage',
+  'infractions.report',
+  'infractions.manage',
+  'infractions.view_all',
+  'infractions.view_own_lot',
   'audit.view',
   'audit.view_security',
 ] as const;
@@ -101,6 +105,7 @@ const RESIDENT: Action[] = [
   'parcels.view_own_lot',
   'amenities.book',
   'requests.create',
+  'infractions.view_own_lot',
 ];
 const GUARD_DUTY: Action[] = [
   'movements.register',
@@ -108,6 +113,7 @@ const GUARD_DUTY: Action[] = [
   'logbook.write',
   'emergencies.respond',
   'parcels.receive',
+  'infractions.report',
 ];
 const SUPERVISION: Action[] = [...GUARD_DUTY, 'patrols.walk', 'movements.correct', 'rejection.override', 'patrols.view_all'];
 
@@ -129,6 +135,9 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'patrols.manage',
     'patrols.view_all',
     'attendance.manage',
+    'infractions.report',
+    'infractions.manage',
+    'infractions.view_all',
     'audit.view',
     'audit.view_security',
   ],
@@ -151,6 +160,9 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'patrols.manage',
     'patrols.view_all',
     'attendance.manage',
+    'infractions.report',
+    'infractions.manage',
+    'infractions.view_all',
     'audit.view',
     'audit.view_security',
   ],
@@ -158,6 +170,9 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'patrols.manage',
     'patrols.view_all',
     'attendance.manage',
+    'infractions.report',
+    'infractions.manage',
+    'infractions.view_all',
     'community.configure',
     'registry.manage',
     'users.manage',
@@ -184,6 +199,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'parcels.view_all',
     'amenities.manage',
     'requests.manage',
+    'infractions.report',
+    'infractions.view_all',
   ],
   // La intendencia atiende los pedidos y reclamos de los vecinos.
   maintenance: ['requests.manage'],
@@ -196,12 +213,13 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'emergencies.view_all',
     'patrols.manage',
     'attendance.manage',
+    'infractions.view_all',
     'audit.view_security',
   ],
   shift_supervisor: SUPERVISION,
   guard: [...GUARD_DUTY, 'patrols.walk'],
-  // El rondín recorre los puntos de control del barrio.
-  patrol_guard: ['patrols.walk'],
+  // El rondín recorre los puntos de control del barrio y labra actas de lo que ve.
+  patrol_guard: ['patrols.walk', 'infractions.report'],
   owner: [...RESIDENT, 'authorizations.create_permanent', 'household.manage'],
   cohabitant: RESIDENT,
   // El inquilino arma el grupo familiar de la UF mientras dura su contrato.

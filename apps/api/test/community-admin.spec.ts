@@ -83,6 +83,7 @@ describe('administración de un barrio', () => {
         'logbook.write',
         'parcels.receive',
         'patrols.walk',
+        'infractions.report',
       ]);
     });
 

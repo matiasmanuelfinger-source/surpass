@@ -201,6 +201,9 @@ describe('integridad entre barrios', () => {
     'patrol_scans',
     'patrol_ends',
     'duty_slots',
+    'infractions',
+    'infraction_appeals',
+    'infraction_decisions',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {
