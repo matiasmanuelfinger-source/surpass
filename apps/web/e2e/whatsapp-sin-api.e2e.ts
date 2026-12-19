@@ -129,6 +129,7 @@ test('el enlace para cambiar la contraseña de una vecina también', async () =>
 test('para el personal sin teléfono cargado, WhatsApp se abre para elegir a quién mandarlo', async () => {
   const { page } = lia;
   await nav(page).getByRole('link', { name: 'Usuarios' }).click();
+  await page.getByRole('row', { name: /Nico Guardia/ }).getByText('Acciones', { exact: true }).click();
   await page.getByRole('row', { name: /Nico Guardia/ }).getByRole('button', { name: /cambiar la contraseña de Nico/ }).click();
   const section = page.getByRole('region', { name: 'Enlace para cambiar la contraseña de Nico Guardia' });
   const message = await whatsappText(section.getByRole('link', { name: 'Enviar por WhatsApp a Nico Guardia' }));

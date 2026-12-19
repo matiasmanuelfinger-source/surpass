@@ -28,9 +28,9 @@ export default async function SettingsPage({ params }: { params: Promise<{ commu
       text: 'Los accesos del barrio y los puestos de guardia de cada uno.',
     },
     can.manageFees(community.actions) && {
-      href: `${base}/expensas`,
+      href: `${base}/expensas?vista=cobro`,
       title: 'Cobro en línea',
-      text: 'La cuenta de Mercado Pago del barrio, al final de la pantalla Expensas.',
+      text: 'La cuenta de Mercado Pago del barrio, en la pestaña Cobro en línea de Expensas.',
     },
     can.viewDevices(community.actions) && {
       href: `${base}/equipos`,

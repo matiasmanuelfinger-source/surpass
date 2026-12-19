@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { ConfirmButton, ErrorNote, DayAndHour } from '@/components/ui';
+import { ConfirmButton, ErrorNote, DayAndHour, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { ANNOUNCEMENT_STATE_LABEL, argentinaLocalToIso, formatDayTime, readsText } from '@/lib/labels';
 import { useLive } from '@/lib/live';
@@ -10,7 +10,11 @@ import type { AnnouncementManage, AnnouncementReads, ManagedAnnouncement } from 
 /** Las lecturas van llegando de a poco: alcanza con mirar cada 15 segundos. */
 const POLL_MS = 15_000;
 
-const STATE_TAG: Record<ManagedAnnouncement['state'], string> = { scheduled: 'dorada', published: 'verde', withdrawn: '' };
+const STATE_TAG: Record<ManagedAnnouncement['state'], string> = {
+  scheduled: 'dorada',
+  published: 'verde',
+  withdrawn: '',
+};
 
 function whenText(announcement: ManagedAnnouncement): string {
   if (announcement.withdrawn) {
@@ -113,53 +117,76 @@ export function AnnouncementsAdmin({ communityId, initial }: { communityId: stri
       <div className="encabezado">
         <div>
           <h1>Comunicados</h1>
-          <p>Avisos de la administración para los vecinos. Los leen en el portal y queda constancia de quién lo abrió.</p>
+          <p>
+            Avisos de la administración para los vecinos. Los leen en el portal y queda constancia de quién lo abrió.
+          </p>
         </div>
       </div>
 
-      <form
-        className="ficha comunicado-nuevo"
-        aria-labelledby={`${id}-titulo`}
-        onSubmit={(event) => {
-          event.preventDefault();
-          void publish();
-        }}
-      >
-        <h2 id={`${id}-titulo`}>Nuevo comunicado</h2>
-        <p className="apagado">
-          Una vez publicado no se edita: si tiene un error, retiralo y publicá otro. Así nadie lee dos versiones distintas.
-        </p>
-        <div className="ficha-campos">
-          <div className="campo">
-            <label htmlFor={`${id}-asunto`}>Título</label>
-            <input id={`${id}-asunto`} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} required />
+      <NewItem label="Nuevo comunicado" open={data.announcements.length === 0}>
+        <form
+          className="ficha comunicado-nuevo"
+          aria-labelledby={`${id}-titulo`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void publish();
+          }}
+        >
+          <h2 id={`${id}-titulo`}>Nuevo comunicado</h2>
+          <p className="apagado">
+            Una vez publicado no se edita: si tiene un error, retiralo y publicá otro. Así nadie lee dos versiones
+            distintas.
+          </p>
+          <div className="ficha-campos">
+            <div className="campo">
+              <label htmlFor={`${id}-asunto`}>Título</label>
+              <input
+                id={`${id}-asunto`}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={120}
+                required
+              />
+            </div>
+            <div className="campo">
+              <label htmlFor={`${id}-texto`}>Texto</label>
+              <textarea
+                id={`${id}-texto`}
+                rows={6}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                maxLength={5000}
+                required
+              />
+            </div>
+            <fieldset className="opciones">
+              <legend>Cuándo sale</legend>
+              <label>
+                <input type="radio" name={`${id}-cuando`} checked={when === 'now'} onChange={() => setWhen('now')} />
+                Ahora
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name={`${id}-cuando`}
+                  checked={when === 'later'}
+                  onChange={() => setWhen('later')}
+                />
+                Más adelante
+              </label>
+            </fieldset>
+            {when === 'later' && (
+              <DayAndHour label="Día y hora en que sale" value={date} onChange={setDate} hint="Hora de Argentina." />
+            )}
+            <ErrorNote message={form.error} />
+            <div className="acciones">
+              <button type="submit" className="boton grande" disabled={form.pending}>
+                {when === 'later' ? 'Programar comunicado' : 'Publicar ahora'}
+              </button>
+            </div>
           </div>
-          <div className="campo">
-            <label htmlFor={`${id}-texto`}>Texto</label>
-            <textarea id={`${id}-texto`} rows={6} value={body} onChange={(e) => setBody(e.target.value)} maxLength={5000} required />
-          </div>
-          <fieldset className="opciones">
-            <legend>Cuándo sale</legend>
-            <label>
-              <input type="radio" name={`${id}-cuando`} checked={when === 'now'} onChange={() => setWhen('now')} />
-              Ahora
-            </label>
-            <label>
-              <input type="radio" name={`${id}-cuando`} checked={when === 'later'} onChange={() => setWhen('later')} />
-              Más adelante
-            </label>
-          </fieldset>
-          {when === 'later' && (
-            <DayAndHour label="Día y hora en que sale" value={date} onChange={setDate} hint="Hora de Argentina." />
-          )}
-          <ErrorNote message={form.error} />
-          <div className="acciones">
-            <button type="submit" className="boton grande" disabled={form.pending}>
-              {when === 'later' ? 'Programar comunicado' : 'Publicar ahora'}
-            </button>
-          </div>
-        </div>
-      </form>
+        </form>
+      </NewItem>
 
       {notice && (
         <p className="aviso exito" role="status">
@@ -186,13 +213,17 @@ export function AnnouncementsAdmin({ communityId, initial }: { communityId: stri
               <li key={announcement.id} className={`comunicado ${announcement.state}`}>
                 <div className="comunicado-cabeza">
                   <h3>{announcement.title}</h3>
-                  <span className={`etiqueta ${STATE_TAG[announcement.state]}`}>{ANNOUNCEMENT_STATE_LABEL[announcement.state]}</span>
+                  <span className={`etiqueta ${STATE_TAG[announcement.state]}`}>
+                    {ANNOUNCEMENT_STATE_LABEL[announcement.state]}
+                  </span>
                 </div>
                 <p className="apagado">{whenText(announcement)}</p>
                 <p className="comunicado-texto">{announcement.body}</p>
                 <div className="comunicado-pie">
                   <span>
-                    {announcement.state === 'scheduled' ? 'Todavía no salió.' : `${readsText(announcement.reads, data.audience)}.`}
+                    {announcement.state === 'scheduled'
+                      ? 'Todavía no salió.'
+                      : `${readsText(announcement.reads, data.audience)}.`}
                   </span>
                   <span className="acciones">
                     {announcement.state !== 'scheduled' && (

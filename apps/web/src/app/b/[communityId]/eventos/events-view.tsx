@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
-import { ConfirmButton, ErrorNote, HourInput } from '@/components/ui';
+import { ConfirmButton, ErrorNote, HourInput, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { eventDayText, inviteMessage, parseGuestList } from '@/lib/events';
 import { EVENT_STATE_LABEL, formatDocument, formatTime } from '@/lib/labels';
@@ -94,68 +94,70 @@ export function EventsView({
         </nav>
       )}
 
-      <form key={formKey} className="ficha" aria-labelledby={`${id}-titulo`} onSubmit={create}>
-        <h2 id={`${id}-titulo`}>Armar un evento</h2>
-        <div className="ficha-campos">
-          <div className="ficha-fila">
-            <div className="campo">
-              <label htmlFor={`${id}-que`}>Qué se festeja</label>
-              <input id={`${id}-que`} name="title" maxLength={120} required placeholder="Cumpleaños de Sofi" />
+      <NewItem label="Armar un evento" open={coming.length === 0}>
+        <form key={formKey} className="ficha" aria-labelledby={`${id}-titulo`} onSubmit={create}>
+          <h2 id={`${id}-titulo`}>Armar un evento</h2>
+          <div className="ficha-campos">
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-que`}>Qué se festeja</label>
+                <input id={`${id}-que`} name="title" maxLength={120} required placeholder="Cumpleaños de Sofi" />
+              </div>
+            </div>
+            <div className="ficha-fila">
+              <div className="campo angosto">
+                <label htmlFor={`${id}-dia`}>Día</label>
+                <input id={`${id}-dia`} name="date" type="date" required defaultValue={today} min={today} />
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-desde`}>Desde la hora</label>
+                <HourInput id={`${id}-desde`} name="timeFrom" required defaultValue="20:00" />
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-hasta`}>Hasta la hora</label>
+                <HourInput
+                  id={`${id}-hasta`}
+                  name="timeUntil"
+                  required
+                  defaultValue="23:59"
+                  aria-describedby={`${id}-hasta-ayuda`}
+                />
+              </div>
+            </div>
+            <small id={`${id}-hasta-ayuda`} className="apagado">
+              Si termina pasada la medianoche, poné esa hora de fin: se entiende que es del día siguiente.
+            </small>
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-lista`}>Invitados</label>
+                <textarea
+                  id={`${id}-lista`}
+                  name="guests"
+                  rows={6}
+                  aria-describedby={`${id}-lista-ayuda`}
+                  placeholder={'Ana Gómez 30.111.222\nBeto Pérez'}
+                />
+                <small id={`${id}-lista-ayuda`}>
+                  Una persona por renglón, con su DNI al final si lo sabés. También podés pegar la lista. Si falta el
+                  DNI, la guardia anota el que muestren en la puerta.
+                </small>
+              </div>
+            </div>
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-notas`}>Indicaciones para la guardia (opcional)</label>
+                <input id={`${id}-notas`} name="notes" maxLength={300} placeholder="Los autos quedan en la calle" />
+              </div>
+            </div>
+            <ErrorNote message={form.error} />
+            <div className="acciones">
+              <button type="submit" className="boton grande" disabled={form.pending}>
+                {form.pending ? 'Armando…' : 'Armar el evento'}
+              </button>
             </div>
           </div>
-          <div className="ficha-fila">
-            <div className="campo angosto">
-              <label htmlFor={`${id}-dia`}>Día</label>
-              <input id={`${id}-dia`} name="date" type="date" required defaultValue={today} min={today} />
-            </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-desde`}>Desde la hora</label>
-              <HourInput id={`${id}-desde`} name="timeFrom" required defaultValue="20:00" />
-            </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-hasta`}>Hasta la hora</label>
-              <HourInput
-                id={`${id}-hasta`}
-                name="timeUntil"
-                required
-                defaultValue="23:59"
-                aria-describedby={`${id}-hasta-ayuda`}
-              />
-            </div>
-          </div>
-          <small id={`${id}-hasta-ayuda`} className="apagado">
-            Si termina pasada la medianoche, poné esa hora de fin: se entiende que es del día siguiente.
-          </small>
-          <div className="ficha-fila">
-            <div className="campo">
-              <label htmlFor={`${id}-lista`}>Invitados</label>
-              <textarea
-                id={`${id}-lista`}
-                name="guests"
-                rows={6}
-                aria-describedby={`${id}-lista-ayuda`}
-                placeholder={'Ana Gómez 30.111.222\nBeto Pérez'}
-              />
-              <small id={`${id}-lista-ayuda`}>
-                Una persona por renglón, con su DNI al final si lo sabés. También podés pegar la lista. Si falta el DNI,
-                la guardia anota el que muestren en la puerta.
-              </small>
-            </div>
-          </div>
-          <div className="ficha-fila">
-            <div className="campo">
-              <label htmlFor={`${id}-notas`}>Indicaciones para la guardia (opcional)</label>
-              <input id={`${id}-notas`} name="notes" maxLength={300} placeholder="Los autos quedan en la calle" />
-            </div>
-          </div>
-          <ErrorNote message={form.error} />
-          <div className="acciones">
-            <button type="submit" className="boton grande" disabled={form.pending}>
-              {form.pending ? 'Armando…' : 'Armar el evento'}
-            </button>
-          </div>
-        </div>
-      </form>
+        </form>
+      </NewItem>
 
       {stale && (
         <p className="aviso nota" role="status">

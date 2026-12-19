@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ErrorNote } from '@/components/ui';
+import { ErrorNote, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { dayOf, formatDate, formatDayTime, formatDocument } from '@/lib/labels';
 import type { Block } from '@/lib/types';
@@ -78,52 +78,57 @@ export function BlocksView({ communityId, blocks }: { communityId: string; block
           <p>Personas o vehículos que no pueden entrar al barrio.</p>
           <details className="como-funciona">
             <summary>Cómo funciona</summary>
-            <p>La guardia los ve en rojo cuando los busca, y SurPass no deja registrarles el ingreso ni pedir la consulta a la UF mientras el bloqueo esté vigente.</p>
+            <p>
+              La guardia los ve en rojo cuando los busca, y SurPass no deja registrarles el ingreso ni pedir la consulta
+              a la UF mientras el bloqueo esté vigente.
+            </p>
           </details>
         </div>
       </div>
 
-      <form key={formKey} className="ficha" aria-labelledby={`${id}-titulo`} onSubmit={create}>
-        <h2 id={`${id}-titulo`}>Bloquear un ingreso</h2>
-        <p className="apagado">
-          Cargá el documento, la patente o las dos cosas: la guardia frena por esos datos, no por el nombre. Un bloqueo
-          no se borra; cuando deje de regir, levantalo y queda en la historia.
-        </p>
-        <div className="ficha-campos">
-          <div className="ficha-fila">
-            <div className="campo">
-              <label htmlFor={`${id}-nombre`}>Nombre y apellido</label>
-              <input id={`${id}-nombre`} name="fullName" maxLength={120} required />
+      <NewItem label="Bloquear un ingreso" open={active.length === 0}>
+        <form key={formKey} className="ficha" aria-labelledby={`${id}-titulo`} onSubmit={create}>
+          <h2 id={`${id}-titulo`}>Bloquear un ingreso</h2>
+          <p className="apagado">
+            Cargá el documento, la patente o las dos cosas: la guardia frena por esos datos, no por el nombre. Un
+            bloqueo no se borra; cuando deje de regir, levantalo y queda en la historia.
+          </p>
+          <div className="ficha-campos">
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-nombre`}>Nombre y apellido</label>
+                <input id={`${id}-nombre`} name="fullName" maxLength={120} required />
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-dni`}>Documento</label>
+                <input id={`${id}-dni`} name="documentNumber" inputMode="numeric" maxLength={20} />
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-patente`}>Patente</label>
+                <input id={`${id}-patente`} name="plate" maxLength={10} />
+              </div>
             </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-dni`}>Documento</label>
-              <input id={`${id}-dni`} name="documentNumber" inputMode="numeric" maxLength={20} />
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-motivo`}>Motivo</label>
+                <input id={`${id}-motivo`} name="reason" maxLength={300} required />
+                <small>La guardia lo lee en el puesto. Escribilo como para que lo entienda quien no estuvo.</small>
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-hasta`}>Rige hasta (opcional)</label>
+                <input id={`${id}-hasta`} name="validUntil" type="date" min={dayOf(new Date())} />
+                <small>Vacío: rige hasta que alguien lo levante.</small>
+              </div>
             </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-patente`}>Patente</label>
-              <input id={`${id}-patente`} name="plate" maxLength={10} />
+            <ErrorNote message={form.error} />
+            <div className="acciones">
+              <button type="submit" className="boton grande" disabled={form.pending}>
+                {form.pending ? 'Bloqueando…' : 'Bloquear el ingreso'}
+              </button>
             </div>
           </div>
-          <div className="ficha-fila">
-            <div className="campo">
-              <label htmlFor={`${id}-motivo`}>Motivo</label>
-              <input id={`${id}-motivo`} name="reason" maxLength={300} required />
-              <small>La guardia lo lee en el puesto. Escribilo como para que lo entienda quien no estuvo.</small>
-            </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-hasta`}>Rige hasta (opcional)</label>
-              <input id={`${id}-hasta`} name="validUntil" type="date" min={dayOf(new Date())} />
-              <small>Vacío: rige hasta que alguien lo levante.</small>
-            </div>
-          </div>
-          <ErrorNote message={form.error} />
-          <div className="acciones">
-            <button type="submit" className="boton grande" disabled={form.pending}>
-              {form.pending ? 'Bloqueando…' : 'Bloquear el ingreso'}
-            </button>
-          </div>
-        </div>
-      </form>
+        </form>
+      </NewItem>
 
       {notice && (
         <p className="aviso exito" role="status">

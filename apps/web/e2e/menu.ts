@@ -23,3 +23,10 @@ export async function fromHome(page: Page, section: string): Promise<void> {
   await goTo(page, section);
   await expect(page.getByRole('heading', { name: section, level: 1 })).toBeVisible();
 }
+
+/** Abre el formulario para cargar algo nuevo, que queda plegado detrás de su botón cuando ya hay algo cargado. */
+export async function openNew(page: Page, label: string): Promise<void> {
+  const button = page.locator('details.nuevo-item > summary', { hasText: label });
+  const open = await button.evaluate((el) => (el.parentElement as HTMLDetailsElement).open);
+  if (!open) await button.click();
+}

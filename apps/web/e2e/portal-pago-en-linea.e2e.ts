@@ -103,6 +103,7 @@ test('sin cobro en línea la propietaria no ve el botón para pagar', async () =
 test('la administradora elige el cobro simulado: Mercado Pago pide SurPass publicado en internet', async () => {
   const { page } = ada;
   await openFees(page);
+  await page.getByRole('navigation', { name: 'Partes de las expensas' }).getByRole('link', { name: 'Cobro en línea' }).click();
   const form = page.getByRole('form', { name: 'Cobro en línea' });
   await expect(form).toContainText('El barrio todavía no cobra en línea');
   await expect(form.getByLabel('Con la cuenta de Mercado Pago del barrio')).toBeDisabled();
@@ -143,6 +144,7 @@ test('la propietaria paga el saldo de su UF y vuelve con la cuenta al día', asy
 test('la administradora ve la UF al día y el pago en su cuenta', async () => {
   const { page } = ada;
   await page.reload();
+  await page.getByRole('navigation', { name: 'Partes de las expensas' }).getByRole('link', { name: 'Saldos' }).click();
   await expect(row(page, '3')).toContainText('Al día');
   await expect(row(page, '4')).toContainText('Debe $ 120.000,00');
   await row(page, '3').getByRole('link', { name: 'UF 3' }).click();

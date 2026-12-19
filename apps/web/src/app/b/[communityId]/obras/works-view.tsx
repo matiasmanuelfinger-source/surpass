@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { Fragment, useId, useState } from 'react';
 import { InsuranceDocuments } from '@/components/insurance-documents';
-import { ConfirmButton, ErrorNote, HourInput } from '@/components/ui';
+import { ConfirmButton, ErrorNote, HourInput, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { WORKER_STATE_LABEL, dayOf, formatDate, formatDocument, weekdaysText } from '@/lib/labels';
 import type { Work } from '@/lib/types';
@@ -94,80 +94,85 @@ export function WorksView({
           <p>Las obras de las UF y su personal.</p>
           <details className="como-funciona">
             <summary>Cómo funciona</summary>
-            <p>La guardia deja entrar a cada persona solo si la obra está en curso, es día y hora de trabajo y su seguro no venció. Si no, el puesto le dice por qué.</p>
+            <p>
+              La guardia deja entrar a cada persona solo si la obra está en curso, es día y hora de trabajo y su seguro
+              no venció. Si no, el puesto le dice por qué.
+            </p>
           </details>
         </div>
       </div>
 
-      <form key={formKey} className="ficha" aria-labelledby={`${id}-titulo`} onSubmit={create}>
-        <h2 id={`${id}-titulo`}>Cargar una obra</h2>
-        <div className="ficha-campos">
-          <div className="ficha-fila">
-            <div className="campo angosto">
-              <label htmlFor={`${id}-uf`}>UF</label>
-              <select id={`${id}-uf`} name="lotId" required defaultValue="">
-                <option value="" disabled>
-                  Elegí
-                </option>
-                {lots.map((lot) => (
-                  <option key={lot.id} value={lot.id}>
-                    {lot.code}
+      <NewItem label="Cargar una obra" open={current.length === 0}>
+        <form key={formKey} className="ficha" aria-labelledby={`${id}-titulo`} onSubmit={create}>
+          <h2 id={`${id}-titulo`}>Cargar una obra</h2>
+          <div className="ficha-campos">
+            <div className="ficha-fila">
+              <div className="campo angosto">
+                <label htmlFor={`${id}-uf`}>UF</label>
+                <select id={`${id}-uf`} name="lotId" required defaultValue="">
+                  <option value="" disabled>
+                    Elegí
                   </option>
-                ))}
-              </select>
+                  {lots.map((lot) => (
+                    <option key={lot.id} value={lot.id}>
+                      {lot.code}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="campo">
+                <label htmlFor={`${id}-que`}>Qué obra es</label>
+                <input
+                  id={`${id}-que`}
+                  name="description"
+                  maxLength={200}
+                  required
+                  placeholder="Construcción de vivienda"
+                />
+              </div>
             </div>
-            <div className="campo">
-              <label htmlFor={`${id}-que`}>Qué obra es</label>
-              <input
-                id={`${id}-que`}
-                name="description"
-                maxLength={200}
-                required
-                placeholder="Construcción de vivienda"
-              />
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-empresa`}>Empresa o constructor</label>
+                <input id={`${id}-empresa`} name="contractor" maxLength={120} required />
+              </div>
+              <div className="campo">
+                <label htmlFor={`${id}-responsable`}>Responsable en la obra (opcional)</label>
+                <input id={`${id}-responsable`} name="managerName" maxLength={120} />
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-telefono`}>Su teléfono</label>
+                <input id={`${id}-telefono`} name="managerPhone" type="tel" maxLength={40} />
+              </div>
+            </div>
+            <div className="ficha-fila">
+              <div className="campo angosto">
+                <label htmlFor={`${id}-desde`}>Desde</label>
+                <input id={`${id}-desde`} name="validFrom" type="date" required defaultValue={today} />
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-hasta`}>Hasta</label>
+                <input id={`${id}-hasta`} name="validUntil" type="date" required min={today} />
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-entrada`}>Desde la hora</label>
+                <HourInput id={`${id}-entrada`} name="timeFrom" required defaultValue="08:00" />
+              </div>
+              <div className="campo angosto">
+                <label htmlFor={`${id}-salida`}>Hasta la hora</label>
+                <HourInput id={`${id}-salida`} name="timeUntil" required defaultValue="17:00" />
+              </div>
+            </div>
+            <DayPicker name="weekdays" initial={[1, 2, 3, 4, 5]} />
+            <ErrorNote message={form.error} />
+            <div className="acciones">
+              <button type="submit" className="boton grande" disabled={form.pending}>
+                {form.pending ? 'Cargando…' : 'Cargar la obra'}
+              </button>
             </div>
           </div>
-          <div className="ficha-fila">
-            <div className="campo">
-              <label htmlFor={`${id}-empresa`}>Empresa o constructor</label>
-              <input id={`${id}-empresa`} name="contractor" maxLength={120} required />
-            </div>
-            <div className="campo">
-              <label htmlFor={`${id}-responsable`}>Responsable en la obra (opcional)</label>
-              <input id={`${id}-responsable`} name="managerName" maxLength={120} />
-            </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-telefono`}>Su teléfono</label>
-              <input id={`${id}-telefono`} name="managerPhone" type="tel" maxLength={40} />
-            </div>
-          </div>
-          <div className="ficha-fila">
-            <div className="campo angosto">
-              <label htmlFor={`${id}-desde`}>Desde</label>
-              <input id={`${id}-desde`} name="validFrom" type="date" required defaultValue={today} />
-            </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-hasta`}>Hasta</label>
-              <input id={`${id}-hasta`} name="validUntil" type="date" required min={today} />
-            </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-entrada`}>Desde la hora</label>
-              <HourInput id={`${id}-entrada`} name="timeFrom" required defaultValue="08:00" />
-            </div>
-            <div className="campo angosto">
-              <label htmlFor={`${id}-salida`}>Hasta la hora</label>
-              <HourInput id={`${id}-salida`} name="timeUntil" required defaultValue="17:00" />
-            </div>
-          </div>
-          <DayPicker name="weekdays" initial={[1, 2, 3, 4, 5]} />
-          <ErrorNote message={form.error} />
-          <div className="acciones">
-            <button type="submit" className="boton grande" disabled={form.pending}>
-              {form.pending ? 'Cargando…' : 'Cargar la obra'}
-            </button>
-          </div>
-        </div>
-      </form>
+        </form>
+      </NewItem>
 
       {notice && (
         <p className="aviso exito" role="status">
@@ -183,7 +188,9 @@ export function WorksView({
             Cuando cargues una aparece acá, con su personal.
           </div>
         ) : (
-          current.map((work) => <WorkCard key={work.id} communityId={communityId} work={work} base={base} onNotice={setNotice} />)
+          current.map((work) => (
+            <WorkCard key={work.id} communityId={communityId} work={work} base={base} onNotice={setNotice} />
+          ))
         )}
       </section>
 
@@ -322,83 +329,83 @@ function WorkCard({
           )}
           {work.workers.map((worker) => (
             <Fragment key={worker.id}>
-            <tr>
-              <td>{worker.fullName}</td>
-              <td>{formatDocument(worker.documentNumber)}</td>
-              <td>
-                {formatDate(worker.insuranceUntil)}
-                {worker.state === 'insurance_expired' && (
-                  <span className="etiqueta roja">{WORKER_STATE_LABEL.insurance_expired}</span>
-                )}
-                <button
-                  type="button"
-                  className="enlace bloque"
-                  aria-expanded={files === worker.id}
-                  aria-label={`Seguros y ART de ${worker.fullName}`}
-                  onClick={() => setFiles(files === worker.id ? null : worker.id)}
-                >
-                  {worker.insuranceDocuments === 0
-                    ? 'Cargar PDF o foto'
-                    : `${worker.insuranceDocuments} ${worker.insuranceDocuments === 1 ? 'archivo' : 'archivos'}`}
-                </button>
-              </td>
-              {open && (
+              <tr>
+                <td>{worker.fullName}</td>
+                <td>{formatDocument(worker.documentNumber)}</td>
                 <td>
-                  {renewing === worker.id ? (
-                    <form className="renombrar" onSubmit={(e) => submitRenewal(e, worker.id, worker.fullName)}>
-                      <input
-                        name="insuranceUntil"
-                        type="date"
-                        min={today}
-                        required
-                        aria-label={`Seguro nuevo de ${worker.fullName}, hasta`}
-                      />
-                      <button className="boton chico" disabled={action.pending}>
-                        Guardar
-                      </button>
-                      <button type="button" className="boton chico secundario" onClick={() => setRenewing(null)}>
-                        Cancelar
-                      </button>
-                    </form>
-                  ) : (
-                    <span className="acciones">
-                      <button
-                        type="button"
-                        className="boton chico secundario"
-                        aria-label={`Renovar el seguro de ${worker.fullName}`}
-                        onClick={() => setRenewing(worker.id)}
-                      >
-                        Renovar seguro
-                      </button>
-                      <ConfirmButton
-                        label={`Quitar a ${worker.fullName}`}
-                        confirmLabel={`Sí, quitar a ${worker.fullName}`}
-                        disabled={action.pending}
-                        onConfirm={() =>
-                          run(
-                            () => api('POST', `${path}/workers/${worker.id}/remove`),
-                            `${worker.fullName} ya no figura en la obra.`,
-                          )
-                        }
-                      />
-                    </span>
+                  {formatDate(worker.insuranceUntil)}
+                  {worker.state === 'insurance_expired' && (
+                    <span className="etiqueta roja">{WORKER_STATE_LABEL.insurance_expired}</span>
                   )}
+                  <button
+                    type="button"
+                    className="enlace bloque"
+                    aria-expanded={files === worker.id}
+                    aria-label={`Seguros y ART de ${worker.fullName}`}
+                    onClick={() => setFiles(files === worker.id ? null : worker.id)}
+                  >
+                    {worker.insuranceDocuments === 0
+                      ? 'Cargar PDF o foto'
+                      : `${worker.insuranceDocuments} ${worker.insuranceDocuments === 1 ? 'archivo' : 'archivos'}`}
+                  </button>
                 </td>
-              )}
-            </tr>
-            {files === worker.id && (
-              <tr className="seguros-fila">
-                <td colSpan={open ? 4 : 3}>
-                  <InsuranceDocuments
-                    communityId={communityId}
-                    path={`works/${work.id}/workers/${worker.id}/insurance-documents`}
-                    who={worker.fullName}
-                    canUpload={open}
-                    onUploaded={() => router.refresh()}
-                  />
-                </td>
+                {open && (
+                  <td>
+                    {renewing === worker.id ? (
+                      <form className="renombrar" onSubmit={(e) => submitRenewal(e, worker.id, worker.fullName)}>
+                        <input
+                          name="insuranceUntil"
+                          type="date"
+                          min={today}
+                          required
+                          aria-label={`Seguro nuevo de ${worker.fullName}, hasta`}
+                        />
+                        <button className="boton chico" disabled={action.pending}>
+                          Guardar
+                        </button>
+                        <button type="button" className="boton chico secundario" onClick={() => setRenewing(null)}>
+                          Cancelar
+                        </button>
+                      </form>
+                    ) : (
+                      <span className="acciones">
+                        <button
+                          type="button"
+                          className="boton chico secundario"
+                          aria-label={`Renovar el seguro de ${worker.fullName}`}
+                          onClick={() => setRenewing(worker.id)}
+                        >
+                          Renovar seguro
+                        </button>
+                        <ConfirmButton
+                          label={`Quitar a ${worker.fullName}`}
+                          confirmLabel={`Sí, quitar a ${worker.fullName}`}
+                          disabled={action.pending}
+                          onConfirm={() =>
+                            run(
+                              () => api('POST', `${path}/workers/${worker.id}/remove`),
+                              `${worker.fullName} ya no figura en la obra.`,
+                            )
+                          }
+                        />
+                      </span>
+                    )}
+                  </td>
+                )}
               </tr>
-            )}
+              {files === worker.id && (
+                <tr className="seguros-fila">
+                  <td colSpan={open ? 4 : 3}>
+                    <InsuranceDocuments
+                      communityId={communityId}
+                      path={`works/${work.id}/workers/${worker.id}/insurance-documents`}
+                      who={worker.fullName}
+                      canUpload={open}
+                      onUploaded={() => router.refresh()}
+                    />
+                  </td>
+                </tr>
+              )}
             </Fragment>
           ))}
         </tbody>

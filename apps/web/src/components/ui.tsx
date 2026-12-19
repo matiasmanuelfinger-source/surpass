@@ -154,3 +154,18 @@ export function DayAndHour({
     </fieldset>
   );
 }
+
+/**
+ * Formulario para cargar algo nuevo, plegado detrás de un botón: así lo que ya está cargado se ve
+ * primero. Abierto de entrada cuando todavía no hay nada.
+ */
+export function NewItem({ label, open, children }: { label: string; open: boolean; children: React.ReactNode }) {
+  // Se decide al abrir la pantalla; después lo abre y lo cierra la persona.
+  const [shown, setShown] = useState(open);
+  return (
+    <details className="nuevo-item" open={shown} onToggle={(e) => setShown(e.currentTarget.open)}>
+      <summary className="boton">{label}</summary>
+      {children}
+    </details>
+  );
+}

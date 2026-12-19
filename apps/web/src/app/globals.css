@@ -3375,3 +3375,30 @@ button.enlace {
     min-height: 2.75rem;
   }
 }
+
+/* ---- Cargar algo nuevo: un botón que despliega el formulario ---- */
+.nuevo-item {
+  margin-bottom: 1.5rem;
+}
+.nuevo-item > summary {
+  list-style: none;
+  width: fit-content;
+}
+.nuevo-item > summary::-webkit-details-marker {
+  display: none;
+}
+.nuevo-item[open] > summary {
+  margin-bottom: 0.75rem;
+  background: var(--blanco);
+  color: var(--tinta);
+  border: 1px solid var(--tinta);
+}
+/* El botón ya dice qué se carga: el título del formulario queda solo para los lectores de pantalla. */
+.nuevo-item > form > h2:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
