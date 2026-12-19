@@ -27,6 +27,31 @@ export interface Community {
   kind: 'barrio' | 'country' | 'club';
   organizationId: string | null;
   actions: string[];
+  /** Marca del barrio para pintar el panel; sin colores ni logo, el panel usa la de SurPass. */
+  brand?: CommunityBrandColors;
+}
+
+export interface CommunityBrandColors {
+  color: string | null;
+  accent: string | null;
+  logoVersion: number | null;
+}
+
+/** Marca del barrio como la ve quien la configura. */
+export interface CommunityBrand {
+  name: string;
+  loginSlug: string | null;
+  color: string | null;
+  accent: string | null;
+  logo: { version: number; width: number; height: number; uploadedAt: string; uploadedByName: string } | null;
+}
+
+/** Lo que necesita la pantalla de ingreso de un barrio, sin sesión. */
+export interface PublicBrand {
+  name: string;
+  color: string | null;
+  accent: string | null;
+  logoVersion: number | null;
 }
 
 export type LotStatus = 'occupied' | 'vacant' | 'under_construction';

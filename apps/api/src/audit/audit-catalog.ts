@@ -182,6 +182,9 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'gate.update': { area: 'settings', label: 'Cambió un acceso: nombre, baja o reactivación' },
   'guard_post.update': { area: 'settings', label: 'Cambió un puesto de guardia: nombre, baja o reactivación' },
   'community.rules_update': { area: 'settings', label: 'Cambió las reglas de acceso del barrio' },
+  'community.brand_update': { area: 'settings', label: 'Cambió la marca del barrio: colores o dirección de ingreso' },
+  'community.logo_upload': { area: 'settings', label: 'Cargó el logo del barrio' },
+  'community.logo_remove': { area: 'settings', label: 'Quitó el logo del barrio' },
 
   'report.export': { area: 'reports', label: 'Descargó la planilla de un reporte' },
 
