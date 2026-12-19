@@ -92,6 +92,10 @@ export interface Person {
   /** Hora propia de toque de queda (HH:MM), si tiene. */
   curfewTime: string | null;
   lots: { lotId: string; code: string; kind: LinkKind }[];
+  /** Foto para los terminales faciales: hay una sola por persona. */
+  photo?: { id: string; uploadedBy: string; uploadedAt: string } | null;
+  /** En cuántos faciales en servicio está cargada la foto de hoy. */
+  faceTerminals?: { loaded: number; total: number };
 }
 
 export interface Member {
@@ -835,6 +839,41 @@ export interface Device {
   /** Solo la ve soporte, que configura los equipos. Nunca trae la clave del aparato. */
   connection?: DeviceConnection;
   key?: string;
+  /** Solo en los terminales faciales: cómo van las fotos que le tocan. */
+  faces?: FaceSummary | null;
+}
+
+/** La foto propia del vecino para los faciales, como la ve en el portal. */
+export interface OwnFacePhoto {
+  personId: string | null;
+  photo: { id: string; uploadedBy: string; uploadedAt: string } | null;
+  canUpload: boolean;
+  hasDocument: boolean;
+  faceTerminals: { loaded: number; total: number };
+  /** Por qué no puede cargarla, si no puede. */
+  message: string | null;
+}
+
+export type FaceState = 'loaded' | 'pending' | 'failed' | 'remove';
+
+/** Fotos de un facial: las que le tocan y cómo están. */
+export interface FaceSummary {
+  expected: number;
+  loaded: number;
+  pending: number;
+  failed: number;
+  remove: number;
+}
+
+/** Una persona en un terminal facial. */
+export interface FaceStatus {
+  personId: string;
+  fullName: string;
+  lotCodes: string | null;
+  state: FaceState;
+  message: string | null;
+  simulated: boolean;
+  reportedAt: string | null;
 }
 
 /** Dónde está el equipo en la red del barrio y cómo entra el agente. */

@@ -327,6 +327,22 @@ Con la cuenta de la administración.
 6. Para los TAG: en **Equipos**, **Asignar un TAG** con la patente y el número. Dale de alta un
    lector de TAG y simulá ese número.
 
+## Probar las fotos para los faciales
+
+1. Con soporte, dale de alta un **Terminal facial** en un puesto (como en la sección de arriba).
+2. Con la administración, en el padrón abrí una UF y tocá **Corregir datos** en una persona que
+   tenga documento. En **Foto para los faciales** tocá **Cargar la foto** y elegí una foto de
+   frente (en el teléfono se abre la cámara). Se ve la foto y dice **Cargada en 0 de 1 facial**.
+3. Con soporte, en **Equipos** la tarjeta del facial dice **1 por cargar**. Tocá **Ver quiénes
+   están** y después **Simular la carga de fotos** (hace lo que va a hacer el agente del barrio):
+   la persona pasa a **Cargada (simulado)**.
+4. Con la administración, volvé a la persona: dice **Cargada en 1 de 1 facial**. Tocá **Quitar la
+   foto** y confirmá: la foto se borra y el facial la muestra **Por quitar** hasta la próxima carga.
+5. Con el usuario de un vecino que figura en el padrón con su DNI, entrá al portal: arriba aparece
+   **Cargá tu foto para entrar con el facial**. Tocá **Cargar mi foto** y probá primero con una
+   foto oscura o movida: dice por qué no sirve. Con una buena, queda guardada y ya no la puede
+   cambiar él (se lo pide a la administración).
+
 ## Probar la paquetería
 
 1. Con un guardia, tomá un puesto y entrá a **Paquetes**. En **Recibir un paquete** elegí la UF,

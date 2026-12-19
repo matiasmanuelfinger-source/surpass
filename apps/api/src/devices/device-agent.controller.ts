@@ -1,4 +1,18 @@
-import { Body, Controller, Get, Header, Headers, Post, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Header,
+  Headers,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  StreamableFile,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { Public } from '../auth/current-user';
 import { parseBody } from '../common/http';
@@ -6,10 +20,38 @@ import { Database, Tx } from '../db/database';
 import { keyHash, parseDeviceKey, sameHash } from './device-keys';
 import { DeviceRow, processRead } from './device-reads';
 import { DeviceSecrets } from './device-secrets';
+import { FACE_ROSTER, saveFaceSyncs } from './face-roster';
 
 const readSchema = z.object({ value: z.string().trim().min(1).max(64) });
 
 const INVALID_KEY = 'Clave de equipo inválida';
+const NOT_A_FACE_TERMINAL = 'Este equipo no es un terminal facial: no lleva fotos.';
+
+const reportSchema = z
+  .object({
+    results: z
+      .array(
+        z
+          .object({
+            personId: z.string().uuid(),
+            photoId: z.string().uuid().nullish().transform((v) => v ?? null),
+            result: z.enum(['loaded', 'removed', 'failed']),
+            message: z.string().trim().min(1).max(300).nullish().transform((v) => v ?? null),
+          })
+          .strict()
+          .refine((r) => r.result !== 'loaded' || r.photoId !== null, {
+            path: ['photoId'],
+            message: 'Para avisar que cargó una persona, mandá qué foto cargó',
+          }),
+      )
+      .min(1, 'Mandá al menos un resultado')
+      .max(500, 'Mandá hasta 500 resultados por vez'),
+  })
+  .strict();
+
+function requireFaceTerminal(device: DeviceRow): void {
+  if (device.kind !== 'face_terminal') throw new ConflictException(NOT_A_FACE_TERMINAL);
+}
 
 /**
  * Lo que habla el agente del barrio: la computadora del acceso que recibe lo que mandan las
@@ -97,6 +139,64 @@ export class DeviceAgentController {
         [device.id],
       );
       return rows;
+    });
+  }
+
+  /**
+   * Quiénes tienen que estar cargados en este terminal facial, con la foto de hoy de cada uno. El
+   * agente compara con lo que tiene el equipo: carga lo nuevo o cambiado y quita lo que sobra.
+   */
+  @Public()
+  @Get('faces')
+  @Header('Cache-Control', 'no-store')
+  async faces(@Headers('x-device-key') key: string | undefined) {
+    return this.withDevice(key, async (tx, device) => {
+      requireFaceTerminal(device);
+      const { rows } = await tx.query(
+        `select r.person_id as "personId", r.document_number as "documentNumber", r.full_name as "fullName",
+                r.photo_id as "photoId"
+           from (${FACE_ROSTER}) r order by r.full_name, r.person_id`,
+      );
+      return rows;
+    });
+  }
+
+  /** La foto de alguien de la lista del equipo, tal como la cargó la administración. */
+  @Public()
+  @Get('faces/:photoId')
+  @Header('Cache-Control', 'no-store')
+  async facePhoto(
+    @Headers('x-device-key') key: string | undefined,
+    @Param('photoId', ParseUUIDPipe) photoId: string,
+  ): Promise<StreamableFile> {
+    const content = await this.withDevice(key, async (tx, device) => {
+      requireFaceTerminal(device);
+      const { rows } = await tx.query<{ content: Buffer }>(
+        `select ph.content from person_photos ph
+          where ph.id = $1 and ph.id in (select r.photo_id from (${FACE_ROSTER}) r)`,
+        [photoId],
+      );
+      return rows[0]?.content;
+    });
+    if (!content) throw new NotFoundException('Esa foto no va a este equipo.');
+    return new StreamableFile(content, { type: 'image/jpeg', disposition: 'inline; filename="cara.jpg"' });
+  }
+
+  /** Lo que hizo el agente con el equipo: a quién cargó, a quién quitó y qué falló. */
+  @Public()
+  @Post('faces/report')
+  async report(@Headers('x-device-key') key: string | undefined, @Body() body: unknown) {
+    if (!parseDeviceKey(key)) throw new UnauthorizedException(INVALID_KEY);
+    const { results } = parseBody(reportSchema, body);
+    return this.withDevice(key, async (tx, device) => {
+      requireFaceTerminal(device);
+      const ids = [...new Set(results.map((r) => r.personId))];
+      const found = await tx.query('select id from persons where id = any($1::uuid[])', [ids]);
+      if (found.rows.length !== ids.length) {
+        throw new BadRequestException('Hay personas que no son de este barrio: no se anotó nada.');
+      }
+      await saveFaceSyncs(tx, device, results, false);
+      return { saved: results.length };
     });
   }
 }

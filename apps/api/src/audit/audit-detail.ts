@@ -142,6 +142,10 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   port: plain('Puerto'),
   username: plain('Usuario del equipo'),
   model: plain('Modelo'),
+  facesLoaded: plain('Fotos cargadas'),
+  replaced: plain('Reemplazó la foto anterior'),
+  own: plain('La cargó la persona desde el portal'),
+  facesRemoved: plain('Fotos quitadas'),
   serialNumber: plain('Número de serie'),
   passwordChanged: plain('Cambió la clave del equipo'),
 };

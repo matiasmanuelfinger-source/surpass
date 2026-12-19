@@ -19,6 +19,12 @@ import { requireOpenShift } from '../guard/guard-data';
 import { newDeviceKey } from './device-keys';
 import { DeviceSecrets } from './device-secrets';
 import { DeviceRow, processRead } from './device-reads';
+import { FACE_STATUS, FaceStatusRow, FaceSummary, saveFaceSyncs, summarize } from './face-roster';
+
+async function faceStatus(tx: Tx, deviceId: string): Promise<FaceStatusRow[]> {
+  const { rows } = await tx.query<FaceStatusRow>(`${FACE_STATUS('$1')} order by 2, 1`, [deviceId]);
+  return rows;
+}
 
 /**
  * Dónde está el equipo en la red del barrio y cómo se entra. La clave del aparato: si no llega,
@@ -126,9 +132,14 @@ export class DevicesController {
   async list(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     const granted = await this.access.assertAny(user, ['devices.manage', 'devices.view'], communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query<{ connection?: unknown }>(
+      const listed = await tx.query<{ id: string; kind: string; connection?: unknown; faces?: FaceSummary | null }>(
         `${DEVICE_SELECT} order by d.retired_at nulls first, g.name, gp.name, d.name`,
       );
+      const rows = listed.rows;
+      // Cada facial dice cuántas fotos tiene cargadas de las que le tocan.
+      for (const row of rows) {
+        row.faces = row.kind === 'face_terminal' ? summarize(await faceStatus(tx, row.id)) : null;
+      }
       // Dónde está cada equipo y con qué usuario se entra lo ve solo soporte.
       return granted.has('devices.manage') ? rows : rows.map(({ connection: _hidden, ...row }) => row);
     });
@@ -322,6 +333,64 @@ export class DevicesController {
         detail: { deviceId, value, decision: result.decision },
       });
       return result;
+    });
+  }
+
+  /** Cómo está cada persona en un terminal facial: cargada, pendiente, con error o por quitar. */
+  @Get('devices/:deviceId/faces')
+  async faces(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('deviceId', ParseUUIDPipe) deviceId: string,
+  ) {
+    await this.access.assertAny(user, ['devices.manage', 'devices.view'], communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const device = await this.requireDevice(tx, deviceId);
+      if (device.kind !== 'face_terminal') throw new ConflictException('Este equipo no es un terminal facial.');
+      const people = await faceStatus(tx, deviceId);
+      return { summary: summarize(people), people };
+    });
+  }
+
+  /**
+   * Hace de agente con un facial: anota como cargado todo lo pendiente o con error y como quitado
+   * lo que sobra. Sirve para probar sin el equipo; queda marcado como simulado.
+   */
+  @Post('devices/:deviceId/faces/simulate')
+  async simulateFaces(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('deviceId', ParseUUIDPipe) deviceId: string,
+  ) {
+    await this.access.assert(user, 'devices.manage', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const device = await this.requireDevice(tx, deviceId);
+      if (device.retired_at) throw new ConflictException('El equipo está dado de baja.');
+      if (device.kind !== 'face_terminal') throw new ConflictException('Este equipo no es un terminal facial.');
+      const todo = (await faceStatus(tx, deviceId)).filter((p) => p.state !== 'loaded');
+      await saveFaceSyncs(
+        tx,
+        device,
+        todo.map((p) => ({
+          personId: p.personId,
+          photoId: p.state === 'remove' ? null : p.photoId,
+          result: p.state === 'remove' ? 'removed' : 'loaded',
+          message: null,
+        })),
+        true,
+      );
+      const facesLoaded = todo.filter((p) => p.state !== 'remove').length;
+      const facesRemoved = todo.length - facesLoaded;
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'device.faces_simulate',
+        entity: 'device',
+        entityId: deviceId,
+        detail: { deviceId, facesLoaded, facesRemoved },
+      });
+      const people = await faceStatus(tx, deviceId);
+      return { summary: summarize(people), people };
     });
   }
 

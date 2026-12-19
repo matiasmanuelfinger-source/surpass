@@ -58,6 +58,8 @@ const MATRIX: Record<Action, Role[]> = {
   'devices.manage': ['super_admin'],
   'devices.view': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   'tags.manage': ['super_admin', 'org_admin', 'community_admin'],
+  // Cada vecino carga su propia foto para los faciales desde el portal, la primera vez.
+  'faces.upload_own': ['owner', 'cohabitant', 'tenant'],
   'guard_queries.respond': ['owner', 'cohabitant', 'tenant'],
   'emergencies.raise': ['owner', 'cohabitant', 'tenant'],
   'emergencies.respond': ['security_chief', 'shift_supervisor', 'guard'],

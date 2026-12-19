@@ -58,3 +58,30 @@ export function barrier(width = 320, height = 240): Buffer {
     return y > height * 0.62 ? [112, 112, 108] : [176, 196, 208];
   });
 }
+
+/**
+ * Una cara de frente para los faciales: óvalo de piel con ojos, cejas y boca sobre un fondo con
+ * trama, con luz pareja y bordes marcados, como una foto nítida.
+ */
+export function face(width = 480, height = 640): Buffer {
+  return png(width, height, (x, y) => {
+    const cx = width / 2;
+    const dx = (x - cx) / (width * 0.27);
+    const dy = (y - height * 0.45) / (height * 0.27);
+    if (dx * dx + dy * dy < 1) {
+      const eye = [cx - width * 0.1, cx + width * 0.1].some(
+        (ex) => (x - ex) ** 2 + (y - height * 0.4) ** 2 < (width * 0.035) ** 2,
+      );
+      const brow = Math.abs(y - height * 0.35) < height * 0.01 && Math.abs(Math.abs(x - cx) - width * 0.1) < width * 0.06;
+      const mouth = Math.abs(y - height * 0.56) < height * 0.012 && Math.abs(x - cx) < width * 0.09;
+      if (eye || brow || mouth) return [40, 30, 28];
+      return (Math.floor(x / 3) + Math.floor(y / 3)) % 2 === 0 ? [214, 168, 140] : [190, 146, 120];
+    }
+    return (Math.floor(x / 8) + Math.floor(y / 8)) % 2 === 0 ? [120, 128, 140] : [168, 176, 186];
+  });
+}
+
+/** Una foto casi negra: la que sale con la lente tapada o sin luz. */
+export function dark(width = 480, height = 640): Buffer {
+  return png(width, height, (x, y) => ((x + y) % 7 === 0 ? [30, 30, 30] : [12, 12, 14]));
+}
