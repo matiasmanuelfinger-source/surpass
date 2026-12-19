@@ -390,8 +390,8 @@ describe('rondas', () => {
   describe('las rondas del día', () => {
     beforeEach(finishOpenRounds);
 
-    const today = () =>
-      new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+    const today = (at = new Date()) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(at);
     const ofDay = async (who: string, date = today()) =>
       (await get(who, `patrols?date=${date}`).expect(200)).body as (Round & { guardName: string })[];
 
@@ -426,7 +426,8 @@ describe('rondas', () => {
          values ($1, $2, $3, $4, 30, $5, 'Rondín de Ayer', now() - interval '2 hours') returning id`,
         [barrioA, r.id, r.name, [a.id], users.supervisorA.id],
       );
-      const list = await ofDay('chiefA');
+      // Se mira el día en que empezó: pasada la medianoche, hace dos horas fue ayer.
+      const list = await ofDay('chiefA', today(new Date(Date.now() - 2 * 3600 * 1000)));
       expect(list.find((x) => x.id === old.id)).toMatchObject({ status: 'in_progress', late: true });
       const fresh = await start(r.id);
       expect(fresh.late).toBe(false);
