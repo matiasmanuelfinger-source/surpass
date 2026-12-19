@@ -11,7 +11,13 @@ export interface AuthorizationRow {
   category: string;
   guestName: string;
   guestDocument: string | null;
+  /** Datos que completa el invitado en su página: los que la guardia tendría que pedirle. */
+  guestBirthDate: string | null;
+  guestPhone: string | null;
+  /** foot: llega a pie. vehicle: en vehículo, con patente y marca, modelo y color. */
+  arrival: 'foot' | 'vehicle' | null;
   plate: string | null;
+  vehicle: string | null;
   companions: number;
   notes: string | null;
   validFrom: string;
@@ -21,9 +27,15 @@ export interface AuthorizationRow {
   timeUntil: string | null;
   maxUses: number | null;
   createdByUserId: string;
+  createdByPersonId: string | null;
   createdByName: string;
-  /** portal: la hizo el vecino. guard_phone: la cargó la guardia porque el vecino avisó por teléfono. */
-  channel: 'portal' | 'guard_phone';
+  /**
+   * portal: la hizo el vecino. guard_phone: la cargó la guardia porque el vecino avisó por teléfono.
+   * guard_companion: la generó la guardia para un acompañante que llegó sin invitación propia.
+   */
+  channel: 'portal' | 'guard_phone' | 'guard_companion';
+  /** Invitación con la que llegó, cuando es la de un acompañante. */
+  companionOf: { authorizationId: string; guestName: string } | null;
   createdAt: Date;
   revokedAt: Date | null;
   /** Quien la creó sigue siendo residente vigente de la UF. */
@@ -49,11 +61,16 @@ export const hostIsCurrent = (a: string) => `(
 
 export const AUTHORIZATION_SELECT = `
   select a.id, a.lot_id as "lotId", l.code as "lotCode", a.kind, a.category,
-         a.guest_name as "guestName", a.guest_document as "guestDocument", a.plate, a.companions, a.notes,
+         a.guest_name as "guestName", a.guest_document as "guestDocument",
+         to_char(a.guest_birth_date, 'YYYY-MM-DD') as "guestBirthDate", a.guest_phone as "guestPhone",
+         a.guest_arrival as arrival, a.plate, a.vehicle, a.companions, a.notes,
          to_char(a.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(a.valid_until, 'YYYY-MM-DD') as "validUntil",
          a.weekdays, to_char(a.time_from, 'HH24:MI') as "timeFrom", to_char(a.time_until, 'HH24:MI') as "timeUntil",
-         a.max_uses as "maxUses", a.created_by_user_id as "createdByUserId", a.created_by_name as "createdByName",
-         a.channel, a.created_at as "createdAt", a.revoked_at as "revokedAt", ${hostIsCurrent('a')} as "hostCurrent",
+         a.max_uses as "maxUses", a.created_by_user_id as "createdByUserId",
+         a.created_by_person_id as "createdByPersonId", a.created_by_name as "createdByName",
+         a.channel, (select json_build_object('authorizationId', o.id, 'guestName', o.guest_name)
+                       from authorizations o where o.id = a.companion_of) as "companionOf",
+         a.created_at as "createdAt", a.revoked_at as "revokedAt", ${hostIsCurrent('a')} as "hostCurrent",
          (select count(*)::int from movements m
            where m.authorization_id = a.id and m.direction = 'entry' and ${isEffective('m')}) as uses,
          (select max(m.occurred_at) from movements m
@@ -90,6 +107,25 @@ export const rulesOf = (row: AuthorizationRow): AuthorizationRules => ({
 export const stateOf = (row: AuthorizationRow, rules: CommunityRules, now: Date = new Date()): AuthorizationState =>
   authorizationState(rulesOf(row), row.uses, now, rules.marginHours);
 
+/** Datos del invitado que la página pide antes de entregar el código, en el orden del formulario. */
+export type GuestField = 'fullName' | 'documentNumber' | 'birthDate' | 'phone' | 'arrival' | 'plate' | 'vehicle';
+
+/** Nombre y apellido: al menos dos palabras. */
+export const isFullName = (name: string) => name.trim().split(/\s+/).length >= 2;
+
+/** Lo que todavía le falta completar al invitado para recibir el código. */
+export function missingGuestFields(row: Pick<AuthorizationRow, 'guestName' | 'guestDocument' | 'guestBirthDate' | 'guestPhone' | 'arrival' | 'plate' | 'vehicle'>): GuestField[] {
+  const missing: GuestField[] = [];
+  if (!isFullName(row.guestName)) missing.push('fullName');
+  if (row.guestDocument === null) missing.push('documentNumber');
+  if (row.guestBirthDate === null) missing.push('birthDate');
+  if (row.guestPhone === null) missing.push('phone');
+  if (row.arrival === null) missing.push('arrival');
+  if (row.arrival === 'vehicle' && row.plate === null) missing.push('plate');
+  if (row.arrival === 'vehicle' && row.vehicle === null) missing.push('vehicle');
+  return missing;
+}
+
 /** Estados en los que la autorización todavía puede servir para entrar, ahora o más adelante. */
 export const LIVE_STATES: readonly AuthorizationState[] = ['valid', 'upcoming', 'out_of_schedule'];
 
@@ -102,7 +138,11 @@ export const toGuardView = (row: AuthorizationRow, state: AuthorizationState) =>
   category: row.category,
   guestName: row.guestName,
   guestDocument: row.guestDocument,
+  guestBirthDate: row.guestBirthDate,
+  guestPhone: row.guestPhone,
+  arrival: row.arrival,
   plate: row.plate,
+  vehicle: row.vehicle,
   companions: row.companions,
   notes: row.notes,
   validFrom: row.validFrom,
@@ -112,6 +152,7 @@ export const toGuardView = (row: AuthorizationRow, state: AuthorizationState) =>
   timeUntil: row.timeUntil,
   invitedBy: row.createdByName,
   channel: row.channel,
+  companionOf: row.companionOf,
   state,
   inside: row.inside,
 });

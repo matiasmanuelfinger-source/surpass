@@ -84,6 +84,7 @@ describe('tablero del puesto', () => {
       validUntil: string | null;
       weekdays: number[] | null;
       revoked: boolean;
+      companions: number;
     }> = {},
   ) => {
     const kind = shape.kind ?? 'single';
@@ -93,9 +94,9 @@ describe('tablero del puesto', () => {
       barrioA,
       `insert into authorizations (community_id, lot_id, kind, category, guest_name, valid_from, valid_until, weekdays,
                                    time_from, time_until, max_uses, created_by_user_id, created_by_person_id,
-                                   created_by_name, revoked_at, revoked_by_user_id)
+                                   created_by_name, revoked_at, revoked_by_user_id, companions)
        values ($1, $2, $3, 'visit', $4, $5, $6, $7, $8, $9, $10, $11, $12, 'Titular del portal',
-               case when $13 then now() end, case when $13 then $11::uuid end)
+               case when $13 then now() end, case when $13 then $11::uuid end, $14)
        returning id`,
       [
         barrioA,
@@ -111,6 +112,7 @@ describe('tablero del puesto', () => {
         users.ownerA.id,
         personId,
         shape.revoked ?? false,
+        shape.companions ?? 0,
       ],
     );
     return row.id;
@@ -119,6 +121,11 @@ describe('tablero del puesto', () => {
   const phoneInvite = (who: string, body: Record<string, unknown>, barrio = barrioA) =>
     api()
       .post(`${base(barrio)}/guard/phone-invitations`)
+      .set(as(who))
+      .send(body);
+  const companionInvite = (who: string, body: Record<string, unknown>, barrio = barrioA) =>
+    api()
+      .post(`${base(barrio)}/guard/companion-invitations`)
       .set(as(who))
       .send(body);
   const expected = (who: string, query = '', barrio = barrioA) =>
@@ -313,6 +320,182 @@ describe('tablero del puesto', () => {
         const res = await phoneInvite(who, { lotId, calledByPersonId: ownerId, guestName: 'Nadie' });
         expect(res.status).toBe(403);
       }
+    });
+  });
+
+  describe('acompañantes que llegan sin invitación', () => {
+    test('la guardia genera una invitación para cada acompañante que declaró quien invitó', async () => {
+      const { lotId } = await freshLot(true);
+      const parent = await invitation(lotId, portalPerson, 'Ana Invitada', { companions: 2 });
+      const first = dni();
+      const second = dni();
+      const res = await companionInvite('guardA', {
+        authorizationId: parent,
+        companions: [
+          { fullName: 'Bruno Acompañante', documentNumber: first },
+          { fullName: 'Celia Acompañante', documentNumber: second },
+        ],
+      });
+      expect(res.status).toBe(201);
+      expect(res.body).toHaveLength(2);
+      expect(res.body[0]).toMatchObject({
+        authorizationId: expect.any(String),
+        lotId,
+        kind: 'single',
+        category: 'visit',
+        guestName: 'Bruno Acompañante',
+        guestDocument: first,
+        companions: 0,
+        validFrom: today,
+        validUntil: today,
+        state: 'valid',
+        channel: 'guard_companion',
+        invitedBy: 'Titular del portal',
+        companionOf: { authorizationId: parent, guestName: 'Ana Invitada' },
+      });
+      expect(res.body[1]).toMatchObject({ guestName: 'Celia Acompañante', guestDocument: second });
+    });
+
+    test('cada acompañante entra una sola vez con su invitación, sin consultar a la UF', async () => {
+      const { lotId } = await freshLot(true);
+      const parent = await invitation(lotId, portalPerson, 'Dora Invitada', { companions: 1 });
+      const document = dni();
+      const [companion] = (
+        await companionInvite('guardA', {
+          authorizationId: parent,
+          companions: [{ fullName: 'Ezequiel Amigo', documentNumber: document }],
+        }).expect(201)
+      ).body as Expected[];
+      const entry = await enter('guardA', {
+        visitor: { fullName: 'Ezequiel Amigo', documentNumber: document },
+        lotId,
+        authorizationId: companion.authorizationId,
+      });
+      expect(entry.status).toBe(201);
+      expect(entry.body).toMatchObject({ basis: 'authorization' });
+      const again = await enter('guardA', {
+        visitor: { fullName: 'Ezequiel Amigo', documentNumber: document },
+        lotId,
+        authorizationId: companion.authorizationId,
+        confirmAlreadyInside: true,
+      });
+      expect(again.body).toMatchObject({ code: 'authorization_invalid', reason: 'used' });
+    });
+
+    test('más acompañantes de los que declaró quien invitó piden que la UF los autorice', async () => {
+      const { lotId, ownerId } = await freshLot(true);
+      const parent = await invitation(lotId, portalPerson, 'Fabi Invitada', { companions: 1 });
+      await companionInvite('guardA', {
+        authorizationId: parent,
+        companions: [{ fullName: 'Gabi Primera', documentNumber: dni() }],
+      }).expect(201);
+      const extra = await companionInvite('guardA', {
+        authorizationId: parent,
+        companions: [{ fullName: 'Hugo Segundo', documentNumber: dni() }],
+      });
+      expect(extra.status).toBe(409);
+      expect(extra.body.message).toBe(
+        'La invitación de Fabi Invitada es para 1 acompañante. Para sumar más, consultá a la UF y marcá quién lo autorizó.',
+      );
+      const authorized = await companionInvite('guardA', {
+        authorizationId: parent,
+        calledByPersonId: ownerId,
+        companions: [{ fullName: 'Hugo Segundo', documentNumber: dni() }],
+      });
+      expect(authorized.status).toBe(201);
+      const [owner] = await sql<{ full_name: string }>(barrioA, 'select full_name from persons where id = $1', [ownerId]);
+      expect(authorized.body[0]).toMatchObject({ guestName: 'Hugo Segundo', invitedBy: owner.full_name });
+    });
+
+    test('sin acompañantes declarados también se puede, si la UF lo autoriza', async () => {
+      const { lotId, ownerId } = await freshLot(true);
+      const parent = await invitation(lotId, portalPerson, 'Inés Sola');
+      const alone = await companionInvite('guardA', {
+        authorizationId: parent,
+        companions: [{ fullName: 'Juan Sorpresa', documentNumber: dni() }],
+      });
+      expect(alone.status).toBe(409);
+      expect(alone.body.message).toBe(
+        'La invitación de Inés Sola es sin acompañantes. Para sumar más, consultá a la UF y marcá quién lo autorizó.',
+      );
+      const employee = await newPerson(barrioA, 'Empleada ' + unique('e'));
+      await link(barrioA, lotId, employee, 'employee');
+      const notResident = await companionInvite('guardA', {
+        authorizationId: parent,
+        calledByPersonId: employee,
+        companions: [{ fullName: 'Juan Sorpresa', documentNumber: dni() }],
+      });
+      expect(notResident.status).toBe(400);
+      expect(notResident.body.message).toBe('Esa persona no es residente vigente de la UF: no puede autorizar visitas.');
+      await companionInvite('guardA', {
+        authorizationId: parent,
+        calledByPersonId: ownerId,
+        companions: [{ fullName: 'Juan Sorpresa', documentNumber: dni() }],
+      }).expect(201);
+    });
+
+    test('queda en la auditoría con la invitación de origen, el acompañante y quién autorizó', async () => {
+      const { lotId, ownerId } = await freshLot(true);
+      const parent = await invitation(lotId, portalPerson, 'Karina Invitada', { companions: 1 });
+      const res = await companionInvite('guardA', {
+        authorizationId: parent,
+        companions: [
+          { fullName: 'Lola Uno', documentNumber: dni() },
+          { fullName: 'Mario Dos', documentNumber: dni() },
+        ],
+        calledByPersonId: ownerId,
+      }).expect(201);
+      expect(await auditOf('authorization.companion_create', res.body[0].authorizationId)).toEqual([
+        {
+          actor_user_id: users.guardA.id,
+          detail: { lotId, companionOf: parent, guestName: 'Lola Uno', calledByPersonId: ownerId },
+        },
+      ]);
+    });
+
+    test('solo con una invitación que sirve ahora', async () => {
+      const { lotId } = await freshLot(true);
+      const revoked = await invitation(lotId, portalPerson, 'Anulada Total', { companions: 2, revoked: true });
+      const tomorrow = await invitation(lotId, portalPerson, 'Para Mañana', {
+        companions: 2,
+        validFrom: addDays(today, 1),
+      });
+      for (const authorizationId of [revoked, tomorrow]) {
+        const res = await companionInvite('guardA', {
+          authorizationId,
+          companions: [{ fullName: 'Nadie Nuevo', documentNumber: dni() }],
+        });
+        expect(res.status).toBe(409);
+        expect(res.body.message).toBe('Esa invitación no sirve para entrar ahora: no se le pueden sumar acompañantes.');
+      }
+    });
+
+    test('pide nombre y documento de cada acompañante', async () => {
+      const { lotId } = await freshLot(true);
+      const parent = await invitation(lotId, portalPerson, 'Nora Invitada', { companions: 3 });
+      for (const companions of [[], [{ fullName: '', documentNumber: dni() }], [{ fullName: 'Oscar Sin Documento' }]]) {
+        expect((await companionInvite('guardA', { authorizationId: parent, companions })).status).toBe(400);
+      }
+    });
+
+    test('pide turno abierto en el puesto', async () => {
+      const { lotId } = await freshLot(true);
+      const parent = await invitation(lotId, portalPerson, 'Paula Invitada', { companions: 1 });
+      const res = await companionInvite('idleGuardA', {
+        authorizationId: parent,
+        companions: [{ fullName: 'Quique Amigo', documentNumber: dni() }],
+      });
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('no_shift');
+    });
+
+    test('la administración, los vecinos y la guardia de otro barrio no las generan', async () => {
+      const { lotId } = await freshLot(true);
+      const parent = await invitation(lotId, portalPerson, 'Rita Invitada', { companions: 1 });
+      const body = { authorizationId: parent, companions: [{ fullName: 'Sara Amiga', documentNumber: dni() }] };
+      expect((await companionInvite('adminA', body)).status).toBe(403);
+      expect((await companionInvite('ownerA', body)).status).toBe(403);
+      expect((await companionInvite('guardB', body, barrioB)).status).toBe(404);
     });
   });
 

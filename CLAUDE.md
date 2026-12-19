@@ -52,7 +52,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Invitaciones: el QR y el enlace del invitado no guardan nada secreto en la base. El QR va
   firmado con Ed25519 y el enlace con HMAC, las dos claves derivadas de `JWT_SECRET` (HKDF, en
   `CredentialCodes`). Cambiar `JWT_SECRET` invalida todos los QR y enlaces ya entregados.
-- El QR se entrega solo con documento cargado, y el documento se carga una sola vez. Una invitación
+- El QR se entrega solo con los datos del invitado completos (`missingGuestFields`): nombre y
+  apellido, documento, fecha de nacimiento, teléfono y cómo llega (en vehículo, patente y marca,
+  modelo y color), los mismos que pediría la guardia, que los ve al leer el QR. Se cargan una sola
+  vez; después solo cambia cómo llega. La página no devuelve el documento, la fecha ni el teléfono.
+  El documento se carga una sola vez. Una invitación
   de un día tiene 3 horas de margen de cada lado; una permanente, ninguno.
 - Una autorización vale mientras quien la creó siga siendo residente vigente del lote
   (`hostIsCurrent`). No hay que anularlas al quitar a alguien del padrón.
@@ -264,6 +268,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   por teléfono, la guardia de turno carga una invitación de un día a su nombre (`channel =
   'guard_phone'`, `guard/phone-invitations`); los esperados del día salen de `guard/expected`.
   Los tipos que elige la guardia viven en `VISITOR_CATEGORIES` (`guard-data.ts`).
+- Acompañantes sin invitación propia: en la ficha del ingreso con invitación, la guardia de turno
+  carga nombre y documento de cada uno (`guard/companion-invitations`) y cada uno queda con una
+  invitación de un día (`channel = 'guard_companion'`, `companion_of` apunta a la de origen) y su
+  propio ingreso. Sin llamar, hasta los acompañantes que declaró quien invitó; para más, un
+  residente vigente de la UF los autoriza y la invitación va a su nombre.
 - Toque de queda: hora por tipo de visita en `communities.settings.curfew` (vía
   `src/platform/access-rules.ts`, de fábrica ninguna) y hora propia de una persona del padrón
   (`persons.curfew_time`), que manda. Nunca para residentes. Empieza entre 12:00 y 05:00 y corre

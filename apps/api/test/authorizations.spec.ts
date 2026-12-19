@@ -147,8 +147,22 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
     };
   };
 
+  /** Lo que el invitado completa en su página, además del documento. */
+  const guestDetails = { fullName: 'Invitado Completo', birthDate: '1990-05-17', phone: '11 5555-1234' };
+
+  /** El QR de la invitación: si el invitado todavía no completó sus datos, los completa a pie. */
   const qrOf = async (token: string) => {
-    const res = await publicGet(token).expect(200);
+    let res = await publicGet(token).expect(200);
+    if (res.body.qr === null && res.body.missing.length > 0) {
+      const { fullName, ...rest } = guestDetails;
+      res = await publicFill(token, {
+        ...rest,
+        ...(res.body.missing.includes('fullName') ? { fullName } : {}),
+        ...(res.body.hasDocument ? {} : { documentNumber: dni() }),
+        // Si quien invitó ya puso la patente, llega en ese auto.
+        ...(res.body.plate ? { arrival: 'vehicle', vehicle: 'Auto de prueba' } : { arrival: 'foot' }),
+      }).expect(200);
+    }
     expect(res.body.qr).toEqual(expect.any(String));
     return res.body.qr as string;
   };
@@ -410,6 +424,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
         guestName: 'Marta Visita',
         guestDocument: null,
         plate: null,
+        guestReady: false,
         companions: 0,
         notes: null,
         validFrom: today,
@@ -675,6 +690,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
     });
 
     test('las invitaciones de quien sigue viviendo en la UF no cambian', async () => {
+      await qrOf(fromOwner.link);
       const page = await publicGet(fromOwner.link).expect(200);
       expect(page.body).toMatchObject({ state: 'valid', qr: expect.any(String) });
       expect((await enterWith({ ...fromOwner, lotId })).status).toBe(201);
@@ -697,7 +713,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
   });
 
   describe('página del invitado', () => {
-    test('se abre sin cuenta y muestra de quién es la invitación, sin el QR hasta tener el documento', async () => {
+    test('se abre sin cuenta y muestra de quién es la invitación, sin el QR hasta tener todos los datos', async () => {
       const created = await invited(single({ guestName: 'Pablo Invitado', companions: 1 }));
       const res = await publicGet(created.link);
       expect(res.status).toBe(200);
@@ -712,7 +728,10 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
         guestName: 'Pablo Invitado',
         hasDocument: false,
         documentHint: null,
+        missing: ['documentNumber', 'birthDate', 'phone', 'arrival'],
+        arrival: null,
         plate: null,
+        vehicle: null,
         companions: 1,
         validFrom: today,
         validUntil: today,
@@ -724,47 +743,136 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       });
     });
 
-    test('el invitado completa su documento y su patente y recibe el QR', async () => {
-      const created = await invited();
-      const res = await publicFill(created.link, { documentNumber: '28.765.432', plate: 'ac 321 bd' });
+    test('el invitado completa todos sus datos y recibe el QR; la guardia los ve sin volver a pedirlos', async () => {
+      const created = await invited(single({ guestName: 'Iván' }));
+      expect((await publicGet(created.link)).body.missing).toEqual(['fullName', 'documentNumber', 'birthDate', 'phone', 'arrival']);
+      expect((await listOf('ownerA')).find((a) => a.id === created.id)).toMatchObject({ guestReady: false });
+      const res = await publicFill(created.link, {
+        ...guestDetails,
+        fullName: '  Iván   Invitado ',
+        documentNumber: '28.765.432',
+        arrival: 'vehicle',
+        plate: 'ac 321 bd',
+        vehicle: 'Fiat Cronos gris',
+      });
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ hasDocument: true, documentHint: '432', plate: 'AC321BD', qr: expect.any(String) });
-      expect(JSON.stringify(res.body)).not.toContain('28765432');
+      expect(res.body).toMatchObject({
+        guestName: 'Iván Invitado',
+        hasDocument: true,
+        documentHint: '432',
+        missing: [],
+        arrival: 'vehicle',
+        plate: 'AC321BD',
+        vehicle: 'Fiat Cronos gris',
+        qr: expect.any(String),
+      });
+      // La página es pública: no devuelve el documento, la fecha de nacimiento ni el teléfono.
+      const page = JSON.stringify(res.body);
+      for (const secret of ['28765432', '1990-05-17', '11 5555-1234']) expect(page).not.toContain(secret);
       const read = codes.readQr(res.body.qr);
       expect(read).toMatchObject(codes.readLinkToken(created.link) as object);
       // Una invitación de un día con 3 horas de margen vence a las 3 de la mañana siguiente.
       expect(read?.expiresAt).toEqual(new Date(`${addDays(today, 1)}T03:00:00-03:00`));
       expect((await listOf('ownerA')).find((a) => a.id === created.id)).toMatchObject({
+        guestName: 'Iván Invitado',
         guestDocument: '28765432',
         plate: 'AC321BD',
+        guestReady: true,
+      });
+      const found = await lookup('guardA', res.body.qr).expect(200);
+      expect(found.body.authorizations[0]).toMatchObject({
+        guestName: 'Iván Invitado',
+        guestDocument: '28765432',
+        guestBirthDate: '1990-05-17',
+        guestPhone: '11 5555-1234',
+        arrival: 'vehicle',
+        plate: 'AC321BD',
+        vehicle: 'Fiat Cronos gris',
       });
       expect(await auditOf('authorization.guest_update', created.id)).toEqual([
-        { actor_user_id: null, detail: { fields: ['documentNumber', 'plate'] } },
+        {
+          actor_user_id: null,
+          detail: { fields: ['fullName', 'documentNumber', 'birthDate', 'phone', 'arrival', 'plate', 'vehicle'] },
+        },
       ]);
     });
 
-    test('si quien invitó ya cargó el documento, el QR está desde el primer momento', async () => {
-      const created = await invited(single({ guestDocument: '31222333' }));
-      const res = await publicGet(created.link);
-      expect(res.body).toMatchObject({ hasDocument: true, documentHint: '333', qr: expect.any(String) });
-    });
-
-    test('el documento se carga una sola vez; la patente se puede cambiar', async () => {
+    test('a pie no pide patente ni vehículo', async () => {
       const created = await invited();
-      await publicFill(created.link, { documentNumber: dni() }).expect(200);
-      const again = await publicFill(created.link, { documentNumber: dni() });
-      expect(again.status).toBe(409);
-      expect(again.body.message).toBe('El documento ya está cargado. Si está mal, pedile a quien te invitó una invitación nueva.');
-      await publicFill(created.link, { plate: 'AA111AA' }).expect(200);
-      const changed = await publicFill(created.link, { plate: 'BB222BB' });
-      expect(changed.body.plate).toBe('BB222BB');
+      const res = await publicFill(created.link, { ...guestDetails, documentNumber: dni(), arrival: 'foot' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ missing: [], arrival: 'foot', plate: null, vehicle: null, qr: expect.any(String) });
     });
 
     test.each([
-      ['un documento inválido', { documentNumber: 'x' }],
-      ['una patente inválida', { plate: '!' }],
+      ['sin documento', { documentNumber: undefined }, 'documento'],
+      ['sin fecha de nacimiento', { birthDate: undefined }, 'fecha de nacimiento'],
+      ['sin teléfono', { phone: undefined }, 'teléfono'],
+      ['sin decir cómo llega', { arrival: undefined }, 'cómo llegás'],
+      ['en auto sin patente', { arrival: 'vehicle', vehicle: 'Gol blanco' }, 'patente'],
+      ['en auto sin marca ni color', { arrival: 'vehicle', plate: 'AB123CD' }, 'marca, modelo y color'],
+    ])('no entrega el código %s: todos los datos son obligatorios', async (_caso, change, falta) => {
+      const created = await invited();
+      const body = { ...guestDetails, documentNumber: dni(), arrival: 'foot', ...change };
+      const res = await publicFill(created.link, body);
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain(falta);
+      expect((await publicGet(created.link)).body).toMatchObject({ hasDocument: false, qr: null });
+    });
+
+    test('el nombre completo lleva nombre y apellido', async () => {
+      const created = await invited(single({ guestName: 'Iván' }));
+      const { fullName: _sinNombre, ...rest } = guestDetails;
+      const res = await publicFill(created.link, { ...rest, documentNumber: dni(), arrival: 'foot' });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain('nombre y apellido');
+      expect((await publicFill(created.link, { ...guestDetails, fullName: 'Iván', documentNumber: dni(), arrival: 'foot' })).status).toBe(400);
+    });
+
+    test.each([
+      ['una fecha de nacimiento futura', { birthDate: addDays(today, 1) }, 'fecha de nacimiento'],
+      ['una fecha de nacimiento imposible', { birthDate: '1890-01-01' }, 'fecha de nacimiento'],
+      ['una fecha mal escrita', { birthDate: '17/05/1990' }, 'fecha de nacimiento'],
+      ['un teléfono sin números suficientes', { phone: '1234' }, 'teléfono'],
+      ['un documento inválido', { documentNumber: 'x' }, 'documento'],
+      ['una patente inválida', { arrival: 'vehicle', plate: '!', vehicle: 'Gol' }, 'patente'],
+    ])('rechaza %s con un mensaje claro', async (_caso, change, palabra) => {
+      const created = await invited();
+      const res = await publicFill(created.link, { ...guestDetails, documentNumber: dni(), arrival: 'foot', ...change });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toContain(palabra);
+    });
+
+    test('si quien invitó ya cargó el documento, el invitado completa el resto y no lo vuelve a escribir', async () => {
+      const created = await invited(single({ guestDocument: '31222333' }));
+      const page = await publicGet(created.link);
+      expect(page.body).toMatchObject({ hasDocument: true, documentHint: '333', qr: null });
+      expect(page.body.missing).toEqual(['birthDate', 'phone', 'arrival']);
+      const res = await publicFill(created.link, { ...guestDetails, arrival: 'foot' });
+      expect(res.body).toMatchObject({ missing: [], qr: expect.any(String) });
+    });
+
+    test('con los datos completos no se cambian; cómo llega y la patente sí', async () => {
+      const created = await invited();
+      await publicFill(created.link, { ...guestDetails, documentNumber: dni(), arrival: 'foot' }).expect(200);
+      const again = await publicFill(created.link, { documentNumber: dni() });
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe('El documento ya está cargado. Si está mal, pedile a quien te invitó una invitación nueva.');
+      const phone = await publicFill(created.link, { phone: '11 4444-0000' });
+      expect(phone.status).toBe(409);
+      expect(phone.body.message).toBe('Tus datos ya están cargados. Si algo está mal, pedile a quien te invitó una invitación nueva.');
+      const inCar = await publicFill(created.link, { arrival: 'vehicle', plate: 'AA111AA', vehicle: 'Gol blanco' });
+      expect(inCar.body).toMatchObject({ arrival: 'vehicle', plate: 'AA111AA', vehicle: 'Gol blanco', qr: expect.any(String) });
+      const changed = await publicFill(created.link, { arrival: 'vehicle', plate: 'BB222BB' });
+      expect(changed.body).toMatchObject({ plate: 'BB222BB', vehicle: 'Gol blanco' });
+      const walking = await publicFill(created.link, { arrival: 'foot' });
+      expect(walking.body).toMatchObject({ arrival: 'foot', plate: null, vehicle: null, qr: expect.any(String) });
+    });
+
+    test.each([
       ['nada para completar', {}],
       ['un dato que no le corresponde', { guestName: 'Otro Nombre' }],
+      ['una forma de llegar que no existe', { arrival: 'helicóptero' }],
     ])('el invitado no puede mandar %s', async (_caso, body) => {
       const created = await invited();
       expect((await publicFill(created.link, body)).status).toBe(400);
@@ -796,7 +904,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       const created = await invited(permanent({ weekdays: [1, 2, 3, 4, 5], timeFrom: '08:00', timeUntil: '17:00', guestDocument: dni() }));
       const res = await publicGet(created.link).expect(200);
       expect(res.body).toMatchObject({ kind: 'permanent', weekdays: [1, 2, 3, 4, 5], timeFrom: '08:00', timeUntil: '17:00' });
-      expect(codes.readQr(res.body.qr)?.expiresAt).toBeNull();
+      expect(codes.readQr(await qrOf(created.link))?.expiresAt).toBeNull();
     });
   });
 
@@ -816,7 +924,11 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
           category: 'visit',
           guestName: 'Lucía Del QR',
           guestDocument: document,
+          guestBirthDate: '1990-05-17',
+          guestPhone: '11 5555-1234',
+          arrival: 'vehicle',
           plate: 'QR123QR',
+          vehicle: 'Auto de prueba',
           companions: 2,
           notes: null,
           validFrom: today,
@@ -826,6 +938,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
           timeUntil: null,
           invitedBy: 'Olga Titular',
           channel: 'portal',
+          companionOf: null,
           state: 'valid',
           inside: null,
         },

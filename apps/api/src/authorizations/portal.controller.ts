@@ -22,6 +22,7 @@ import { Database, Tx } from '../db/database';
 import { RESIDENT_KINDS, isEffective, linkIsCurrent, orderByKind } from '../guard/guard-data';
 import {
   AUTHORIZATION_SELECT,
+  missingGuestFields,
   AuthorizationRow,
   CommunityRules,
   LIVE_STATES,
@@ -337,6 +338,8 @@ export class PortalController {
       guestName: row.guestName,
       guestDocument: row.guestDocument,
       plate: row.plate,
+      // El invitado ya completó todo lo que la guardia le pediría y tiene su código.
+      guestReady: missingGuestFields(row).length === 0,
       companions: row.companions,
       notes: row.notes,
       validFrom: row.validFrom,

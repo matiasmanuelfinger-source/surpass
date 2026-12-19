@@ -526,6 +526,8 @@ export interface Authorization extends AuthorizationTerms {
   lotId: string;
   lotCode: string;
   guestDocument: string | null;
+  /** El invitado completó sus datos y ya tiene su código. */
+  guestReady: boolean;
   notes: string | null;
   createdByName: string;
   /** guard_phone: la cargó la guardia porque el vecino avisó por teléfono. */
@@ -541,18 +543,31 @@ export interface Authorization extends AuthorizationTerms {
 }
 
 /** Autorización como la ve la guardia al buscar. */
+/** foot: llega a pie. vehicle: en vehículo, con patente y marca, modelo y color. */
+export type GuestArrival = 'foot' | 'vehicle';
+
+/** Dato que el invitado todavía tiene que completar en su página para recibir el código. */
+export type GuestField = 'fullName' | 'documentNumber' | 'birthDate' | 'phone' | 'arrival' | 'plate' | 'vehicle';
+
 export interface LookupAuthorization extends AuthorizationTerms {
   authorizationId: string;
   lotId: string;
   lotCode: string;
   guestDocument: string | null;
+  /** Lo que completó el invitado en su página, para que la guardia no lo vuelva a pedir. */
+  guestBirthDate: string | null;
+  guestPhone: string | null;
+  arrival: GuestArrival | null;
+  vehicle: string | null;
   notes: string | null;
   invitedBy: string;
   channel: AuthorizationChannel;
+  /** Invitación con la que llegó, cuando la guardia la generó para un acompañante. */
+  companionOf: { authorizationId: string; guestName: string } | null;
   inside: { entryId: string; since: string } | null;
 }
 
-export type AuthorizationChannel = 'portal' | 'guard_phone';
+export type AuthorizationChannel = 'portal' | 'guard_phone' | 'guard_companion';
 
 /** Residente vigente que puede autorizar una visita, como lo busca la guardia. */
 export interface Authorizer {
@@ -574,6 +589,10 @@ export interface PublicInvitation extends AuthorizationTerms {
   hostName: string;
   hasDocument: boolean;
   documentHint: string | null;
+  /** Lo que le falta completar para recibir el código. */
+  missing: GuestField[];
+  arrival: GuestArrival | null;
+  vehicle: string | null;
   /** Texto del código QR, cuando ya se puede mostrar. */
   qr: string | null;
 }

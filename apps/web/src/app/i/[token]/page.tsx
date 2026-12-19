@@ -4,7 +4,7 @@ import { Mark } from '@/components/brand';
 import { AUTHORIZATION_CATEGORY_LABEL, describeValidity } from '@/lib/labels';
 import type { PublicInvitation } from '@/lib/types';
 import { publicApiGet } from '@/server/api';
-import { GuestForm, PlateForm } from './guest-form';
+import { ArrivalForm, GuestForm } from './guest-form';
 
 // El enlace es personal: que no lo indexe ningún buscador ni viaje como referencia a otro sitio.
 export const metadata: Metadata = {
@@ -134,10 +134,10 @@ async function Pass({ token, invitation }: { token: string; invitation: PublicIn
               </p>
             )}
             <p className="apagado">Podés guardar una captura de pantalla: el código es el mismo hasta que venza.</p>
-            <PlateForm token={token} plate={invitation.plate} />
+            <ArrivalForm token={token} invitation={invitation} />
           </>
         ) : (
-          <GuestForm token={token} plate={invitation.plate} />
+          <GuestForm token={token} invitation={invitation} />
         )}
       </div>
     </>

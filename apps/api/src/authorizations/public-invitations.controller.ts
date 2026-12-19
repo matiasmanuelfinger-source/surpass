@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -12,20 +13,85 @@ import {
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { Public } from '../auth/current-user';
-import { documentNumber, plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { AUTHORIZATION_SELECT, AuthorizationRow, LIVE_STATES, communityRules, rulesOf, stateOf } from './authorization-data';
+import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
+import {
+  AUTHORIZATION_SELECT,
+  AuthorizationRow,
+  GuestField,
+  LIVE_STATES,
+  communityRules,
+  isFullName,
+  missingGuestFields,
+  rulesOf,
+  stateOf,
+} from './authorization-data';
 import { CredentialCodes, CredentialRef } from './credential-codes';
 import { authorizationExpiry } from './validity';
 
+// La forma del pedido la mira zod; lo que escribió el invitado se revisa abajo, con mensajes que
+// le hablan a él y no nombran campos.
 const guestSchema = z
-  .object({ documentNumber: documentNumber.optional(), plate: plate.optional() })
+  .object({
+    fullName: z.string().max(120),
+    documentNumber: z.string().max(30),
+    birthDate: z.string().max(20),
+    phone: z.string().max(40),
+    arrival: z.enum(['foot', 'vehicle']),
+    plate: z.string().max(20),
+    vehicle: z.string().max(80),
+  })
+  .partial()
   .strict()
-  .refine((v) => v.documentNumber !== undefined || v.plate !== undefined, {
-    path: ['documentNumber'],
-    message: 'Indicá tu documento o tu patente',
-  });
+  .refine((v) => Object.keys(v).length > 0, { path: ['documentNumber'], message: 'Completá tus datos' });
+
+type GuestInput = z.infer<typeof guestSchema>;
+
+/** Cómo se nombra cada dato que falta, hablándole al invitado. */
+const MISSING_LABEL: Record<GuestField, string> = {
+  fullName: 'tu nombre y apellido',
+  documentNumber: 'tu documento',
+  birthDate: 'tu fecha de nacimiento',
+  phone: 'tu teléfono',
+  arrival: 'cómo llegás (a pie o en vehículo)',
+  plate: 'la patente',
+  vehicle: 'la marca, modelo y color del vehículo',
+};
+
+const FIELD_ORDER: readonly GuestField[] = ['fullName', 'documentNumber', 'birthDate', 'phone', 'arrival', 'plate', 'vehicle'];
+
+const DETAILS_LOCKED = 'Tus datos ya están cargados. Si algo está mal, pedile a quien te invitó una invitación nueva.';
+
+/** Hoy en Argentina, como AAAA-MM-DD. */
+const todayInArgentina = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+
+/** Lo que escribió el invitado, limpio, o un mensaje que le dice qué revisar. */
+function cleanGuestInput(input: GuestInput) {
+  const bad = (message: string) => new BadRequestException(message);
+  const fullName = input.fullName?.trim().replace(/\s+/g, ' ');
+  if (fullName !== undefined && !isFullName(fullName)) throw bad('Escribí tu nombre y apellido.');
+  const documentNumber = input.documentNumber === undefined ? undefined : normalizeDocumentNumber(input.documentNumber);
+  if (documentNumber !== undefined && !/^[0-9A-Z]{5,15}$/.test(documentNumber)) {
+    throw bad('Revisá el número de documento: va sin puntos, como figura en tu DNI.');
+  }
+  const birthDate = input.birthDate?.trim();
+  if (birthDate !== undefined) {
+    const date = new Date(`${birthDate}T12:00:00Z`);
+    const real = /^\d{4}-\d{2}-\d{2}$/.test(birthDate) && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(birthDate);
+    if (!real || birthDate < '1900-01-01' || birthDate > todayInArgentina()) throw bad('Revisá la fecha de nacimiento.');
+  }
+  const phone = input.phone?.trim().replace(/\s+/g, ' ');
+  if (phone !== undefined && (!/^\+?[0-9 ()-]{6,30}$/.test(phone) || phone.replace(/\D/g, '').length < 8)) {
+    throw bad('Revisá el teléfono: con la característica, al menos 8 números.');
+  }
+  const plate = input.plate === undefined ? undefined : normalizePlate(input.plate);
+  if (plate !== undefined && !/^[A-Z0-9]{5,8}$/.test(plate)) throw bad('Revisá la patente.');
+  const vehicle = input.vehicle?.trim().replace(/\s+/g, ' ');
+  if (vehicle === '') throw bad('Escribí la marca, modelo y color del vehículo.');
+  return { fullName, documentNumber, birthDate, phone, arrival: input.arrival, plate, vehicle };
+}
 
 /**
  * Página del invitado: se abre con el enlace que le compartió el residente, sin cuenta.
@@ -48,7 +114,7 @@ export class PublicInvitationsController {
     return this.db.withCommunity(ref.communityId, (tx) => this.load(tx, ref));
   }
 
-  /** El invitado completa su documento (una sola vez) o su patente. */
+  /** El invitado completa sus datos (una sola vez) y después puede cambiar cómo llega. */
   @Public()
   @Post(':token/guest')
   @HttpCode(200)
@@ -72,11 +138,35 @@ export class PublicInvitationsController {
           'El documento ya está cargado. Si está mal, pedile a quien te invitó una invitación nueva.',
         );
       }
-      await tx.query('update authorizations set guest_document = coalesce($2, guest_document), plate = coalesce($3, plate) where id = $1', [
-        row.id,
-        input.documentNumber ?? null,
-        input.plate ?? null,
-      ]);
+      // Con los datos completos el código ya se entregó: lo único que cambia es cómo llega.
+      const complete = missingGuestFields(row).length === 0;
+      if (complete && (input.fullName !== undefined || input.birthDate !== undefined || input.phone !== undefined)) {
+        throw new ConflictException(DETAILS_LOCKED);
+      }
+      const typed = cleanGuestInput(input);
+      const arrival = typed.arrival ?? (typed.plate !== undefined || typed.vehicle !== undefined ? 'vehicle' : row.arrival);
+      const next = {
+        guestName: typed.fullName ?? row.guestName,
+        guestDocument: typed.documentNumber ?? row.guestDocument,
+        guestBirthDate: typed.birthDate ?? row.guestBirthDate,
+        guestPhone: typed.phone ?? row.guestPhone,
+        arrival,
+        plate: arrival === 'foot' ? null : (typed.plate ?? row.plate),
+        vehicle: arrival === 'foot' ? null : (typed.vehicle ?? row.vehicle),
+      };
+      const missing = missingGuestFields(next);
+      if (missing.length > 0) {
+        const names = missing.map((field) => MISSING_LABEL[field]);
+        const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+        throw new BadRequestException(`Para recibir el código falta ${list}.`);
+      }
+      await tx.query(
+        `update authorizations
+            set guest_name = $2, guest_document = $3, guest_birth_date = $4, guest_phone = $5,
+                guest_arrival = $6, plate = $7, vehicle = $8
+          where id = $1`,
+        [row.id, next.guestName, next.guestDocument, next.guestBirthDate, next.guestPhone, next.arrival, next.plate, next.vehicle],
+      );
       await writeAudit(tx, {
         // Lo hizo el invitado con su enlace: no hay un usuario del sistema detrás.
         actorUserId: null,
@@ -84,7 +174,8 @@ export class PublicInvitationsController {
         action: 'authorization.guest_update',
         entity: 'authorization',
         entityId: row.id,
-        detail: { fields: (['documentNumber', 'plate'] as const).filter((field) => input[field] !== undefined) },
+        // Qué datos mandó, sin los datos: el documento, el teléfono y la fecha quedan solo en la invitación.
+        detail: { fields: FIELD_ORDER.filter((field) => input[field] !== undefined) },
       });
       return this.load(tx, ref);
     });
@@ -118,7 +209,9 @@ export class PublicInvitationsController {
     );
     const state = stateOf(row, rules);
     // El QR se entrega recién cuando la guardia va a poder comprobar quién lo trae.
-    const showQr = row.guestDocument !== null && LIVE_STATES.includes(state);
+    // Con todos los datos que la guardia necesita, así no los tiene que pedir en la entrada.
+    const missing = missingGuestFields(row);
+    const showQr = missing.length === 0 && LIVE_STATES.includes(state);
     return {
       communityName: community.rows[0].name,
       // Para llegar y para llamar a la guardia si algo falla, cuando el barrio los cargó.
@@ -131,7 +224,11 @@ export class PublicInvitationsController {
       guestName: row.guestName,
       hasDocument: row.guestDocument !== null,
       documentHint: row.guestDocument?.slice(-3) ?? null,
+      // Qué le falta completar. La fecha de nacimiento y el teléfono no vuelven: la página es pública.
+      missing,
+      arrival: row.arrival,
       plate: row.plate,
+      vehicle: row.vehicle,
       companions: row.companions,
       validFrom: row.validFrom,
       validUntil: row.validUntil,

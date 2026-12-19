@@ -30,6 +30,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   personId: ref('Persona', 'person'),
   answeredByPersonId: ref('Respondió', 'person'),
   calledByPersonId: ref('Avisó por teléfono', 'person'),
+  // Invitación con la que llegó el acompañante: el detalle ya nombra al acompañante y la UF.
+  companionOf: null,
   userId: ref('Cuenta', 'user'),
   guardId: ref('Guardia', 'user'),
   guardPostId: ref('Puesto', 'post'),
@@ -161,6 +163,8 @@ const FIELD_LABEL: Record<string, string> = {
   block: 'Manzana',
   birthDate: 'Fecha de nacimiento',
   phone: 'Teléfono',
+  arrival: 'Cómo llega',
+  vehicle: 'Vehículo',
   email: 'Correo',
   curfewTime: 'Toque de queda propio',
   model: 'Modelo',

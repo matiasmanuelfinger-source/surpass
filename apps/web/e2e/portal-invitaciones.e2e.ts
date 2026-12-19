@@ -193,37 +193,49 @@ test('la propietaria invita por un día y recibe el enlace para compartir', asyn
 
   const row = liveList(page).getByRole('listitem').filter({ hasText: 'Pedro Visita' });
   await expect(row).toContainText('Todavía no entró');
-  await expect(row).toContainText('Falta que complete su documento');
+  await expect(row).toContainText('Falta que complete sus datos');
   await noSidewaysScroll(page, 'invitación creada');
   await shot(page, '03-invitacion-creada');
 });
 
-test('el invitado abre el enlace sin cuenta, completa su documento y recibe el QR', async ({ browser }) => {
+test('el invitado abre el enlace sin cuenta, completa todos sus datos y recibe el QR', async ({ browser }) => {
   const context = await newContext(browser, true);
   const page = await context.newPage();
   await page.goto(pedro.link);
   await expect(page.getByRole('heading', { name: 'Pedro Visita', level: 1 })).toBeVisible();
   await expect(page.getByText('Ana Gómez te invitó a la UF 12.')).toBeVisible();
   await expect(page.getByText('Solar de las Invitaciones')).toBeVisible();
-  // Sin documento todavía no hay código.
+  // Sin sus datos todavía no hay código.
   await expect(page.getByRole('img', { name: 'Código QR de tu invitación' })).toHaveCount(0);
+  await expect(page.getByLabel('Nombre y apellido')).toHaveValue('Pedro Visita');
   await shot(page, '04-invitado-completa-datos');
 
-  await page.getByLabel('Tu número de documento').fill('27.111.222');
-  await page.getByLabel('Patente, si vas en auto').fill('ac 456 de');
+  // Todos los datos son obligatorios: sin el teléfono el navegador no deja mandar.
+  await page.getByLabel('Número de documento').fill('27.111.222');
+  await page.getByLabel('Fecha de nacimiento').fill('1988-03-14');
+  await page.getByRole('radio', { name: 'En vehículo' }).check();
+  await page.getByLabel('Patente').fill('ac 456 de');
+  await page.getByLabel('Marca, modelo y color').fill('Fiat Cronos gris');
+  await page.getByRole('button', { name: 'Recibir mi código' }).click();
+  await expect(page.getByRole('img', { name: 'Código QR de tu invitación' })).toHaveCount(0);
+  expect(await page.getByLabel('Teléfono').evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
+
+  await page.getByLabel('Teléfono').fill('11 4567-8901');
   await page.getByRole('button', { name: 'Recibir mi código' }).click();
 
   await expect(page.getByRole('img', { name: 'Código QR de tu invitación' })).toBeVisible();
   await expect(page.getByText('Termina en 222')).toBeVisible();
   await expect(page.locator('.pase .patente')).toHaveText('AC456DE');
+  await expect(page.getByText('Llegás en Fiat Cronos gris, patente AC456DE.')).toBeVisible();
   pedro.qr = (await page.locator('.pase-qr').getAttribute('data-codigo')) ?? '';
   expect(pedro.qr).toMatch(/^SP1[A-Z2-7]{40,}$/);
   await noSidewaysScroll(page, 'la página del invitado');
   await shot(page, '05-invitado-con-qr');
 
-  // El documento se carga una sola vez: al volver a abrir el enlace ya no se pide.
+  // Los datos se cargan una sola vez: al volver a abrir el enlace ya no se piden.
   await page.reload();
-  await expect(page.getByLabel('Tu número de documento')).toHaveCount(0);
+  await expect(page.getByLabel('Número de documento')).toHaveCount(0);
+  await expect(page.getByLabel('Fecha de nacimiento')).toHaveCount(0);
   await context.close();
 });
 
@@ -248,6 +260,9 @@ test('la guardia lee el QR y el invitado entra sin llamar a la UF', async () => 
   await expect(page.getByText('Documento declarado: 27.111.222')).toBeVisible();
   await expect(page.getByText('Llamá a la UF y marcá quién atendió')).toHaveCount(0);
   await expect(page.getByLabel('Patente')).toHaveValue('AC456DE');
+  // Lo que completó el invitado ya está: la guardia no lo vuelve a pedir.
+  await expect(page.getByLabel('Marca, modelo y color')).toHaveValue('Fiat Cronos gris');
+  await expect(page.getByText('Lo completó el invitado: nació el 14/03/1988 · teléfono 11 4567-8901')).toBeVisible();
   await shot(page, '06-guardia-ficha-con-invitacion');
 
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
@@ -298,11 +313,18 @@ test('una invitación anulada deja de servir en la guardia y en el teléfono del
   await expect(page.getByRole('heading', { name: 'Invitación creada para Laura Anulada' })).toBeVisible();
   laura.link = (await sharedLink(page).textContent()) ?? '';
 
-  // Con el documento ya cargado por la propietaria, la invitada recibe el código al abrir el enlace.
+  // Con el documento ya cargado por la propietaria, la invitada completa solo el resto.
   const guestContext = await newContext(browser, true);
   const guest = await guestContext.newPage();
   await guest.goto(laura.link);
+  await expect(guest.getByText('Termina en 666')).toBeVisible();
+  await expect(guest.getByLabel('Número de documento')).toHaveCount(0);
+  await guest.getByLabel('Fecha de nacimiento').fill('1979-11-02');
+  await guest.getByLabel('Teléfono').fill('11 2222-3333');
+  await guest.getByRole('radio', { name: 'A pie' }).check();
+  await guest.getByRole('button', { name: 'Recibir mi código' }).click();
   await expect(guest.getByRole('img', { name: 'Código QR de tu invitación' })).toBeVisible();
+  await expect(guest.getByText('Llegás a pie.')).toBeVisible();
   laura.qr = (await guest.locator('.pase-qr').getAttribute('data-codigo')) ?? '';
 
   const row = liveList(page).getByRole('listitem').filter({ hasText: 'Laura Anulada' });
