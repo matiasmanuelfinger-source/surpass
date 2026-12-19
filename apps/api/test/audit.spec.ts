@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { AUDIT_CATALOG } from '../src/audit/audit-catalog';
+import { DETAIL_KEYS } from '../src/audit/audit-detail';
 import { Database } from '../src/db/database';
 import { TestUser, appDatabase, createCommunity, createTestApp, createUser, login } from './helpers';
 
@@ -95,6 +96,7 @@ describe('registro de auditoría', () => {
         entity: 'prueba',
         entityId: 'abc',
         detail: { created: 120 },
+        facts: [{ label: 'Nuevos', value: '120' }],
       });
       expect(res.body.nextBefore).toBeNull();
     });
@@ -250,6 +252,172 @@ describe('registro de auditoría', () => {
     });
   });
 
+  describe('detalle legible', () => {
+    let lot: string;
+    let person: string;
+    let post: string;
+    let gate: string;
+    let otherPerson: string;
+    let day = 0;
+    /** Cada caso en un día propio de junio de 2021 (no lo usa otra prueba): la auditoría no se borra. */
+    const factsOf = async (detail: Record<string, unknown>, action = 'movement.entry') => {
+      const date = `2021-06-${String(++day).padStart(2, '0')}`;
+      await stored(action, `${date}T12:00:00Z`, 'adminA', detail);
+      const res = await audit('adminA', { from: date, to: date });
+      expect(res.body.entries).toHaveLength(1);
+      return res.body.entries[0].facts as { label: string; value: string }[];
+    };
+
+    beforeAll(async () => {
+      const one = async (barrio: string, text: string, params: unknown[]) =>
+        db.withCommunity(barrio, async (tx) => (await tx.query<{ id: string }>(text, params)).rows[0].id);
+      lot = await one(barrioA, `insert into lots (community_id, code) values ($1, '12') returning id`, [barrioA]);
+      person = await one(barrioA, `insert into persons (community_id, full_name) values ($1, 'Ana Gómez') returning id`, [barrioA]);
+      gate = await one(barrioA, `insert into gates (community_id, name) values ($1, 'Acceso norte') returning id`, [barrioA]);
+      post = await one(barrioA, `insert into guard_posts (community_id, gate_id, name) values ($1, $2, 'Puesto 1') returning id`, [barrioA, gate]);
+      otherPerson = await one(barrioB, `insert into persons (community_id, full_name) values ($1, 'Persona de Otro Barrio') returning id`, [barrioB]);
+    });
+
+    test('las referencias se leen con el nombre: UF, persona, cuenta, puesto y acceso', async () => {
+      const facts = await factsOf({ lotId: lot, personId: person, userId: users.guardA.id, guardPostId: post, gateId: gate });
+      expect(facts).toEqual([
+        { label: 'UF', value: '12' },
+        { label: 'Persona', value: 'Ana Gómez' },
+        { label: 'Cuenta', value: 'Gabi Guardia' },
+        { label: 'Puesto', value: 'Puesto 1' },
+        { label: 'Acceso', value: 'Acceso norte' },
+      ]);
+    });
+
+    test('los números internos no se muestran, ni el nombre de alguien de otro barrio', async () => {
+      const facts = await factsOf({ blockId: lot, workId: lot, personId: otherPerson, reason: 'Rompió la barrera' });
+      expect(facts).toEqual([{ label: 'Motivo', value: 'Rompió la barrera' }]);
+    });
+
+    test('los valores se dicen en castellano: tipos, sí y no, montos y fechas', async () => {
+      const facts = await factsOf({
+        category: 'visit',
+        kind: 'tenant',
+        role: 'security_chief',
+        voided: true,
+        byAdministration: false,
+        amount: 1500.5,
+        validUntil: '2021-03-10',
+        closesAt: '2021-03-10T15:30:00.000Z',
+        decision: 'no_shift',
+      });
+      expect(facts).toEqual([
+        { label: 'Tipo', value: 'Visita' },
+        { label: 'Tipo', value: 'Inquilino' },
+        { label: 'Rol', value: 'Jefe de seguridad' },
+        { label: 'Hasta', value: '10/03/2021' },
+        { label: 'Monto', value: '$ 1.500,50' },
+        { label: 'Lo hizo la administración', value: 'No' },
+        { label: 'Cierra', value: '10/03/2021 12:30' },
+        { label: 'Qué decidió', value: 'No abrió: no había guardia de turno' },
+        { label: 'Anulado', value: 'Sí' },
+      ]);
+    });
+
+    test('los campos que se cambiaron se nombran en castellano', async () => {
+      const facts = await factsOf({ fields: ['fullName', 'documentNumber'], changed: ['validUntil', 'managerPhone'] });
+      expect(facts).toEqual([
+        { label: 'Qué cambió', value: 'Hasta, Teléfono del responsable' },
+        { label: 'Qué cambió', value: 'Nombre, Documento' },
+      ]);
+    });
+
+    test('un cambio de reglas de acceso dice cada regla, de cuánto a cuánto', async () => {
+      const facts = await factsOf(
+        { changed: { consultationTimeoutSeconds: { from: 60, to: 90 }, deliveryStayMinutes: { from: 60, to: 30 } } },
+        'community.rules_update',
+      );
+      expect(facts).toEqual([
+        {
+          label: 'Qué cambió',
+          value: 'Espera antes de llamar por teléfono (segundos): de 60 a 90 · Permanencia máxima de un delivery (minutos): de 60 a 30',
+        },
+      ]);
+    });
+
+    test('el resumen de una planilla del padrón dice cuántos eran nuevos', async () => {
+      const facts = await factsOf(
+        { lots: { created: 2, existing: 1 }, persons: { created: 5, existing: 0 }, links: { created: 5, existing: 0 }, vehicles: { created: 0, existing: 0 } },
+        'registry.import',
+      );
+      expect(facts).toEqual([
+        { label: 'UF', value: '2 nuevas, 1 ya estaba' },
+        { label: 'Personas', value: '5 nuevas, 0 ya estaban' },
+        { label: 'Vínculos', value: '5 nuevos, 0 ya estaban' },
+        { label: 'Vehículos', value: '0 nuevos, 0 ya estaban' },
+      ]);
+    });
+
+    test('la planilla descargada dice qué reporte, el período y los filtros', async () => {
+      const facts = await factsOf(
+        { report: 'rejections', from: '2021-03-01', to: '2021-03-31', filters: { lot: '12', guardId: users.guardA.id }, rows: 4 },
+        'report.export',
+      );
+      expect(facts).toEqual([
+        { label: 'Reporte', value: 'Rechazos' },
+        { label: 'Desde', value: '01/03/2021' },
+        { label: 'Hasta', value: '31/03/2021' },
+        { label: 'Filtros', value: 'UF: 12 · Guardia: Gabi Guardia' },
+        { label: 'Filas', value: '4' },
+      ]);
+    });
+
+    test('un dato que el catálogo no conoce se muestra igual, con su nombre', async () => {
+      expect(await factsOf({ algoNuevo: 'valor' })).toEqual([{ label: 'algoNuevo', value: 'valor' }]);
+    });
+
+    test('el plan de SurPass se dice con su nombre, no con su código', async () => {
+      expect(await factsOf({ plan: 'guardia', pricePerUnit: 1234.5 }, 'billing.plan_price')).toEqual([
+        { label: 'Plan', value: 'Accesos y guardia' },
+        { label: 'Precio por UF', value: '$ 1.234,50' },
+      ]);
+    });
+
+    test('lo vacío no se muestra', async () => {
+      expect(await factsOf({ reason: null, fields: [], plate: '' })).toEqual([]);
+    });
+  });
+
+  describe('auditoría de la plataforma', () => {
+    const MAY = { from: '2021-05-01', to: '2021-05-31' };
+    const platform = (who: string, query: Record<string, string> = {}) => api().get('/platform/audit').query(query).set(as(who));
+
+    beforeAll(async () => {
+      await stored('organization.create', '2021-05-02T12:00:00Z', 'superAdmin', { name: 'Custodia Sur SRL' }, null);
+      await stored('account.sessions_closed', '2021-05-03T12:00:00Z', 'guardA', {}, null);
+      await stored('lot.create', '2021-05-04T12:00:00Z', 'adminA', {}, barrioA);
+    });
+
+    test('el super admin ve lo que se hizo sin barrio, lo más nuevo primero, en castellano', async () => {
+      const res = await platform('superAdmin', MAY);
+      expect(res.status).toBe(200);
+      expect(actions(res)).toEqual(['account.sessions_closed', 'organization.create']);
+      expect(res.body.entries[1]).toMatchObject({
+        label: 'Creó una organización',
+        actorName: expect.any(String),
+        facts: [{ label: 'Nombre', value: 'Custodia Sur SRL' }],
+      });
+      expect(res.body.nextBefore).toBeNull();
+    });
+
+    test('filtra por quién lo hizo', async () => {
+      expect(actions(await platform('superAdmin', { ...MAY, actor: 'gabi' }))).toEqual(['account.sessions_closed']);
+    });
+
+    test.each(['adminA', 'chiefA', 'guardA', 'ownerA'])('%s no la ve', async (who) => {
+      expect((await platform(who, MAY)).status).toBe(403);
+    });
+
+    test('sin sesión no hay auditoría de la plataforma', async () => {
+      expect((await api().get('/platform/audit').query(MAY)).status).toBe(401);
+    });
+  });
+
   describe('catálogo', () => {
     const sources = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -263,6 +431,28 @@ describe('registro de auditoría', () => {
       }
       expect(written.size).toBeGreaterThan(30);
       const missing = [...written].filter((action) => !(action in AUDIT_CATALOG));
+      expect(missing).toEqual([]);
+    });
+
+    test('cada dato que la API guarda en el detalle tiene su nombre en castellano', () => {
+      const keys = new Set<string>();
+      for (const file of sources(join(__dirname, '../src'))) {
+        const text = readFileSync(file, 'utf8');
+        for (const match of text.matchAll(/\bdetail: \{/g)) {
+          let depth = 1;
+          let at = match.index + match[0].length;
+          const start = at;
+          while (depth > 0 && at < text.length) {
+            if (text[at] === '{') depth++;
+            if (text[at] === '}') depth--;
+            at++;
+          }
+          // Los datos de primer nivel y los de un objeto que se esparce con condición.
+          for (const key of text.slice(start, at - 1).matchAll(/(?:^|[{,]\s*)([a-zA-Z]+)(?=\s*[:,}]|\s*$)/g)) keys.add(key[1]);
+        }
+      }
+      expect(keys.size).toBeGreaterThan(60);
+      const missing = [...keys].filter((key) => !(key in DETAIL_KEYS));
       expect(missing).toEqual([]);
     });
 

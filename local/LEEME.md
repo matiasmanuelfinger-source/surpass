@@ -135,10 +135,16 @@ en **Reglas de acceso**.
    excedidas** (deliverys y servicios que se quedaron más que el máximo de las reglas de acceso)
    y **Totales** (ingresos, egresos y rechazos de cada día, de cada puesto y de cada tipo). Cada
    una tiene su planilla.
-2. **Auditoría:** se ve quién hizo cada cosa y cuándo, incluida la descarga que acabás de hacer.
-   Probá filtrar por área y por persona.
+2. **Auditoría:** se ve quién hizo cada cosa y cuándo, incluida la descarga que acabás de hacer,
+   con sus datos en castellano (el reporte, las fechas, la UF, cuántas filas). Probá filtrar por
+   área y por persona.
 3. **Reglas de acceso:** cambiá, por ejemplo, la espera antes de llamar por teléfono y guardá.
    Rige desde ese momento.
+
+**Auditoría de la plataforma.** Con la cuenta de super admin, tocá **Auditoría** en el menú: se
+ve lo que se hizo fuera de los barrios, como una empresa nueva, un precio cambiado en
+**Facturación**, una cuenta activada o un doble factor puesto. Lo de cada barrio sigue en la
+auditoría del barrio.
 
 **Seguridad del ingreso.** Con cinco contraseñas mal seguidas, ese correo no puede ingresar
 durante 15 minutos, aunque después escriba la correcta. Y **Salir** ahora cierra la sesión del

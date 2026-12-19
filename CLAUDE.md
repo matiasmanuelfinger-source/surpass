@@ -83,7 +83,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Comunicados: no se editan; el estado (programado, publicado, retirado) sale de sus fechas y de
   `announcement_withdrawals`. Los leen los residentes, no la guardia.
 - Auditoría: toda acción que se audita tiene su entrada en `src/audit/audit-catalog.ts` (área y
-  nombre en castellano). Una prueba recorre `src` y falla si falta alguna.
+  nombre en castellano). Una prueba recorre `src` y falla si falta alguna. Lo mismo cada dato del
+  detalle: su nombre y cómo se lee están en `src/audit/audit-detail.ts` (`DETAIL_KEYS`), y la API
+  devuelve `facts` ya dichos en castellano, con nombres en vez de ids. Un dato interno se declara
+  `null` y no se muestra. El panel muestra solo `facts`.
+- Auditoría de la plataforma (`platform/audit`, `/auditoria`, solo super admin): las entradas sin
+  barrio. Se lee fuera de `withCommunity`, así la seguridad por fila deja ver solo esas. El alta de
+  un barrio queda en la auditoría de ese barrio.
 - Correcciones del padrón: una actualización parcial manda solo lo que cambia y la API mira qué
   claves llegaron (`sentFields`), porque `optionalText` convierte lo ausente en nulo. Una persona
   con cuenta o con historia no se borra: se la quita del lote.
@@ -226,8 +232,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   HTTPS no hay service worker, ni cámara, ni aviso con el teléfono bloqueado.
 - Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y
   adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
-- Auditoría: el detalle de cada entrada se muestra técnico, con los nombres del código. No hay
-  pantalla para la auditoría de la plataforma (acciones sin barrio, como un ingreso frenado).
+- Auditoría de la plataforma: no muestra el alta de los barrios (vive en la auditoría de cada uno)
+  ni filtra por tipo de acción.
 - Límite de intentos de ingreso por dirección de red, además del que hay por correo: hace falta
   un proxy de confianza adelante que informe la dirección. Hoy, quien conoce un correo puede
   frenarle el ingreso 15 minutos insistiendo.

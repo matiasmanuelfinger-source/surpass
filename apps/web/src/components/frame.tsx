@@ -59,6 +59,7 @@ export function Frame({
       ? [
           { href: '/barrios', label: 'Barrios' },
           { href: '/facturacion', label: 'Facturación' },
+          { href: '/auditoria', label: 'Auditoría' },
         ]
       : [];
   return (

@@ -39,7 +39,6 @@ import {
   DEVICE_BRAND_LABEL,
   REVIEW_FLAG_LABEL,
   can,
-  detailPairs,
   describeValidity,
   formatCountdown,
   formatDayTime,
@@ -223,21 +222,6 @@ describe('por qué se permitió un ingreso', () => {
     [{ ...entry, direction: 'exit' as const }, ''],
   ])('%j se lee "%s"', (movement, expected) => {
     expect(basisText(movement)).toBe(expected);
-  });
-});
-
-describe('detalle de una entrada de auditoría', () => {
-  test('se lee como pares de dato y valor, también lo que viene anidado', () => {
-    expect(detailPairs({ kind: 'incident', photos: 2, scheduled: false })).toEqual(['kind: incident', 'photos: 2', 'scheduled: no']);
-    expect(detailPairs({ changed: { consultationTimeoutSeconds: { from: 60, to: 90 } } })).toEqual([
-      'changed.consultationTimeoutSeconds.from: 60',
-      'changed.consultationTimeoutSeconds.to: 90',
-    ]);
-    expect(detailPairs({ roles: ['guard', 'owner'], note: null })).toEqual(['roles: guard, owner']);
-  });
-
-  test('sin detalle no hay nada que mostrar', () => {
-    expect(detailPairs({})).toEqual([]);
   });
 });
 

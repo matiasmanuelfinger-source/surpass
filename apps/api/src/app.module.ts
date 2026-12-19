@@ -10,7 +10,7 @@ import { PortalController } from './authorizations/portal.controller';
 import { PublicInvitationsController } from './authorizations/public-invitations.controller';
 import { APP_CONFIG, AppConfig } from './config';
 import { AnnouncementsController } from './announcements/announcements.controller';
-import { AuditController } from './audit/audit.controller';
+import { AuditController, PlatformAuditController } from './audit/audit.controller';
 import { LogbookController } from './logbook/logbook.controller';
 import { AccessRulesController } from './platform/access-rules.controller';
 import { AnalysisReportsController } from './reports/analysis.controller';
@@ -103,6 +103,7 @@ export class AppModule implements OnModuleDestroy {
         ReportsController,
         AnalysisReportsController,
         AuditController,
+        PlatformAuditController,
         AccessRulesController,
       ],
       providers: [

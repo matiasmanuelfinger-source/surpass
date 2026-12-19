@@ -1,0 +1,443 @@
+import { Tx } from '../db/database';
+import { TIME_ZONE } from '../guard/guard-data';
+
+/** Lo que una referencia de la auditoría nombra: se lee de la base dentro del barrio. */
+type Ref = 'lot' | 'person' | 'user' | 'post' | 'gate' | 'device' | 'amenity' | 'poll';
+
+interface KeySpec {
+  label: string;
+  ref?: Ref;
+  /** Valores de una lista cerrada, que se dicen con `VALUE_LABEL`. */
+  enumerated?: boolean;
+  as?: 'money' | 'fields' | 'filters' | 'report' | 'month';
+  /** Resumen de una planilla del padrón: cuántos eran nuevos y cuántos ya estaban. */
+  tally?: 'f' | 'm';
+}
+
+const ref = (label: string, to: Ref): KeySpec => ({ label, ref: to });
+const plain = (label: string): KeySpec => ({ label });
+const enumerated = (label: string): KeySpec => ({ label, enumerated: true });
+const money = (label: string): KeySpec => ({ label, as: 'money' });
+
+/**
+ * Cada dato que la API guarda en el detalle de la auditoría, con su nombre en castellano. Lo que
+ * es `null` es un número interno: no se muestra, porque la descripción de la acción ya dice qué
+ * fue. Una prueba recorre `src` y falla si un dato nuevo no está acá.
+ */
+export const DETAIL_KEYS: Record<string, KeySpec | null> = {
+  // Referencias que se leen con su nombre.
+  lotId: ref('UF', 'lot'),
+  personId: ref('Persona', 'person'),
+  answeredByPersonId: ref('Respondió', 'person'),
+  userId: ref('Cuenta', 'user'),
+  guardId: ref('Guardia', 'user'),
+  guardPostId: ref('Puesto', 'post'),
+  gateId: ref('Acceso', 'gate'),
+  deviceId: ref('Equipo', 'device'),
+  amenityId: ref('Espacio', 'amenity'),
+  pollId: ref('Encuesta o votación', 'poll'),
+  // Números internos.
+  authorizationId: null,
+  blockId: null,
+  bookingId: null,
+  consultationRequestId: null,
+  correctsMovementId: null,
+  emergencyId: null,
+  entryId: null,
+  eventGuestId: null,
+  eventId: null,
+  fromShiftId: null,
+  guestId: null,
+  infractionId: null,
+  intentId: null,
+  invoiceId: null,
+  parcelId: null,
+  periodId: null,
+  requestId: null,
+  reversalId: null,
+  shiftId: null,
+  slotId: null,
+  vehicleId: null,
+  workId: null,
+  workerId: null,
+  // Datos que se leen tal cual o con su formato.
+  advanceDays: plain('Días de anticipación'),
+  amount: money('Monto'),
+  authorizations: plain('Invitaciones'),
+  basis: enumerated('Por qué entró'),
+  blocks: plain('Bloqueos'),
+  brand: enumerated('Marca'),
+  byAdministration: plain('Lo hizo la administración'),
+  category: enumerated('Tipo'),
+  changed: { label: 'Qué cambió', as: 'fields' },
+  closesAt: plain('Cierra'),
+  code: plain('UF'),
+  created: plain('Nuevos'),
+  date: plain('Fecha'),
+  decision: enumerated('Qué decidió'),
+  description: plain('Descripción'),
+  direction: enumerated('Sentido'),
+  documentNumber: plain('Documento'),
+  entries: plain('Ingresos'),
+  eventGuests: plain('Invitados del evento'),
+  exits: plain('Egresos'),
+  failedAttempts: plain('Intentos fallidos'),
+  fields: { label: 'Qué cambió', as: 'fields' },
+  filters: { label: 'Filtros', as: 'filters' },
+  fineAmount: money('Multa'),
+  from: plain('Desde'),
+  fullName: plain('Nombre'),
+  guests: plain('Invitados'),
+  inside: plain('Adentro al cerrar'),
+  insuranceUntil: plain('Seguro hasta'),
+  kind: enumerated('Tipo'),
+  links: { label: 'Vínculos', tally: 'm' },
+  logbookEntries: plain('Novedades'),
+  lots: { label: 'UF', tally: 'f' },
+  maxHours: plain('Horas por reserva'),
+  maxUpcomingPerLot: plain('Reservas por UF'),
+  method: enumerated('Cómo se registró'),
+  minutes: plain('Minutos'),
+  name: plain('Nombre'),
+  offline: plain('Sin conexión'),
+  opensAt: plain('Abre'),
+  outcome: enumerated('Resultado'),
+  paidOn: plain('Pagada el'),
+  paymentId: plain('Pago de Mercado Pago'),
+  period: { label: 'Mes', as: 'month' },
+  persons: { label: 'Personas', tally: 'f' },
+  photos: plain('Fotos'),
+  pieces: plain('Bultos'),
+  plan: enumerated('Plan'),
+  plate: plain('Patente'),
+  pricePerUnit: money('Precio por UF'),
+  provider: enumerated('Medio de pago'),
+  reason: plain('Motivo'),
+  rejections: plain('Rechazos'),
+  report: { label: 'Reporte', as: 'report' },
+  reviewFlags: enumerated('Para revisar'),
+  role: enumerated('Rol'),
+  roles: enumerated('Roles'),
+  rows: plain('Filas'),
+  setupFee: money('Puesta en marcha'),
+  simulated: plain('Simulado'),
+  status: enumerated('Estado'),
+  tagNumber: plain('Número de TAG'),
+  to: plain('Hasta'),
+  total: money('Total'),
+  units: plain('UF'),
+  until: plain('Hasta'),
+  validFrom: plain('Desde'),
+  validUntil: plain('Hasta'),
+  value: plain('Lectura'),
+  vehicles: { label: 'Vehículos', tally: 'm' },
+  voided: plain('Anulado'),
+  workers: plain('Obreros'),
+};
+
+/** Nombres de los campos que una corrección cambió, además de los que ya son datos del detalle. */
+const FIELD_LABEL: Record<string, string> = {
+  birthDate: 'Fecha de nacimiento',
+  phone: 'Teléfono',
+  email: 'Correo',
+  model: 'Modelo',
+  color: 'Color',
+  species: 'Especie',
+  notes: 'Observaciones',
+  weekdays: 'Días de trabajo',
+  timeFrom: 'Hora de entrada',
+  timeUntil: 'Hora de salida',
+  managerName: 'Responsable',
+  managerPhone: 'Teléfono del responsable',
+  person: 'Persona buscada',
+  lot: 'UF',
+  validUntil: 'Hasta',
+  brand: 'Marca',
+};
+
+/** Reglas de acceso del barrio, como las nombra la pantalla Reglas, con su unidad. */
+const RULE_LABEL: Record<string, string> = {
+  consultationTimeoutSeconds: 'Espera antes de llamar por teléfono (segundos)',
+  invitationMarginHours: 'Margen de una invitación con fecha (horas)',
+  maxInvitationDays: 'Largo máximo de una invitación por varios días (días)',
+  deliveryStayMinutes: 'Permanencia máxima de un delivery (minutos)',
+  serviceStayMinutes: 'Permanencia máxima de un servicio (minutos)',
+};
+const RULE_ORDER = Object.keys(RULE_LABEL);
+
+/** «Espera antes de llamar por teléfono (segundos): de 60 a 90», en el orden de la pantalla. */
+function changesText(value: Record<string, unknown>): string | null {
+  const parts = Object.entries(value)
+    .filter(([, change]) => isObject(change) && 'from' in change && 'to' in change)
+    .sort(([a], [b]) => rulePlace(a) - rulePlace(b) || a.localeCompare(b))
+    .map(([key, change]) => {
+      const { from, to } = change as { from: unknown; to: unknown };
+      return `${RULE_LABEL[key] ?? fieldLabel(key)}: de ${text(from, undefined) ?? 'nada'} a ${text(to, undefined) ?? 'nada'}`;
+    });
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+function rulePlace(key: string): number {
+  const place = RULE_ORDER.indexOf(key);
+  return place === -1 ? RULE_ORDER.length : place;
+}
+
+const REPORT_LABEL: Record<string, string> = {
+  movements: 'Movimientos',
+  rejections: 'Rechazos',
+  overstays: 'Permanencias excedidas',
+  totals: 'Totales',
+  attendance: 'Presentismo',
+  billing: 'Facturación',
+  fees: 'Saldos de expensas',
+};
+
+/** Valores de las listas cerradas, dichos como en las pantallas. */
+const VALUE_LABEL: Record<string, string> = {
+  // Planes de SurPass.
+  accesos: 'Accesos',
+  guardia: 'Accesos y guardia',
+  completo: 'Completo',
+  // Tipos de ingreso, vínculos y roles.
+  resident: 'Residente',
+  visit: 'Visita',
+  delivery: 'Delivery',
+  service: 'Servicio',
+  employee: 'Empleado',
+  provider: 'Proveedor',
+  owner: 'Propietario',
+  cohabitant: 'Conviviente',
+  tenant: 'Inquilino',
+  super_admin: 'Super administrador',
+  platform_support: 'Soporte de SurPass',
+  org_admin: 'Administrador de la organización',
+  community_admin: 'Administrador del barrio',
+  community_staff: 'Administrativo',
+  maintenance: 'Intendencia',
+  security_chief: 'Jefe de seguridad',
+  shift_supervisor: 'Supervisor de turno',
+  guard: 'Guardia',
+  patrol_guard: 'Rondín',
+  // Movimientos.
+  entry: 'Ingreso',
+  exit: 'Egreso',
+  manual: 'A mano',
+  dni_scan: 'Lectura del DNI',
+  qr: 'Código QR',
+  registry: 'Figura en el padrón',
+  authorization: 'Invitación',
+  work: 'Obra',
+  event: 'Evento',
+  phone: 'Consulta por teléfono',
+  consultation: 'Consulta a la UF',
+  override: 'Autorizó un supervisor',
+  offline_blocked: 'Tenía prohibido el ingreso',
+  offline_unverified: 'No se pudo verificar',
+  document_mismatch: 'El documento no coincide',
+  // Respuestas y resultados.
+  approved: 'Aprobada',
+  rejected: 'Rechazada',
+  attended: 'Atendida',
+  false_alarm: 'Falsa alarma',
+  cancelled: 'Cancelada',
+  returned: 'Devuelto',
+  mistake: 'Cargado por error',
+  fined: 'Multa',
+  warning: 'Apercibimiento',
+  dismissed: 'Anulada',
+  open: 'Abierto',
+  in_progress: 'En curso',
+  resolved: 'Resuelto',
+  // Equipos y lecturas.
+  plate_camera: 'Cámara de patentes',
+  face_terminal: 'Terminal facial',
+  tag_reader: 'Lector de TAG',
+  zkteco: 'ZKTeco',
+  dahua: 'Dahua',
+  hikvision: 'Hikvision',
+  opened: 'Abrió la barrera',
+  refused: 'No abrió: tiene prohibido el ingreso',
+  no_shift: 'No abrió: no había guardia de turno',
+  repeat: 'Lectura repetida',
+  // Otros.
+  barrio: 'Barrio',
+  country: 'Country',
+  club: 'Club',
+  medical: 'Emergencia médica',
+  security: 'Seguridad',
+  fire: 'Incendio',
+  other: 'Otra',
+  general: 'General',
+  incident: 'Incidente',
+  handover: 'Traspaso de turno',
+  per_person: 'Encuesta (una vez por persona)',
+  per_unit: 'Votación (una vez por UF)',
+  single: 'Un día',
+  range: 'Varios días',
+  permanent: 'Permanente',
+  mercadopago: 'Mercado Pago',
+  community: 'Barrio',
+  organization: 'Organización',
+};
+
+export interface Fact {
+  label: string;
+  value: string;
+}
+
+/** Nombres leídos de la base para las referencias de una página de auditoría. */
+export type Names = Partial<Record<Ref, Map<string, string>>>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REF_SQL: Record<Ref, string> = {
+  lot: 'select id::text, code as name from lots where id = any($1::uuid[])',
+  person: 'select id::text, full_name as name from persons where id = any($1::uuid[])',
+  user: 'select id::text, full_name as name from users where id = any($1::uuid[])',
+  post: 'select id::text, name from guard_posts where id = any($1::uuid[])',
+  gate: 'select id::text, name from gates where id = any($1::uuid[])',
+  device: 'select id::text, name from devices where id = any($1::uuid[])',
+  amenity: 'select id::text, name from amenities where id = any($1::uuid[])',
+  poll: 'select id::text, title as name from polls where id = any($1::uuid[])',
+};
+
+/** Lee de una vez los nombres de todo lo que nombran los detalles. Dentro de un barrio, solo los suyos. */
+export async function namesFor(tx: Tx, details: Record<string, unknown>[]): Promise<Names> {
+  const wanted = new Map<Ref, Set<string>>();
+  const collect = (detail: Record<string, unknown>) => {
+    for (const [key, value] of Object.entries(detail)) {
+      const spec = DETAIL_KEYS[key];
+      if (spec?.as === 'filters' && isObject(value)) collect(value);
+      if (spec?.ref && typeof value === 'string' && UUID.test(value)) {
+        if (!wanted.has(spec.ref)) wanted.set(spec.ref, new Set());
+        wanted.get(spec.ref)!.add(value);
+      }
+    }
+  };
+  details.forEach(collect);
+  const names: Names = {};
+  for (const [kind, ids] of wanted) {
+    const { rows } = await tx.query<{ id: string; name: string }>(REF_SQL[kind], [[...ids]]);
+    names[kind] = new Map(rows.map((row) => [row.id, row.name]));
+  }
+  return names;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const dateTime = new Intl.DateTimeFormat('es-AR', {
+  timeZone: TIME_ZONE,
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+function text(value: unknown, spec: KeySpec | undefined): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'boolean') return value ? 'Sí' : 'No';
+  if (typeof value === 'number') {
+    if (spec?.as === 'money') {
+      return `$ ${value.toLocaleString('es-AR', { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`;
+    }
+    return value.toLocaleString('es-AR');
+  }
+  if (typeof value !== 'string') return null;
+  if (spec?.as === 'report') return REPORT_LABEL[value] ?? value;
+  if (spec?.as === 'month' && /^\d{4}-\d{2}$/.test(value)) return `${value.slice(5, 7)}/${value.slice(0, 4)}`;
+  if (spec?.enumerated) return VALUE_LABEL[value] ?? value;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) && !Number.isNaN(Date.parse(value))) {
+    return dateTime.format(new Date(value)).replace(',', '');
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}`;
+  return value;
+}
+
+/** «2 nuevas, 1 ya estaba». */
+function tallyText(value: Record<string, unknown>, gender: 'f' | 'm'): string | null {
+  const created = Number(value.created);
+  const existing = Number(value.existing);
+  if (!Number.isFinite(created) || !Number.isFinite(existing)) return null;
+  const fresh = `${created} ${gender === 'f' ? 'nueva' : 'nuevo'}${created === 1 ? '' : 's'}`;
+  return `${fresh}, ${existing} ya ${existing === 1 ? 'estaba' : 'estaban'}`;
+}
+
+const fieldLabel = (field: string) => FIELD_LABEL[field] ?? DETAIL_KEYS[field]?.label ?? field;
+
+function factOf(key: string, value: unknown, names: Names): Fact | null {
+  const spec = DETAIL_KEYS[key];
+  if (spec === null) return null;
+  const label = spec?.label ?? key;
+  if (spec?.ref) {
+    const name = typeof value === 'string' ? names[spec.ref]?.get(value) : undefined;
+    return name ? { label, value: name } : null;
+  }
+  if (Array.isArray(value)) {
+    const items = value
+      .map((item) => (spec?.as === 'fields' && typeof item === 'string' ? fieldLabel(item) : text(item, spec)))
+      .filter((item): item is string => Boolean(item));
+    return items.length > 0 ? { label, value: items.join(', ') } : null;
+  }
+  if (isObject(value)) {
+    if (spec?.tally) {
+      const tally = tallyText(value, spec.tally);
+      return tally ? { label, value: tally } : null;
+    }
+    if (spec?.as === 'fields') {
+      const changes = changesText(value);
+      return changes ? { label, value: changes } : null;
+    }
+    const parts = Object.entries(value)
+      .map(([inner, innerValue]) => {
+        const fact = factOf(inner, innerValue, names);
+        return fact ? `${FIELD_LABEL[inner] ?? fact.label}: ${fact.value}` : null;
+      })
+      .filter((part): part is string => part !== null);
+    return parts.length > 0 ? { label, value: parts.join(' · ') } : null;
+  }
+  const shown = text(value, spec);
+  return shown === null ? null : { label, value: shown };
+}
+
+/**
+ * En qué orden se leen los datos: la base no guarda el orden en que se escribieron. Primero lo que
+ * se nombra (UF, persona), después quién y qué, y al final el resto, como está en `DETAIL_KEYS`.
+ */
+const FIRST = [
+  'fullName',
+  'name',
+  'documentNumber',
+  'plate',
+  'code',
+  'category',
+  'kind',
+  'role',
+  'roles',
+  'reason',
+  'report',
+  'from',
+  'to',
+  'validFrom',
+  'validUntil',
+  'until',
+  'lots',
+  'persons',
+  'links',
+  'vehicles',
+];
+const DECLARED = Object.keys(DETAIL_KEYS);
+function rank(key: string): number {
+  if (DETAIL_KEYS[key]?.ref) return DECLARED.indexOf(key);
+  if (FIRST.includes(key)) return 1_000 + FIRST.indexOf(key);
+  return key in DETAIL_KEYS ? 2_000 + DECLARED.indexOf(key) : 10_000;
+}
+
+/** El detalle de una entrada, dicho para quien administra: dato y valor, sin números internos. */
+export function describeDetail(detail: Record<string, unknown>, names: Names): Fact[] {
+  return Object.entries(detail)
+    .sort(([a], [b]) => rank(a) - rank(b))
+    .map(([key, value]) => factOf(key, value, names))
+    .filter((fact): fact is Fact => fact !== null);
+}

@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { can, detailPairs, formatDayTime } from '@/lib/labels';
+import { AuditFacts } from '@/components/audit-facts';
+import { can, formatDayTime } from '@/lib/labels';
 import type { AuditList } from '@/lib/types';
 import { apiSearch, getCommunity } from '@/server/api';
 
@@ -121,27 +122,19 @@ export default async function AuditPage({
                 </tr>
               </thead>
               <tbody>
-                {result.data.entries.map((entry) => {
-                  const pairs = detailPairs(entry.detail);
-                  return (
-                    <tr key={entry.id}>
-                      <td>
-                        <time dateTime={entry.at}>{formatDayTime(entry.at)}</time>
-                      </td>
-                      <td>{entry.actorName ?? <span className="apagado">Sin cuenta</span>}</td>
-                      <td>
-                        {entry.label}
-                        {pairs.length > 0 && (
-                          <details className="auditoria-detalle">
-                            <summary>Detalle técnico</summary>
-                            {pairs.join(' · ')}
-                          </details>
-                        )}
-                      </td>
-                      <td>{areas.find((area) => area.id === entry.area)?.label ?? 'Otros'}</td>
-                    </tr>
-                  );
-                })}
+                {result.data.entries.map((entry) => (
+                  <tr key={entry.id}>
+                    <td>
+                      <time dateTime={entry.at}>{formatDayTime(entry.at)}</time>
+                    </td>
+                    <td>{entry.actorName ?? <span className="apagado">Sin cuenta</span>}</td>
+                    <td>
+                      {entry.label}
+                      <AuditFacts facts={entry.facts} />
+                    </td>
+                    <td>{areas.find((area) => area.id === entry.area)?.label ?? 'Otros'}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

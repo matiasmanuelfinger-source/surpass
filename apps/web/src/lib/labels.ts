@@ -188,21 +188,6 @@ export function basisText(
   return `Supervisor: ${movement.overrideReason}`;
 }
 
-/**
- * Detalle técnico de una entrada de auditoría, como pares "dato: valor". Lo anidado se lee con
- * puntos y lo que no tiene valor se omite.
- */
-export function detailPairs(detail: Record<string, unknown>, prefix = ''): string[] {
-  return Object.entries(detail).flatMap(([key, value]) => {
-    const name = `${prefix}${key}`;
-    if (value === null || value === undefined) return [];
-    if (Array.isArray(value)) return [`${name}: ${value.join(', ')}`];
-    if (typeof value === 'object') return detailPairs(value as Record<string, unknown>, `${name}.`);
-    if (typeof value === 'boolean') return [`${name}: ${value ? 'sí' : 'no'}`];
-    return [`${name}: ${String(value)}`];
-  });
-}
-
 /** 27123456 se lee 27.123.456. Lo que no es un número queda como está. */
 export function formatDocument(value: string | null): string {
   if (!value) return '';

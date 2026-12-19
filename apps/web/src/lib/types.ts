@@ -698,6 +698,12 @@ export interface AuditEntry {
   entity: string;
   entityId: string | null;
   detail: Record<string, unknown>;
+  /** El detalle dicho en castellano por la API, con nombres en vez de códigos. */
+  facts: AuditFact[];
+}
+export interface AuditFact {
+  label: string;
+  value: string;
 }
 export interface AuditList {
   entries: AuditEntry[];
@@ -705,6 +711,8 @@ export interface AuditList {
   nextBefore: string | null;
   areas: { id: string; label: string }[];
 }
+/** La auditoría de la plataforma: lo que se hizo sin barrio. No se separa por área. */
+export type PlatformAuditList = Omit<AuditList, 'areas'>;
 
 export type AccessRuleKey =
   | 'consultationTimeoutSeconds'

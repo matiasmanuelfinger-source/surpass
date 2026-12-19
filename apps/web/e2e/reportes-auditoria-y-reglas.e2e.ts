@@ -293,10 +293,10 @@ test('la auditoría muestra quién descargó la planilla y se filtra por área y
   await expect(exported).toHaveCount(1);
   await expect(exported).toContainText('Abel Administrador');
   await expect(exported).toContainText('Reportes');
-  await exported.getByText('Detalle técnico').click();
-  await expect(exported).toContainText('report: movements');
-  await expect(exported).toContainText('filters.lot: 12');
-  await expect(exported).toContainText('rows: 3');
+  await expect(exported).toContainText('Reporte: Movimientos');
+  await expect(exported).toContainText('Filtros: UF: 12');
+  await expect(exported).toContainText('Filas: 3');
+  await expect(exported).not.toContainText('movements');
   await shot(page, '13-auditoria');
 
   const form = auditFilter(page);
@@ -353,10 +353,8 @@ test('la administración cambia una regla de acceso y queda en la auditoría', a
   const changed = rows(page).filter({ hasText: 'Cambió las reglas de acceso del barrio' });
   await expect(changed).toHaveCount(1);
   await expect(changed).toContainText('Abel Administrador');
-  await changed.getByText('Detalle técnico').click();
-  await expect(changed).toContainText('changed.consultationTimeoutSeconds.from: 60');
-  await expect(changed).toContainText('changed.consultationTimeoutSeconds.to: 90');
-  await expect(changed).toContainText('changed.deliveryStayMinutes.to: 30');
+  await expect(changed).toContainText('Espera antes de llamar por teléfono (segundos): de 60 a 90');
+  await expect(changed).toContainText('Permanencia máxima de un delivery (minutos): de 60 a 30');
 });
 
 test('un valor fuera de rango no se guarda y la pantalla dice entre cuánto y cuánto', async () => {
