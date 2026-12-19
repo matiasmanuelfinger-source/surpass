@@ -53,6 +53,8 @@ export const ACTIONS = [
   'parcels.view_own_lot',
   'amenities.manage',
   'amenities.book',
+  'requests.create',
+  'requests.manage',
   'audit.view',
   'audit.view_security',
 ] as const;
@@ -94,6 +96,7 @@ const RESIDENT: Action[] = [
   'emergencies.raise',
   'parcels.view_own_lot',
   'amenities.book',
+  'requests.create',
 ];
 const GUARD_DUTY: Action[] = [
   'movements.register',
@@ -115,13 +118,14 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'works.manage',
     'devices.manage',
+    'requests.manage',
     'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
     'audit.view',
     'audit.view_security',
   ],
-  // Soporte, intendencia y rondín no tienen acciones propias en la fase 1.
+  // Soporte y rondín no tienen acciones propias todavía.
   platform_support: [],
   org_admin: [
     'community.configure',
@@ -133,6 +137,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'works.manage',
     'devices.manage',
+    'requests.manage',
     'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
@@ -150,6 +155,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'blocklist.manage',
     'works.manage',
     'devices.manage',
+    'requests.manage',
     'amenities.manage',
     'parcels.view_all',
     'emergencies.view_all',
@@ -164,8 +170,10 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'works.manage',
     'parcels.view_all',
     'amenities.manage',
+    'requests.manage',
   ],
-  maintenance: [],
+  // La intendencia atiende los pedidos y reclamos de los vecinos.
+  maintenance: ['requests.manage'],
   security_chief: [
     ...SUPERVISION,
     'users.manage_guards',

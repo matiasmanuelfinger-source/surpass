@@ -154,6 +154,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   se pisen lo asegura la base (`amenity_bookings_no_overlap`, extensión `btree_gist`) y la API las
   ordena con un candado por espacio. Una reserva no se mueve: se cancela (la API solo escribe las
   columnas de la cancelación). Los horarios son de media hora, en hora de Argentina.
+- Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
+  administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
+  agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
+  admite mensajes salvo que la administración lo reabra.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -209,3 +213,5 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Reservas: no hay cobro ni seña, ni aprobación previa de la administración, ni lista de espera;
   el puesto todavía no ve las reservas del día, y no hay aviso al vecino cuando la administración
   le cancela una (hoy lo ve en el portal).
+- Pedidos y reclamos: sin fotos adjuntas, sin aviso al vecino cuando le contestan (lo ve al abrir
+  el portal), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.

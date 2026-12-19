@@ -9,6 +9,7 @@ export const AUDIT_AREAS = [
   'invitations',
   'announcements',
   'amenities',
+  'requests',
   'settings',
   'reports',
 ] as const;
@@ -21,6 +22,7 @@ export const AUDIT_AREA_LABEL: Record<AuditArea, string> = {
   invitations: 'Invitaciones',
   announcements: 'Comunicados',
   amenities: 'Reservas',
+  requests: 'Pedidos y reclamos',
   settings: 'Configuración',
   reports: 'Reportes',
 };
@@ -51,6 +53,8 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'amenity.reactivate': { area: 'amenities', label: 'Volvió a poner en servicio un espacio común' },
   'booking.create': { area: 'amenities', label: 'Reservó un espacio común' },
   'booking.cancel': { area: 'amenities', label: 'Canceló una reserva' },
+  'request.create': { area: 'requests', label: 'Abrió un pedido o reclamo' },
+  'request.update': { area: 'requests', label: 'Respondió o cambió el estado de un pedido' },
   'vehicle_tag.add': { area: 'registry', label: 'Asignó un TAG a un vehículo' },
   'vehicle_tag.remove': { area: 'registry', label: 'Quitó el TAG de un vehículo' },
   'block.hit': { area: 'security', label: 'Intentó registrar a alguien bloqueado: el ingreso se frenó' },

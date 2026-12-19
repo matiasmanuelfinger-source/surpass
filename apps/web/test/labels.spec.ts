@@ -1,4 +1,9 @@
 import {
+  homeSection,
+  REQUEST_CATEGORY_LABEL,
+  REQUEST_STATUS_LABEL,
+  REQUEST_STATUS_TAG,
+  requestIsClosed,
   freeSlots,
   halfHourSlots,
   PARCEL_STATE_LABEL,
@@ -361,5 +366,48 @@ describe('reservas de espacios comunes', () => {
     ]);
     expect(freeSlots('08:00', '12:00', [])).toEqual([{ from: '08:00', until: '12:00' }]);
     expect(freeSlots('08:00', '12:00', [{ from: '08:00', until: '12:00' }])).toEqual([]);
+  });
+});
+
+describe('pedidos y reclamos', () => {
+  test('la administración ve la bandeja; el vecino, sus pedidos', () => {
+    expect(can.manageRequests(['requests.manage'])).toBe(true);
+    expect(can.manageRequests(['requests.create'])).toBe(false);
+    expect(can.createRequests(['requests.create'])).toBe(true);
+    expect(can.createRequests(['requests.manage'])).toBe(false);
+    expect(can.requests(['requests.create'])).toBe(true);
+    expect(can.requests(['requests.manage'])).toBe(true);
+    expect(can.requests(['parcels.receive', 'logbook.write'])).toBe(false);
+  });
+
+  test('cada tipo y cada estado se dicen en castellano', () => {
+    expect(REQUEST_CATEGORY_LABEL).toEqual({
+      maintenance: 'Mantenimiento',
+      security: 'Seguridad',
+      administration: 'Administración y expensas',
+      neighbors: 'Convivencia',
+      other: 'Otro',
+    });
+    expect(REQUEST_STATUS_LABEL).toEqual({
+      open: 'Abierto',
+      in_progress: 'En curso',
+      resolved: 'Resuelto',
+      rejected: 'Rechazado',
+    });
+    expect(REQUEST_STATUS_TAG.open).toBe('dorada');
+    expect(REQUEST_STATUS_TAG.resolved).toBe('verde');
+    expect(REQUEST_STATUS_TAG.rejected).toBe('roja');
+  });
+
+  test('la intendencia, que solo atiende pedidos, entra directo a la bandeja', () => {
+    expect(homeSection(['requests.manage'])).toBe('pedidos');
+    expect(homeSection(['requests.manage', 'registry.manage'])).toBe('padron');
+  });
+
+  test('resuelto o rechazado, el pedido está cerrado', () => {
+    expect(requestIsClosed('resolved')).toBe(true);
+    expect(requestIsClosed('rejected')).toBe(true);
+    expect(requestIsClosed('open')).toBe(false);
+    expect(requestIsClosed('in_progress')).toBe(false);
   });
 });

@@ -272,6 +272,17 @@ Con la cuenta de la administración.
 4. Cancelá una reserva desde **Mis reservas**. Con la administración, cancelá otra con un motivo y
    probá **Cambiar horario y límites**.
 
+## Probar los pedidos y reclamos
+
+1. Con el usuario de un vecino, entrá a **Pedidos y reclamos**, elegí el tipo, escribí el asunto
+   y qué pasa, y tocá **Enviar el pedido**. Aparece en **Mis pedidos** como abierto.
+2. Con la administración (o con un usuario con el rol Intendencia, que entra directo ahí), entrá
+   a **Pedidos y reclamos**: el pedido está en **Pendientes**. Abrilo, escribí una respuesta,
+   elegí **En curso** en **Estado** y tocá **Enviar respuesta**.
+3. Con el vecino, abrí el pedido: ve la respuesta y puede contestar, pero no cambiar el estado.
+4. Con la administración, respondé eligiendo **Resuelto**. El pedido sale de **Pendientes** y
+   figura en **Todos**. El vecino ya no puede escribir ahí: si el problema sigue, abre uno nuevo.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

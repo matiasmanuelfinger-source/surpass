@@ -1,5 +1,7 @@
 import type {
   ParcelState,
+  RequestCategory,
+  RequestStatus,
   AnnouncementState,
   AuthorizationCategory,
   AuthorizationState,
@@ -296,6 +298,11 @@ export const can = {
   manageAmenities: (actions: string[]) => actions.includes('amenities.manage'),
   /** Reservar un espacio común desde el portal. */
   book: (actions: string[]) => actions.includes('amenities.book'),
+  /** Bandeja de pedidos y reclamos de todo el barrio. */
+  manageRequests: (actions: string[]) => actions.includes('requests.manage'),
+  /** Escribir un pedido o reclamo por su UF desde el portal. */
+  createRequests: (actions: string[]) => actions.includes('requests.create'),
+  requests: (actions: string[]) => actions.includes('requests.manage') || actions.includes('requests.create'),
   /** Avisar una emergencia desde el portal. */
   raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
   /** Ver, tomar y cerrar emergencias desde el puesto. */
@@ -325,7 +332,7 @@ export const can = {
 /** Primera sección que este usuario puede abrir en un barrio, o null si ninguna. */
 export function homeSection(
   actions: string[],
-): 'guardia' | 'invitaciones' | 'mi-lote' | 'padron' | 'movimientos' | 'usuarios' | 'accesos' | null {
+): 'guardia' | 'invitaciones' | 'mi-lote' | 'padron' | 'movimientos' | 'usuarios' | 'accesos' | 'pedidos' | null {
   if (can.guardPost(actions)) return 'guardia';
   if (can.invite(actions)) return 'invitaciones';
   if (can.viewOwnLot(actions)) return 'mi-lote';
@@ -333,6 +340,7 @@ export function homeSection(
   if (can.viewMovements(actions)) return 'movimientos';
   if (can.manageUsers(actions)) return 'usuarios';
   if (can.configure(actions)) return 'accesos';
+  if (can.manageRequests(actions)) return 'pedidos';
   return null;
 }
 
@@ -387,6 +395,33 @@ export const PARCEL_STATE_TAG: Record<ParcelState, string> = {
   returned: '',
   mistake: 'roja',
 };
+
+export const REQUEST_CATEGORY_LABEL: Record<RequestCategory, string> = {
+  maintenance: 'Mantenimiento',
+  security: 'Seguridad',
+  administration: 'Administración y expensas',
+  neighbors: 'Convivencia',
+  other: 'Otro',
+};
+
+export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
+  open: 'Abierto',
+  in_progress: 'En curso',
+  resolved: 'Resuelto',
+  rejected: 'Rechazado',
+};
+
+export const REQUEST_STATUS_TAG: Record<RequestStatus, string> = {
+  open: 'dorada',
+  in_progress: '',
+  resolved: 'verde',
+  rejected: 'roja',
+};
+
+/** Resuelto o rechazado: la API ya no admite mensajes salvo que la administración lo reabra. */
+export function requestIsClosed(status: RequestStatus): boolean {
+  return status === 'resolved' || status === 'rejected';
+}
 
 export function piecesText(pieces: number): string {
   return pieces === 1 ? '1 bulto' : `${pieces} bultos`;
