@@ -1,9 +1,10 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { communityRules } from '../src/authorizations/authorization-data';
-import { consultationTimeout } from '../src/consultations/consultation-data';
+import { consultationLifetimeMinutes, consultationTimeout, requestState } from '../src/consultations/consultation-data';
+import { eventState } from '../src/events/event-data';
 import { Database } from '../src/db/database';
-import { stayLimit } from '../src/platform/access-rules';
+import { ruleSql, stayLimit } from '../src/platform/access-rules';
 import { TestUser, appDatabase, createCommunity, createOrganization, createTestApp, createUser, login } from './helpers';
 
 describe('reglas de acceso del barrio', () => {
@@ -26,6 +27,9 @@ describe('reglas de acceso del barrio', () => {
     maxInvitationDays: 30,
     deliveryStayMinutes: 60,
     serviceStayMinutes: 240,
+    consultationAnswerMinutes: 10,
+    approvalValidMinutes: 30,
+    eventEarlyEntryMinutes: 60,
   };
   const settingsOf = async (barrio: string) =>
     (await db.query<{ settings: Record<string, unknown> }>('select settings from communities where id = $1', [barrio])).rows[0].settings;
@@ -90,6 +94,9 @@ describe('reglas de acceso del barrio', () => {
           maxInvitationDays: { min: 1, max: 365 },
           deliveryStayMinutes: { min: 5, max: 1440 },
           serviceStayMinutes: { min: 15, max: 1440 },
+          consultationAnswerMinutes: { min: 2, max: 60 },
+          approvalValidMinutes: { min: 5, max: 240 },
+          eventEarlyEntryMinutes: { min: 0, max: 240 },
         },
         curfew: { visit: null, delivery: null, service: null, provider: null, employee: null },
       });
@@ -134,6 +141,9 @@ describe('reglas de acceso del barrio', () => {
       maxInvitationDays: 15,
       deliveryStayMinutes: 45,
       serviceStayMinutes: 480,
+      consultationAnswerMinutes: 20,
+      approvalValidMinutes: 90,
+      eventEarlyEntryMinutes: 15,
     };
 
     test('la administración cambia las reglas y quedan guardadas', async () => {
@@ -152,7 +162,47 @@ describe('reglas de acceso del barrio', () => {
         expect(await communityRules(tx, barrio)).toEqual({ marginHours: 1, maxRangeDays: 15 });
         expect(await stayLimit(tx, barrio, 'delivery')).toBe(45);
         expect(await stayLimit(tx, barrio, 'service')).toBe(480);
+        expect(await consultationLifetimeMinutes(tx, barrio)).toBe(20);
+        const { rows } = await tx.query<{ approval: number; early: number }>(
+          `select ${ruleSql('approvalValidMinutes', '$1::uuid')} as approval, ${ruleSql('eventEarlyEntryMinutes', '$1::uuid')} as early`,
+          [barrio],
+        );
+        expect(rows[0]).toEqual({ approval: 90, early: 15 });
       });
+    });
+
+    test('un evento abre a sus invitados lo que dice el barrio antes de empezar', async () => {
+      const { barrio, save } = await freshCommunity();
+      const stateIn = async (minutesToStart: number) =>
+        db.withCommunity(barrio, async (tx) => {
+          const { rows } = await tx.query<{ state: string }>(
+            `select ${eventState('e')} as state
+               from (select $1::uuid as community_id, null::timestamptz as cancelled_at,
+                            now() + make_interval(mins => $2) as starts_at, now() + interval '5 hours' as ends_at) e`,
+            [barrio, minutesToStart],
+          );
+          return rows[0].state;
+        });
+      expect(await stateIn(30)).toBe('open');
+      await save({ ...FACTORY, eventEarlyEntryMinutes: 15 });
+      expect(await stateIn(30)).toBe('upcoming');
+      expect(await stateIn(10)).toBe('open');
+    });
+
+    test('una aprobación sirve los minutos que dice el barrio', () => {
+      const approved = { outcome: 'approved', used: false, cancelled: false, untilExpiry: 0 } as const;
+      expect(requestState({ ...approved, answeredAgo: 40 * 60, approvalSeconds: 30 * 60 } as never)).toBe('expired');
+      expect(requestState({ ...approved, answeredAgo: 40 * 60, approvalSeconds: 90 * 60 } as never)).toBe('approved');
+    });
+
+    test('un valor guardado a mano fuera de rango vale lo de fábrica también en la base', async () => {
+      const { barrio } = await freshCommunity();
+      await setSettings(barrio, { approvalValidMinutes: 1000, eventEarlyEntryMinutes: 'mucho' });
+      const { rows } = await db.query<{ approval: number; early: number }>(
+        `select ${ruleSql('approvalValidMinutes', '$1::uuid')} as approval, ${ruleSql('eventEarlyEntryMinutes', '$1::uuid')} as early`,
+        [barrio],
+      );
+      expect(rows[0]).toEqual({ approval: 30, early: 60 });
     });
 
     test('un margen de cero horas es válido: la invitación vale solo en su día', async () => {
@@ -173,6 +223,9 @@ describe('reglas de acceso del barrio', () => {
         consultationTimeoutSeconds: 90,
         invitationMarginHours: 1,
         maxInvitationDays: 15,
+        consultationAnswerMinutes: 20,
+        approvalValidMinutes: 90,
+        eventEarlyEntryMinutes: 15,
         stayLimits: { delivery: 45, service: 480, otro: 7 },
         curfew: { visit: null, delivery: null, service: null, provider: null, employee: null },
       });
@@ -214,6 +267,9 @@ describe('reglas de acceso del barrio', () => {
       ['un servicio de 14 minutos', { serviceStayMinutes: 14 }],
       ['un servicio de más de un día', { serviceStayMinutes: 1441 }],
       ['un número con decimales', { consultationTimeoutSeconds: 60.5 }],
+      ['un minuto para responder la consulta', { consultationAnswerMinutes: 1 }],
+      ['una aprobación de 4 horas y un minuto', { approvalValidMinutes: 241 }],
+      ['dejar entrar a un evento 5 horas antes', { eventEarlyEntryMinutes: 300 }],
       ['un número escrito como texto', { maxInvitationDays: '30' }],
       ['un ajuste que no existe', { horarioDeVisitas: 8 }],
     ])('rechaza %s y no guarda nada', async (_caso, change) => {

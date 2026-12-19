@@ -703,6 +703,8 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
         communityName: 'Barrio de las Invitaciones',
+        communityAddress: null,
+        guardPhone: null,
         lotCode: '10',
         hostName: 'Olga Titular',
         kind: 'single',

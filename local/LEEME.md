@@ -362,9 +362,20 @@ Con la cuenta de la administración.
 Ojo: el simulador cuenta como repetida la misma lectura de la misma persona dentro del minuto en
 que se le abrió. Para probar seguido, usá personas distintas o esperá un minuto.
 
+## Probar los ajustes del barrio
+
+1. Con la administración, entrá a **Ajustes del barrio**. Cambiá el nombre o el tipo, escribí la
+   dirección y el teléfono de la guardia y tocá **Guardar los datos**. El nombre cambia en el menú.
+2. Con un vecino, creá una invitación y abrí su enlace: abajo de los datos aparecen **Dónde queda**
+   (abre el mapa) y **Guardia** (llama desde el teléfono).
+3. Desde **Ajustes del barrio** entrá a **Reglas de acceso**: ahora también se ajustan el **Tiempo
+   para responder la consulta**, la **Validez de una aprobación** y la **Entrada a un evento antes
+   de que empiece**. Probá poner 15 minutos en esta última: el puesto deja entrar a un invitado de
+   la lista recién 15 minutos antes del evento, y si llega antes le dice desde qué hora puede.
+
 ## Probar la marca del barrio
 
-1. Con la administración, entrá a **Marca del barrio**. Tocá **Cargar el logo** y elegí un PNG o
+1. Con la administración, entrá a **Ajustes del barrio** y de ahí a **Marca del barrio**. Tocá **Cargar el logo** y elegí un PNG o
    JPG (mejor con fondo transparente): aparece arriba del nombre del barrio, en el menú.
 2. Elegí el **Color principal** (oscuro) y el **Color de acento**. La muestra de abajo enseña cómo
    queda el menú. Probá un color claro: no te deja guardarlo, porque el texto no se leería.

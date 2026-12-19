@@ -64,7 +64,7 @@ export function Frame({
         can.viewDevices(community.actions) && { href: `/b/${community.id}/equipos`, label: 'Equipos' },
         can.sectors(community.actions) && { href: `/b/${community.id}/sectores`, label: 'Sectores' },
         can.configure(community.actions) && { href: `/b/${community.id}/reglas`, label: 'Reglas de acceso' },
-        can.configure(community.actions) && { href: `/b/${community.id}/marca`, label: 'Marca del barrio' },
+        can.configure(community.actions) && { href: `/b/${community.id}/ajustes`, label: 'Ajustes del barrio' },
         can.audit(community.actions) && { href: `/b/${community.id}/auditoria`, label: 'Auditoría' },
       ].filter((link): link is { href: string; label: string } => Boolean(link))
     : me.assignments.some((a) => a.role === 'super_admin')

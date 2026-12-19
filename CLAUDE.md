@@ -62,7 +62,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   es una fila de `consultations` con `channel = 'portal'` y `request_id` único, así vale una sola.
   El estado del pedido no se guarda: sale de sus fechas y de su respuesta, con el reloj de la base.
 - Tiempos de la consulta: 60 s antes de llamar (`consultationTimeoutSeconds` del barrio), 10 min
-  para responder, 30 min para usar una aprobación. El portal y el puesto se enteran preguntando
+  para responder (`consultationAnswerMinutes`), 30 min para usar una aprobación
+  (`approvalValidMinutes`); los tres son reglas del barrio. Lo que la base necesita leer dentro de
+  una consulta sale de `ruleSql` (`src/platform/access-rules.ts`), con los mismos rangos. El portal y el puesto se enteran preguntando
   cada 2 o 3 segundos (`useLive`), sin conexiones abiertas.
 - La página del invitado (`/i/<token>`) y `public/invitations` son las únicas rutas sin sesión
   además del ingreso (también el de cada barrio, `/ingresar/<dirección>` con `public/brand/*`), la
@@ -166,7 +168,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   que siguen y las de los últimos 180 días, con el personal sin documentos. No las carga.
 - Eventos: los arma un residente vigente desde el portal, con lista de invitados (DNI opcional);
   los modifican quien lo armó o el titular. El puesto deja entrar a un invitado sin consulta desde
-  una hora antes hasta el final (`usableEventGuest` en `src/events/event-data.ts`), y el evento
+  `eventEarlyEntryMinutes` antes (una hora de fábrica) hasta el final (`usableEventGuest` en `src/events/event-data.ts`), y el evento
   vale mientras quien lo armó siga siendo residente. Un evento no se borra: se cancela. La
   administración, su personal y el jefe de seguridad los ven todos (`events.view_all`, Eventos del
   barrio), sin cambiarlos.
@@ -206,6 +208,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ingreso propia, en **Marca del barrio** (`community.configure`). Los colores pisan `--negro` y
   `--dorado` solo en el lateral y en la portada; la API exige contraste (`src/platform/brand.ts`)
   para que el texto claro se lea encima. Sin marca, el barrio usa la de SurPass.
+- Ajustes del barrio (`/ajustes`): nombre, tipo, dirección y teléfono de la guardia
+  (`communities/:id/profile`), más los enlaces a cada pantalla de configuración. El invitado ve
+  la dirección y el teléfono de la guardia.
 - Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
   vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
   del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.
@@ -306,8 +311,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
   hace la administración), y no hay aviso al vencer un seguro (hoy se ve en la pantalla Obras y en
   el portal, y el puesto lo frena).
-- Eventos: no se cruzan con las reservas del salón común (SUM), y la hora de antes en que se deja
-  entrar es fija (una hora), no una regla del barrio.
+- Eventos: no se cruzan con las reservas del salón común (SUM).
 - Política de contenido (CSP) estricta en el panel.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
 - Puesto sin internet: la página no se vuelve a abrir sin conexión (haría falta un service worker,

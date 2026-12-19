@@ -445,15 +445,16 @@ describe('eventos con lista de invitados', () => {
         [early.id],
       );
       // Puede caer mañana si la prueba corre de noche: se fija el texto con la hora de la base.
-      const [{ from }] = await sql<{ from: string }>(
+      const [{ from, entry }] = await sql<{ from: string; entry: string }>(
         barrioA,
-        `select to_char(starts_at at time zone 'America/Argentina/Buenos_Aires', 'HH24:MI "del" DD/MM/YYYY') as from
+        `select to_char(starts_at at time zone 'America/Argentina/Buenos_Aires', 'HH24:MI "del" DD/MM/YYYY') as from,
+                to_char((starts_at - interval '1 hour') at time zone 'America/Argentina/Buenos_Aires', 'HH24:MI') as entry
            from events where id = $1`,
         [early.id],
       );
       const res = await enter(early.guests[0]);
       expect(res.status).toBe(409);
-      expect(res.body.message).toBe(`El evento empieza a las ${from}. Se puede entrar desde una hora antes.`);
+      expect(res.body.message).toBe(`El evento empieza a las ${from}. Se puede entrar desde las ${entry}.`);
     });
 
     test('después de que termina no entra nadie más', async () => {
@@ -571,7 +572,8 @@ describe('ventana del puesto para eventos', () => {
   const inWindow = async (at: string, startsAt: string, endsAt: string) => {
     const { rows } = await db.query<{ inside: boolean }>(
       `select ${GUARD_EVENT_WINDOW('e', `'${at}'::timestamptz`)} as inside
-         from (select null::timestamptz as cancelled_at, $1::timestamptz as starts_at, $2::timestamptz as ends_at) e`,
+         from (select null::uuid as community_id, null::timestamptz as cancelled_at, $1::timestamptz as starts_at,
+                      $2::timestamptz as ends_at) e`,
       [startsAt, endsAt],
     );
     return rows[0].inside;

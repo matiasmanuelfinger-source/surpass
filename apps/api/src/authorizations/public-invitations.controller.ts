@@ -112,12 +112,18 @@ export class PublicInvitationsController {
   private async load(tx: Tx, ref: CredentialRef) {
     const row = await this.rowOf(tx, ref);
     const rules = await communityRules(tx, ref.communityId);
-    const community = await tx.query<{ name: string }>('select name from communities where id = $1', [ref.communityId]);
+    const community = await tx.query<{ name: string; address: string | null; guard_phone: string | null }>(
+      'select name, address, guard_phone from communities where id = $1',
+      [ref.communityId],
+    );
     const state = stateOf(row, rules);
     // El QR se entrega recién cuando la guardia va a poder comprobar quién lo trae.
     const showQr = row.guestDocument !== null && LIVE_STATES.includes(state);
     return {
       communityName: community.rows[0].name,
+      // Para llegar y para llamar a la guardia si algo falla, cuando el barrio los cargó.
+      communityAddress: community.rows[0].address,
+      guardPhone: community.rows[0].guard_phone,
       lotCode: row.lotCode,
       hostName: row.createdByName,
       kind: row.kind,
