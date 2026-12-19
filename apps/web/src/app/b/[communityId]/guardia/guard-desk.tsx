@@ -532,31 +532,6 @@ export function GuardDesk({
             />
           ) : (
             <>
-              <section className="tablero" aria-labelledby="tablero-titulo">
-                <h2 id="tablero-titulo">¿Qué entra?</h2>
-                <div className="tablero-fichas">
-                  {ENTRY_TILES.map((tile) => (
-                    <button
-                      key={tile.category}
-                      type="button"
-                      className={`ficha-tablero${tile.category === 'work' && workSearch ? ' elegida' : ''}`}
-                      onClick={() => {
-                        setNotice(null);
-                        if (tile.category === 'work') {
-                          setWorkSearch(true);
-                          input.current?.focus();
-                          return;
-                        }
-                        setWorkSearch(false);
-                        setDraft(blankDraft({ category: tile.category }));
-                      }}
-                    >
-                      <strong>{tile.label}</strong>
-                      <span>{tile.hint}</span>
-                    </button>
-                  ))}
-                </div>
-              </section>
               <form
                 className="buscador"
                 role="search"
@@ -606,6 +581,31 @@ export function GuardDesk({
                   onVisit={(lot) => setDraft(blankDraft({ ...scannedOrTyped(), lot, plate: plateFromSearch }))}
                 />
               )}
+              <section className="tablero" aria-labelledby="tablero-titulo">
+                <h2 id="tablero-titulo">¿Qué entra?</h2>
+                <div className="tablero-fichas">
+                  {ENTRY_TILES.map((tile) => (
+                    <button
+                      key={tile.category}
+                      type="button"
+                      className={`ficha-tablero${tile.category === 'work' && workSearch ? ' elegida' : ''}`}
+                      onClick={() => {
+                        setNotice(null);
+                        if (tile.category === 'work') {
+                          setWorkSearch(true);
+                          input.current?.focus();
+                          return;
+                        }
+                        setWorkSearch(false);
+                        setDraft(blankDraft({ category: tile.category }));
+                      }}
+                    >
+                      <strong>{tile.label}</strong>
+                      <span>{tile.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
             </>
           )}
         </div>

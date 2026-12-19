@@ -16,7 +16,11 @@ export default async function MyAccountPage() {
   );
 
   return (
-    <Frame me={me} manyCommunities={communities.length > 1}>
+    <Frame
+      me={me}
+      community={communities.length === 1 ? communities[0] : undefined}
+      manyCommunities={communities.length > 1}
+    >
       <div className="encabezado">
         <div>
           <h1>Mi cuenta</h1>

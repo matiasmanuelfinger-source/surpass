@@ -289,6 +289,28 @@ describe('registro de auditoría', () => {
       ]);
     });
 
+    test('las rondas se leen con el nombre del punto y del recorrido, sin números internos', async () => {
+      const one = async (text: string, params: unknown[]) =>
+        db.withCommunity(barrioA, async (tx) => (await tx.query<{ id: string }>(text, params)).rows[0].id);
+      const point = await one(`insert into checkpoints (community_id, name) values ($1, 'Plaza central') returning id`, [
+        barrioA,
+      ]);
+      const route = await one(
+        `insert into patrol_routes (community_id, name, max_minutes, checkpoint_ids) values ($1, 'Vuelta perimetral', 30, array[$2::uuid]) returning id`,
+        [barrioA, point],
+      );
+      expect(await factsOf({ checkpointId: point }, 'checkpoint.create')).toEqual([
+        { label: 'Punto', value: 'Plaza central' },
+      ]);
+      expect(await factsOf({ routeId: route }, 'patrol_route.create')).toEqual([
+        { label: 'Recorrido', value: 'Vuelta perimetral' },
+      ]);
+      expect(await factsOf({ patrolId: point, status: 'incomplete', missing: 2 }, 'patrol.end')).toEqual([
+        { label: 'Puntos sin marcar', value: '2' },
+        { label: 'Estado', value: 'Incompleta' },
+      ]);
+    });
+
     test('los números internos no se muestran, ni el nombre de alguien de otro barrio', async () => {
       const facts = await factsOf({ blockId: lot, workId: lot, personId: otherPerson, reason: 'Rompió la barrera' });
       expect(facts).toEqual([{ label: 'Motivo', value: 'Rompió la barrera' }]);

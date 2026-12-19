@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { goTo } from './menu';
 import { apiToken, passSecondFactor } from './second-factor';
 
 /**
@@ -399,7 +400,7 @@ test('la administración ve en Movimientos quién invitó y lo que quedó para r
 
 test('la propietaria ve los movimientos de su UF, sin documentos', async () => {
   const { page } = ana;
-  await page.getByRole('link', { name: 'Movimientos de mi UF' }).click();
+  await goTo(page, 'Movimientos de mi UF');
   await expect(page.getByRole('heading', { name: 'Movimientos de mi UF', level: 1 })).toBeVisible();
   const ofPedro = page.getByRole('list', { name: 'Movimientos de la UF 12' }).getByRole('listitem').filter({ hasText: 'Pedro Visita' });
   await expect(ofPedro).toHaveCount(2);

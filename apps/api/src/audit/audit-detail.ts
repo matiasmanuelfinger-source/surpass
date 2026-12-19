@@ -2,7 +2,7 @@ import { Tx } from '../db/database';
 import { TIME_ZONE } from '../guard/guard-data';
 
 /** Lo que una referencia de la auditoría nombra: se lee de la base dentro del barrio. */
-type Ref = 'lot' | 'person' | 'user' | 'post' | 'gate' | 'device' | 'amenity' | 'poll' | 'sector';
+type Ref = 'lot' | 'person' | 'user' | 'post' | 'gate' | 'device' | 'amenity' | 'poll' | 'sector' | 'checkpoint' | 'route';
 
 interface KeySpec {
   label: string;
@@ -40,6 +40,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   amenityId: ref('Espacio', 'amenity'),
   sectorId: ref('Sector', 'sector'),
   pollId: ref('Encuesta o votación', 'poll'),
+  checkpointId: ref('Punto', 'checkpoint'),
+  routeId: ref('Recorrido', 'route'),
   // Números internos.
   authorizationId: null,
   blockId: null,
@@ -58,6 +60,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   invoiceId: null,
   documentId: null,
   parcelId: null,
+  patrolId: null,
   periodId: null,
   requestId: null,
   reversalId: null,
@@ -107,6 +110,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   maxUpcomingPerLot: plain('Reservas por UF'),
   method: enumerated('Cómo se registró'),
   minutes: plain('Minutos'),
+  missing: plain('Puntos sin marcar'),
   name: plain('Nombre'),
   offline: plain('Sin conexión'),
   opensAt: plain('Abre'),
@@ -288,6 +292,9 @@ const VALUE_LABEL: Record<string, string> = {
   dismissed: 'Anulada',
   open: 'Abierto',
   in_progress: 'En curso',
+  // Cómo terminó una ronda.
+  completed: 'Completa',
+  incomplete: 'Incompleta',
   resolved: 'Resuelto',
   // Equipos y lecturas.
   plate_camera: 'Cámara de patentes',
@@ -340,6 +347,8 @@ const REF_SQL: Record<Ref, string> = {
   amenity: 'select id::text, name from amenities where id = any($1::uuid[])',
   poll: 'select id::text, title as name from polls where id = any($1::uuid[])',
   sector: 'select id::text, name from sectors where id = any($1::uuid[])',
+  checkpoint: 'select id::text, name from checkpoints where id = any($1::uuid[])',
+  route: 'select id::text, name from patrol_routes where id = any($1::uuid[])',
 };
 
 /** Lee de una vez los nombres de todo lo que nombran los detalles. Dentro de un barrio, solo los suyos. */

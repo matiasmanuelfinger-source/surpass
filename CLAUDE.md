@@ -127,6 +127,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `public/iconos`). En pantallas táctiles (`pointer: coarse`) lo que se toca mide al menos 44 px;
   `e2e/seguridad-telefono.e2e.ts` lo mide. En ese recorrido las capturas son del tamaño de la
   pantalla: la de página completa le quita a Chromium la pantalla táctil simulada.
+- Panel en el teléfono (hasta 52rem): el lateral queda como una barra con la marca y el botón
+  «Menú», que abre las secciones y la cuenta; elegir una lo cierra. Hasta 40rem las tablas se leen
+  como tarjetas: `CardTables` (`components/frame-client.tsx`) copia el título de cada columna a sus
+  celdas (`data-label`) y el CSS arma la tarjeta. En los recorridos, `goTo` (`e2e/menu.ts`) abre el
+  menú cuando hace falta. En el puesto la búsqueda va antes que los tipos de ingreso.
 - Panel web en Next.js (App Router), con CSS propio y Montserrat; sin librería de componentes.
   Textos de pantalla en español rioplatense, botones que dicen lo que hacen.
 - Un administrador activa cuentas con un enlace de un solo uso (72 h) que él mismo hace llegar.

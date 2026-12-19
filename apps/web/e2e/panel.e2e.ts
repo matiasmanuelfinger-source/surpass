@@ -4,6 +4,7 @@ import { join } from 'path';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { passSecondFactor } from './second-factor';
+import { goTo } from './menu';
 
 /**
  * Recorrido completo de la entrega 2, en el orden en que se pone en marcha un barrio:
@@ -293,7 +294,7 @@ test.describe('con la sesión de la administradora del barrio', () => {
     await page.setViewportSize({ width: 390, height: 800 });
     const sections = ['Padrón', 'Usuarios', 'Accesos y puestos'];
     for (const section of sections) {
-      await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: section }).click();
+      await goTo(page, section);
       await expect(page.getByRole('heading', { name: section, level: 1 })).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow, `desborde horizontal en ${section}`).toBeLessThanOrEqual(0);
