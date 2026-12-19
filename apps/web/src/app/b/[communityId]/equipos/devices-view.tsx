@@ -13,7 +13,17 @@ import {
   READ_DECISION_TAG,
   formatDayTime,
 } from '@/lib/labels';
-import type { Device, DeviceBrand, DeviceConnection, DeviceKind, ReadResult, VehicleTag } from '@/lib/types';
+import type {
+  Device,
+  DeviceBrand,
+  DeviceConnection,
+  DeviceKind,
+  FaceState,
+  FaceStatus,
+  FaceSummary,
+  ReadResult,
+  VehicleTag,
+} from '@/lib/types';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 
@@ -452,6 +462,10 @@ function DeviceCard({
         {device.retiredAt && <span className="etiqueta">Dado de baja</span>}
       </div>
 
+      {device.kind === 'face_terminal' && device.faces && (
+        <FacePhotos device={device} path={path} canManage={canManage} />
+      )}
+
       {canManage && editing && (
         <form className="ficha-campos" aria-label={`Conexión de ${device.name}`} onSubmit={saveConnection}>
           <ConnectionFields connection={device.connection} />
@@ -543,6 +557,100 @@ function DeviceCard({
         </div>
       )}
     </article>
+  );
+}
+
+const FACE_STATE_LABEL: Record<FaceState, string> = {
+  loaded: 'Cargada',
+  pending: 'Por cargar',
+  failed: 'Con error',
+  remove: 'Por quitar',
+};
+const FACE_STATE_TAG: Record<FaceState, string> = {
+  loaded: 'verde',
+  pending: 'dorada',
+  failed: 'roja',
+  remove: '',
+};
+
+/** Resumen de las fotos de un facial, en una línea. */
+function facesText(f: FaceSummary): string {
+  if (f.expected === 0 && f.remove === 0) return 'nadie con foto todavía';
+  const parts = f.expected > 0 ? [`${f.loaded} de ${f.expected} cargadas`] : [];
+  if (f.pending > 0) parts.push(`${f.pending} por cargar`);
+  if (f.failed > 0) parts.push(`${f.failed} con error`);
+  if (f.remove > 0) parts.push(`${f.remove} por quitar`);
+  return parts.join(' · ');
+}
+
+/**
+ * Fotos del padrón en un terminal facial: cuántas le tocan, cuántas cargó el agente y qué falló.
+ * Soporte puede simular la carga, para probar sin el equipo.
+ */
+function FacePhotos({ device, path, canManage }: { device: Device; path: string; canManage: boolean }) {
+  const router = useRouter();
+  const [people, setPeople] = useState<FaceStatus[] | null>(null);
+  const load = useSubmit();
+  const simulation = useSubmit();
+  const faces = device.faces!;
+
+  function show() {
+    void load.run(async () => setPeople((await api<{ people: FaceStatus[] }>('GET', `${path}/faces`)).people));
+  }
+
+  function simulate() {
+    void simulation.run(async () => {
+      setPeople((await api<{ people: FaceStatus[] }>('POST', `${path}/faces/simulate`)).people);
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="pila" style={{ gap: '0.5rem' }}>
+      <p>
+        <strong>Fotos del padrón:</strong> {facesText(faces)}
+      </p>
+      <div className="acciones">
+        <button type="button" className="boton chico secundario" disabled={load.pending} onClick={show}>
+          {people ? 'Actualizar la lista' : 'Ver quiénes están'}
+        </button>
+        {canManage && !device.retiredAt && (
+          <button type="button" className="boton chico secundario" disabled={simulation.pending} onClick={simulate}>
+            Simular la carga de fotos
+          </button>
+        )}
+      </div>
+      <ErrorNote message={load.error ?? simulation.error} />
+      {people &&
+        (people.length === 0 ? (
+          <p className="apagado">Nadie del padrón tiene foto cargada para este facial.</p>
+        ) : (
+          <div className="tabla-caja">
+            <table aria-label={`Fotos en ${device.name}`}>
+              <thead>
+                <tr>
+                  <th>Persona</th>
+                  <th>UF</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {people.map((p) => (
+                  <tr key={p.personId}>
+                    <td>{p.fullName}</td>
+                    <td>{p.lotCodes ?? <span className="apagado">Ya no figura</span>}</td>
+                    <td>
+                      <span className={`etiqueta ${FACE_STATE_TAG[p.state]}`}>{FACE_STATE_LABEL[p.state]}</span>
+                      {p.simulated && p.state === 'loaded' && <span className="apagado"> (simulado)</span>}
+                      {p.message && <span className="apagado bloque">{p.message}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+    </div>
   );
 }
 

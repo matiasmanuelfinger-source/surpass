@@ -34,7 +34,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Obras y contratistas | La administración carga la obra de una UF (empresa, responsable, plazo, días y horario) y su personal con el vencimiento del seguro de cada uno. El puesto encuentra al obrero por nombre o documento y lo deja entrar en un toque si está en regla; si no, dice por qué: obra vencida o terminada, fuera del día u horario, o seguro vencido. El vecino ve en el portal, en «Obras de mi UF», la obra de su UF con el personal y si cada uno puede entrar hoy |
 | Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó. La administración y el jefe de seguridad ven los de todo el barrio en **Eventos del barrio** |
 | Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
-| Equipos del acceso | Soporte (el super admin) da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision), con la IP, el puerto, el usuario, la clave, el modelo y el número de serie de cada uno. La administración los ve y asigna los TAG a los vehículos del padrón. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
+| Equipos del acceso | Soporte (el super admin) da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision), con la IP, el puerto, el usuario, la clave, el modelo y el número de serie de cada uno. La administración los ve y asigna los TAG a los vehículos del padrón, y carga desde el padrón la foto de cada persona para los faciales; cada facial muestra cuántas fotos tiene cargadas y cuáles faltan o fallaron. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
 | Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
 | Reservas de espacios comunes | La administración da de alta el SUM, las canchas o la parrilla con su horario, las horas por reserva, los días de anticipación y cuántas reservas por venir puede tener cada UF. El vecino elige el espacio y el día, ve qué está libre y reserva para su UF; de lo ajeno ve que está ocupado, no de quién. Cancela la suya antes de que empiece; la administración cancela cualquiera con motivo. El puesto ve las reservas de hoy y cuál está en uso |
 | Pedidos y reclamos | El vecino escribe desde el portal por su UF (mantenimiento, seguridad, administración y expensas, convivencia u otro) y sigue la conversación. La administración, su personal y la intendencia ven la bandeja con lo pendiente, contestan, lo toman, lo dan por resuelto o lo rechazan con su motivo. Cerrado, el vecino ya no escribe ahí: abre uno nuevo |
@@ -505,6 +505,29 @@ alcanza para cruzar datos entre barrios.
 - El simulador del panel (`POST devices/:id/simulate`) pasa por las mismas reglas que una lectura
   real y queda marcado como simulado.
 - Migración 019.
+
+## Fotos del padrón para los faciales
+
+- Cada persona del padrón tiene a lo sumo una foto (`person_photos`, migración 036): un JPEG de
+  hasta 200 KB, el tope de las bibliotecas de caras de los terminales. El panel la achica a 640 px
+  y baja la calidad hasta que entra. La carga y la quita quien corrige el padrón
+  (`registry.manage`), desde **Corregir datos** en la UF; la ve también la guardia. Cambiarla
+  reemplaza la anterior y quitarla la borra de verdad: es un dato biométrico y no se guarda más de
+  lo necesario. Las dos cosas se auditan (`person.photo_upload`, `person.photo_remove`). Se sirve
+  solo por la API (`GET persons/:id/photo`, `Cache-Control: private, no-store`).
+- Quiénes van a los faciales (`FACE_ROSTER` en `src/devices/face-roster.ts`): personas con foto,
+  documento (el facial reconoce por DNI) y un vínculo vigente con una UF activa, sin un bloqueo
+  vigente. Hoy van a todos los faciales del barrio; los sectores van a acotarlo.
+- El agente pide la lista de su facial (`GET device-agent/faces`: persona, DNI, nombre y foto),
+  baja cada foto (`GET device-agent/faces/:photoId`, solo las de su lista) y avisa qué hizo
+  (`POST device-agent/faces/report`: `loaded` con la foto que cargó, `removed` o `failed` con el
+  motivo, hasta 500 por vez). Los avisos (`face_syncs`) son de solo agregado.
+- El estado de una persona en un facial sale de su último aviso (`FACE_STATUS`): cargada si el
+  agente cargó la foto de hoy, con error, por cargar (también cuando cambió la foto) o por quitar
+  (ya no va y figura cargada). **Equipos** lo muestra en cada facial (`GET devices/:id/faces`, con
+  `devices.manage` o `devices.view`) y la ficha de la persona dice en cuántos faciales está.
+- Soporte simula la carga (`POST devices/:id/faces/simulate`): anota como cargado lo pendiente y
+  como quitado lo que sobra, marcado como simulado y auditado (`device.faces_simulate`).
 
 ## Reglas de la paquetería
 

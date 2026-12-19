@@ -187,6 +187,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   administración y el jefe de seguridad los ven (`devices.view`) y la administración asigna los TAG
   (`tags.manage`). La clave de cada aparato va cifrada (`DeviceSecrets`) y solo la recibe el agente
   (`device-agent/config`).
+- Fotos para los faciales: una por persona en `person_photos` (JPEG de hasta 200 KB); cambiarla
+  reemplaza y quitarla borra, porque es un dato biométrico. Quién va a cada facial y cómo está
+  salen de `src/devices/face-roster.ts` (`FACE_ROSTER`, `FACE_STATUS`): foto, DNI, vínculo
+  vigente con UF activa y sin bloqueo. El agente baja la lista y las fotos (`device-agent/faces`)
+  y avisa qué hizo (`face_syncs`, de solo agregado; el último aviso manda).
 - Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
   vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
   del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.
@@ -296,8 +301,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   miran al subir, y un ingreso en regla puede quedar marcado para revisar.
 - Equipos: falta el agente real del barrio (mini PC) que traduce Hikvision ISAPI, Dahua ITC y
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
-  guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere), y el
-  facial todavía no carga fotos en los terminales.
+  guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
+  fotos de los faciales se cargan con el simulador hasta que esté el agente.
 - Paquetería: el aviso al vecino es por WhatsApp desde el puesto (sin aviso en el teléfono), no
   hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
   retirarlo desde el portal.
