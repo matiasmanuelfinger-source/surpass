@@ -1,6 +1,7 @@
 import { Tx } from '../db/database';
 import type { DeviceRow } from './device-reads';
 import { blockIsActive } from '../guard/block-list';
+import { sectorBlockIsActive } from '../sectors/sector-rules';
 import { linkIsCurrent } from '../guard/guard-data';
 
 /** Tope de la foto para los faciales: las bibliotecas de caras de los terminales no aceptan más. */
@@ -36,21 +37,33 @@ export function jpegSize(bytes: Buffer): { width: number; height: number } | nul
 export type FaceState = 'loaded' | 'pending' | 'failed' | 'remove';
 
 /**
- * Quiénes tienen que estar en los terminales faciales del barrio: las personas del padrón con
- * foto, documento (el facial reconoce por DNI) y un vínculo vigente con una UF activa, sin un
- * bloqueo vigente. Una fila por persona, con su foto de hoy y sus UF.
+ * Quiénes tienen que estar en el terminal facial `device` (una expresión SQL con su id): las
+ * personas del padrón con foto, documento (el facial reconoce por DNI) y un vínculo vigente con
+ * una UF activa, sin un bloqueo vigente. Si el facial está en un sector, además el vínculo tiene
+ * que ser del público del sector, el sector tiene que estar en servicio y la persona y su UF no
+ * pueden estar bloqueadas ahí. Una fila por persona, con su foto de hoy y sus UF.
  */
-export const FACE_ROSTER = `
+export const FACE_ROSTER = (device: string) => `
   select p.id as person_id, p.full_name, p.document_number, ph.id as photo_id,
          string_agg(distinct l.code, ', ' order by l.code) as lot_codes
     from persons p
     join person_photos ph on ph.person_id = p.id
     join lot_links k on k.person_id = p.id and ${linkIsCurrent('k')}
     join lots l on l.id = k.lot_id and l.retired_at is null
+    join devices dv on dv.id = ${device}
+    left join sectors sc on sc.id = dv.sector_id
    where p.document_number is not null
      and not exists (
        select 1 from block_list_entries b
         where ${blockIsActive('b')} and (b.person_id = p.id or b.document_number = p.document_number))
+     and (dv.sector_id is null or (
+           sc.retired_at is null
+           and k.kind = any(sc.audience)
+           and not exists (
+             select 1 from sector_blocks sb
+              where sb.sector_id = sc.id and ${sectorBlockIsActive('sb')}
+                and (sb.person_id = p.id or sb.lot_id in (
+                  select k2.lot_id from lot_links k2 where k2.person_id = p.id and ${linkIsCurrent('k2')})))))
    group by p.id, ph.id`;
 
 /**
@@ -60,7 +73,7 @@ export const FACE_ROSTER = `
  * queda por quitar hasta que el agente avisa que lo quitó.
  */
 export const FACE_STATUS = (device: string) => `
-  with expected as (${FACE_ROSTER}),
+  with expected as (${FACE_ROSTER(device)}),
   latest as (
     select distinct on (s.person_id) s.person_id, s.photo_id, s.result, s.message, s.simulated, s.reported_at
       from face_syncs s
@@ -130,7 +143,8 @@ export async function faceTerminalsOf(tx: Tx, personId: string): Promise<{ loade
                        where s.device_id = d.id and s.person_id = $1
                        order by s.reported_at desc, s.id limit 1) = 'loaded'))::int as loaded
        from devices d
-      where d.kind = 'face_terminal' and d.retired_at is null`,
+      where d.kind = 'face_terminal' and d.retired_at is null
+        and exists (select 1 from (${FACE_ROSTER('d.id')}) r where r.person_id = $1)`,
     [personId],
   );
   return rows[0];

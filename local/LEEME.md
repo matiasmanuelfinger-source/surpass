@@ -343,6 +343,25 @@ Con la cuenta de la administración.
    foto oscura o movida: dice por qué no sirve. Con una buena, queda guardada y ya no la puede
    cambiar él (se lo pide a la administración).
 
+## Probar los sectores (gimnasio, sauna, SUM)
+
+1. Con la administración, entrá a **Sectores**. Escribí **Gimnasio**, marcá quiénes entran y qué
+   días; si no abre todo el día, poné a qué hora abre y cierra (por ejemplo 07:00 y 22:00). Tocá
+   **Armar el sector**.
+2. Con soporte, en **Equipos** dá de alta un **Terminal facial** y en **Puesto o sector** elegí
+   **Sector: Gimnasio**. En el simulador del equipo escribí el DNI de un vecino: dice **Abrió** y
+   **Entró a Gimnasio**. Con el DNI de un empleado del padrón dice que el gimnasio no es para
+   empleados.
+3. Con la administración o el jefe de seguridad, en **Sectores** tocá **Bloquear en Gimnasio**,
+   elegí la UF y después a una persona o **Toda la UF**, escribí el motivo y tocá **Bloquear la
+   entrada a Gimnasio**. Probá de nuevo en el simulador: no abre y dice el motivo.
+4. Tocá **Levantar el bloqueo**, escribí por qué y confirmá: el facial vuelve a abrir. En
+   **Últimas lecturas** del sector queda cada intento.
+5. Probá **Corregir**, **Dar de baja** y **Reactivar** un sector.
+
+Ojo: el simulador cuenta como repetida la misma lectura de la misma persona dentro del minuto en
+que se le abrió. Para probar seguido, usá personas distintas o esperá un minuto.
+
 ## Probar la paquetería
 
 1. Con un guardia, tomá un puesto y entrá a **Paquetes**. En **Recibir un paquete** elegí la UF,

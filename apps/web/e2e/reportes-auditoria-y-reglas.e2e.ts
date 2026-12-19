@@ -180,6 +180,7 @@ test('la administración encuentra reportes, reglas y auditoría en el menú', a
     'Usuarios',
     'Accesos y puestos',
     'Equipos',
+    'Sectores',
     'Reglas de acceso',
     'Auditoría',
   ]);

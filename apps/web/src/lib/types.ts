@@ -830,9 +830,12 @@ export interface Device {
   brand: DeviceBrand;
   kind: DeviceKind;
   direction: 'entry' | 'exit';
-  guardPostId: string;
-  guardPostName: string;
-  gateName: string;
+  /** El equipo está en un puesto del acceso o en un sector del barrio: uno de los dos. */
+  guardPostId: string | null;
+  guardPostName: string | null;
+  gateName: string | null;
+  sectorId: string | null;
+  sectorName: string | null;
   createdAt: string;
   retiredAt: string | null;
   lastRead: { value: string; decision: ReadDecision; readAt: string } | null;
@@ -1270,4 +1273,62 @@ export interface InsuranceDocument {
   uploadedBy: string;
   uploadedAt: string;
   state: 'valid' | 'expired';
+}
+
+// ---- Sectores del barrio ----
+
+export type SectorAudience = 'owner' | 'cohabitant' | 'tenant' | 'employee' | 'provider';
+
+/** Gimnasio, sauna, playroom, SUM: con sus equipos, días, horario y quiénes entran. */
+export interface Sector {
+  id: string;
+  name: string;
+  audience: SectorAudience[];
+  /** 0 es domingo. */
+  days: number[];
+  opensAt: string | null;
+  closesAt: string | null;
+  createdAt: string;
+  retiredAt: string | null;
+  devices: {
+    id: string;
+    name: string;
+    kind: DeviceKind;
+    brand: DeviceBrand;
+    direction: 'entry' | 'exit';
+    retiredAt: string | null;
+  }[];
+  activeBlocks: number;
+}
+
+/** Quién no entra a un sector: una persona del padrón o toda una UF. */
+export interface SectorBlock {
+  id: string;
+  sectorId: string;
+  personId: string | null;
+  fullName: string | null;
+  lotId: string | null;
+  lotCode: string | null;
+  reason: string;
+  validUntil: string | null;
+  createdByName: string;
+  createdAt: string;
+  state: 'active' | 'lifted' | 'expired';
+  liftedByName: string | null;
+  liftReason: string | null;
+  liftedAt: string | null;
+}
+
+/** Lo que leyó un equipo del sector y lo que se decidió. */
+export interface SectorRead {
+  id: string;
+  value: string;
+  decision: ReadDecision;
+  reason: string;
+  fullName: string | null;
+  lotCode: string | null;
+  readAt: string;
+  simulated: boolean;
+  deviceName: string;
+  direction: 'entry' | 'exit';
 }

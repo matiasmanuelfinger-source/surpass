@@ -8,6 +8,7 @@ import { Identity, identityKey, lock } from '../guard/visit-data';
 import { curfewAt, stayLimit } from '../platform/access-rules';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
 import { usableWorker } from '../works/work-data';
+import { decideSectorRead } from '../sectors/sector-rules';
 
 export type DeviceKind = 'plate_camera' | 'face_terminal' | 'tag_reader';
 export type Decision = 'opened' | 'guard' | 'refused' | 'no_shift' | 'repeat';
@@ -15,7 +16,9 @@ export type Decision = 'opened' | 'guard' | 'refused' | 'no_shift' | 'repeat';
 export interface DeviceRow {
   id: string;
   community_id: string;
-  guard_post_id: string;
+  /** Puesto del acceso o sector del barrio donde está el equipo: uno de los dos. */
+  guard_post_id: string | null;
+  sector_id: string | null;
   name: string;
   kind: DeviceKind;
   direction: 'entry' | 'exit';
@@ -65,7 +68,7 @@ interface Match {
   resident: boolean;
 }
 
-interface Holder {
+export interface Holder {
   personId: string;
   fullName: string;
   documentNumber: string | null;
@@ -76,7 +79,7 @@ interface Holder {
 }
 
 /** Vínculos vigentes de quien tiene el vehículo (por patente o por TAG) o el documento (facial). */
-async function holders(tx: Tx, kind: DeviceKind, value: string): Promise<Holder[]> {
+export async function holders(tx: Tx, kind: DeviceKind, value: string): Promise<Holder[]> {
   const select = `select p.id as "personId", p.full_name as "fullName", p.document_number as "documentNumber",
                          k.lot_id as "lotId", l.code as "lotCode", k.kind`;
   if (kind === 'face_terminal') {
@@ -271,11 +274,17 @@ export async function processRead(
   );
   if (recent.rows.length > 0) return record('repeat', 'Lectura repetida: ya se registró hace instantes.');
 
+  // El equipo de un sector (gimnasio, sauna) decide solo y no registra un ingreso al barrio.
+  if (device.sector_id) {
+    const sector = await decideSectorRead(tx, { ...device, sector_id: device.sector_id }, value);
+    return record(sector.decision, sector.reason, sector);
+  }
+
   const { rows: shifts } = await tx.query<{ id: string; user_id: string }>(
     'select id, user_id from shifts where guard_post_id = $1 and ended_at is null order by started_at desc limit 1',
     [device.guard_post_id],
   );
-  const shift = shifts[0] ? { id: shifts[0].id, guardPostId: device.guard_post_id, userId: shifts[0].user_id } : null;
+  const shift = shifts[0] ? { id: shifts[0].id, guardPostId: device.guard_post_id!, userId: shifts[0].user_id } : null;
   const method = METHOD[device.kind];
 
   if (device.direction === 'exit') {

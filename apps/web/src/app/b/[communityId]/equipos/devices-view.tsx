@@ -142,6 +142,7 @@ export function DevicesView({
   devices,
   tags,
   posts,
+  sectors,
   canManage,
   canTags,
 }: {
@@ -149,6 +150,7 @@ export function DevicesView({
   devices: Device[];
   tags: VehicleTag[];
   posts: { id: string; label: string }[];
+  sectors: { id: string; label: string }[];
   canManage: boolean;
   canTags: boolean;
 }) {
@@ -169,7 +171,10 @@ export function DevicesView({
     void form.run(async () => {
       setNotice(null);
       const made = await api<Device>('POST', `${base}/devices`, {
-        guardPostId: text(data, 'guardPostId'),
+        // Va en un puesto del acceso o en un sector: el valor dice cuál («post:…» o «sector:…»).
+        ...(text(data, 'place').startsWith('sector:')
+          ? { sectorId: text(data, 'place').slice('sector:'.length) }
+          : { guardPostId: text(data, 'place').slice('post:'.length) }),
         name: text(data, 'name'),
         brand: text(data, 'brand'),
         kind: text(data, 'kind'),
@@ -205,7 +210,8 @@ export function DevicesView({
           <p>
             Cámaras de patentes, terminales faciales y lectores de TAG de cada puesto. Abren la barrera solos a
             residentes, invitados con su patente y personal de obra en regla, siempre que haya un guardia de turno en
-            ese puesto. Lo demás lo decide el guardia.
+            ese puesto. Lo demás lo decide el guardia. Los equipos de un sector (gimnasio, sauna, SUM) abren solos según
+            las reglas del sector, sin guardia.
           </p>
           {!canManage && <p>Los da de alta y los configura soporte de SurPass. Para sumar o cambiar uno, pedíselo.</p>}
         </div>
@@ -240,14 +246,19 @@ export function DevicesView({
                 <input id={`${id}-nombre`} name="name" maxLength={80} required placeholder="Cámara entrada principal" />
               </div>
               <div className="campo">
-                <label htmlFor={`${id}-puesto`}>Puesto</label>
-                <select id={`${id}-puesto`} name="guardPostId" required defaultValue="">
+                <label htmlFor={`${id}-puesto`}>Puesto o sector</label>
+                <select id={`${id}-puesto`} name="place" required defaultValue="">
                   <option value="" disabled>
                     Elegí
                   </option>
                   {posts.map((p) => (
-                    <option key={p.id} value={p.id}>
+                    <option key={p.id} value={`post:${p.id}`}>
                       {p.label}
+                    </option>
+                  ))}
+                  {sectors.map((s) => (
+                    <option key={s.id} value={`sector:${s.id}`}>
+                      Sector: {s.label}
                     </option>
                   ))}
                 </select>
@@ -449,7 +460,7 @@ function DeviceCard({
           <h3>{device.name}</h3>
           <p>
             {DEVICE_KIND_LABEL[device.kind]} {DEVICE_BRAND_LABEL[device.brand]} · {DIRECTION_LABEL[device.direction]} ·{' '}
-            {device.guardPostName}, {device.gateName}
+            {device.sectorName ? `Sector ${device.sectorName}` : `${device.guardPostName}, ${device.gateName}`}
           </p>
           {device.lastRead && (
             <p className="apagado">
