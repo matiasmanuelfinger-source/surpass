@@ -430,6 +430,8 @@ describe('presentismo', () => {
       await post('rondinA', 'shifts/current/close', { handoverNote: 'Todo tranquilo' }).expect(403);
       expect((await get('rondinA', 'shifts/current').expect(200)).body.shift.id).toBe(opened.body.id);
       await post('rondinA', 'shifts/current/close').expect(200);
+      // Cerrar el turno cierra también esa sesión: para seguir, vuelve a ingresar.
+      tokens.rondinA = await login(app, users.rondinA);
       expect((await get('rondinA', 'shifts/current').expect(200)).body.shift).toBeNull();
     });
 

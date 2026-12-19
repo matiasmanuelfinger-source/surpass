@@ -5,6 +5,7 @@ import {
   handleGuestUpdate,
   handleLogin,
   handleLogout,
+  handleLogoutEverywhere,
   handleProxy,
   handleResetPassword,
 } from '../src/server/bff';
@@ -172,6 +173,53 @@ describe('cierre de sesión', () => {
     const res = await handleLogout(leave({ cookie: sessionCookie, origin: 'https://otro.test' }), config(api.fetchFn));
     expect(res.status).toBe(403);
     expect(res.headers.get('set-cookie')).toBeNull();
+    expect(api.calls).toHaveLength(0);
+  });
+});
+
+describe('cierre de la sesión en todos los dispositivos', () => {
+  const leaveAll = (opts: { cookie?: string; origin?: string } = { cookie: sessionCookie }) =>
+    browserRequest('/api/session/all', { method: 'DELETE', ...opts });
+
+  test('le pide a la API que cierre todas las sesiones y borra la cookie', async () => {
+    const api = fakeApi(204);
+    const res = await handleLogoutEverywhere(leaveAll(), config(api.fetchFn));
+    expect(res.status).toBe(204);
+    expect(api.calls).toHaveLength(1);
+    expect(api.calls[0]).toMatchObject({ url: `${API}/auth/logout-all`, method: 'POST' });
+    expect(api.calls[0].headers.get('authorization')).toBe('Bearer token-de-prueba');
+    expect(res.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  test('si la API no responde, avisa y no borra la cookie: las otras sesiones siguen abiertas', async () => {
+    const down = (async () => {
+      throw new Error('ECONNREFUSED');
+    }) as unknown as typeof fetch;
+    const res = await handleLogoutEverywhere(leaveAll(), config(down));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ message: 'No se pudo conectar con el servidor. Probá de nuevo en un momento.' });
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  test('si la sesión ya no sirve, lo dice y borra la cookie', async () => {
+    const api = fakeApi(401, { message: 'Sesión inválida o vencida' });
+    const res = await handleLogoutEverywhere(leaveAll(), config(api.fetchFn));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ message: 'Sesión inválida o vencida' });
+    expect(res.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  test('sin sesión no hay nada que cerrar', async () => {
+    const api = fakeApi(204);
+    const res = await handleLogoutEverywhere(leaveAll({}), config(api.fetchFn));
+    expect(res.status).toBe(401);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  test('rechaza un pedido que viene de otro sitio, sin cerrar nada', async () => {
+    const api = fakeApi(204);
+    const res = await handleLogoutEverywhere(leaveAll({ cookie: sessionCookie, origin: 'https://otro.test' }), config(api.fetchFn));
+    expect(res.status).toBe(403);
     expect(api.calls).toHaveLength(0);
   });
 });

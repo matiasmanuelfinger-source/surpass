@@ -41,6 +41,7 @@ export function MembersView({
   const action = useSubmit();
   const [link, setLink] = useState<ActivationLink | null>(null);
   const [copied, setCopied] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const base = `/communities/${communityId}/members`;
   const assignable = managesEveryone ? [...STAFF_ROLES, ...GUARD_ROLES] : GUARD_ROLES;
 
@@ -64,7 +65,19 @@ export function MembersView({
     });
   }
 
+  function closeSessions(userId: string) {
+    setLink(null);
+    setNotice(null);
+    void action.run(async () => {
+      await api('POST', `${base}/${userId}/close-sessions`);
+      setNotice(
+        `Se cerraron todas las sesiones de ${nameOf(userId)}. Su contraseña no cambió: para seguir, vuelve a ingresar con la misma.`,
+      );
+    });
+  }
+
   function createLink(userId: string, kind: ActivationLink['kind'] = 'activation') {
+    setNotice(null);
     setCopied(false);
     setLink(null);
     void action.run(async () => {
@@ -103,6 +116,11 @@ export function MembersView({
         </div>
       </div>
 
+      {notice && (
+        <p className="aviso exito" role="status">
+          {notice}
+        </p>
+      )}
       <ErrorNote message={action.error} />
 
       {people.length === 0 ? (
@@ -157,6 +175,14 @@ export function MembersView({
                           >
                             Generar enlace para cambiar la contraseña
                           </button>
+                        )}
+                        {person.roles.every(canTouch) && person.userId !== myUserId && (
+                          <ConfirmButton
+                            label="Cerrar sus sesiones"
+                            confirmLabel={`Sí, cerrar las sesiones de ${person.fullName}`}
+                            disabled={action.pending}
+                            onConfirm={() => closeSessions(person.userId)}
+                          />
                         )}
                       </span>
                     ) : (

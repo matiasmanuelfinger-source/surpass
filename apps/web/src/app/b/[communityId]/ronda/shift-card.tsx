@@ -2,7 +2,8 @@
 
 import { useId, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
-import { api, useSubmit } from '@/lib/client';
+import { api, panel, useSubmit } from '@/lib/client';
+import { forgetOfflineData } from '@/lib/offline-client';
 import { formatTime } from '@/lib/labels';
 import type { PostOption, Shift } from '@/lib/types';
 
@@ -40,8 +41,10 @@ export function ShiftCard({
     void action.run(async () => {
       setNotice(null);
       await api('POST', `${base}/current/close`, {});
-      setShift(null);
-      setNotice('Cerraste tu turno. Hasta la próxima.');
+      // Cerrar el turno cierra también la sesión: se borra la cookie y se vuelve a ingresar.
+      forgetOfflineData();
+      await panel('DELETE', '/api/session').catch(() => undefined);
+      window.location.assign('/ingresar?cerrado=turno');
     });
   }
 
@@ -61,7 +64,7 @@ export function ShiftCard({
           </p>
           <ConfirmButton
             label="Cerrar mi turno"
-            confirmLabel="Sí, cerrar mi turno"
+            confirmLabel="Sí, cerrar mi turno y salir"
             onConfirm={close}
             disabled={action.pending}
           />

@@ -144,6 +144,8 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'account.activate': { area: 'users', label: 'Activó su cuenta' },
   'member.password_reset_link': { area: 'users', label: 'Generó un enlace para cambiar una contraseña' },
   'account.password_reset': { area: 'users', label: 'Cambió su contraseña con un enlace' },
+  'member.sessions_closed': { area: 'users', label: 'Cerró todas las sesiones de una persona' },
+  'account.sessions_closed': { area: 'users', label: 'Cerró todas sus sesiones' },
 
   'authorization.create': { area: 'invitations', label: 'Creó una invitación' },
   'authorization.revoke': { area: 'invitations', label: 'Anuló una invitación' },

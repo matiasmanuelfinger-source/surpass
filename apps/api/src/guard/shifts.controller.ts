@@ -1,7 +1,9 @@
 import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
-import { AuthUser, CurrentUser } from '../auth/current-user';
+import { AuthUser, CurrentSession, CurrentUser } from '../auth/current-user';
+import { revokeSessionIn } from '../auth/sessions';
+import { Session } from '../auth/tokens';
 import { AccessService } from '../authz/access.service';
 import { Action } from '../authz/permissions';
 import { optionalText } from '../common/fields';
@@ -139,12 +141,14 @@ export class ShiftsController {
 
   /**
    * Cierra el turno y devuelve el resumen de lo registrado en él. La nota para el turno que
-   * sigue, si la hay, queda en el libro de novedades.
+   * sigue, si la hay, queda en el libro de novedades. La sesión con la que se cerró se cierra
+   * también: el que llega al puesto ingresa con su cuenta y no hereda la del que se va.
    */
   @Post('current/close')
   @HttpCode(200)
   async close(
     @CurrentUser() user: AuthUser,
+    @CurrentSession() session: Session,
     @Param('communityId', ParseUUIDPipe) communityId: string,
     @Body() body: unknown,
   ) {
@@ -190,6 +194,7 @@ export class ShiftsController {
         entityId: shiftId,
         detail: summary.rows[0],
       });
+      await revokeSessionIn(tx, session);
       return { ...shift.rows[0], summary: summary.rows[0] };
     });
   }

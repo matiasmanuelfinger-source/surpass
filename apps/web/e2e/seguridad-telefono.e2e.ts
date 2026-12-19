@@ -180,6 +180,7 @@ test('el rondín toma turno y hace la ronda desde el teléfono', async ({ browse
 
   await card.getByRole('button', { name: 'Cerrar mi turno' }).click();
   await fitsTheFinger(page, 'cerrar el turno');
-  await card.getByRole('button', { name: 'Sí, cerrar mi turno' }).click();
-  await expect(card.getByRole('status')).toContainText('Cerraste tu turno');
+  await card.getByRole('button', { name: 'Sí, cerrar mi turno y salir' }).click();
+  await expect(page).toHaveURL(/\/ingresar\?cerrado=turno$/);
+  await expect(page.getByRole('status')).toContainText('Cerraste tu turno y tu sesión');
 });

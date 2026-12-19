@@ -101,6 +101,25 @@ export class AuthController {
    * Fija la contraseña de una cuenta nueva con el enlace de un solo uso que generó quien la dio
    * de alta. Nunca cambia una contraseña existente.
    */
+  /**
+   * Cerrar todas mis sesiones: las de todos los dispositivos, también esta. La contraseña no
+   * cambia; para seguir, se ingresa de nuevo.
+   */
+  @Post('auth/logout-all')
+  @HttpCode(204)
+  async logoutAll(@CurrentUser() user: AuthUser): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.query('update users set session_version = session_version + 1 where id = $1', [user.id]);
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId: null,
+        action: 'account.sessions_closed',
+        entity: 'user',
+        entityId: user.id,
+      });
+    });
+  }
+
   @Public()
   @Post('auth/activate')
   @HttpCode(200)

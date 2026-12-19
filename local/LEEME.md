@@ -158,6 +158,17 @@ Con la cuenta de la administración.
 3. Abrí el enlace, elegí una contraseña nueva y entrá con ella. Si el guardia tenía la sesión
    abierta en otra computadora, ahí le pide ingresar de nuevo.
 
+## Probar el cierre de sesiones
+
+1. Entrá con un guardia en dos navegadores (o en la computadora y en el teléfono).
+2. Con la administración, en **Usuarios**, tocá **Cerrar sus sesiones** en la fila del guardia y
+   confirmá. En los dos navegadores del guardia, al tocar cualquier cosa le pide ingresar de nuevo,
+   con la misma contraseña.
+3. Con cualquier cuenta, abajo a la izquierda tocá **Mi cuenta** y después **Cerrar la sesión en
+   todos los dispositivos**: se cierra ahí y en cualquier otro lugar donde la tuvieras abierta.
+4. Con un guardia, tomá un puesto y cerrá el turno: después del resumen, **Ir a ingresar**. La
+   computadora del puesto queda lista para que el que sigue entre con su cuenta.
+
 ## Probar el grupo familiar de la UF
 
 1. Entrá al portal con un propietario y abrí **Mi grupo familiar**. Sumá a alguien de tu familia

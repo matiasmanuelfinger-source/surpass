@@ -259,13 +259,13 @@ test('la jefa quita un turno del cuadrante', async () => {
   await expect(slotRow(page, 'Nora Noche', 'Faltó')).toHaveCount(1);
 });
 
-test('el rondín cierra su turno al irse', async () => {
+test('el rondín cierra su turno al irse, y con él su sesión', async () => {
   const { page } = rufo;
   const card = page.getByRole('region', { name: 'Mi turno' });
   await card.getByRole('button', { name: 'Cerrar mi turno' }).click();
-  await card.getByRole('button', { name: 'Sí, cerrar mi turno' }).click();
-  await expect(card.getByRole('status')).toContainText('Cerraste tu turno');
-  await expect(card.getByRole('button', { name: 'Tomar turno' })).toBeVisible();
+  await card.getByRole('button', { name: 'Sí, cerrar mi turno y salir' }).click();
+  await expect(page).toHaveURL(/\/ingresar\?cerrado=turno$/);
+  await expect(page.getByRole('status')).toContainText('Cerraste tu turno y tu sesión');
 
   await jana.page.reload();
   const row = slotRow(jana.page, 'Rufo Rondín', /Presente|Se fue antes/);

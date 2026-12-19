@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { ApiError, api, panel, useSubmit } from '@/lib/client';
@@ -112,7 +111,6 @@ export function GuardDesk({
   canOverride: boolean;
   communityName: string;
 }) {
-  const router = useRouter();
   const base = `/communities/${communityId}`;
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<LookupResult | null>(null);
@@ -268,7 +266,7 @@ export function GuardDesk({
   async function logout() {
     forgetOfflineData();
     await panel('DELETE', '/api/session').catch(() => undefined);
-    window.location.assign('/ingresar');
+    window.location.assign(summary ? '/ingresar?cerrado=turno' : '/ingresar');
   }
 
   if (summary) {
@@ -304,12 +302,12 @@ export function GuardDesk({
             <dd>{summary.logbookEntries}</dd>
           </div>
         </dl>
-        <div className="acciones" style={{ marginTop: '1.5rem' }}>
+        <p className="aviso" role="status" style={{ marginTop: '1.5rem' }}>
+          Con el turno se cerró tu sesión en esta computadora. Quien sigue ingresa con su cuenta.
+        </p>
+        <div className="acciones" style={{ marginTop: '1rem' }}>
           <button type="button" className="boton" onClick={logout}>
-            Salir del sistema
-          </button>
-          <button type="button" className="boton secundario" onClick={() => router.refresh()}>
-            Tomar otro puesto
+            Ir a ingresar
           </button>
         </div>
       </>
@@ -395,6 +393,7 @@ export function GuardDesk({
             />
             <small>Queda en el libro de novedades. Quien tome el puesto la ve antes de empezar.</small>
           </div>
+          <p className="apagado">Al cerrar el turno se cierra también tu sesión en esta computadora.</p>
           <div className="acciones">
             <button type="button" className="boton peligro" onClick={closeShift} disabled={action.pending}>
               Sí, cerrar el turno

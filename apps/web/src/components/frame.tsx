@@ -78,6 +78,9 @@ export function Frame({
         <div className="lateral-pie">
           <strong>{me.fullName}</strong>
           <span>{me.email}</span>
+          <Link href="/mi-cuenta" className="enlace-cuenta">
+            Mi cuenta
+          </Link>
           <LogoutButton />
         </div>
       </aside>

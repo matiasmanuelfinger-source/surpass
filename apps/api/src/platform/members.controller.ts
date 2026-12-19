@@ -338,4 +338,50 @@ export class MembersController {
       return { token, expiresAt: rows[0].expires_at.toISOString() };
     });
   }
+
+  /**
+   * Cierra todas las sesiones abiertas de una persona sin cambiarle la contraseña: un teléfono
+   * perdido, un puesto que quedó abierto. Tiene los mismos límites que el enlace para cambiar la
+   * contraseña. Las propias se cierran desde Mi cuenta.
+   */
+  @Post(':userId/close-sessions')
+  @HttpCode(204)
+  async closeSessions(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+  ): Promise<void> {
+    const granted = await this.access.assertAny(user, MANAGE, communityId);
+    const assignments = await this.db.query<{ role: Role; community_id: string | null }>(
+      'select role, community_id from role_assignments where user_id = $1',
+      [userId],
+    );
+    const here = assignments.rows.filter((a) => a.community_id === communityId);
+    if (here.length === 0) throw new NotFoundException('Esa persona no es usuaria de este barrio');
+    if (!granted.has('users.manage') && here.some((a) => !GUARD_ROLES.includes(a.role))) {
+      throw new ForbiddenException('Solo podés cerrar las sesiones del personal de guardia');
+    }
+    if (userId === user.id) throw new ConflictException('Esa es tu cuenta: cerrá tus sesiones desde Mi cuenta.');
+    if (assignments.rows.length > here.length && !can(user.assignments, 'platform.manage')) {
+      throw new ConflictException(
+        'Esa persona tiene roles fuera de este barrio. Pedile el cierre de sesiones al soporte de SurPass.',
+      );
+    }
+    await this.db.withCommunity(communityId, async (tx) => {
+      const closed = await tx.query(
+        'update users set session_version = session_version + 1 where id = $1 and password_hash is not null',
+        [userId],
+      );
+      if (closed.rowCount === 0) {
+        throw new ConflictException('Esa cuenta todavía no está activada: no tiene sesiones abiertas.');
+      }
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'member.sessions_closed',
+        entity: 'user',
+        entityId: userId,
+      });
+    });
+  }
 }

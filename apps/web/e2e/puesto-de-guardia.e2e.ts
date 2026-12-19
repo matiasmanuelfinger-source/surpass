@@ -413,7 +413,7 @@ test('en un teléfono el puesto entra en el ancho sin desplazarse de costado', a
   await page.setViewportSize({ width: 1280, height: 720 });
 });
 
-test('al cerrar el turno se muestra el resumen y el guardia sale del sistema', async () => {
+test('al cerrar el turno se muestra el resumen y se cierra la sesión del puesto', async () => {
   const { page } = gabi;
   await page.goto(`/b/${communityId}/guardia`);
   await page.getByRole('button', { name: 'Cerrar turno' }).click();
@@ -423,8 +423,10 @@ test('al cerrar el turno se muestra el resumen y el guardia sale del sistema', a
   await expect(page.locator('.resumen dd')).toHaveText(['4', '1', '1', '2', '0']);
   await shot(page, '07-turno-cerrado');
 
-  await page.getByRole('button', { name: 'Salir del sistema' }).click();
-  await expect(page).toHaveURL(/\/ingresar$/);
+  await expect(page.getByRole('status').filter({ hasText: 'se cerró tu sesión' })).toBeVisible();
+  await page.getByRole('button', { name: 'Ir a ingresar' }).click();
+  await expect(page).toHaveURL(/\/ingresar\?cerrado=turno$/);
+  await expect(page.getByRole('status')).toContainText('Cerraste tu turno y tu sesión');
   await page.goto(`/b/${communityId}/guardia`);
   await expect(page).toHaveURL(/\/ingresar$/);
 });

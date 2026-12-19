@@ -167,6 +167,12 @@ a {
   color: #f5f5f5;
   font-weight: 600;
 }
+.enlace-cuenta {
+  display: block;
+  margin-top: 0.5rem;
+  color: var(--dorado);
+  text-underline-offset: 0.2em;
+}
 .enlace-boton {
   background: none;
   border: 0;
@@ -1706,7 +1712,8 @@ fieldset[disabled] input {
   .lateral-pie span {
     display: inline;
   }
-  .enlace-boton {
+  .enlace-boton,
+  .enlace-cuenta {
     margin-top: 0;
   }
   .contenido {
@@ -1775,6 +1782,12 @@ fieldset[disabled] input {
     min-height: 2.75rem;
   }
   .enlace-boton {
+    min-height: 2.75rem;
+    padding: 0 0.25rem;
+  }
+  .enlace-cuenta {
+    display: inline-flex;
+    align-items: center;
     min-height: 2.75rem;
     padding: 0 0.25rem;
   }

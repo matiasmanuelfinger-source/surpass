@@ -14,7 +14,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Listo | Qué hace |
 | --- | --- |
 | Base de datos | Organizaciones, barrios, usuarios, roles, accesos, puestos, padrón y auditoría, con aislamiento por barrio en la propia base |
-| Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña, y otro si después se la olvida |
+| Ingreso | Correo y contraseña, sesión de 12 horas que se cierra de verdad al salir y al cerrar el turno del puesto. La administración cierra todas las sesiones de una persona, y cada uno las suyas desde Mi cuenta. Cinco contraseñas mal seguidas frenan ese correo 15 minutos. Quien da de alta a un usuario genera un enlace de un solo uso para que fije su contraseña, y otro si después se la olvida |
 | Roles y permisos | 13 roles en tres ámbitos (plataforma, organización, barrio) y la matriz de permisos de la fase 1 |
 | Padrón | UF, personas, vínculo con la UF (propietario, conviviente, inquilino, empleado, proveedor), vehículos y mascotas. Todo se corrige y se da de baja desde la ficha de la UF |
 | Importación | Carga del padrón desde una planilla CSV, con vista previa, todo o nada y sin duplicar al repetir |
@@ -149,6 +149,16 @@ Al salir, el panel le avisa a la API y el token deja de servir, aunque alguien l
 - Quien conoce el correo de alguien puede frenarle el ingreso insistiendo con contraseñas malas.
   Una sesión ya abierta no se corta. Queda pendiente sumar el límite por dirección de red cuando
   haya un proxy de confianza adelante.
+
+## Cerrar sesiones
+
+- Quien administra a una persona cierra todas sus sesiones desde Usuarios (**Cerrar sus
+  sesiones**), con los mismos límites que el enlace para cambiar la contraseña. La contraseña no
+  cambia: sube `users.session_version` y los tokens anteriores dejan de servir.
+- Cada persona cierra las suyas en todos los dispositivos desde **Mi cuenta** (`auth/logout-all`).
+  El panel borra la cookie solo si la API confirmó el cierre.
+- Cerrar el turno cierra la sesión con la que se cerró, en la misma transacción: quien sigue en
+  el puesto ingresa con su cuenta. Las otras sesiones de esa persona (su teléfono) siguen.
 
 ## Recuperar la contraseña
 

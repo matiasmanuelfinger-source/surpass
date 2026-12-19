@@ -110,6 +110,32 @@ export async function handleLogout(req: Request, config: BffConfig): Promise<Res
   return new Response(null, { status: 204, headers: { 'set-cookie': sessionCookie('', 0, config) } });
 }
 
+/**
+ * Cerrar la sesión en todos los dispositivos. A diferencia de Salir, la cookie se borra solo si la
+ * API confirmó el cierre: si no respondió, las otras sesiones siguen abiertas y hay que avisarlo.
+ */
+export async function handleLogoutEverywhere(req: Request, config: BffConfig): Promise<Response> {
+  if (!isSameOrigin(req)) return forbidden();
+  const token = readSessionToken(req.headers.get('cookie'));
+  if (!token) return json(401, { message: 'Tu sesión venció. Ingresá de nuevo.' });
+  let res: Response;
+  try {
+    res = await (config.fetch ?? fetch)(`${config.apiUrl}/auth/logout-all`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+    });
+  } catch {
+    return unreachable();
+  }
+  const cleared = { 'set-cookie': sessionCookie('', 0, config) };
+  if (res.status === 204) return new Response(null, { status: 204, headers: cleared });
+  const body = await res.json().catch(() => ({}));
+  return new Response(JSON.stringify(body), {
+    status: res.status,
+    headers: { 'content-type': 'application/json', ...(res.status === 401 ? cleared : {}) },
+  });
+}
+
 export async function handleActivate(req: Request, config: BffConfig): Promise<Response> {
   const result = await forwardPublic(req, '/auth/activate', config);
   return result instanceof Response ? result : json(result.status, result.body);

@@ -76,8 +76,12 @@ describe('puesto de guardia', () => {
 
   const openShift = (who: string, guardPostId = post1, barrio = barrioA) =>
     api().post(`${base(barrio)}/shifts`).set(as(who)).send({ guardPostId });
-  const closeShift = (who: string, barrio = barrioA) =>
-    api().post(`${base(barrio)}/shifts/current/close`).set(as(who));
+  /** Cerrar el turno cierra también esa sesión: para seguir, el guardia vuelve a ingresar. */
+  const closeShift = async (who: string, barrio = barrioA) => {
+    const res = await api().post(`${base(barrio)}/shifts/current/close`).set(as(who));
+    if (res.status === 200) tokens[who] = await login(app, users[who]);
+    return res;
+  };
   const enter = (who: string, body: Record<string, unknown>, barrio = barrioA) =>
     api().post(`${base(barrio)}/movements/entries`).set(as(who)).send(body);
   const leave = (who: string, body: Record<string, unknown>) =>
@@ -198,7 +202,7 @@ describe('puesto de guardia', () => {
       expect(await auditOf('shift.open', opened.body.id)).toEqual([
         { actor_user_id: users.guardA3.id, detail: { guardPostId: post2 } },
       ]);
-      await closeShift('guardA3').expect(200);
+      expect((await closeShift('guardA3')).status).toBe(200);
     });
 
     test('no se puede tomar un segundo puesto con un turno abierto', async () => {
@@ -943,7 +947,7 @@ describe('puesto de guardia', () => {
       const ids = (await list('guardA3')).movements.map((m) => m.id);
       expect(ids).toContain(after.id);
       expect(ids).not.toContain(before.id);
-      await closeShift('guardA3').expect(200);
+      expect((await closeShift('guardA3')).status).toBe(200);
     });
 
     test('sin turno abierto el guardia no ve movimientos', async () => {

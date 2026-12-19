@@ -3,7 +3,7 @@
 import { ErrorNote } from '@/components/ui';
 import { panel, useSubmit } from '@/lib/client';
 
-export function LoginForm() {
+export function LoginForm({ notice }: { notice: string | null }) {
   const { pending, error, run } = useSubmit();
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -18,6 +18,11 @@ export function LoginForm() {
   return (
     <form className="portada-formulario" onSubmit={submit}>
       <h1>Ingresar</h1>
+      {notice && (
+        <p className="aviso exito" role="status">
+          {notice}
+        </p>
+      )}
       <label className="campo">
         <span>Correo</span>
         <input name="email" type="email" autoComplete="username" required autoFocus />
