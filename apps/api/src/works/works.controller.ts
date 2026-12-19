@@ -18,7 +18,7 @@ import { AccessService } from '../authz/access.service';
 import { documentNumber, optionalText } from '../common/fields';
 import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { requireLot } from '../guard/guard-data';
+import { requireActiveLot } from '../guard/guard-data';
 import { isoDate } from '../registry/registry.controller';
 import { workState, workerState } from './work-data';
 
@@ -142,7 +142,7 @@ export class WorksController {
     await this.access.assert(user, 'works.manage', communityId);
     const input = parseBody(createSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
-      await requireLot(tx, input.lotId);
+      await requireActiveLot(tx, input.lotId);
       const { rows } = await tx.query<{ id: string }>(
         `insert into works (community_id, lot_id, description, contractor, manager_name, manager_phone, valid_from,
                             valid_until, weekdays, time_from, time_until, created_by, created_by_name)

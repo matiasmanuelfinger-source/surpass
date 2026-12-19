@@ -20,7 +20,7 @@ import { AccessService } from '../authz/access.service';
 import { optionalText } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { RESIDENT_KINDS, TODAY, linkIsCurrent } from '../guard/guard-data';
+import { LOT_RETIRED, RESIDENT_KINDS, TODAY, linkIsCurrent } from '../guard/guard-data';
 import { lock } from '../guard/visit-data';
 import { toCsv } from '../reports/csv';
 
@@ -104,11 +104,12 @@ export class FeesController {
       const exists = await tx.query('select 1 from fee_periods where period = $1', [period]);
       if (exists.rows[0]) throw new ConflictException('Ese mes ya está liquidado.');
       const ids = input.items.map((i) => i.lotId);
-      const { rows: found } = await tx.query<{ count: number }>(
-        'select count(*)::int as count from lots where id = any($1::uuid[])',
+      const { rows: found } = await tx.query<{ count: number; retired: number }>(
+        'select count(*)::int as count, count(retired_at)::int as retired from lots where id = any($1::uuid[])',
         [ids],
       );
       if (found[0].count !== ids.length) throw new NotFoundException('Esa UF no existe en este barrio.');
+      if (found[0].retired > 0) throw new ConflictException(LOT_RETIRED);
       const { rows } = await tx.query<{ id: string }>(
         `insert into fee_periods (community_id, period, due_date, issued_by, issued_by_name)
          values ($1, $2, $3, $4, $5) returning id`,
@@ -202,8 +203,11 @@ export class FeesController {
     const input = parseBody(paymentSchema, body);
     const amount = round(input.amount);
     return this.db.withCommunity(communityId, async (tx) => {
-      const lot = await tx.query('select 1 from lots where id = $1', [input.lotId]);
+      const lot = await tx.query<{ retired: boolean }>('select retired_at is not null as retired from lots where id = $1', [
+        input.lotId,
+      ]);
       if (!lot.rows[0]) throw new NotFoundException('Esa UF no existe en este barrio.');
+      if (lot.rows[0].retired) throw new ConflictException(LOT_RETIRED);
       const { rows: when } = await tx.query<{ future: boolean }>(`select $1::date > ${TODAY} as future`, [
         input.paidOn,
       ]);
@@ -337,6 +341,7 @@ async function balances(tx: Tx) {
        from lots l
        left join ledger_entries e on e.lot_id = l.id
        left join ledger_entries r on r.reverses_id = e.id
+      where l.retired_at is null
       group by l.id
       order by length(l.code), l.code, l.id`,
   );

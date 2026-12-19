@@ -38,6 +38,9 @@ export interface Lot {
   block: string | null;
   status: LotStatus;
   notes: string | null;
+  /** Null mientras la UF está en uso. Dada de baja no se le carga nada nuevo. */
+  retiredAt: string | null;
+  retiredReason: string | null;
 }
 export interface LotListItem extends Lot {
   residentCount: number;

@@ -22,7 +22,7 @@ import { optionalText } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { chargeFine } from '../fees/ledger';
-import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
+import { LOT_RETIRED, RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
 import { lock } from '../guard/visit-data';
 import { normalizePlate } from '../registry/normalize';
 
@@ -115,8 +115,11 @@ export class InfractionsController {
     await this.access.assert(user, 'infractions.report', communityId);
     const input = parseBody(reportSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
-      const lot = await tx.query('select 1 from lots where id = $1', [input.lotId]);
+      const lot = await tx.query<{ retired: boolean }>('select retired_at is not null as retired from lots where id = $1', [
+        input.lotId,
+      ]);
       if (!lot.rows[0]) throw new NotFoundException('Esa UF no existe en este barrio.');
+      if (lot.rows[0].retired) throw new ConflictException(LOT_RETIRED);
       const { rows: when } = await tx.query<{ future: boolean; old: boolean }>(
         `select $1::timestamptz > now() + make_interval(mins => $2) as future,
                 $1::timestamptz < now() - make_interval(days => $3) as old`,
@@ -180,7 +183,7 @@ export class InfractionsController {
   async lots(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assert(user, 'infractions.report', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query('select id, code from lots order by length(code), code, id');
+      const { rows } = await tx.query('select id, code from lots where retired_at is null order by length(code), code, id');
       return rows;
     });
   }

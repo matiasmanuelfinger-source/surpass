@@ -73,6 +73,22 @@ export async function requireLot(tx: Tx, lotId: string): Promise<LotRef> {
   return rows[0];
 }
 
+export const LOT_RETIRED = 'La UF está dada de baja. Reactivala para cargarle algo nuevo.';
+
+/**
+ * La UF existe y está en uso: para cargarle algo nuevo (gente, vehículos, expensas, actas, obras,
+ * ingresos). Lo ya registrado sigue apuntando a ella aunque esté dada de baja.
+ */
+export async function requireActiveLot(tx: Tx, lotId: string): Promise<LotRef> {
+  const { rows } = await tx.query<LotRef & { retired: boolean }>(
+    'select id, code, block, retired_at is not null as retired from lots where id = $1',
+    [lotId],
+  );
+  if (!rows[0]) throw new NotFoundException('La UF no existe en este barrio');
+  if (rows[0].retired) throw new ConflictException(LOT_RETIRED);
+  return { id: rows[0].id, code: rows[0].code, block: rows[0].block };
+}
+
 /** Movimiento tal como lo ve el panel, con los nombres ya resueltos. */
 export const MOVEMENT_SELECT = `
   select m.id, m.origin_id as "originId", m.direction, m.occurred_at as "occurredAt", m.category, m.method,

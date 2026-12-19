@@ -21,7 +21,8 @@ import { Action } from '../authz/permissions';
 import { documentNumber, optionalText, plate } from '../common/fields';
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
+import { RESIDENT_KINDS, linkIsCurrent, requireActiveLot } from '../guard/guard-data';
+import { workState } from '../works/work-data';
 import { normalizeDocumentNumber } from './normalize';
 
 /** Quién puede consultar el padrón: administración y la guardia, que lo necesita para identificar. */
@@ -45,6 +46,14 @@ const updateLotSchema = z
     notes: optionalText(500),
   })
   .partial();
+
+const retireLotSchema = z.object({
+  reason: z
+    .string({ error: 'Contá por qué se da de baja' })
+    .trim()
+    .min(1, 'Contá por qué se da de baja')
+    .max(300, 'El motivo puede tener hasta 300 letras'),
+});
 
 const createPersonSchema = z.object({
   fullName: z.string().trim().min(1).max(120),
@@ -96,8 +105,11 @@ interface LotRow {
   block: string | null;
   status: string;
   notes: string | null;
+  retiredAt: string | null;
+  retiredReason: string | null;
 }
-const LOT_COLUMNS = 'id, code, block, status, notes';
+const LOT_COLUMNS = 'id, code, block, status, notes, retired_at as "retiredAt", retired_reason as "retiredReason"';
+const LOT_FIELDS = ['code', 'block', 'status', 'notes'] as const;
 
 export const PERSON_COLUMNS =
   "id, full_name, document_number, to_char(birth_date, 'YYYY-MM-DD') as birth_date, phone, email";
@@ -163,7 +175,7 @@ export class RegistryController {
     await this.access.assertAny(user, READ, communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       const { rows } = await tx.query<LotRow & { resident_count: number }>(
-        `select l.id, l.code, l.block, l.status, l.notes,
+        `select l.id, l.code, l.block, l.status, l.notes, l.retired_at as "retiredAt", l.retired_reason as "retiredReason",
                 (select count(*)::int from lot_links k where k.lot_id = l.id) as resident_count
            from lots l order by l.block nulls first, l.code`,
       );
@@ -219,9 +231,13 @@ export class RegistryController {
   ) {
     await this.access.assert(user, WRITE, communityId);
     const input = parseBody(updateLotSchema, body);
+    // Solo lo que llegó en el pedido: lo que no se manda queda como estaba.
+    const changed = LOT_FIELDS.filter((field) => typeof body === 'object' && body !== null && field in body);
+    if (changed.length === 0) throw new BadRequestException('Indicá al menos un dato para cambiar');
     return this.write(communityId, 'Ya existe una UF con ese código', async (tx) => {
       const current = await requireLot(tx, lotId);
-      const next = { ...current, ...input };
+      const next = { ...current };
+      for (const field of changed) Object.assign(next, { [field]: input[field] ?? null });
       const { rows } = await tx.query<LotRow>(
         `update lots set code = $2, block = $3, status = $4, notes = $5 where id = $1 returning ${LOT_COLUMNS}`,
         [lotId, next.code, next.block, next.status, next.notes],
@@ -232,7 +248,92 @@ export class RegistryController {
         action: 'lot.update',
         entity: 'lot',
         entityId: lotId,
-        detail: input,
+        detail: {
+          code: next.code,
+          ...(next.code !== current.code ? { previousCode: current.code } : {}),
+          changed: [...changed],
+        },
+      });
+      return rows[0];
+    });
+  }
+
+  /**
+   * Dar de baja una UF entera: solo sin nadie vigente, sin saldo de expensas y sin obra en curso o
+   * por empezar. No se borra: queda con su fecha y su motivo, y se reactiva.
+   */
+  @Post('lots/:lotId/retire')
+  @HttpCode(200)
+  async retireLot(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('lotId', ParseUUIDPipe) lotId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, WRITE, communityId);
+    const { reason } = parseBody(retireLotSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const lot = await requireLot(tx, lotId);
+      await tx.query('select 1 from lots where id = $1 for update', [lotId]);
+      if (lot.retiredAt) throw new ConflictException('La UF ya está dada de baja');
+      const { rows: blockers } = await tx.query<{ people: number; balance: number; works: number }>(
+        `select (select count(distinct k.person_id)::int from lot_links k where k.lot_id = $1 and ${linkIsCurrent('k')}) as people,
+                (select coalesce(sum(e.amount), 0)::float8 from ledger_entries e where e.lot_id = $1) as balance,
+                (select count(*)::int from works w where w.lot_id = $1 and ${workState('w')} in ('active', 'upcoming')) as works`,
+        [lotId],
+      );
+      const { people, balance, works } = blockers[0];
+      if (people > 0) {
+        throw new ConflictException(
+          people === 1
+            ? 'La UF tiene 1 persona vigente. Quitala del padrón de la UF antes de darla de baja.'
+            : `La UF tiene ${people} personas vigentes. Quitalas del padrón de la UF antes de darla de baja.`,
+        );
+      }
+      if (balance !== 0) {
+        throw new ConflictException('La UF tiene saldo de expensas. Dejala en cero antes de darla de baja.');
+      }
+      if (works > 0) {
+        throw new ConflictException('La UF tiene una obra en curso. Dala por terminada antes de darla de baja.');
+      }
+      const { rows } = await tx.query<LotRow>(
+        `update lots set retired_at = now(), retired_reason = $2 where id = $1 returning ${LOT_COLUMNS}`,
+        [lotId, reason],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'lot.retire',
+        entity: 'lot',
+        entityId: lotId,
+        detail: { code: lot.code, reason },
+      });
+      return rows[0];
+    });
+  }
+
+  @Post('lots/:lotId/reactivate')
+  @HttpCode(200)
+  async reactivateLot(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('lotId', ParseUUIDPipe) lotId: string,
+  ) {
+    await this.access.assert(user, WRITE, communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const lot = await requireLot(tx, lotId);
+      if (!lot.retiredAt) throw new ConflictException('La UF no está dada de baja');
+      const { rows } = await tx.query<LotRow>(
+        `update lots set retired_at = null, retired_reason = null where id = $1 returning ${LOT_COLUMNS}`,
+        [lotId],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'lot.reactivate',
+        entity: 'lot',
+        entityId: lotId,
+        detail: { code: lot.code },
       });
       return rows[0];
     });
@@ -306,7 +407,7 @@ export class RegistryController {
     await this.access.assert(user, WRITE, communityId);
     const input = parseBody(addResidentSchema, body);
     return this.write(communityId, 'Esa persona ya tiene ese vínculo con la UF', async (tx) => {
-      await requireLot(tx, lotId);
+      await requireActiveLot(tx, lotId);
       const person = await tx.query('select 1 from persons where id = $1', [input.personId]);
       if (!person.rows[0]) throw new NotFoundException('La persona no existe en este barrio');
       const { rows } = await tx.query(
@@ -365,7 +466,7 @@ export class RegistryController {
     await this.access.assert(user, WRITE, communityId);
     const input = parseBody(createVehicleSchema, body);
     return this.write(communityId, 'Esa patente ya está registrada en el barrio', async (tx) => {
-      if (input.lotId) await requireLot(tx, input.lotId);
+      if (input.lotId) await requireActiveLot(tx, input.lotId);
       if (input.personId) {
         const person = await tx.query('select 1 from persons where id = $1', [input.personId]);
         if (!person.rows[0]) throw new NotFoundException('La persona no existe en este barrio');
@@ -397,7 +498,7 @@ export class RegistryController {
     await this.access.assert(user, WRITE, communityId);
     const input = parseBody(createPetSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
-      await requireLot(tx, lotId);
+      await requireActiveLot(tx, lotId);
       const { rows } = await tx.query<{ id: string }>(
         'insert into pets (community_id, lot_id, name, species, notes) values ($1, $2, $3, $4, $5) returning id, name, species, notes',
         [communityId, lotId, input.name, input.species, input.notes],

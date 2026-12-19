@@ -95,6 +95,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   con cuenta o con historia no se borra: se la quita del lote.
 - Accesos y puestos no se borran: se dan de baja con `retired_at` y se reactivan. Un puesto dado
   de baja no se ofrece en `guard/posts` ni admite turnos nuevos.
+- Una UF tampoco se borra: se da de baja con `retired_at` y `retired_reason` (migración 031), solo
+  sin nadie vigente, sin saldo de expensas y sin obra en curso o por empezar, y se reactiva. Dada de
+  baja no se le carga nada nuevo (`requireActiveLot` en `guard-data.ts`: gente, vehículos,
+  mascotas, expensas, pagos, actas, obras, ingresos, consultas, paquetes, planilla) y no se ofrece
+  en el puesto, el paquete sin conexión, las expensas ni las actas. Lo ya registrado la sigue
+  nombrando. Lo anotado sin conexión se sube igual.
 - Reglas de acceso del barrio: se leen y se escriben solo por `src/platform/access-rules.ts`
   (valores de fábrica, mínimos y máximos). Viven en `communities.settings`.
 - Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
@@ -223,7 +229,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
   WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
-- Editar o dar de baja un lote entero, y unir dos personas duplicadas que ya tienen historia.
+- Unir dos personas duplicadas que ya tienen historia, y unir dos UF (hoy se da de baja una).
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
   Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, también en el

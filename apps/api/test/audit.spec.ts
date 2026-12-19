@@ -371,6 +371,14 @@ describe('registro de auditoría', () => {
       expect(await factsOf({ algoNuevo: 'valor' })).toEqual([{ label: 'algoNuevo', value: 'valor' }]);
     });
 
+    test('una UF corregida dice su número de antes y qué cambió', async () => {
+      expect(await factsOf({ code: '12B', previousCode: '12', changed: ['code', 'block'] }, 'lot.update')).toEqual([
+        { label: 'UF', value: '12B' },
+        { label: 'Antes era la UF', value: '12' },
+        { label: 'Qué cambió', value: 'Número de UF, Manzana' },
+      ]);
+    });
+
     test('el plan de SurPass se dice con su nombre, no con su código', async () => {
       expect(await factsOf({ plan: 'guardia', pricePerUnit: 1234.5 }, 'billing.plan_price')).toEqual([
         { label: 'Plan', value: 'Accesos y guardia' },

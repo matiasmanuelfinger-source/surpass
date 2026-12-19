@@ -120,6 +120,8 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'registry.import': { area: 'registry', label: 'Importó el padrón desde una planilla' },
   'lot.create': { area: 'registry', label: 'Agregó una UF' },
   'lot.update': { area: 'registry', label: 'Cambió los datos de una UF' },
+  'lot.retire': { area: 'registry', label: 'Dio de baja una UF' },
+  'lot.reactivate': { area: 'registry', label: 'Reactivó una UF' },
   'person.create': { area: 'registry', label: 'Agregó una persona al padrón' },
   'vehicle.create': { area: 'registry', label: 'Agregó un vehículo' },
   'pet.create': { area: 'registry', label: 'Agregó una mascota' },

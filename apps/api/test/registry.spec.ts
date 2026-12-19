@@ -61,6 +61,8 @@ describe('padrón de un barrio', () => {
         block: 'Manzana 4',
         status: 'occupied',
         notes: null,
+        retiredAt: null,
+        retiredReason: null,
       });
       const list = await api().get(`${base()}/lots`).set(as('staffA'));
       expect(list.body).toContainEqual({ ...created.body, residentCount: 0 });

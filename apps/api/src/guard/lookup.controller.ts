@@ -127,7 +127,7 @@ export class LookupController {
 
       const lots = await tx.query(
         `select id as "lotId", code, block from lots
-          where $1 <> '' and search_text(code) like search_text($1) || '%'
+          where retired_at is null and $1 <> '' and search_text(code) like search_text($1) || '%'
           order by (search_text(code) = search_text($1)) desc, code limit 10`,
         [name],
       );

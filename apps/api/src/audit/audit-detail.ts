@@ -72,6 +72,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   changed: { label: 'Qué cambió', as: 'fields' },
   closesAt: plain('Cierra'),
   code: plain('UF'),
+  previousCode: plain('Antes era la UF'),
   created: plain('Nuevos'),
   date: plain('Fecha'),
   decision: enumerated('Qué decidió'),
@@ -137,6 +138,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
 
 /** Nombres de los campos que una corrección cambió, además de los que ya son datos del detalle. */
 const FIELD_LABEL: Record<string, string> = {
+  code: 'Número de UF',
+  block: 'Manzana',
   birthDate: 'Fecha de nacimiento',
   phone: 'Teléfono',
   email: 'Correo',
@@ -411,6 +414,7 @@ const FIRST = [
   'documentNumber',
   'plate',
   'code',
+  'previousCode',
   'category',
   'kind',
   'role',

@@ -163,6 +163,11 @@ Con la cuenta de la administración.
 3. En **Vehículos** y **Mascotas**, probá **Corregir** y **Quitar**.
 4. En **Accesos y puestos**, probá **Cambiar nombre** y **Dar de baja** en un puesto. Entrá con un
    guardia: ese puesto ya no aparece para tomar. Volvé y tocá **Reactivar**.
+5. En una UF, arriba, cambiá el **Número de UF** o la **Manzana** y guardá. Abajo de todo está
+   **Dar de baja la UF**: con una UF de prueba sin gente, escribí el motivo y confirmá. Queda
+   marcada al final del padrón, no se le puede cargar nada y el puesto ya no la ofrece. Si la UF
+   tiene gente vigente, saldo de expensas u obra en curso, el sistema te dice qué falta. Tocá
+   **Reactivar la UF** para volver atrás.
 
 ## Probar la recuperación de contraseña
 
