@@ -7,6 +7,12 @@ import { PendingConsultations } from './pending-consultations';
 import { FacePhotoReminder } from './face-photo-reminder';
 import { UnreadAnnouncements } from './unread-announcements';
 
+/** Los colores del barrio pisan los de SurPass solo dentro del lateral. */
+export function brandStyle(brand?: { color: string | null; accent: string | null } | null): React.CSSProperties | undefined {
+  if (!brand?.color) return undefined;
+  return { '--negro': brand.color, ...(brand.accent ? { '--dorado': brand.accent } : {}) } as React.CSSProperties;
+}
+
 /** Marco de todas las pantallas con sesión: marca, barrio en uso, secciones y usuario. */
 export function Frame({
   me,
@@ -58,6 +64,7 @@ export function Frame({
         can.viewDevices(community.actions) && { href: `/b/${community.id}/equipos`, label: 'Equipos' },
         can.sectors(community.actions) && { href: `/b/${community.id}/sectores`, label: 'Sectores' },
         can.configure(community.actions) && { href: `/b/${community.id}/reglas`, label: 'Reglas de acceso' },
+        can.configure(community.actions) && { href: `/b/${community.id}/marca`, label: 'Marca del barrio' },
         can.audit(community.actions) && { href: `/b/${community.id}/auditoria`, label: 'Auditoría' },
       ].filter((link): link is { href: string; label: string } => Boolean(link))
     : me.assignments.some((a) => a.role === 'super_admin')
@@ -69,13 +76,21 @@ export function Frame({
       : [];
   return (
     <div className="marco">
-      <aside className="lateral">
+      <aside className="lateral" style={community ? brandStyle(community.brand) : undefined}>
         <Link href="/" className="marca">
           <Mark />
           SurPass
         </Link>
         {community && (
           <div className="lateral-barrio">
+            {community.brand?.logoVersion && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={`/api/backend/communities/${community.id}/brand/logo?v=${community.brand.logoVersion}`}
+                alt={`Logo de ${community.name}`}
+                className="lateral-logo"
+              />
+            )}
             <strong>{community.name}</strong>
             {manyCommunities && <Link href="/barrios">Cambiar de barrio</Link>}
           </div>

@@ -362,6 +362,19 @@ Con la cuenta de la administración.
 Ojo: el simulador cuenta como repetida la misma lectura de la misma persona dentro del minuto en
 que se le abrió. Para probar seguido, usá personas distintas o esperá un minuto.
 
+## Probar la marca del barrio
+
+1. Con la administración, entrá a **Marca del barrio**. Tocá **Cargar el logo** y elegí un PNG o
+   JPG (mejor con fondo transparente): aparece arriba del nombre del barrio, en el menú.
+2. Elegí el **Color principal** (oscuro) y el **Color de acento**. La muestra de abajo enseña cómo
+   queda el menú. Probá un color claro: no te deja guardarlo, porque el texto no se leería.
+3. Escribí una **Dirección de la pantalla de ingreso** (por ejemplo `los-robles`) y tocá
+   **Guardar la marca**. El menú cambia de color.
+4. Desde otra ventana sin sesión (o de incógnito), abrí `http://localhost:8080/ingresar/los-robles`:
+   se ve el nombre, el logo y los colores del barrio. Ingresá desde ahí con cualquier usuario del
+   barrio.
+5. Para volver atrás: **Quitar el logo** y **Volver a los colores de SurPass**.
+
 ## Probar la paquetería
 
 1. Con un guardia, tomá un puesto y entrá a **Paquetes**. En **Recibir un paquete** elegí la UF,

@@ -87,8 +87,10 @@ export class CommunitiesController {
     const everything = valid.some((a) => a.scope === 'platform');
     const organizationIds = valid.filter((a) => a.scope === 'organization').map((a) => a.organizationId);
     const communityIds = valid.filter((a) => a.scope === 'community').map((a) => a.communityId);
-    const { rows } = await this.db.query<CommunityRow>(
-      `select id, name, kind, organization_id from communities
+    const { rows } = await this.db.query<
+      CommunityRow & { brand_color: string | null; accent_color: string | null; logo_version: string | null }
+    >(
+      `select id, name, kind, organization_id, brand_color, accent_color, logo_version from communities
         where $1::boolean or id = any($2::uuid[]) or organization_id = any($3::uuid[])
         order by name`,
       [everything, communityIds, organizationIds],
@@ -97,6 +99,12 @@ export class CommunitiesController {
     // solo lo que corresponde. La autorización real se sigue verificando en cada ruta.
     return rows.map((row) => ({
       ...toCommunity(row),
+      // La marca del barrio, para pintar el panel; sin nada, el panel usa la de SurPass.
+      brand: {
+        color: row.brand_color,
+        accent: row.accent_color,
+        logoVersion: row.logo_version === null ? null : Number(row.logo_version),
+      },
       actions: ACTIONS.filter(
         (action) =>
           action !== 'platform.manage' &&

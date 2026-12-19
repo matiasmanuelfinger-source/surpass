@@ -137,6 +137,7 @@ test.describe('con la sesión de la administradora del barrio', () => {
       'Equipos',
       'Sectores',
       'Reglas de acceso',
+      'Marca del barrio',
       'Auditoría',
     ]);
     await page.goto('/barrios');
