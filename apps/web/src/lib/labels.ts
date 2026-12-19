@@ -24,6 +24,9 @@ import type {
   MovementCategory,
   LedgerKind,
   PaymentIntent,
+  BillTo,
+  BillingInvoice,
+  InvoiceStatus,
   PaymentMethod,
   PollKind,
   PollResult,
@@ -640,4 +643,22 @@ export function parseMoney(text: string): number | null {
   if (clean.includes(',')) return Number(clean.replace(/\./g, '').replace(',', '.'));
   if (/^\d{1,3}(\.\d{3})+$/.test(clean)) return Number(clean.replace(/\./g, ''));
   return Number(clean);
+}
+
+export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
+  pending: 'Pendiente',
+  paid: 'Pagada',
+  void: 'Anulada',
+};
+export const INVOICE_STATUS_TAG: Record<InvoiceStatus, string> = { pending: 'dorada', paid: 'verde', void: '' };
+export const BILL_TO_LABEL: Record<BillTo, string> = { community: 'Al barrio', organization: 'A la organización' };
+
+/** Cuánto se facturó en el mes, cuánto se cobró y cuánto falta. Lo anulado no cuenta. */
+export function invoiceSummary(invoices: Pick<BillingInvoice, 'total' | 'status'>[]): string {
+  const live = invoices.filter((i) => i.status !== 'void');
+  if (live.length === 0) return 'Todavía no hay facturas de este mes.';
+  const sum = (list: typeof live) => list.reduce((acc, i) => acc + i.total, 0);
+  const paid = sum(live.filter((i) => i.status === 'paid'));
+  const total = sum(live);
+  return `${live.length} ${live.length === 1 ? 'factura' : 'facturas'} por ${formatMoney(total)}: cobrado ${formatMoney(paid)}, pendiente ${formatMoney(total - paid)}.`;
 }

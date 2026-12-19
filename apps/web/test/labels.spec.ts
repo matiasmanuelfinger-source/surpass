@@ -1,5 +1,7 @@
 import {
   parseMoney,
+  invoiceSummary,
+  INVOICE_STATUS_LABEL,
   MANUAL_PAYMENT_METHODS,
   onlinePaymentText,
   balanceText,
@@ -586,6 +588,18 @@ describe('expensas', () => {
     expect(onlinePaymentText({ ...intent, provider: 'simulator' })).toBe(
       'Tu pago simulado de $ 85.000,00 todavía no se aprobó.',
     );
+  });
+
+  test('la facturación del mes se resume sin contar lo anulado', () => {
+    const inv = (total: number, status: 'pending' | 'paid' | 'void') => ({ total, status });
+    expect(invoiceSummary([])).toBe('Todavía no hay facturas de este mes.');
+    expect(invoiceSummary([inv(257000, 'paid'), inv(7000, 'pending'), inv(101200, 'void')])).toBe(
+      '2 facturas por $ 264.000,00: cobrado $ 257.000,00, pendiente $ 7.000,00.',
+    );
+    expect(invoiceSummary([inv(7000, 'pending')])).toBe(
+      '1 factura por $ 7.000,00: cobrado $ 0,00, pendiente $ 7.000,00.',
+    );
+    expect(INVOICE_STATUS_LABEL).toEqual({ pending: 'Pendiente', paid: 'Pagada', void: 'Anulada' });
   });
 
   test('el mes se lee en castellano', () => {

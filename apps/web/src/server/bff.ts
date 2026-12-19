@@ -13,7 +13,7 @@ export const SESSION_COOKIE = 'surpass_session';
 /** Igual que la vida del token que emite la API: 12 horas. */
 const SESSION_MAX_AGE_SECONDS = 12 * 60 * 60;
 /** Únicos comienzos de ruta de la API que el panel puede alcanzar con la sesión. */
-const PROXY_ROOTS = ['communities', 'organizations', 'me'];
+const PROXY_ROOTS = ['communities', 'organizations', 'me', 'platform'];
 
 export interface BffConfig {
   /** Dirección interna de la API, sin barra final. */

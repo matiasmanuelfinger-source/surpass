@@ -367,6 +367,17 @@ internet, y esta PC no está publicada. El recorrido es el mismo que con Mercado
 Cuando SurPass esté en la nube, en **Cobro en línea** se elige **Con la cuenta de Mercado Pago del
 barrio** y se pegan las dos claves de la cuenta de Mercado Pago del barrio.
 
+## Probar la facturación de SurPass
+
+1. Entrá con la cuenta de la plataforma (la que creaste con **crear-administrador.bat**). En el menú,
+   tocá **Facturación**.
+2. En **Planes**, poné el precio por UF y la puesta en marcha de un plan y tocá **Guardar el precio**.
+3. En **Abono de cada barrio**, tocá **Dar de alta** en un barrio, elegí el plan y a quién se le
+   factura, y guardá.
+4. Tocá **Facturar** el mes: aparece la factura con las UF que tienen gente en el padrón y la
+   puesta en marcha. Tocá **Registrar pago** para darla por cobrada, o **Anular** con un motivo.
+5. **Descargar planilla** baja el mes en una planilla para la factura fiscal.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

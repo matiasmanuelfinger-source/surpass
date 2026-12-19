@@ -969,6 +969,43 @@ export interface OnlinePaymentSettings {
   webhookUrl: string | null;
   simulatorAvailable: boolean;
 }
+/** Facturación de SurPass a cada barrio (consola de la plataforma). */
+export interface BillingPlan {
+  code: string;
+  name: string;
+  pricePerUnit: number;
+  setupFee: number;
+}
+export type BillTo = 'community' | 'organization';
+export interface BillingSubscription {
+  communityId: string;
+  communityName: string;
+  organizationName: string | null;
+  activeUnits: number;
+  plan: string | null;
+  billTo: BillTo | null;
+  startsOn: string | null;
+  endsOn: string | null;
+}
+export type InvoiceStatus = 'pending' | 'paid' | 'void';
+export interface BillingInvoice {
+  id: string;
+  communityId: string;
+  period: string;
+  billTo: BillTo;
+  customerName: string;
+  communityName: string;
+  planName: string;
+  units: number;
+  unitPrice: number;
+  setupFee: number;
+  total: number;
+  status: InvoiceStatus;
+  paidOn: string | null;
+  paymentReference: string | null;
+  voidReason: string | null;
+  createdAt: string;
+}
 /** Un pago en línea que empezó el vecino. */
 export interface PaymentIntent {
   id: string;

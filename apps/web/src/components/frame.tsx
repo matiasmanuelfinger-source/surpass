@@ -55,7 +55,12 @@ export function Frame({
         can.configure(community.actions) && { href: `/b/${community.id}/reglas`, label: 'Reglas de acceso' },
         can.audit(community.actions) && { href: `/b/${community.id}/auditoria`, label: 'Auditoría' },
       ].filter((link): link is { href: string; label: string } => Boolean(link))
-    : [];
+    : me.assignments.some((a) => a.role === 'super_admin')
+      ? [
+          { href: '/barrios', label: 'Barrios' },
+          { href: '/facturacion', label: 'Facturación' },
+        ]
+      : [];
   return (
     <div className="marco">
       <aside className="lateral">

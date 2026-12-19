@@ -2598,3 +2598,32 @@ code.clave {
   font-size: 1.75rem;
   font-weight: 700;
 }
+
+/* Consola de facturación */
+.mes-elegido {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.mes-elegido label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.facturas td small {
+  display: block;
+}
+.facturas tr.anulado td:not(:last-child) {
+  color: var(--gris);
+}
+.planes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1rem;
+}
+.plan-precio {
+  display: grid;
+  gap: 0.75rem;
+}
+.plan-precio h3 {
+  margin: 0;
+}

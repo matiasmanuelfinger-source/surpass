@@ -371,6 +371,28 @@ describe('pedidos del panel a la API', () => {
     expect(await res.json()).toEqual(detail);
   });
 
+  test('la facturación de la plataforma viaja a la API; los avisos de pago públicos, no', async () => {
+    const api = fakeApi(200, {});
+    const res = await handleProxy(
+      browserRequest('/api/backend/platform/billing/plans/completo', {
+        method: 'PUT',
+        body: { pricePerUnit: 1, setupFee: 0 },
+        cookie: sessionCookie,
+      }),
+      ['platform', 'billing', 'plans', 'completo'],
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(200);
+    expect(api.calls[0].url).toBe(`${API}/platform/billing/plans/completo`);
+    const hook = await handleProxy(
+      browserRequest('/api/backend/public/payments/mercadopago/c1', { method: 'POST', body: {}, cookie: sessionCookie }),
+      ['public', 'payments', 'mercadopago', 'c1'],
+      config(api.fetchFn),
+    );
+    expect(hook.status).toBe(404);
+    expect(api.calls).toHaveLength(1);
+  });
+
   test.each([[['auth', 'login']], [['health']], [['communities', '..', 'auth']], [[]]])(
     'la ruta %j no se puede alcanzar por este camino',
     async (path) => {
