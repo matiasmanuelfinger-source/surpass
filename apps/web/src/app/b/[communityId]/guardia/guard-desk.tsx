@@ -22,6 +22,7 @@ import { useLive } from '@/lib/live';
 import { SyncReport, forgetOfflineData, useOfflinePost } from '@/lib/offline-client';
 import type {
   CommunityEvent,
+  GuardBooking,
   Device,
   LookupEventGuest,
   LookupWorker,
@@ -95,6 +96,7 @@ export function GuardDesk({
   initialHandover,
   initialEmergencies,
   initialEvents,
+  initialBookings,
   devices,
   canOverride,
   communityName,
@@ -107,6 +109,7 @@ export function GuardDesk({
   initialHandover: Handover;
   initialEmergencies: Emergency[];
   initialEvents: CommunityEvent[];
+  initialBookings: GuardBooking[];
   devices: Device[];
   canOverride: boolean;
   communityName: string;
@@ -132,6 +135,8 @@ export function GuardDesk({
   const consultations = useLive<ConsultationRequest[]>(closed ? null : `${base}/consultation-requests`, initialConsultations);
   // Los eventos cambian poco: alcanza con mirar cada medio minuto quién va llegando.
   const events = useLive<CommunityEvent[]>(closed ? null : `${base}/guard/events`, initialEvents, 30_000);
+  // Las reservas se arman con anticipación: con mirar cada minuto alcanza.
+  const bookings = useLive<GuardBooking[]>(closed ? null : `${base}/guard/bookings`, initialBookings, 60_000);
   // Sin conexión con el servidor el puesto sigue con los datos bajados y anota lo que registra.
   const offline = useOfflinePost(communityId, !closed && inside.stale);
   const workingOffline = !closed && !offline.connected && offline.pkg !== null;
@@ -605,6 +610,7 @@ export function GuardDesk({
           </section>
 
           {events.data.length > 0 && <TodayEvents events={events.data} />}
+          {bookings.data.length > 0 && <TodayBookings bookings={bookings.data} />}
 
           <section aria-labelledby="ultimos-titulo">
             <h2 id="ultimos-titulo">Últimos movimientos</h2>
@@ -973,6 +979,41 @@ function TodayEvents({ events }: { events: CommunityEvent[] }) {
                   ))}
                 </ul>
               </details>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+const BOOKING_STATE: Record<GuardBooking['state'], [string, string]> = {
+  upcoming: ['Por empezar', 'dorada'],
+  in_use: ['En uso', 'verde'],
+  ended: ['Terminada', ''],
+};
+
+/** Los espacios comunes reservados hoy, para saber quién va al SUM o a la cancha. */
+function TodayBookings({ bookings }: { bookings: GuardBooking[] }) {
+  return (
+    <section aria-labelledby="reservas-titulo">
+      <h2 id="reservas-titulo">
+        Reservas de hoy <span className="cuenta">{bookings.length}</span>
+      </h2>
+      <ul className="reservas-hoy">
+        {bookings.map((booking) => {
+          const [label, tag] = BOOKING_STATE[booking.state];
+          return (
+            <li key={booking.id} className={booking.state} aria-label={`Reserva de ${booking.amenityName}, UF ${booking.lotCode}`}>
+              <div>
+                <strong>{booking.amenityName}</strong>
+                <span className="apagado">
+                  {' '}
+                  · de {booking.from} a {booking.until} · UF {booking.lotCode}, reservó {booking.bookedByName}
+                </span>
+                {booking.note && <div className="apagado">{booking.note}</div>}
+              </div>
+              <span className={`etiqueta ${tag}`}>{label}</span>
             </li>
           );
         })}

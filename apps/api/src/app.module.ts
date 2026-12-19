@@ -47,6 +47,7 @@ import { PaymentSecrets } from './fees/payment-secrets';
 import { SecondFactorKeys } from './auth/second-factor';
 import { RequestsController } from './requests/requests.controller';
 import { AmenitiesController } from './amenities/amenities.controller';
+import { GuardBookingsController } from './amenities/guard-bookings.controller';
 import { ShiftsController } from './guard/shifts.controller';
 import { CommunitiesController } from './platform/communities.controller';
 import { MembersController } from './platform/members.controller';
@@ -95,6 +96,7 @@ export class AppModule implements OnModuleDestroy {
         MercadoPagoWebhookController,
         BillingController,
         AmenitiesController,
+        GuardBookingsController,
         DeviceAgentController,
         PortalController,
         PublicInvitationsController,

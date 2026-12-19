@@ -303,6 +303,20 @@ export interface CommunityEvent {
   /** Solo en el portal: si quien mira puede sumar, quitar o cancelar. */
   canManage?: boolean;
 }
+/** Reserva de un espacio común, como la ve el puesto el día que se usa. */
+export interface GuardBooking {
+  id: string;
+  amenityName: string;
+  lotCode: string;
+  /** Horas en hora de Argentina. */
+  from: string;
+  until: string;
+  startsAt: string;
+  endsAt: string;
+  bookedByName: string;
+  note: string | null;
+  state: 'upcoming' | 'in_use' | 'ended';
+}
 /** Eventos de todo el barrio en un período, para la administración y el jefe de seguridad. */
 export interface CommunityEventList {
   from: string;

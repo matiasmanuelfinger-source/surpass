@@ -319,6 +319,9 @@ Con la cuenta de la administración.
    Probá reservar encima: no te deja.
 4. Cancelá una reserva desde **Mis reservas**. Con la administración, cancelá otra con un motivo y
    probá **Cambiar horario y límites**.
+5. Con un vecino reservá un horario de hoy. En la computadora del puesto, con un guardia y un
+   puesto tomado, aparece **Reservas de hoy** con el espacio, la UF y si está por empezar o en
+   uso. Una reserva cancelada deja de aparecer.
 
 ## Probar los pedidos y reclamos
 

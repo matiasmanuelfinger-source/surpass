@@ -186,7 +186,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Reservas de espacios comunes: reserva un residente vigente de la UF; que dos reservas vigentes no
   se pisen lo asegura la base (`amenity_bookings_no_overlap`, extensión `btree_gist`) y la API las
   ordena con un candado por espacio. Una reserva no se mueve: se cancela (la API solo escribe las
-  columnas de la cancelación). Los horarios son de media hora, en hora de Argentina.
+  columnas de la cancelación). Los horarios son de media hora, en hora de Argentina. El puesto ve
+  las de hoy (`guard/bookings`, con `movements.register`), sin las canceladas ni sus motivos.
 - Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
@@ -280,8 +281,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
   retirarlo desde el portal.
 - Reservas: no hay cobro ni seña, ni aprobación previa de la administración, ni lista de espera;
-  el puesto todavía no ve las reservas del día, y no hay aviso al vecino cuando la administración
-  le cancela una (hoy lo ve en el portal).
+  las reservas del día no van en el paquete del puesto sin conexión, y no hay aviso al vecino
+  cuando la administración le cancela una (hoy lo ve en el portal).
 - Pedidos y reclamos: sin fotos adjuntas, sin aviso al vecino cuando le contestan (lo ve al abrir
   el portal), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos; sin cuadrante que se repita por semana (se
