@@ -65,7 +65,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   para responder, 30 min para usar una aprobación. El portal y el puesto se enteran preguntando
   cada 2 o 3 segundos (`useLive`), sin conexiones abiertas.
 - La página del invitado (`/i/<token>`) y `public/invitations` son las únicas rutas sin sesión
-  además del ingreso, la activación y `device-agent/*` (que pide la clave de un equipo). Devuelven lo mínimo y nunca el documento completo.
+  además del ingreso, la activación, `device-agent/*` (que pide la clave de un equipo) y
+  `public/payments/mercadopago/*` (que pide la firma de Mercado Pago). Devuelven lo mínimo y nunca el documento completo.
 - El archivo `apps/web/e2e/panel.e2e.ts` corre primero (orden alfabético) porque empieza con la
   plataforma vacía. Un recorrido nuevo tiene que llamarse de modo que quede después.
 - SQL escrito a mano con `pg`, sin ORM, para tener control total sobre las políticas por fila.
@@ -187,6 +188,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   que se debe suma, lo pagado resta). Un mes se liquida una vez (`fee_periods`); un error se anula
   con un movimiento `reversal` que apunta al original, una sola vez. Liquida y cobra
   `fees.manage` (administración y su personal); el vecino ve su UF (`fees.view_own_lot`).
+- Cobro en línea: cada barrio cobra con su cuenta de Mercado Pago (Checkout Pro), con el token y
+  la clave de los avisos cifrados (`PaymentSecrets`, AES-256-GCM, clave derivada de `JWT_SECRET`).
+  El aviso (`public/payments/mercadopago/:barrio`, sin sesión) vale solo firmado; la API pregunta
+  el pago a Mercado Pago y anota solo uno aprobado, del barrio y por el monto exacto, una vez por
+  pago de Mercado Pago (`creditIntent` en `src/fees/online-credit.ts`). Paga el residente vigente
+  el saldo completo. Sin `PUBLIC_API_URL` no hay Mercado Pago; con `PAYMENTS_SIMULATOR=1` (la PC
+  de pruebas y el e2e) hay cobro simulado, aprobado desde una pantalla del panel.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
@@ -255,7 +263,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   reincidencias ni montos de multa fijados por el reglamento del barrio.
 - Votaciones: sin aviso al vecino cuando se publica una (la ve al abrir el portal), sin voto
   ponderado por superficie o coeficiente de la UF, sin quórum mínimo y sin acta para imprimir.
-- Expensas: sin cobro en línea (sigue en otra entrega), sin coeficiente por UF para repartir un
+- Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
+  pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que
+  Mercado Pago devuelve o contracarga no se descuenta solo: la administración lo anula a mano.
+- Expensas: sin coeficiente por UF para repartir un
   gasto total, sin intereses por mora, sin aviso al vecino al liquidar y sin que el vecino informe
   un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.

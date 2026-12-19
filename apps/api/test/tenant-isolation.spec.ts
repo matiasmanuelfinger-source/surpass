@@ -211,6 +211,8 @@ describe('integridad entre barrios', () => {
     'poll_closures',
     'fee_periods',
     'ledger_entries',
+    'online_payment_settings',
+    'payment_intents',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {

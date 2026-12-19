@@ -37,6 +37,10 @@ import { DutySlotsController } from './attendance/duty-slots.controller';
 import { InfractionsController } from './infractions/infractions.controller';
 import { PollsController } from './polls/polls.controller';
 import { FeesController } from './fees/fees.controller';
+import { MercadoPagoClient } from './fees/mercadopago';
+import { MercadoPagoWebhookController } from './fees/mercadopago-webhook.controller';
+import { OnlinePaymentsController } from './fees/online-payments.controller';
+import { PaymentSecrets } from './fees/payment-secrets';
 import { RequestsController } from './requests/requests.controller';
 import { AmenitiesController } from './amenities/amenities.controller';
 import { ShiftsController } from './guard/shifts.controller';
@@ -80,8 +84,10 @@ export class AppModule implements OnModuleDestroy {
         PatrolsController,
         DutySlotsController,
         InfractionsController,
-    PollsController,
-    FeesController,
+        PollsController,
+        FeesController,
+        OnlinePaymentsController,
+        MercadoPagoWebhookController,
         AmenitiesController,
         DeviceAgentController,
         PortalController,
@@ -101,6 +107,9 @@ export class AppModule implements OnModuleDestroy {
         // Las claves del QR y de los enlaces de invitación se derivan del secreto del servidor.
         { provide: CredentialCodes, useFactory: () => new CredentialCodes(config.jwtSecret) },
         { provide: CheckpointCodes, useFactory: () => new CheckpointCodes(config.jwtSecret) },
+        // Las credenciales de cobro de cada barrio se guardan cifradas con otra clave derivada.
+        { provide: PaymentSecrets, useFactory: () => new PaymentSecrets(config.jwtSecret) },
+        MercadoPagoClient,
         UsersRepository,
         AccessService,
       ],

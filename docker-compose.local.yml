@@ -41,6 +41,10 @@ services:
       DATABASE_URL: postgres://surpass_api:${SURPASS_API_PASSWORD:?}@db:5432/surpass
       JWT_SECRET: ${JWT_SECRET:?}
       PORT: "3000"
+      # La PC de pruebas no está publicada en internet: Mercado Pago no puede avisar los pagos,
+      # así que el cobro en línea se prueba con pagos simulados.
+      PAYMENTS_SIMULATOR: "${PAYMENTS_SIMULATOR:-1}"
+      PUBLIC_API_URL: "${PUBLIC_API_URL:-}"
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

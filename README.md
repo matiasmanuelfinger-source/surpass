@@ -44,6 +44,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Infracciones | La guardia, el rondín o la administración labran el acta contra una UF: tipo (ruidos, velocidad, mascotas, obra fuera de horario, residuos, estacionamiento u otra), cuándo, dónde, patente y qué pasó. Los residentes de esa UF la ven en el portal y mandan su descargo una vez. La administración la resuelve: multa con monto, apercibimiento o anulada. Nada se edita |
 | Encuestas y votaciones | La administración o su personal publican una pregunta con hasta diez opciones y la fecha de cierre (hasta 90 días). En una encuesta vota cada residente; en una votación, una vez por UF (en una UF alquilada, el inquilino). El voto es secreto y no se cambia. La administración ve el conteo en vivo y puede cerrar antes; los vecinos ven el resultado al cerrar, con la opción ganadora |
 | Expensas | La administración o su personal liquidan el mes con el monto de cada UF (con un atajo para poner el mismo en todas), registran los pagos (transferencia, efectivo, cheque) y anulan con motivo lo cargado por error. Una multa resuelta pasa sola a la cuenta de su UF. Cada UF tiene su cuenta con el saldo, y la planilla de saldos se descarga. El vecino ve la cuenta de su UF en el portal |
+| Cobro en línea | La administración carga la cuenta de Mercado Pago del barrio (o, para probar, el cobro simulado). El vecino paga el saldo de su UF desde el portal con Mercado Pago y el pago entra solo a la cuenta de la UF cuando Mercado Pago avisa que se aprobó |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -54,8 +55,8 @@ patentes, facial y TAG), por ahora con equipos simulados.
 La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos, las
 rondas, el presentismo de la guardia y la guardia en el teléfono.
 
-La fase 4 tiene las infracciones al reglamento, las encuestas y votaciones y las expensas; siguen
-el cobro de expensas en línea y la consola de facturación.
+La fase 4 tiene las infracciones al reglamento, las encuestas y votaciones, las expensas y su
+cobro en línea; sigue la consola de facturación.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -556,6 +557,25 @@ alcanza para cruzar datos entre barrios.
 - La fecha de un pago no puede ser futura. La planilla de saldos (CSV) se audita. Área de
   auditoría "Expensas". Migración 027.
 
+## Reglas del cobro en línea
+
+- Cada barrio cobra con su propia cuenta de Mercado Pago (Checkout Pro). La administración del
+  barrio (`community.configure`) carga el access token y la clave secreta de los avisos; se
+  guardan cifrados con AES-256-GCM (clave derivada de `JWT_SECRET`, atada al barrio) y no se
+  vuelven a mostrar. Cambiar `JWT_SECRET` obliga a cargarlas de nuevo.
+- Mercado Pago avisa cada pago a `public/payments/mercadopago/<barrio>`, que necesita la dirección
+  pública de la API (`PUBLIC_API_URL`, https). Sin ella no se puede elegir Mercado Pago.
+- El aviso vale solo con la firma `x-signature` hecha con la clave del barrio. El aviso no dice si
+  el pago se aprobó: la API pregunta el pago a Mercado Pago con el token del barrio y anota en la
+  cuenta solo un pago aprobado, en pesos, cuya referencia es un pago empezado en ese barrio y por
+  el monto exacto. Cada pago de Mercado Pago entra una sola vez; si el vecino paga dos veces el
+  mismo enlace, entran los dos y le queda saldo a favor.
+- Paga un residente vigente de la UF (`fees.view_own_lot`), siempre el saldo completo. El pago
+  queda en la cuenta como `payment` con medio `mercadopago`, a nombre de quien pagó.
+- Cobro simulado: con `PAYMENTS_SIMULATOR=1` (la PC de pruebas) el barrio puede elegir pagos
+  simulados. El vecino aprueba el pago en una pantalla del panel que hace de Mercado Pago, sin
+  mover plata. Áreas de auditoría: "Expensas". Migración 028.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -614,5 +634,7 @@ alcanza para cruzar datos entre barrios.
 | `poll_ballot` | Boleta: la opción elegida, sin votante |
 | `fee_period` | Mes liquidado de expensas, con su vencimiento |
 | `ledger_entry` | Movimiento de la cuenta de una UF: expensa, multa, pago o anulación |
+| `payment_intent` | Pago en línea que empezó un vecino: UF, monto y con qué cobra el barrio |
+| `online_payment_settings` | Cómo cobra en línea un barrio, con sus credenciales cifradas |
 | `duty_slot` | Turno del cuadrante de la guardia: quién, dónde y de qué hora a qué hora |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |
