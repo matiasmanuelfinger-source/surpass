@@ -204,6 +204,11 @@ describe('integridad entre barrios', () => {
     'infractions',
     'infraction_appeals',
     'infraction_decisions',
+    'polls',
+    'poll_options',
+    'poll_participations',
+    'poll_ballots',
+    'poll_closures',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {

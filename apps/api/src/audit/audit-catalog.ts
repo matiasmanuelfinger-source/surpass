@@ -11,6 +11,7 @@ export const AUDIT_AREAS = [
   'amenities',
   'requests',
   'infractions',
+  'polls',
   'settings',
   'reports',
 ] as const;
@@ -25,6 +26,7 @@ export const AUDIT_AREA_LABEL: Record<AuditArea, string> = {
   amenities: 'Reservas',
   requests: 'Pedidos y reclamos',
   infractions: 'Infracciones',
+  polls: 'Encuestas y votaciones',
   settings: 'Configuración',
   reports: 'Reportes',
 };
@@ -72,6 +74,9 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'infraction.report': { area: 'infractions', label: 'Labró un acta de infracción contra una UF' },
   'infraction.appeal': { area: 'infractions', label: 'Mandó el descargo de una infracción' },
   'infraction.decide': { area: 'infractions', label: 'Resolvió una infracción: multa, apercibimiento o anulación' },
+  'poll.create': { area: 'polls', label: 'Publicó una encuesta o votación' },
+  'poll.vote': { area: 'polls', label: 'Votó en una encuesta o votación (el voto es secreto)' },
+  'poll.close': { area: 'polls', label: 'Cerró una votación antes de la fecha' },
   'request.create': { area: 'requests', label: 'Abrió un pedido o reclamo' },
   'request.update': { area: 'requests', label: 'Respondió o cambió el estado de un pedido' },
   'vehicle_tag.add': { area: 'registry', label: 'Asignó un TAG a un vehículo' },
