@@ -720,3 +720,26 @@ export interface VehicleTag {
   lotCode: string | null;
   createdAt: string;
 }
+
+export type ParcelState = 'waiting' | 'picked_up' | 'returned' | 'mistake';
+
+export interface Parcel {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  recipientName: string;
+  carrier: string | null;
+  description: string | null;
+  pieces: number;
+  receivedAt: string;
+  /** Solo para la guardia y la administración. */
+  receivedByName?: string;
+  guardPostName: string;
+  state: ParcelState;
+  handedAt: string | null;
+  pickedUpBy: string | null;
+  handNote: string | null;
+  handedByName?: string | null;
+  /** Residentes de la UF con teléfono, para avisarles. Solo para la guardia y la administración. */
+  contacts?: { fullName: string; phone: string }[];
+}

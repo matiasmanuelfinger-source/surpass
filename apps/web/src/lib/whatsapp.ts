@@ -32,3 +32,14 @@ export function linkMessage(kind: 'activation' | 'reset', fullName: string, comm
     ? `Hola ${fullName}, te damos acceso a SurPass en ${communityName}. Abrí este enlace para elegir tu contraseña. Sirve una sola vez: ${url}`
     : `Hola ${fullName}, este es el enlace para elegir una contraseña nueva en SurPass (${communityName}). Sirve una sola vez y vence en 24 horas: ${url}`;
 }
+
+/** Aviso de la guardia al vecino: llegó un paquete y está esperándolo. */
+export function parcelMessage(
+  fullName: string,
+  communityName: string,
+  parcel: { recipientName: string; carrier: string | null; pieces: number; guardPostName: string },
+): string {
+  const from = parcel.carrier ? ` de ${parcel.carrier}` : '';
+  const pieces = parcel.pieces > 1 ? ` (${parcel.pieces} bultos)` : '';
+  return `Hola ${fullName}, llegó un paquete${from} para ${parcel.recipientName}${pieces}. Está en la guardia de ${communityName} (${parcel.guardPostName}): pasá a retirarlo cuando puedas.`;
+}

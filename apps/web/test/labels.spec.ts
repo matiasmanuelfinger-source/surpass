@@ -1,4 +1,7 @@
 import {
+  PARCEL_STATE_LABEL,
+  PARCEL_STATE_TAG,
+  piecesText,
   WORKER_STATE_LABEL,
   EMERGENCY_KIND_LABEL,
   EMERGENCY_OUTCOME_LABEL,
@@ -300,5 +303,33 @@ describe('equipos del acceso', () => {
     });
     expect(DEVICE_KIND_LABEL.plate_camera).toBe('Cámara de patentes');
     expect(DEVICE_BRAND_LABEL.hikvision).toBe('Hikvision');
+  });
+});
+
+describe('paquetería', () => {
+  test('la pantalla de paquetes la ven la guardia y quien ve todo el barrio; los vecinos tienen la suya', () => {
+    expect(can.parcels(['parcels.receive'])).toBe(true);
+    expect(can.parcels(['parcels.view_all'])).toBe(true);
+    expect(can.parcels(['parcels.view_own_lot'])).toBe(false);
+    expect(can.receiveParcels(['parcels.receive'])).toBe(true);
+    expect(can.receiveParcels(['parcels.view_all'])).toBe(false);
+    expect(can.ownParcels(['parcels.view_own_lot'])).toBe(true);
+    expect(can.ownParcels(['parcels.receive'])).toBe(false);
+  });
+
+  test('cómo está cada paquete, dicho para el vecino y la guardia', () => {
+    expect(PARCEL_STATE_LABEL).toEqual({
+      waiting: 'En la guardia',
+      picked_up: 'Retirado',
+      returned: 'Devuelto',
+      mistake: 'Anulado',
+    });
+    expect(PARCEL_STATE_TAG.waiting).toBe('dorada');
+    expect(PARCEL_STATE_TAG.picked_up).toBe('verde');
+  });
+
+  test('los bultos se cuentan en castellano', () => {
+    expect(piecesText(1)).toBe('1 bulto');
+    expect(piecesText(3)).toBe('3 bultos');
   });
 });

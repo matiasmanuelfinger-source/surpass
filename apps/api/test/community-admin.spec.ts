@@ -81,6 +81,7 @@ describe('administración de un barrio', () => {
         'movements.view_shift',
         'emergencies.respond',
         'logbook.write',
+        'parcels.receive',
       ]);
     });
 

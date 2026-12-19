@@ -1,4 +1,4 @@
-import { whatsappLink, whatsappNumber } from '../src/lib/whatsapp';
+import { parcelMessage, whatsappLink, whatsappNumber } from '../src/lib/whatsapp';
 
 describe('número de WhatsApp a partir del teléfono cargado', () => {
   test.each([
@@ -26,5 +26,33 @@ describe('enlace para abrir WhatsApp con el mensaje listo', () => {
 
   test('sin un número que se entienda, abre WhatsApp para elegir a quién mandarlo', () => {
     expect(whatsappLink(null, 'Hola & chau')).toBe('https://wa.me/?text=Hola%20%26%20chau');
+  });
+});
+
+describe('aviso de un paquete desde la guardia', () => {
+  test('dice para quién es, de qué empresa, cuántos bultos y dónde retirarlo', () => {
+    expect(
+      parcelMessage('Olga Titular', 'Las Garzas', {
+        recipientName: 'Olga Titular',
+        carrier: 'Mercado Libre',
+        pieces: 2,
+        guardPostName: 'Garita principal',
+      }),
+    ).toBe(
+      'Hola Olga Titular, llegó un paquete de Mercado Libre para Olga Titular (2 bultos). Está en la guardia de Las Garzas (Garita principal): pasá a retirarlo cuando puedas.',
+    );
+  });
+
+  test('sin empresa y con un bulto, lo dice más corto', () => {
+    expect(
+      parcelMessage('Coni', 'Las Garzas', {
+        recipientName: 'Olga Titular',
+        carrier: null,
+        pieces: 1,
+        guardPostName: 'Garita principal',
+      }),
+    ).toBe(
+      'Hola Coni, llegó un paquete para Olga Titular. Está en la guardia de Las Garzas (Garita principal): pasá a retirarlo cuando puedas.',
+    );
   });
 });

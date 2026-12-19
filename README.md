@@ -35,12 +35,16 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Eventos | El residente arma desde el portal el festejo de su UF: día, horario (puede pasar la medianoche) y la lista de invitados, pegada de a un renglón por persona, con DNI si lo sabe. Avisa a los invitados desde su WhatsApp. El puesto ve los eventos del día y deja entrar a cada invitado en un toque, desde una hora antes hasta que termina; el residente ve quién llegó |
 | Puesto sin internet | Con el turno abierto, el puesto guarda en la computadora el padrón vigente, los vehículos, las invitaciones (con su QR), las obras, los eventos del día, los bloqueos y quién está adentro. Si se corta la conexión, el guardia sigue buscando y registrando ingresos y salidas; al volver, lo anotado se sube solo con la hora en que pasó, y lo que no se puede verificar queda marcado para el supervisor |
 | Equipos del acceso | La administración da de alta en cada puesto las cámaras de patentes, los terminales faciales y los lectores de TAG (ZKTeco, Dahua o Hikvision) y asigna los TAG a los vehículos del padrón. Con un guardia de turno, la barrera se abre sola para los residentes, las invitaciones con patente y el personal de obra en regla; un bloqueado no pasa y lo que no figura lo decide el guardia, que también puede abrir a mano con un motivo. Mientras no esté el agente que habla con los equipos de verdad, se prueban con un simulador |
+| Paquetería | El guardia de turno anota cada paquete que llega para una UF (para quién, empresa, bultos) y le avisa al vecino desde el WhatsApp del puesto. El vecino lo ve en "Mis paquetes" del portal. Al retirarlo, el guardia anota quién se lo llevó; si se devuelve al remitente o se cargó por error, queda con el motivo. La administración ve el historial |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
 La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su personal, los
 eventos con lista de invitados, el puesto sin internet y los equipos del acceso (barreras,
 patentes, facial y TAG), por ahora con equipos simulados.
+
+La fase 3 empezó con la paquetería; siguen las reservas de espacios comunes, los pedidos y
+reclamos, las rondas y el presentismo de la guardia, y la guardia en el teléfono.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -405,6 +409,24 @@ alcanza para cruzar datos entre barrios.
   real y queda marcado como simulado.
 - Migración 019.
 
+## Reglas de la paquetería
+
+- Recibe y entrega quien tiene `parcels.receive` (guardia, supervisor y jefe de seguridad), con un
+  turno abierto. Ven lo que espera y el historial también quienes tienen `parcels.view_all`
+  (administración, su personal y el jefe de seguridad). El vecino tiene `parcels.view_own_lot`.
+- Un paquete (`parcels`) es para una UF y lleva para quién, como dice la etiqueta (puede no estar
+  en el padrón), la empresa, qué es y los bultos (1 a 20). Queda el turno y el puesto donde se
+  recibió.
+- Lo que espera lo ven todos los puestos del barrio, el más viejo primero, con los teléfonos de
+  los residentes vigentes de la UF (el titular primero) para avisar por WhatsApp. En una UF
+  alquilada se avisa al inquilino.
+- Sale de la guardia una sola vez (`parcel_handoffs`, único por paquete): lo retiran (con quién),
+  se devuelve al remitente o se anula porque se cargó por error (los dos con motivo). Paquetes y
+  salidas no se editan ni se borran; todo se audita (`parcel.receive`, `parcel.hand_off`).
+- El vecino ve los paquetes de sus UF vigentes: lo que espera y lo que salió en los últimos 30
+  días, sin los teléfonos ni los nombres de la guardia.
+- Migración 020.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -445,4 +467,6 @@ alcanza para cruzar datos entre barrios.
 | `device_read` | Lo que leyó un equipo y qué decidió SurPass con eso |
 | `device_command` | Orden de abrir que espera el agente del barrio para mandarla al equipo |
 | `vehicle_tag` | TAG pegado en un vehículo del padrón |
+| `parcel` | Paquete que llegó para una UF y quedó en la guardia |
+| `parcel_handoff` | Salida de un paquete de la guardia: retirado, devuelto o anulado |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |

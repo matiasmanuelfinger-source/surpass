@@ -1,4 +1,5 @@
 import type {
+  ParcelState,
   AnnouncementState,
   AuthorizationCategory,
   AuthorizationState,
@@ -286,6 +287,11 @@ export const can = {
   manageWorks: (actions: string[]) => actions.includes('works.manage'),
   /** Dar de alta equipos del acceso, asignar TAG y simular lecturas. */
   manageDevices: (actions: string[]) => actions.includes('devices.manage'),
+  /** Pantalla de paquetes: la guardia los recibe y entrega; la administración ve el historial. */
+  parcels: (actions: string[]) => actions.includes('parcels.receive') || actions.includes('parcels.view_all'),
+  receiveParcels: (actions: string[]) => actions.includes('parcels.receive'),
+  /** Los paquetes de sus UF, en el portal. */
+  ownParcels: (actions: string[]) => actions.includes('parcels.view_own_lot'),
   /** Avisar una emergencia desde el portal. */
   raiseEmergency: (actions: string[]) => actions.includes('emergencies.raise'),
   /** Ver, tomar y cerrar emergencias desde el puesto. */
@@ -363,3 +369,21 @@ export const READ_DECISION_TAG: Record<ReadDecision, string> = {
   no_shift: 'roja',
   repeat: '',
 };
+
+export const PARCEL_STATE_LABEL: Record<ParcelState, string> = {
+  waiting: 'En la guardia',
+  picked_up: 'Retirado',
+  returned: 'Devuelto',
+  mistake: 'Anulado',
+};
+
+export const PARCEL_STATE_TAG: Record<ParcelState, string> = {
+  waiting: 'dorada',
+  picked_up: 'verde',
+  returned: '',
+  mistake: 'roja',
+};
+
+export function piecesText(pieces: number): string {
+  return pieces === 1 ? '1 bulto' : `${pieces} bultos`;
+}

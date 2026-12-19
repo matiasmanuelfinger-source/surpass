@@ -250,6 +250,17 @@ Con la cuenta de la administración.
 6. Para los TAG: en **Equipos**, **Asignar un TAG** con la patente y el número. Dale de alta un
    lector de TAG y simulá ese número.
 
+## Probar la paquetería
+
+1. Con un guardia, tomá un puesto y entrá a **Paquetes**. En **Recibir un paquete** elegí la UF,
+   escribí para quién es y, si querés, la empresa y los bultos. Tocá **Recibir el paquete**.
+2. En la tarjeta del paquete tocá **Avisarle a … por WhatsApp**: se abre WhatsApp con el mensaje
+   listo (la UF tiene que tener un teléfono cargado en el padrón).
+3. Con el usuario del vecino de esa UF, entrá a **Mis paquetes**: el paquete figura en la guardia.
+4. De vuelta en el puesto, tocá **Entregar**, escribí quién lo retira y tocá **Entregar el
+   paquete**. Para otro paquete probá **Devolver o anular** con un motivo.
+5. Con la administración, en **Paquetes** tocá **Ver los últimos 200 paquetes**.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

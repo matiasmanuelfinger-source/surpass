@@ -160,6 +160,7 @@ test('la administración encuentra reportes, reglas y auditoría en el menú', a
   await expect(nav(page).getByRole('link')).toHaveText([
     'Movimientos',
     'Libro de novedades',
+    'Paquetes',
     'Comunicados',
     'Reportes',
     'Padrón',

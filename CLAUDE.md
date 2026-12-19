@@ -147,6 +147,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   en el puesto del equipo, y el movimiento va a nombre de ese guardia. El facial reconoce por DNI.
   Un agente del barrio traduce cada marca a `device-agent/*` con la clave del equipo (se ve una vez,
   la base guarda su huella). Hoy el agente está simulado (`devices/:id/simulate`).
+- Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
+  vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
+  del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -196,3 +199,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere), y el
   facial todavía no carga fotos en los terminales.
+- Paquetería: el aviso al vecino es por WhatsApp desde el puesto (sin aviso en el teléfono), no
+  hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
+  retirarlo desde el portal.

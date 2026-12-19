@@ -2166,3 +2166,16 @@ code.clave {
 .lecturas-equipos li > button {
   flex: none;
 }
+
+/* ---- Paquetería ---- */
+
+/* Un paquete que espera en la guardia: dorado, como lo que todavía falta resolver. */
+.obra.paquete {
+  border-left-color: var(--dorado);
+}
+.obra.paquete h3 {
+  margin: 0;
+}
+.obra.paquete p {
+  margin: 0;
+}
