@@ -1,0 +1,252 @@
+import {
+  Body,
+  ConflictException,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { writeAudit } from '../audit/audit';
+import { AuthUser, CurrentUser } from '../auth/current-user';
+import { residentLink } from '../authorizations/authorization-data';
+import { AccessService } from '../authz/access.service';
+import { parseBody } from '../common/http';
+import { Database, Tx } from '../db/database';
+import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
+import { lock } from '../guard/visit-data';
+
+export const REQUEST_CATEGORIES = ['maintenance', 'security', 'administration', 'neighbors', 'other'] as const;
+export const REQUEST_STATUSES = ['open', 'in_progress', 'resolved', 'rejected'] as const;
+/** Un pedido cerrado ya no admite mensajes: si el problema sigue, se abre uno nuevo. */
+const CLOSED = ['resolved', 'rejected'];
+
+/** Texto que tiene que venir escrito, con el mensaje que ve la persona si falta. */
+const required = (max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .default('')
+    .refine((v) => v !== '', message);
+
+const createSchema = z
+  .object({
+    lotId: z.string().uuid(),
+    category: z.enum(REQUEST_CATEGORIES),
+    title: required(120, 'Escribí de qué se trata.'),
+    description: required(2000, 'Contá qué pasa.'),
+  })
+  .strict();
+
+const updateSchema = z
+  .object({
+    message: required(2000, 'Escribí la respuesta.'),
+    status: z.enum(REQUEST_STATUSES).optional(),
+  })
+  .strict();
+
+const listSchema = z.object({ status: z.enum(['pending', 'all']).default('pending') }).strict();
+
+const STATUS_OF = (alias: string) => `coalesce(
+  (select u.status_to from request_updates u
+    where u.request_id = ${alias}.id and u.status_to is not null
+    order by u.created_at desc, u.id desc limit 1),
+  'open')`;
+
+const REQUEST_SELECT = `
+  select r.id, r.lot_id as "lotId", l.code as "lotCode", r.category, r.title, r.description,
+         r.created_by_name as "createdByName", r.created_at as "createdAt",
+         ${STATUS_OF('r')} as status,
+         (select count(*)::int from request_updates u where u.request_id = r.id) as "updatesCount",
+         coalesce((select max(u.created_at) from request_updates u where u.request_id = r.id), r.created_at)
+           as "lastActivityAt"
+    from requests r join lots l on l.id = r.lot_id`;
+
+interface RequestView {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  category: string;
+  title: string;
+  description: string;
+  createdByName: string;
+  createdAt: string;
+  status: string;
+  updatesCount: number;
+  lastActivityAt: string;
+}
+
+/**
+ * Pedidos y reclamos: el vecino escribe por su UF y la administración, su personal o la
+ * intendencia contestan hasta resolverlo o rechazarlo. Todo queda como conversación.
+ */
+@Controller('communities/:communityId/requests')
+export class RequestsController {
+  constructor(
+    private readonly db: Database,
+    private readonly access: AccessService,
+  ) {}
+
+  @Post()
+  @HttpCode(201)
+  async create(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'requests.create', communityId);
+    const input = parseBody(createSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const link = await residentLink(tx, user.id, input.lotId);
+      if (!link) throw new ForbiddenException('Solo escribe un residente vigente de esa UF.');
+      const { rows } = await tx.query<{ id: string }>(
+        `insert into requests (community_id, lot_id, category, title, description, created_by, person_id, created_by_name)
+         values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+        [
+          communityId,
+          input.lotId,
+          input.category,
+          input.title,
+          input.description,
+          user.id,
+          link.personId,
+          link.fullName,
+        ],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'request.create',
+        entity: 'request',
+        entityId: rows[0].id,
+        detail: { requestId: rows[0].id, lotId: input.lotId, category: input.category },
+      });
+      return requestDetail(tx, rows[0].id);
+    });
+  }
+
+  /** Lo pendiente (el más viejo primero, como una fila de espera) o todo, con lo pendiente arriba. */
+  @Get()
+  async list(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Query() query: unknown,
+  ) {
+    await this.access.assert(user, 'requests.manage', communityId);
+    const { status } = parseBody(listSchema, query);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<RequestView>(
+        status === 'pending'
+          ? `select * from (${REQUEST_SELECT}) x where status in ('open', 'in_progress')
+              order by "createdAt", id limit 500`
+          : `select * from (${REQUEST_SELECT}) x
+              order by (status in ('open', 'in_progress')) desc, "createdAt" desc, id limit 200`,
+      );
+      return rows;
+    });
+  }
+
+  /** Los pedidos de las UF donde la persona es residente vigente, el más nuevo primero. */
+  @Get('mine')
+  async mine(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'requests.create', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<RequestView>(
+        `${REQUEST_SELECT}
+          where r.lot_id in (select k.lot_id from persons p join lot_links k on k.person_id = p.id
+                              where p.user_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')})
+          order by r.created_at desc, r.id
+          limit 100`,
+        [user.id, RESIDENT_KINDS],
+      );
+      return rows;
+    });
+  }
+
+  @Get(':requestId')
+  async detail(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+  ) {
+    const granted = await this.access.assertAny(user, ['requests.manage', 'requests.create'], communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      await requireVisible(tx, user, granted, requestId);
+      return requestDetail(tx, requestId);
+    });
+  }
+
+  @Post(':requestId/updates')
+  @HttpCode(201)
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Body() body: unknown,
+  ) {
+    const granted = await this.access.assertAny(user, ['requests.manage', 'requests.create'], communityId);
+    const input = parseBody(updateSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const link = await requireVisible(tx, user, granted, requestId);
+      const fromStaff = granted.has('requests.manage');
+      // El vecino firma con su nombre del padrón, igual que al abrir el pedido.
+      const authorName = fromStaff || !link ? user.fullName : link.fullName;
+      if (input.status && !fromStaff) {
+        throw new ForbiddenException('Solo la administración cambia el estado de un pedido.');
+      }
+      // Ordena los mensajes de un mismo pedido: nadie escribe sobre un pedido que se acaba de cerrar.
+      await lock(tx, `request:${requestId}`);
+      const { rows } = await tx.query<{ status: string }>(
+        `select ${STATUS_OF('r')} as status from requests r where r.id = $1`,
+        [requestId],
+      );
+      const reopens = input.status !== undefined && !CLOSED.includes(input.status);
+      if (CLOSED.includes(rows[0].status) && !reopens) {
+        throw new ConflictException('El pedido está cerrado: abrí uno nuevo.');
+      }
+      await tx.query(
+        `insert into request_updates (community_id, request_id, message, status_to, from_staff, author_user, author_name)
+         values ($1, $2, $3, $4, $5, $6, $7)`,
+        [communityId, requestId, input.message, input.status ?? null, fromStaff, user.id, authorName],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'request.update',
+        entity: 'request',
+        entityId: requestId,
+        detail: { requestId, status: input.status ?? null },
+      });
+      return requestDetail(tx, requestId);
+    });
+  }
+}
+
+/** Quien atiende pedidos ve todos; un vecino, solo los de las UF donde es residente vigente. */
+async function requireVisible(tx: Tx, user: AuthUser, granted: Set<string>, requestId: string) {
+  const { rows } = await tx.query<{ lotId: string }>('select lot_id as "lotId" from requests where id = $1', [
+    requestId,
+  ]);
+  const link = rows[0] ? await residentLink(tx, user.id, rows[0].lotId) : null;
+  if (!rows[0] || (!granted.has('requests.manage') && !link)) {
+    throw new NotFoundException('El pedido no existe en este barrio.');
+  }
+  return link;
+}
+
+async function requestDetail(tx: Tx, id: string) {
+  const { rows } = await tx.query<RequestView>(`${REQUEST_SELECT} where r.id = $1`, [id]);
+  const updates = await tx.query(
+    `select id, message, status_to as status, from_staff as "fromStaff", author_name as "authorName",
+            created_at as "createdAt"
+       from request_updates where request_id = $1 order by created_at, id`,
+    [id],
+  );
+  return { ...rows[0], updates: updates.rows };
+}

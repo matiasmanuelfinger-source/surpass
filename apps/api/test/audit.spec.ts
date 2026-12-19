@@ -113,6 +113,7 @@ describe('registro de auditoría', () => {
         'invitations',
         'announcements',
         'amenities',
+        'requests',
         'settings',
         'reports',
       ]);

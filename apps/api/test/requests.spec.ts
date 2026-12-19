@@ -1,0 +1,268 @@
+import { randomUUID } from 'crypto';
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { Database } from '../src/db/database';
+import { TestUser, appDatabase, createCommunity, createTestApp, createUser, login } from './helpers';
+
+/**
+ * Pedidos y reclamos: un residente vigente le escribe a la administración por su UF (una pérdida
+ * de agua, un ruido, una duda de expensas). La administración, su personal o la intendencia lo
+ * toman, contestan y lo dan por resuelto o rechazado. Nada se edita: el pedido es una
+ * conversación de solo agregado y su estado sale del último cambio de estado.
+ */
+describe('pedidos y reclamos', () => {
+  let app: INestApplication;
+  let db: Database;
+  let barrioA: string;
+  let barrioB: string;
+  let uf10: string;
+  let uf11: string;
+  let ufAlquilada: string;
+  const users: Record<string, TestUser> = {};
+  const tokens: Record<string, string> = {};
+
+  const api = () => request(app.getHttpServer());
+  const as = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
+  const base = (barrio = barrioA) => `/communities/${barrio}`;
+  const sql = <R extends Record<string, unknown> = { id: string }>(
+    barrio: string,
+    text: string,
+    params: unknown[] = [],
+  ) => db.withCommunity(barrio, async (tx) => (await tx.query<R>(text, params)).rows);
+
+  type Body = Record<string, unknown>;
+  type View = Body & { id: string; status: string; updates: (Body & { id: string })[] };
+  const LEAK = {
+    category: 'maintenance',
+    title: 'Pérdida de agua en la vereda',
+    description: 'Sale agua de la tapa del medidor',
+  };
+  const create = (who: string, body: Body, barrio = barrioA) =>
+    api()
+      .post(`${base(barrio)}/requests`)
+      .set(as(who))
+      .send(body);
+  const created = async (who = 'ownerA', lotId = uf10, body: Body = {}) => {
+    const res = await create(who, { lotId, ...LEAK, ...body });
+    expect(res.status).toBe(201);
+    return res.body as View;
+  };
+  const update = (who: string, id: string, body: Body) =>
+    api().post(`${base()}/requests/${id}/updates`).set(as(who)).send(body);
+  const detail = (who: string, id: string) => api().get(`${base()}/requests/${id}`).set(as(who));
+  const auditOf = (action: string) =>
+    sql<{ detail: Record<string, unknown>; actor_user_id: string }>(
+      barrioA,
+      'select detail, actor_user_id from audit_log where community_id = $1 and action = $2 order by id',
+      [barrioA, action],
+    );
+  const resident = async (
+    userId: string,
+    fullName: string,
+    lotId: string,
+    kind: string,
+    dates: [number, number] | null = null,
+  ) => {
+    const [person] = await sql(
+      barrioA,
+      'insert into persons (community_id, full_name, user_id) values ($1, $2, $3) returning id',
+      [barrioA, fullName, userId],
+    );
+    await sql(
+      barrioA,
+      `insert into lot_links (community_id, lot_id, person_id, kind, valid_from, valid_until)
+       values ($1, $2, $3, $4, current_date + $5::int, current_date + $6::int)`,
+      [barrioA, lotId, person.id, kind, dates?.[0] ?? null, dates?.[1] ?? null],
+    );
+  };
+  const newLot = async (code: string, barrio = barrioA) =>
+    (await sql(barrio, 'insert into lots (community_id, code) values ($1, $2) returning id', [barrio, code]))[0].id;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    db = appDatabase();
+    barrioA = await createCommunity(db, { name: 'Barrio de los Reclamos' });
+    barrioB = await createCommunity(db);
+    uf10 = await newLot('10');
+    uf11 = await newLot('11');
+    ufAlquilada = await newLot('12');
+    Object.assign(users, {
+      adminA: await createUser(db, { role: 'community_admin', communityId: barrioA }),
+      staffA: await createUser(db, { role: 'community_staff', communityId: barrioA }),
+      maintenanceA: await createUser(db, { role: 'maintenance', communityId: barrioA }),
+      guardA: await createUser(db, { role: 'guard', communityId: barrioA }),
+      ownerA: await createUser(db, { role: 'owner', communityId: barrioA }),
+      cohabA: await createUser(db, { role: 'cohabitant', communityId: barrioA }),
+      owner11: await createUser(db, { role: 'owner', communityId: barrioA }),
+      landlord: await createUser(db, { role: 'owner', communityId: barrioA }),
+      tenant: await createUser(db, { role: 'tenant', communityId: barrioA }),
+      adminB: await createUser(db, { role: 'community_admin', communityId: barrioB }),
+    });
+    for (const [name, user] of Object.entries(users)) tokens[name] = await login(app, user);
+    await resident(users.ownerA.id, 'Olga Titular', uf10, 'owner');
+    await resident(users.cohabA.id, 'Coni Conviviente', uf10, 'cohabitant');
+    await resident(users.owner11.id, 'Omar Once', uf11, 'owner');
+    await resident(users.landlord.id, 'Lola Locadora', ufAlquilada, 'owner');
+    await resident(users.tenant.id, 'Tito Inquilino', ufAlquilada, 'tenant', [-30, 300]);
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await db.close();
+  });
+
+  describe('el vecino escribe', () => {
+    test('un residente abre un pedido por su UF y queda auditado', async () => {
+      const res = await create('cohabA', { lotId: uf10, ...LEAK, title: '  Pérdida de agua en la vereda ' });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        lotId: uf10,
+        lotCode: '10',
+        category: 'maintenance',
+        title: 'Pérdida de agua en la vereda',
+        description: 'Sale agua de la tapa del medidor',
+        createdByName: 'Coni Conviviente',
+        status: 'open',
+        updates: [],
+      });
+      const audit = (await auditOf('request.create')).find((a) => a.detail.requestId === res.body.id);
+      expect(audit).toMatchObject({ actor_user_id: users.cohabA.id, detail: { lotId: uf10, category: 'maintenance' } });
+    });
+
+    test.each([
+      [{ title: ' ' }, 'Escribí de qué se trata.'],
+      [{ description: '' }, 'Contá qué pasa.'],
+      [{ category: 'expensas' }, null],
+      [{ extra: 1 }, null],
+    ])('rechaza datos inválidos: %j', async (change, message) => {
+      const res = await create('ownerA', { lotId: uf10, ...LEAK, ...change });
+      expect(res.status).toBe(400);
+      if (message) expect(JSON.stringify(res.body)).toContain(message);
+    });
+
+    test('solo escribe un residente vigente de esa UF', async () => {
+      const res = await create('owner11', { lotId: uf10, ...LEAK });
+      expect(res.status).toBe(403);
+      expect(res.body.message).toBe('Solo escribe un residente vigente de esa UF.');
+      await create('landlord', { lotId: ufAlquilada, ...LEAK }).expect(403);
+      await create('tenant', { lotId: ufAlquilada, ...LEAK }).expect(201);
+    });
+
+    test.each(['adminA', 'guardA', 'maintenanceA'])('%s no abre pedidos como vecino', async (who) => {
+      await create(who, { lotId: uf10, ...LEAK }).expect(403);
+    });
+
+    test('el vecino ve los pedidos de sus UF, el más nuevo primero, y no los de otras', async () => {
+      const older = await created('ownerA', uf10, { title: 'Luz de la calle quemada' });
+      const newer = await created('cohabA', uf10, { title: 'Ruidos de obra un domingo', category: 'neighbors' });
+      const other = await created('owner11', uf11);
+      const list = (await api().get(`${base()}/requests/mine`).set(as('ownerA')).expect(200)).body as View[];
+      const ids = list.map((r) => r.id);
+      expect(ids.indexOf(newer.id)).toBeLessThan(ids.indexOf(older.id));
+      expect(ids).not.toContain(other.id);
+      expect(list.every((r) => r.lotCode === '10')).toBe(true);
+    });
+  });
+
+  describe('la administración contesta', () => {
+    test('la administración, su personal y la intendencia ven todos los pedidos', async () => {
+      const mine = await created('owner11', uf11);
+      for (const who of ['adminA', 'staffA', 'maintenanceA']) {
+        const list = (await api().get(`${base()}/requests`).set(as(who)).expect(200)).body as View[];
+        expect(list.find((r) => r.id === mine.id)).toMatchObject({ lotCode: '11', createdByName: 'Omar Once' });
+      }
+      await api().get(`${base()}/requests`).set(as('ownerA')).expect(403);
+      await api().get(`${base()}/requests`).set(as('guardA')).expect(403);
+    });
+
+    test('lo toma, contesta y lo da por resuelto; el estado sale del último cambio', async () => {
+      const req = await created();
+      const taken = await update('maintenanceA', req.id, { message: 'Mañana pasa el plomero', status: 'in_progress' });
+      expect(taken.status).toBe(201);
+      expect(taken.body).toMatchObject({ status: 'in_progress' });
+      await update('ownerA', req.id, { message: 'Gracias, estoy a la tarde' }).expect(201);
+      const done = await update('staffA', req.id, { message: 'Se cambió la junta', status: 'resolved' });
+      expect(done.body.status).toBe('resolved');
+      expect(done.body.updates.map((u: Body) => [u.authorName, u.fromStaff, u.status, u.message])).toEqual([
+        ['Usuario de Prueba', true, 'in_progress', 'Mañana pasa el plomero'],
+        ['Olga Titular', false, null, 'Gracias, estoy a la tarde'],
+        ['Usuario de Prueba', true, 'resolved', 'Se cambió la junta'],
+      ]);
+      const audits = (await auditOf('request.update')).filter((a) => a.detail.requestId === req.id);
+      expect(audits.map((a) => a.detail.status ?? null)).toEqual(['in_progress', null, 'resolved']);
+    });
+
+    test('la lista de la administración trae los abiertos primero y se filtra por estado', async () => {
+      const open = await created();
+      const closed = await created();
+      await update('adminA', closed.id, { message: 'Listo', status: 'resolved' }).expect(201);
+      const pending = (await api().get(`${base()}/requests?status=pending`).set(as('adminA')).expect(200))
+        .body as View[];
+      expect(pending.map((r) => r.id)).toContain(open.id);
+      expect(pending.map((r) => r.id)).not.toContain(closed.id);
+      const all = (await api().get(`${base()}/requests?status=all`).set(as('adminA')).expect(200)).body as View[];
+      expect(all.map((r) => r.id)).toEqual(expect.arrayContaining([open.id, closed.id]));
+      await api().get(`${base()}/requests?status=perdido`).set(as('adminA')).expect(400);
+    });
+
+    test('para rechazar hay que decir por qué', async () => {
+      const req = await created();
+      const res = await update('adminA', req.id, { message: ' ', status: 'rejected' });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('Escribí la respuesta.');
+      await update('adminA', req.id, { message: 'No corresponde al barrio', status: 'rejected' }).expect(201);
+    });
+
+    test('el vecino escribe pero no cambia el estado', async () => {
+      const req = await created();
+      const res = await update('ownerA', req.id, { message: 'Lo resuelvo yo', status: 'resolved' });
+      expect(res.status).toBe(403);
+      expect(res.body.message).toBe('Solo la administración cambia el estado de un pedido.');
+    });
+
+    test('cerrado, nadie más escribe: se abre uno nuevo', async () => {
+      const req = await created();
+      await update('adminA', req.id, { message: 'Resuelto', status: 'resolved' }).expect(201);
+      for (const who of ['ownerA', 'adminA']) {
+        const res = await update(who, req.id, { message: 'Sigue pasando' });
+        expect(res.status).toBe(409);
+        expect(res.body.message).toBe('El pedido está cerrado: abrí uno nuevo.');
+      }
+    });
+
+    test('la administración lo puede volver a abrir con un mensaje', async () => {
+      const req = await created();
+      await update('adminA', req.id, { message: 'Resuelto', status: 'resolved' }).expect(201);
+      const res = await update('adminA', req.id, { message: 'El vecino avisó que sigue', status: 'in_progress' });
+      expect(res.status).toBe(201);
+      expect(res.body.status).toBe('in_progress');
+    });
+  });
+
+  describe('quién ve cada pedido', () => {
+    test('el detalle lo ven los residentes de la UF y la administración; otra UF no', async () => {
+      const req = await created();
+      await detail('cohabA', req.id).expect(200);
+      await detail('maintenanceA', req.id).expect(200);
+      const res = await detail('owner11', req.id);
+      expect(res.status).toBe(404);
+      expect(res.body.message).toBe('El pedido no existe en este barrio.');
+      await update('owner11', req.id, { message: 'Hola' }).expect(404);
+    });
+
+    test('un pedido que no existe da 404', async () => {
+      await detail('adminA', randomUUID()).expect(404);
+    });
+
+    test('la administración de otro barrio no ve los pedidos de este', async () => {
+      await api().get(`${base()}/requests`).set(as('adminB')).expect(403);
+    });
+
+    test('los pedidos y sus respuestas no se editan ni se borran', async () => {
+      const req = await created();
+      await update('adminA', req.id, { message: 'Visto' }).expect(201);
+      await expect(sql(barrioA, "update requests set title = 'Otro' where id = $1", [req.id])).rejects.toThrow();
+      await expect(sql(barrioA, 'delete from request_updates where request_id = $1', [req.id])).rejects.toThrow();
+    });
+  });
+});

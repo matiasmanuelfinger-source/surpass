@@ -193,6 +193,8 @@ describe('integridad entre barrios', () => {
     'parcel_handoffs',
     'amenities',
     'amenity_bookings',
+    'requests',
+    'request_updates',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {

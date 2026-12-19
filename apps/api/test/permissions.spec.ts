@@ -54,6 +54,8 @@ const MATRIX: Record<Action, Role[]> = {
   'parcels.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'amenities.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
   'amenities.book': ['owner', 'cohabitant', 'tenant'],
+  'requests.create': ['owner', 'cohabitant', 'tenant'],
+  'requests.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'maintenance'],
   'audit.view': ['super_admin', 'org_admin', 'community_admin'],
   'audit.view_security': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
 };
