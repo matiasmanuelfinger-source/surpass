@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ConfirmButton, ErrorNote, HourInput } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { ROLE_LABEL, attendanceSummary, dayOf, formatDate, formatTime, hoursText } from '@/lib/labels';
 import type { AttendanceReport, DutyGuard, DutyPost, DutySlot, Role } from '@/lib/types';
@@ -142,11 +142,11 @@ export function AttendanceView({
               </div>
               <div className="campo angosto">
                 <label htmlFor={`${id}-desde`}>Desde</label>
-                <input id={`${id}-desde`} type="time" name="from" required step={60} defaultValue="08:00" />
+                <HourInput id={`${id}-desde`} name="from" required defaultValue="08:00" />
               </div>
               <div className="campo angosto">
                 <label htmlFor={`${id}-hasta`}>Hasta</label>
-                <input id={`${id}-hasta`} type="time" name="until" required step={60} defaultValue="16:00" />
+                <HourInput id={`${id}-hasta`} name="until" required defaultValue="16:00" />
               </div>
               <div className="campo angosto al-pie">
                 <button type="submit" className="boton" disabled={form.pending}>

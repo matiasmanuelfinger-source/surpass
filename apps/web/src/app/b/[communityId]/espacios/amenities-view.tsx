@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ErrorNote } from '@/components/ui';
+import { ErrorNote, HourInput } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { formatDate } from '@/lib/labels';
 import type { Amenity, Booking } from '@/lib/types';
@@ -29,22 +29,18 @@ function SettingsFields({ prefix, amenity }: { prefix: string; amenity?: Amenity
       <div className="ficha-fila">
         <div className="campo angosto">
           <label htmlFor={`${prefix}-abre`}>Abre</label>
-          <input
+          <HourInput
             id={`${prefix}-abre`}
             name="opensAt"
-            type="time"
-            step={1800}
             required
             defaultValue={amenity?.opensAt ?? '08:00'}
           />
         </div>
         <div className="campo angosto">
           <label htmlFor={`${prefix}-cierra`}>Cierra</label>
-          <input
+          <HourInput
             id={`${prefix}-cierra`}
             name="closesAt"
-            type="time"
-            step={1800}
             required
             defaultValue={amenity?.closesAt ?? '23:00'}
           />

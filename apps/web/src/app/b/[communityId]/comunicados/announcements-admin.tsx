@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ConfirmButton, ErrorNote, DayAndHour } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { ANNOUNCEMENT_STATE_LABEL, argentinaLocalToIso, formatDayTime, readsText } from '@/lib/labels';
 import { useLive } from '@/lib/live';
@@ -150,11 +150,7 @@ export function AnnouncementsAdmin({ communityId, initial }: { communityId: stri
             </label>
           </fieldset>
           {when === 'later' && (
-            <div className="campo angosto">
-              <label htmlFor={`${id}-fecha`}>Día y hora en que sale</label>
-              <input id={`${id}-fecha`} type="datetime-local" value={date} onChange={(e) => setDate(e.target.value)} required />
-              <small>Hora de Argentina.</small>
-            </div>
+            <DayAndHour label="Día y hora en que sale" value={date} onChange={setDate} hint="Hora de Argentina." />
           )}
           <ErrorNote message={form.error} />
           <div className="acciones">

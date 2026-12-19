@@ -84,3 +84,73 @@ export function CopyableLink({ url, children }: { url: string; children?: React.
     </>
   );
 }
+
+/** Hora en 24 h, como 20:00. El selector de hora del navegador muestra a. m. y p. m. según el idioma. */
+export const HOUR_PATTERN = '([01][0-9]|2[0-3]):[0-5][0-9]';
+
+export function HourInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      maxLength={5}
+      pattern={HOUR_PATTERN}
+      title="Escribí la hora en 24 h, como 20:00"
+      placeholder="00:00"
+      {...props}
+    />
+  );
+}
+
+/**
+ * Día y hora en dos campos: el día con el calendario del navegador y la hora en 24 h. Manda el
+ * valor junto (AAAA-MM-DDTHH:MM) en un campo oculto con `name`, como el de fecha y hora del navegador.
+ */
+export function DayAndHour({
+  label,
+  name,
+  defaultValue = '',
+  value,
+  onChange,
+  min,
+  max,
+  hint,
+}: {
+  label: string;
+  name?: string;
+  defaultValue?: string;
+  value?: string;
+  onChange?: (value: string) => void;
+  min?: string;
+  max?: string;
+  hint?: string;
+}) {
+  const [own, setOwn] = useState(defaultValue);
+  const current = value ?? own;
+  const [day = '', hour = ''] = current.split('T');
+  const set = (nextDay: string, nextHour: string) => {
+    const next = nextDay || nextHour ? `${nextDay}T${nextHour}` : '';
+    setOwn(next);
+    onChange?.(next);
+  };
+  return (
+    <fieldset className="campo dia-y-hora">
+      <legend>{label}</legend>
+      <div>
+        <input
+          type="date"
+          aria-label="Día"
+          required
+          value={day}
+          min={min?.slice(0, 10)}
+          max={max?.slice(0, 10)}
+          onChange={(e) => set(e.target.value, hour)}
+        />
+        <HourInput aria-label="Hora" required value={hour} onChange={(e) => set(day, e.target.value)} />
+      </div>
+      {hint && <small>{hint}</small>}
+      {name && <input type="hidden" name={name} value={current} />}
+    </fieldset>
+  );
+}

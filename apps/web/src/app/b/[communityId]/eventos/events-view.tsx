@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
-import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ConfirmButton, ErrorNote, HourInput } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { eventDayText, inviteMessage, parseGuestList } from '@/lib/events';
 import { EVENT_STATE_LABEL, formatDocument, formatTime } from '@/lib/labels';
@@ -110,14 +110,13 @@ export function EventsView({
             </div>
             <div className="campo angosto">
               <label htmlFor={`${id}-desde`}>Desde la hora</label>
-              <input id={`${id}-desde`} name="timeFrom" type="time" required defaultValue="20:00" />
+              <HourInput id={`${id}-desde`} name="timeFrom" required defaultValue="20:00" />
             </div>
             <div className="campo angosto">
               <label htmlFor={`${id}-hasta`}>Hasta la hora</label>
-              <input
+              <HourInput
                 id={`${id}-hasta`}
                 name="timeUntil"
-                type="time"
                 required
                 defaultValue="23:59"
                 aria-describedby={`${id}-hasta-ayuda`}

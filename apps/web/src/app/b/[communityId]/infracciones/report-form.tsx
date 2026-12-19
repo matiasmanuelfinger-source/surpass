@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ErrorNote } from '@/components/ui';
+import { ErrorNote, DayAndHour } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { INFRACTION_CATEGORY_LABEL, formatDayTime } from '@/lib/labels';
 import type { Infraction, InfractionCategory } from '@/lib/types';
@@ -83,17 +83,7 @@ export function ReportForm({ communityId, lots }: { communityId: string; lots: {
                 ))}
               </select>
             </div>
-            <div className="campo">
-              <label htmlFor={`${id}-cuando`}>Cuándo pasó</label>
-              <input
-                id={`${id}-cuando`}
-                type="datetime-local"
-                name="occurredAt"
-                required
-                defaultValue={now}
-                max={now}
-              />
-            </div>
+            <DayAndHour label="Cuándo pasó" name="occurredAt" defaultValue={now} max={now} />
           </div>
           <div className="ficha-fila">
             <div className="campo">

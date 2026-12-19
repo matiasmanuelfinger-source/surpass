@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { Fragment, useId, useState } from 'react';
 import { InsuranceDocuments } from '@/components/insurance-documents';
-import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ConfirmButton, ErrorNote, HourInput } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { WORKER_STATE_LABEL, dayOf, formatDate, formatDocument, weekdaysText } from '@/lib/labels';
 import type { Work } from '@/lib/types';
@@ -151,11 +151,11 @@ export function WorksView({
             </div>
             <div className="campo angosto">
               <label htmlFor={`${id}-entrada`}>Desde la hora</label>
-              <input id={`${id}-entrada`} name="timeFrom" type="time" required defaultValue="08:00" />
+              <HourInput id={`${id}-entrada`} name="timeFrom" required defaultValue="08:00" />
             </div>
             <div className="campo angosto">
               <label htmlFor={`${id}-salida`}>Hasta la hora</label>
-              <input id={`${id}-salida`} name="timeUntil" type="time" required defaultValue="17:00" />
+              <HourInput id={`${id}-salida`} name="timeUntil" required defaultValue="17:00" />
             </div>
           </div>
           <DayPicker name="weekdays" initial={[1, 2, 3, 4, 5]} />
@@ -462,11 +462,11 @@ function WorkCard({
             </div>
             <div className="campo angosto">
               <label htmlFor={`${id}-nueva-entrada`}>Desde la hora</label>
-              <input id={`${id}-nueva-entrada`} name="timeFrom" type="time" required defaultValue={work.timeFrom} />
+              <HourInput id={`${id}-nueva-entrada`} name="timeFrom" required defaultValue={work.timeFrom} />
             </div>
             <div className="campo angosto">
               <label htmlFor={`${id}-nueva-salida`}>Hasta la hora</label>
-              <input id={`${id}-nueva-salida`} name="timeUntil" type="time" required defaultValue={work.timeUntil} />
+              <HourInput id={`${id}-nueva-salida`} name="timeUntil" required defaultValue={work.timeUntil} />
             </div>
           </div>
           <DayPicker name="weekdays" initial={work.weekdays} />
