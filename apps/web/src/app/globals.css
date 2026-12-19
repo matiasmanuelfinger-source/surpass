@@ -2435,3 +2435,36 @@ code.clave {
 .turno-rondin > * + * {
   margin-top: 0.75rem;
 }
+
+/* ---- Infracciones ---- */
+/* El acta se lee como un papel: datos arriba, lo que pasó, y abajo el descargo y la resolución. */
+.acta-datos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+  margin: 0.75rem 0;
+}
+.acta-datos dt {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--gris);
+}
+.acta-datos dd {
+  margin: 0;
+}
+.acta-texto {
+  white-space: pre-wrap;
+  margin: 0.5rem 0 0;
+}
+.acta-parte {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px dashed #bdbdbd;
+}
+.acta-parte h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.acta-parte > p.apagado {
+  margin: 0.125rem 0 0;
+}

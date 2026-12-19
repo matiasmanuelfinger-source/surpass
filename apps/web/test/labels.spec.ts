@@ -1,4 +1,8 @@
 import {
+  INFRACTION_CATEGORY_LABEL,
+  INFRACTION_STATUS_LABEL,
+  INFRACTION_STATUS_TAG,
+  formatMoney,
   attendanceSummary,
   hoursText,
   weekOf,
@@ -480,5 +484,36 @@ describe('presentismo', () => {
     expect(weekOf('2026-12-14')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
     expect(weekOf('2026-12-20')).toEqual({ from: '2026-12-14', to: '2026-12-20' });
     expect(weekOf('2027-01-01')).toEqual({ from: '2026-12-28', to: '2027-01-03' });
+  });
+});
+
+describe('infracciones', () => {
+  test('quién labra actas, quién las ve, quién las resuelve y quién ve las de su UF', () => {
+    expect(can.reportInfractions(['infractions.report'])).toBe(true);
+    expect(can.infractions(['infractions.view_all'])).toBe(true);
+    expect(can.infractions(['infractions.report'])).toBe(false);
+    expect(can.decideInfractions(['infractions.manage'])).toBe(true);
+    expect(can.decideInfractions(['infractions.view_all'])).toBe(false);
+    expect(can.ownInfractions(['infractions.view_own_lot'])).toBe(true);
+    expect(can.ownInfractions(['infractions.view_own_lot', 'infractions.view_all'])).toBe(false);
+  });
+
+  test('cada tipo y cada estado en castellano', () => {
+    expect(INFRACTION_CATEGORY_LABEL.noise).toBe('Ruidos molestos');
+    expect(Object.keys(INFRACTION_CATEGORY_LABEL)).toEqual(['noise', 'speeding', 'pets', 'works', 'waste', 'parking', 'other']);
+    expect(INFRACTION_STATUS_LABEL).toEqual({
+      pending: 'Pendiente',
+      appealed: 'Con descargo',
+      fined: 'Multa',
+      warning: 'Apercibimiento',
+      dismissed: 'Anulada',
+    });
+    expect(INFRACTION_STATUS_TAG.fined).toBe('roja');
+    expect(INFRACTION_STATUS_TAG.dismissed).toBe('verde');
+  });
+
+  test('el monto de una multa se lee en pesos', () => {
+    expect(formatMoney(50000.5)).toBe('$ 50.000,50');
+    expect(formatMoney(1200)).toBe('$ 1.200,00');
   });
 });

@@ -172,6 +172,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   cumplió no se guarda: sale de los `shifts` que pisan el horario (`attendanceOf` en
   `src/attendance/attendance.ts`, 10 minutos de margen). El rondín toma turno (`patrols.walk`)
   pero no deja nota de traspaso. Un turno del cuadrante no se edita: se quita.
+- Infracciones: actas contra una UF (`infractions.report`, también la guardia y el rondín), un
+  descargo por acta de un residente vigente y una resolución de la administración
+  (`infractions.manage`): multa con monto, apercibimiento o anulada. Todo de solo agregado; el
+  estado sale de si hay resolución y descargo. La multa todavía no pasa a las expensas.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
@@ -234,6 +238,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Presentismo: sin francos, licencias ni reemplazos; sin cuadrante que se repita por semana (se
   carga turno por turno) y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
+- Infracciones: sin fotos en el acta, sin aviso al vecino (lo ve al abrir el portal), sin
+  reincidencias ni montos de multa fijados por el reglamento del barrio, y la multa todavía no se
+  suma a las expensas.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
   se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
   se hizo.

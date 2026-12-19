@@ -36,6 +36,9 @@ export function Frame({
         can.parcels(community.actions) && { href: `/b/${community.id}/paquetes`, label: 'Paquetes' },
         can.patrols(community.actions) && { href: `/b/${community.id}/rondas`, label: 'Rondas' },
         can.attendance(community.actions) && { href: `/b/${community.id}/presentismo`, label: 'Presentismo' },
+        (can.infractions(community.actions) ||
+          can.reportInfractions(community.actions) ||
+          can.ownInfractions(community.actions)) && { href: `/b/${community.id}/infracciones`, label: 'Infracciones' },
         can.announcements(community.actions) && { href: `/b/${community.id}/comunicados`, label: 'Comunicados' },
         can.manageAmenities(community.actions) && { href: `/b/${community.id}/espacios`, label: 'Espacios comunes' },
         can.manageRequests(community.actions) && { href: `/b/${community.id}/pedidos`, label: 'Pedidos y reclamos' },
@@ -72,7 +75,9 @@ export function Frame({
         </div>
       </aside>
       <main className="contenido">
-        {community && can.respondConsultations(community.actions) && <PendingConsultations communityId={community.id} />}
+        {community && can.respondConsultations(community.actions) && (
+          <PendingConsultations communityId={community.id} />
+        )}
         {community && can.readAnnouncements(community.actions) && <UnreadAnnouncements communityId={community.id} />}
         {children}
       </main>

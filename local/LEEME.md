@@ -320,6 +320,16 @@ Con la cuenta de la administración.
 4. Sin HTTPS el teléfono lo guarda como acceso directo: abre igual, pero no puede usar la cámara
    para la foto ni para leer el QR de los puntos (eso llega con la nube).
 
+## Probar las infracciones
+
+1. Con un guardia, entrá a **Infracciones**, elegí una UF, el tipo y escribí qué pasó. Tocá
+   **Labrar el acta**.
+2. Con un vecino de esa UF, entrá a **Infracciones** en el portal: figura el acta. Escribí tu
+   descargo y tocá **Mandar el descargo**.
+3. Con la administración, entrá a **Infracciones**: el acta figura **Con descargo**. Abrila, leé el
+   descargo, elegí **Multa**, poné el monto y el motivo, y tocá **Guardar la resolución**.
+4. Volvé al portal del vecino: ve la multa con su monto y el motivo.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

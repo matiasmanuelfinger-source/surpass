@@ -41,6 +41,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Rondas | La administración o el jefe de seguridad dan de alta los puntos de control, imprimen la hoja de cada uno con su QR y su código y arman recorridos con los puntos en orden y los minutos para hacerlos. El rondín o el guardia elige un recorrido en «Mi ronda» y marca cada punto con el lector o escribiendo el código; la ronda termina sola con el último punto, y cortarla antes pide el motivo. El supervisor ve las rondas de cada día, las incompletas y las demoradas |
 | Presentismo | La administración o el jefe de seguridad cargan el cuadrante de la guardia: quién, en qué puesto (o sin puesto, el rondín), qué día y de qué hora a qué hora. Cada turno se compara con el que la persona abrió y cerró en el puesto: llegó tarde, se fue antes, faltó, sigue de turno, con las horas trabajadas. Los turnos que nadie planeó figuran aparte, y la planilla baja con todo para liquidar horas. El rondín toma turno desde «Mi ronda» |
 | Guardia en el teléfono | El panel se instala en la pantalla de inicio del teléfono (Android o iPhone) con el nombre y el ícono de SurPass y abre sin la barra del navegador. En una pantalla táctil todo lo que se toca mide al menos 44 px, y el teclado muestra «Buscar» o «Listo» según el campo. El guardia atiende el puesto y el rondín hace sus rondas desde el teléfono, con las mismas pantallas |
+| Infracciones | La guardia, el rondín o la administración labran el acta contra una UF: tipo (ruidos, velocidad, mascotas, obra fuera de horario, residuos, estacionamiento u otra), cuándo, dónde, patente y qué pasó. Los residentes de esa UF la ven en el portal y mandan su descargo una vez. La administración la resuelve: multa con monto, apercibimiento o anulada. Nada se edita |
 | Reglas de acceso | La administración ajusta la espera de la consulta, el margen y el largo de las invitaciones y las permanencias máximas |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
 
@@ -50,6 +51,9 @@ patentes, facial y TAG), por ahora con equipos simulados.
 
 La fase 3 tiene la paquetería, las reservas de espacios comunes, los pedidos y reclamos, las
 rondas, el presentismo de la guardia y la guardia en el teléfono.
+
+La fase 4 empieza con las infracciones al reglamento; siguen encuestas y votaciones, expensas
+con pago en línea y la consola de facturación.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
 notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
@@ -508,6 +512,20 @@ alcanza para cruzar datos entre barrios.
   el libro. La planilla (CSV) va hasta 31 días y su descarga se audita. Todo se audita en el área
   "Guardia". Migración 024.
 
+## Reglas de las infracciones
+
+- Labran actas quienes tienen `infractions.report`: la guardia, el rondín, el supervisor, el jefe,
+  la administración y su personal. El acta va contra una UF, de hasta 30 días atrás y nunca
+  futura (5 minutos de margen por relojes desparejos). Para elegir la UF, quien labra ve solo los
+  números (`infractions/lots`).
+- Ven las actas del barrio la administración, su personal y el jefe (`infractions.view_all`). Los
+  residentes vigentes ven las de su UF (`infractions.view_own_lot`); quien trabaja en la UF, no.
+- El descargo lo manda un residente vigente de la UF, una sola vez y antes de que se resuelva.
+- Resuelve solo la administración (`infractions.manage`), una vez: multa (con monto en pesos),
+  apercibimiento o anulada, siempre con motivo. Actas, descargos y resoluciones son de solo
+  agregado; el estado sale de si hay resolución y descargo. Se audita en el área "Infracciones".
+  Migración 025.
+
 ## Glosario del código
 
 | En el código | En el producto |
@@ -558,5 +576,8 @@ alcanza para cruzar datos entre barrios.
 | `patrol_route` | Recorrido: puntos de control en orden y minutos para hacerlo |
 | `patrol` | Ronda: una persona de la guardia haciendo un recorrido |
 | `patrol_scan` | Marca de un punto de control durante una ronda |
+| `infraction` | Acta de infracción al reglamento contra una UF |
+| `infraction_appeal` | Descargo de la UF sobre un acta |
+| `infraction_decision` | Resolución de un acta: multa, apercibimiento o anulada |
 | `duty_slot` | Turno del cuadrante de la guardia: quién, dónde y de qué hora a qué hora |
 | `offline_client_id` | Identificador que el puesto le pone a lo que anota sin conexión, para no subirlo dos veces |

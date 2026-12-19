@@ -904,3 +904,29 @@ export interface DutyPost {
   name: string;
   gateName: string;
 }
+
+export type InfractionCategory = 'noise' | 'speeding' | 'pets' | 'works' | 'waste' | 'parking' | 'other';
+export type InfractionStatus = 'pending' | 'appealed' | 'fined' | 'warning' | 'dismissed';
+
+/** Un acta de infracción al reglamento contra una UF, con su descargo y su resolución si las hay. */
+export interface Infraction {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  category: InfractionCategory;
+  occurredAt: string;
+  place: string | null;
+  description: string;
+  plate: string | null;
+  reportedByName: string;
+  createdAt: string;
+  status: InfractionStatus;
+  appeal: { authorName: string; text: string; createdAt: string } | null;
+  decision: {
+    outcome: 'fined' | 'warning' | 'dismissed';
+    fineAmount: number | null;
+    reason: string;
+    decidedByName: string;
+    decidedAt: string;
+  } | null;
+}

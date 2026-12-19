@@ -174,6 +174,16 @@ export class InfractionsController {
     });
   }
 
+  /** Las UF del barrio para elegir en el acta: solo su número, sin quién vive en cada una. */
+  @Get('lots')
+  async lots(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'infractions.report', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query('select id, code from lots order by length(code), code, id');
+      return rows;
+    });
+  }
+
   /** Las actas de las UF donde la persona es residente vigente, la más nueva primero. */
   @Get('mine')
   async mine(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {

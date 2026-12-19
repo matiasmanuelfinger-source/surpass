@@ -164,6 +164,13 @@ describe('infracciones', () => {
       if (message) expect(JSON.stringify(res.body)).toContain(message);
     });
 
+    test('quien labra actas ve la lista de UF para elegir, solo con su número', async () => {
+      const lots = (await get('rondinA', 'infractions/lots').expect(200)).body as Record<string, unknown>[];
+      expect(lots.map((l) => l.code)).toEqual(['10', '11', '12']);
+      expect(Object.keys(lots[0]).sort()).toEqual(['code', 'id']);
+      await get('ownerA', 'infractions/lots').expect(403);
+    });
+
     test('la UF tiene que ser de este barrio', async () => {
       for (const lotId of [ufOtroBarrio, randomUUID()]) {
         const res = await post('guardA', 'infractions', { lotId, occurredAt: minutesAgo(10), ...NOISE });

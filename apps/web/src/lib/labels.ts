@@ -1,5 +1,7 @@
 import type {
   DutySlot,
+  InfractionCategory,
+  InfractionStatus,
   ParcelState,
   PatrolStatus,
   RequestCategory,
@@ -311,6 +313,15 @@ export const can = {
   patrols: (actions: string[]) => actions.includes('patrols.view_all') || actions.includes('patrols.manage'),
   /** Hacer una ronda marcando los puntos. */
   walkPatrols: (actions: string[]) => actions.includes('patrols.walk'),
+  /** Labrar un acta de infracción contra una UF. */
+  reportInfractions: (actions: string[]) => actions.includes('infractions.report'),
+  /** Ver las actas de todo el barrio. */
+  infractions: (actions: string[]) => actions.includes('infractions.view_all'),
+  /** Resolver un acta: multa, apercibimiento o anulación. */
+  decideInfractions: (actions: string[]) => actions.includes('infractions.manage'),
+  /** Ver en el portal las actas de su UF y mandar el descargo. */
+  ownInfractions: (actions: string[]) =>
+    actions.includes('infractions.view_own_lot') && !actions.includes('infractions.view_all'),
   /** Armar el cuadrante de la guardia y ver quién vino. */
   attendance: (actions: string[]) => actions.includes('attendance.manage'),
   /** Avisar una emergencia desde el portal. */
@@ -507,3 +518,33 @@ export function weekOf(day: string): { from: string; to: string } {
   const sunday = new Date(monday.getTime() + 6 * 86_400_000);
   return { from: monday.toISOString().slice(0, 10), to: sunday.toISOString().slice(0, 10) };
 }
+
+export const INFRACTION_CATEGORY_LABEL: Record<InfractionCategory, string> = {
+  noise: 'Ruidos molestos',
+  speeding: 'Exceso de velocidad',
+  pets: 'Mascotas sueltas',
+  works: 'Obra fuera de horario',
+  waste: 'Residuos',
+  parking: 'Estacionamiento indebido',
+  other: 'Otra',
+};
+
+export const INFRACTION_STATUS_LABEL: Record<InfractionStatus, string> = {
+  pending: 'Pendiente',
+  appealed: 'Con descargo',
+  fined: 'Multa',
+  warning: 'Apercibimiento',
+  dismissed: 'Anulada',
+};
+
+export const INFRACTION_STATUS_TAG: Record<InfractionStatus, string> = {
+  pending: 'dorada',
+  appealed: 'dorada',
+  fined: 'roja',
+  warning: '',
+  dismissed: 'verde',
+};
+
+const moneyFormat = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Un monto en pesos: $ 50.000,50. */
+export const formatMoney = (amount: number) => `$ ${moneyFormat.format(amount)}`;
