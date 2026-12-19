@@ -199,7 +199,7 @@ export async function insertExit(
   entry: MovementRow,
   shift: { id: string; guardPostId: string },
   userId: string,
-  method: 'manual' | 'regularization',
+  method: 'manual' | 'regularization' | 'plate' | 'face' | 'tag',
   // Lo registrado sin conexión trae la hora en que pasó y el identificador del puesto.
   offline: { occurredAt: string; clientId: string | null } | null = null,
 ): Promise<string> {
