@@ -22,17 +22,21 @@ function detailOf(e: LedgerEntry): string | null {
 export function AccountCard({
   account,
   actions,
+  children,
 }: {
   account: FeeAccount;
   actions?: (e: LedgerEntry) => React.ReactNode;
+  /** Lo que va debajo del saldo, como el botón para pagar. */
+  children?: React.ReactNode;
 }) {
   const owes = account.balance > 0.005;
   return (
-    <article className="ficha cuenta" aria-label={`Cuenta de la UF ${account.code}`}>
+    <article className="ficha cuenta-uf" aria-label={`Cuenta de la UF ${account.code}`}>
       <div className="obra-cabeza">
         <h2>UF {account.code}</h2>
         <span className={`etiqueta ${owes ? 'roja' : 'verde'}`}>{balanceText(account.balance)}</span>
       </div>
+      {children}
       {account.entries.length === 0 ? (
         <p className="apagado">Todavía no hay movimientos en esta cuenta.</p>
       ) : (

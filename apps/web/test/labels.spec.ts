@@ -1,5 +1,7 @@
 import {
   parseMoney,
+  MANUAL_PAYMENT_METHODS,
+  onlinePaymentText,
   balanceText,
   monthLabel,
   leadingOption,
@@ -567,6 +569,23 @@ describe('expensas', () => {
     expect(parseMoney('120.50')).toBe(120.5);
     expect(parseMoney('  ')).toBeNull();
     expect(parseMoney('mucho')).toBeNaN();
+  });
+
+  test('la administración no registra a mano un pago de Mercado Pago: entra solo', () => {
+    expect(MANUAL_PAYMENT_METHODS).toEqual(['transfer', 'cash', 'check', 'other']);
+  });
+
+  test('después de pagar en línea, el vecino lee en qué quedó su pago', () => {
+    const intent = { lotCode: '10', amount: 85000, provider: 'mercadopago' as const, paid: false };
+    expect(onlinePaymentText({ ...intent, paid: true })).toBe(
+      'Tu pago de $ 85.000,00 entró a la cuenta de la UF 10.',
+    );
+    expect(onlinePaymentText(intent)).toBe(
+      'Mercado Pago todavía no avisó tu pago de $ 85.000,00. Apenas lo apruebe entra solo a la cuenta de la UF 10: puede tardar unos minutos.',
+    );
+    expect(onlinePaymentText({ ...intent, provider: 'simulator' })).toBe(
+      'Tu pago simulado de $ 85.000,00 todavía no se aprobó.',
+    );
   });
 
   test('el mes se lee en castellano', () => {

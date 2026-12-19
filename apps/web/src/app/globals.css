@@ -2546,25 +2546,25 @@ code.clave {
 
 /* ---- Expensas ---- */
 /* La cuenta se lee como un resumen: concepto con su detalle chico abajo, montos alineados a la derecha. */
-.cuenta td strong {
+.cuenta-uf td strong {
   display: block;
   font-weight: 500;
 }
-.cuenta td small {
+.cuenta-uf td small {
   display: block;
   font-size: 0.8125rem;
 }
-.cuenta th.numero,
-.cuenta td.numero {
+.cuenta-uf th.numero,
+.cuenta-uf td.numero {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.cuenta tr.anulado td:not(:last-child) {
+.cuenta-uf tr.anulado td:not(:last-child) {
   color: var(--gris);
   text-decoration: line-through;
 }
-.cuenta tr.anulado td small {
+.cuenta-uf tr.anulado td small {
   text-decoration: none;
 }
 .anular {
@@ -2581,4 +2581,20 @@ code.clave {
 }
 .liquidar td input {
   max-width: 12rem;
+}
+
+/* Cobro en línea */
+.pagar-en-linea {
+  margin: 0.25rem 0 1rem;
+}
+.cobro-en-linea .opciones label:has(input:disabled) {
+  color: var(--gris);
+  border-style: dashed;
+}
+.pago-simulado {
+  max-width: 34rem;
+}
+.pago-monto {
+  font-size: 1.75rem;
+  font-weight: 700;
 }

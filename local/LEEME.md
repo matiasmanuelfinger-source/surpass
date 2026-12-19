@@ -351,6 +351,22 @@ Con la cuenta de la administración.
 4. Resolvé una infracción con multa: aparece sola en la cuenta de esa UF.
 5. Con un vecino, entrá a **Expensas** en el portal: ve la cuenta de su UF y su saldo.
 
+## Probar el cobro de expensas en línea
+
+En la PC de pruebas el cobro es simulado: Mercado Pago necesita avisarle cada pago a SurPass por
+internet, y esta PC no está publicada. El recorrido es el mismo que con Mercado Pago, sin mover plata.
+
+1. Con la administración, entrá a **Expensas**. En **Cobro en línea**, elegí **Pagos simulados,
+   para probar sin cuenta** y tocá **Guardar cómo cobra el barrio**.
+2. Con un vecino de una UF que deba algo, entrá a **Expensas**: aparece **Pagar … (simulado)**.
+3. Tocá el botón: se abre la pantalla que hace de Mercado Pago, con la UF y el monto. Tocá
+   **Aprobar el pago**.
+4. Volvés a **Expensas** con el aviso de que el pago entró y la UF **Al día**. La administración
+   ve el pago en la cuenta de la UF, con medio Mercado Pago.
+
+Cuando SurPass esté en la nube, en **Cobro en línea** se elige **Con la cuenta de Mercado Pago del
+barrio** y se pegan las dos claves de la cuenta de Mercado Pago del barrio.
+
 ## Actualizar a una entrega nueva
 
 1. Descargá de nuevo el ZIP desde GitHub.

@@ -958,7 +958,28 @@ export interface Poll {
 }
 
 export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal';
-export type PaymentMethod = 'transfer' | 'cash' | 'check' | 'other';
+export type PaymentMethod = 'transfer' | 'cash' | 'check' | 'other' | 'mercadopago';
+/** Cómo cobra el barrio en línea: su cuenta de Mercado Pago o, para probar, el cobro simulado. */
+export type OnlineProvider = 'mercadopago' | 'simulator';
+export interface OnlinePaymentSettings {
+  provider: OnlineProvider | null;
+  /** Los últimos caracteres del access token cargado. */
+  tokenHint: string | null;
+  /** Adónde manda Mercado Pago los avisos de pago; null si SurPass no está publicado en internet. */
+  webhookUrl: string | null;
+  simulatorAvailable: boolean;
+}
+/** Un pago en línea que empezó el vecino. */
+export interface PaymentIntent {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  amount: number;
+  provider: OnlineProvider;
+  createdByName: string;
+  createdAt: string;
+  paid: boolean;
+}
 /** Un movimiento de la cuenta de una UF: lo que debe suma, lo que pagó resta. */
 export interface LedgerEntry {
   id: string;

@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { PAYMENT_METHOD_LABEL, formatMoney, parseMoney } from '@/lib/labels';
+import { MANUAL_PAYMENT_METHODS, PAYMENT_METHOD_LABEL, formatMoney, parseMoney } from '@/lib/labels';
 import type { LedgerEntry, PaymentMethod } from '@/lib/types';
 
 /** Hoy en hora de Argentina (AAAA-MM-DD). */
@@ -54,9 +54,9 @@ export function PaymentForm({ communityId, lotId, code }: { communityId: string;
           <div className="campo angosto">
             <label htmlFor={`${id}-medio`}>Medio</label>
             <select id={`${id}-medio`} name="method" defaultValue="transfer">
-              {(Object.entries(PAYMENT_METHOD_LABEL) as [PaymentMethod, string][]).map(([value, label]) => (
+              {MANUAL_PAYMENT_METHODS.map((value) => (
                 <option key={value} value={value}>
-                  {label}
+                  {PAYMENT_METHOD_LABEL[value]}
                 </option>
               ))}
             </select>

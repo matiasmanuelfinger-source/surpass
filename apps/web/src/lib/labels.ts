@@ -23,6 +23,7 @@ import type {
   Movement,
   MovementCategory,
   LedgerKind,
+  PaymentIntent,
   PaymentMethod,
   PollKind,
   PollResult,
@@ -615,7 +616,18 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   cash: 'Efectivo',
   check: 'Cheque',
   other: 'Otro',
+  mercadopago: 'Mercado Pago',
 };
+/** Los medios que la administración registra a mano. Mercado Pago entra solo. */
+export const MANUAL_PAYMENT_METHODS: PaymentMethod[] = ['transfer', 'cash', 'check', 'other'];
+
+/** En qué quedó un pago en línea, como lo lee el vecino al volver de pagar. */
+export function onlinePaymentText(intent: Pick<PaymentIntent, 'lotCode' | 'amount' | 'provider' | 'paid'>): string {
+  const amount = formatMoney(intent.amount);
+  if (intent.paid) return `Tu pago de ${amount} entró a la cuenta de la UF ${intent.lotCode}.`;
+  if (intent.provider === 'simulator') return `Tu pago simulado de ${amount} todavía no se aprobó.`;
+  return `Mercado Pago todavía no avisó tu pago de ${amount}. Apenas lo apruebe entra solo a la cuenta de la UF ${intent.lotCode}: puede tardar unos minutos.`;
+}
 
 /**
  * Un monto escrito como en Argentina: punto para los miles y coma para los centavos («85.000»,
