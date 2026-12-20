@@ -50,6 +50,7 @@ import { LogbookItem } from '../novedades/logbook-view';
 import { EmergencyAlerts } from './emergency-alerts';
 import { EntryDraft, EntryForm } from './entry-form';
 import { ExpectedToday } from './expected-today';
+import { GroupMember, GroupTray } from './group-entry';
 import { DevicePanel } from './device-panel';
 import { OfflineDesk } from './offline-desk';
 import { LATEST_SHOWN } from './settings';
@@ -145,6 +146,10 @@ export function GuardDesk({
   const [notice, setNotice] = useState<string | null>(null);
   /** El guardia eligió Personal de obra en el tablero: la búsqueda es por obrero. */
   const [workSearch, setWorkSearch] = useState(false);
+  // Ingreso de varios juntos: null mientras no se arma un grupo.
+  const [group, setGroup] = useState<GroupMember[] | null>(null);
+  // Salida de varios juntos: los ingresos elegidos en «Adentro ahora».
+  const [leaving, setLeaving] = useState<string[]>([]);
   const [summary, setSummary] = useState<ShiftSummary | null>(null);
   const [handover, setHandover] = useState(initialHandover);
   /** Al cerrar el turno se abre un panel para dejarle una nota al que sigue. */
@@ -281,6 +286,27 @@ export function GuardDesk({
       guard(async () => {
         await api<Movement>('POST', `${base}/movements/exits`, body);
         backToSearch(`Salida registrada: ${who}.`);
+      }),
+    );
+
+  /** Salen juntos los elegidos en «Adentro ahora»: todos o ninguno. */
+  const registerGroupExit = () =>
+    action.run(() =>
+      guard(async () => {
+        const chosen = inside.data.filter((entry) => leaving.includes(entry.entryId));
+        try {
+          await api<Movement[]>('POST', `${base}/movements/exits/batch`, {
+            exits: chosen.map((entry) => ({ entryId: entry.entryId })),
+          });
+        } catch (err) {
+          const index = err instanceof ApiError ? (err.detail as { index?: number } | null)?.index : undefined;
+          if (typeof index === 'number' && chosen[index]) {
+            throw new Error(`No salió nadie. ${chosen[index].fullName}: ${(err as ApiError).message}`);
+          }
+          throw err;
+        }
+        setLeaving([]);
+        backToSearch(`Salida registrada de ${chosen.length} juntos: ${chosen.map((e) => e.fullName).join(', ')}.`);
       }),
     );
 
@@ -569,6 +595,23 @@ export function GuardDesk({
                 </small>
               </form>
               <ErrorNote message={search.error} />
+              {group === null ? (
+                <button type="button" className="boton chico secundario" onClick={() => setGroup([])}>
+                  Entran varios juntos
+                </button>
+              ) : (
+                <GroupTray
+                  communityId={communityId}
+                  members={group}
+                  method={result?.scan ? 'dni_scan' : 'manual'}
+                  onRemove={(key) => setGroup(group.filter((m) => m.key !== key))}
+                  onCancel={() => setGroup(null)}
+                  onDone={(message) => {
+                    setGroup(null);
+                    backToSearch(message);
+                  }}
+                />
+              )}
 
               {result && (
                 <Results
@@ -585,6 +628,12 @@ export function GuardDesk({
                     registerExit({ personId: person.personId, lotId, plate: plateFromSearch }, person.fullName)
                   }
                   onVisit={(lot) => setDraft(blankDraft({ ...scannedOrTyped(), lot, plate: plateFromSearch }))}
+                  group={group}
+                  onAddToGroup={(member) => {
+                    if (group && !group.some((m) => m.key === member.key)) setGroup([...group, member]);
+                    setQuery('');
+                    setResult(null);
+                  }}
                 />
               )}
               <section className="tablero" aria-labelledby="tablero-titulo">
@@ -703,6 +752,11 @@ export function GuardDesk({
                 Avisale a la UF o registrá la salida.
               </p>
             )}
+            {leaving.filter((id) => inside.data.some((e) => e.entryId === id)).length > 1 && (
+              <button type="button" className="boton dorado" disabled={action.pending} onClick={registerGroupExit}>
+                Registrar salida de {leaving.filter((id) => inside.data.some((e) => e.entryId === id)).length} juntos
+              </button>
+            )}
             {inside.data.length === 0 ? (
               <p className="apagado">No hay visitas adentro.</p>
             ) : (
@@ -737,15 +791,32 @@ export function GuardDesk({
                         <span className="apagado">A pie</span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      className="boton chico secundario"
-                      disabled={action.pending}
-                      aria-label={`Registrar salida de ${entry.fullName}`}
-                      onClick={() => registerExit({ entryId: entry.entryId }, entry.fullName)}
-                    >
-                      Registrar salida
-                    </button>
+                    <span className="acciones">
+                      <label className="elegir">
+                        <input
+                          type="checkbox"
+                          checked={leaving.includes(entry.entryId)}
+                          aria-label={`Elegir a ${entry.fullName} para que salga con otros`}
+                          onChange={(e) =>
+                            setLeaving(
+                              e.target.checked
+                                ? [...leaving, entry.entryId]
+                                : leaving.filter((id) => id !== entry.entryId),
+                            )
+                          }
+                        />
+                        Junto
+                      </label>
+                      <button
+                        type="button"
+                        className="boton chico secundario"
+                        disabled={action.pending}
+                        aria-label={`Registrar salida de ${entry.fullName}`}
+                        onClick={() => registerExit({ entryId: entry.entryId }, entry.fullName)}
+                      >
+                        Registrar salida
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -800,6 +871,8 @@ function Results({
   onExitEntry,
   onResidentExit,
   onVisit,
+  group,
+  onAddToGroup,
 }: {
   communityId: string;
   result: LookupResult;
@@ -812,7 +885,23 @@ function Results({
   onExitEntry: (entryId: string, who: string) => void;
   onResidentExit: (person: LookupPerson, lotId: string) => void;
   onVisit: (lot: { lotId: string; code: string } | null) => void;
+  /** Grupo que se arma para entrar juntos, si hay uno. */
+  group: GroupMember[] | null;
+  onAddToGroup: (member: GroupMember) => void;
 }) {
+  const inGroup = (key: string) => group?.some((m) => m.key === key) ?? false;
+  const addButton = (member: GroupMember) =>
+    group && (
+      <button
+        type="button"
+        className="boton secundario"
+        disabled={inGroup(member.key)}
+        aria-label={`Sumar a ${member.fullName} al grupo`}
+        onClick={() => onAddToGroup(member)}
+      >
+        {inGroup(member.key) ? 'Ya está en el grupo' : 'Sumar al grupo'}
+      </button>
+    );
   // Notas de comportamiento abiertas: de una persona a la vez.
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const nothing =
@@ -915,6 +1004,17 @@ function Results({
                 Registrar ingreso
               </button>
             )}
+            {valid &&
+              addButton({
+                key: `a:${authorization.authorizationId}`,
+                fullName: authorization.guestName,
+                lotCode: authorization.lotCode,
+                entry: {
+                  visitor: { fullName: authorization.guestName, documentNumber: authorization.guestDocument },
+                  lotId: authorization.lotId,
+                  authorizationId: authorization.authorizationId,
+                },
+              })}
           </article>
         );
       })}
@@ -946,6 +1046,17 @@ function Results({
                 Registrar ingreso
               </button>
             )}
+            {valid &&
+              addButton({
+                key: `w:${worker.workerId}`,
+                fullName: worker.fullName,
+                lotCode: worker.lotCode,
+                entry: {
+                  visitor: { fullName: worker.fullName, documentNumber: worker.documentNumber },
+                  lotId: worker.lotId,
+                  workerId: worker.workerId,
+                },
+              })}
           </article>
         );
       })}
@@ -1008,6 +1119,13 @@ function Results({
                   Registrar salida
                 </button>
               )}
+              {current[0] &&
+                addButton({
+                  key: `p:${person.personId}`,
+                  fullName: person.fullName,
+                  lotCode: current[0].lotCode,
+                  entry: { personId: person.personId, lotId: current[0].lotId },
+                })}
               {!residentLink && (
                 <button
                   type="button"

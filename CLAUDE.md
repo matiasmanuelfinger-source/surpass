@@ -331,6 +331,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   todos. Las notas de comportamiento (`person_notes`, semáforo bien/regular/mal) las escriben la
   administración y la guardia; el semáforo es el de la última. La auditoría guarda el semáforo y no
   el texto. El puesto lo ve al buscar (`PERSON_PAPERS`, `PERSON_BEHAVIOR` en `src/registry/third-party.ts`).
+- Ingreso y salida de varios juntos (`movements/entries/batch`, `movements/exits/batch`, hasta 30):
+  cada uno pasa por las mismas reglas que de a uno (`enter` y `exit` en `movements.controller.ts`)
+  en una sola transacción; si uno no puede, no entra ni sale nadie y el error lleva `index`. En el
+  puesto se arma con «Entran varios juntos» (`group-entry.tsx`) y la patente va con el primero,
+  que maneja; la salida se elige con «Junto» en Adentro ahora.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base

@@ -3477,3 +3477,29 @@ button.enlace {
   gap: 0.375rem;
   margin: 0.375rem 0 0;
 }
+
+/* Ingreso y salida de varios juntos. */
+.grupo h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+.lista-grupo {
+  margin: 0 0 0.75rem;
+  padding-left: 1.25rem;
+}
+.lista-grupo li {
+  padding: 0.375rem 0;
+}
+.lista-grupo li > span {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-right: 0.5rem;
+}
+.adentro .elegir {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8125rem;
+}
