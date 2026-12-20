@@ -345,4 +345,100 @@ describe('seguros y ART con archivo', () => {
       expect(row.detail).toMatchObject({ personId });
     });
   });
+
+  describe('seguros por vencer', () => {
+    type Expiring = Body & { kind: string; id: string; untilDate: string; expired: boolean; daysLeft: number };
+    const expiring = async (who = 'adminA') =>
+      (await api().get(`${base()}/insurance/expiring`).set(as(who)).expect(200)).body as Expiring[];
+    const setWorkerInsurance = (workerId: string, until: string) =>
+      sql(barrioA, 'update work_workers set insurance_until = $2 where id = $1', [workerId, until]);
+
+    test('aparece el obrero con el seguro que vence en los próximos 15 días, con su obra y su UF', async () => {
+      const worker = await newWorker();
+      const found = (await expiring()).find((e) => e.id === worker.workerId);
+      expect(found).toEqual({
+        kind: 'worker',
+        id: worker.workerId,
+        workId: worker.workId,
+        personId: null,
+        fullName: expect.stringMatching(/^Obrero /),
+        lots: [{ id: uf30, code: '30' }],
+        workDescription: 'Pileta',
+        linkKinds: [],
+        untilDate: addDays(today, 10),
+        expired: false,
+        daysLeft: 10,
+      });
+    });
+
+    test('el vencido va primero y dice que venció', async () => {
+      const soon = await newWorker();
+      const gone = await newWorker();
+      await setWorkerInsurance(gone.workerId, addDays(today, -3));
+      const list = await expiring();
+      const ids = list.map((e) => e.id);
+      expect(ids.indexOf(gone.workerId)).toBeLessThan(ids.indexOf(soon.workerId));
+      expect(list.find((e) => e.id === gone.workerId)).toMatchObject({ expired: true, daysLeft: -3 });
+      // Todos los vencidos antes que los que están por vencer, y cada grupo por fecha.
+      const order = list.map((e) => e.untilDate);
+      expect([...order].sort()).toEqual(order);
+    });
+
+    test('no aparecen un seguro con más de 15 días, un obrero quitado ni una obra terminada', async () => {
+      const far = await newWorker();
+      await setWorkerInsurance(far.workerId, addDays(today, 16));
+      const removed = await newWorker();
+      await api().post(`${base()}/works/${removed.workId}/workers/${removed.workerId}/remove`).set(as('adminA')).expect(201);
+      const closed = await newWorker();
+      await api()
+        .post(`${base()}/works/${closed.workId}/close`)
+        .set(as('adminA'))
+        .send({ reason: 'Terminó la pileta' })
+        .expect(201);
+      const ids = (await expiring()).map((e) => e.id);
+      expect(ids).not.toContain(far.workerId);
+      expect(ids).not.toContain(removed.workerId);
+      expect(ids).not.toContain(closed.workerId);
+    });
+
+    test('aparece el empleado del padrón cuyo último seguro vence pronto, y deja de aparecer al cargar uno nuevo', async () => {
+      const personId = await newEmployee();
+      await upload('adminA', personPath(personId), docBody({ validUntil: addDays(today, 5) })).expect(201);
+      expect((await expiring()).find((e) => e.id === personId)).toEqual({
+        kind: 'person',
+        id: personId,
+        workId: null,
+        personId,
+        fullName: expect.stringMatching(/^Empleado /),
+        lots: [{ id: uf30, code: '30' }],
+        workDescription: null,
+        linkKinds: ['provider'],
+        untilDate: addDays(today, 5),
+        expired: false,
+        daysLeft: 5,
+      });
+      await upload('adminA', personPath(personId), docBody({ validUntil: addDays(today, 90) })).expect(201);
+      expect((await expiring()).map((e) => e.id)).not.toContain(personId);
+    });
+
+    test('quien ya no figura en ninguna UF no aparece, aunque su seguro esté vencido', async () => {
+      const personId = await newEmployee();
+      await upload('adminA', personPath(personId), docBody({ validUntil: addDays(today, -40) })).expect(201);
+      expect((await expiring()).find((e) => e.id === personId)).toMatchObject({ expired: true, daysLeft: -40 });
+      await sql(barrioA, "update lot_links set valid_until = $2 where person_id = $1", [personId, addDays(today, -1)]);
+      expect((await expiring()).map((e) => e.id)).not.toContain(personId);
+    });
+
+    test.each(['guardA', 'ownerA'])('%s no ve la lista', async (who) => {
+      expect((await api().get(`${base()}/insurance/expiring`).set(as(who))).status).toBe(403);
+    });
+
+    test('la administración de otro barrio no la ve', async () => {
+      expect((await api().get(`${base()}/insurance/expiring`).set(as('adminB'))).status).toBe(403);
+    });
+
+    test('cada barrio ve solo lo suyo', async () => {
+      expect(await api().get(`${base(barrioB)}/insurance/expiring`).set(as('adminB')).expect(200)).toHaveProperty('body', []);
+    });
+  });
 });

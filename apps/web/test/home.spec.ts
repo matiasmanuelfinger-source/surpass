@@ -1,4 +1,4 @@
-import { groupLinks, residentCards, staffCards } from '../src/lib/home';
+import { groupLinks, insuranceDue, residentCards, staffCards } from '../src/lib/home';
 import type { FeeAccount, InsideEntry, Parcel, Poll, ServiceRequest } from '../src/lib/types';
 
 const base = '/b/b1';
@@ -127,6 +127,42 @@ describe('inicio de la administración: lo pendiente del barrio', () => {
       ['Obras en curso', '1', '1 por empezar.'],
       ['Votaciones abiertas', '1', 'Se ven en vivo.'],
     ]);
+  });
+});
+
+describe('seguros por vencer', () => {
+  const item = (expired: boolean, daysLeft: number) => ({ kind: 'worker', expired, daysLeft }) as never;
+
+  test('sin nada por vencer no hay tarjeta', () => {
+    expect(staffCards(base, { insurance: [] })).toEqual([]);
+  });
+
+  test('cuenta los vencidos y los que vencen pronto, y pide atención', () => {
+    const [card] = staffCards(base, { insurance: [item(true, -2), item(false, 3), item(false, 12)] });
+    expect(card).toEqual({
+      title: 'Seguros por vencer',
+      value: '3',
+      detail: '1 vencido y 2 por vencer en 15 días.',
+      href: `${base}/inicio#seguros`,
+      attention: true,
+    });
+  });
+
+  test('sin vencidos lo dice solo con los que vencen', () => {
+    expect(staffCards(base, { insurance: [item(false, 1)] })[0].detail).toBe('1 por vencer en 15 días.');
+    expect(staffCards(base, { insurance: [item(true, -1), item(true, -9)] })[0].detail).toBe('2 vencidos.');
+  });
+});
+
+describe('cuándo vence un seguro', () => {
+  test.each([
+    [-1, 'Venció ayer'],
+    [-5, 'Venció hace 5 días'],
+    [0, 'Vence hoy'],
+    [1, 'Vence mañana'],
+    [9, 'Vence en 9 días'],
+  ])('%i días: %s', (days, text) => {
+    expect(insuranceDue(days)).toBe(text);
   });
 });
 

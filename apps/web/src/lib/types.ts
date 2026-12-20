@@ -395,6 +395,21 @@ export interface LookupEventGuest {
   state: EventGuestState;
 }
 /** Obra de una UF, como la ve la administración. */
+/** Un seguro vencido o por vencer (15 días), de un obrero o de alguien del padrón. */
+export interface ExpiringInsurance {
+  kind: 'worker' | 'person';
+  id: string;
+  workId: string | null;
+  personId: string | null;
+  fullName: string;
+  lots: { id: string; code: string }[];
+  workDescription: string | null;
+  linkKinds: LinkKind[];
+  untilDate: string;
+  expired: boolean;
+  daysLeft: number;
+}
+
 export interface Work {
   id: string;
   lotId: string;

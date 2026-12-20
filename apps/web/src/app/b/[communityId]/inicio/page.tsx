@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { CATEGORY_LABEL, can, formatTime } from '@/lib/labels';
-import { residentCards, staffCards, type HomeCard } from '@/lib/home';
+import { CATEGORY_LABEL, KIND_LABEL, can, formatTime } from '@/lib/labels';
+import { insuranceDue, residentCards, staffCards, type HomeCard } from '@/lib/home';
 import type {
   AnnouncementSummary,
   Emergency,
+  ExpiringInsurance,
   FeeAccount,
   FeeBalance,
   Infraction,
@@ -78,7 +79,7 @@ export default async function HomePage({ params }: { params: Promise<{ community
     maybe<ServiceRequest[]>(can.createRequests(actions) && !can.manageRequests(actions), `${api}/requests/mine`),
     maybe<OwnFacePhoto>(can.ownFacePhoto(actions), `${api}/faces/mine`),
   ]);
-  const [inside, emergencies, requests, infractions, parcels, balances, works, polls] = await Promise.all([
+  const [inside, emergencies, requests, infractions, parcels, balances, works, polls, insurance] = await Promise.all([
     maybe<InsideEntry[]>(can.viewAllMovements(actions), `${api}/movements/inside`),
     maybe<Emergency[]>(can.emergencyHistory(actions), `${api}/emergencies`),
     maybe<ServiceRequest[]>(can.manageRequests(actions), `${api}/requests?status=pending`),
@@ -87,6 +88,7 @@ export default async function HomePage({ params }: { params: Promise<{ community
     maybe<FeeBalance[]>(can.manageFees(actions), `${api}/fees/lots`),
     maybe<Work[]>(can.manageWorks(actions), `${api}/works`),
     maybe<Poll[]>(can.managePolls(actions), `${api}/polls`),
+    maybe<ExpiringInsurance[]>(can.manageWorks(actions) || can.writeRegistry(actions), `${api}/insurance/expiring`),
   ]);
 
   const mine = residentCards(base, {
@@ -97,7 +99,17 @@ export default async function HomePage({ params }: { params: Promise<{ community
     requests: ownRequests,
     facePhoto,
   });
-  const barrio = staffCards(base, { inside, emergencies, requests, infractions, parcels, balances, works, polls });
+  const barrio = staffCards(base, {
+    inside,
+    emergencies,
+    requests,
+    infractions,
+    parcels,
+    balances,
+    works,
+    polls,
+    insurance,
+  });
   const firstName = (portal?.person?.fullName ?? me.fullName).split(' ')[0];
   const lots = portal?.lots.map((lot) => `UF ${lot.code}`).join(', ');
 
@@ -138,6 +150,39 @@ export default async function HomePage({ params }: { params: Promise<{ community
             Lo tuyo
           </h2>
           <Cards cards={mine} />
+        </section>
+      )}
+
+      {insurance && insurance.length > 0 && (
+        <section className="seccion" aria-labelledby="seguros-titulo" id="seguros">
+          <h2 id="seguros-titulo">Seguros por vencer ({insurance.length})</h2>
+          <p className="apagado">
+            Los vencidos y los que vencen en los próximos 15 días. Un obrero con el seguro vencido no entra.
+          </p>
+          <ul className="adentro seguros">
+            {insurance.map((item) => (
+              <li key={`${item.kind}-${item.id}`} className={item.expired ? 'excedido' : undefined}>
+                <div>
+                  <strong>{item.fullName}</strong>
+                  <span className="apagado">
+                    {item.kind === 'worker'
+                      ? `Obra: ${item.workDescription}`
+                      : item.linkKinds.map((kind) => KIND_LABEL[kind]).join(', ')}
+                    {' · '}
+                    {item.lots.map((lot) => `UF ${lot.code}`).join(', ')}
+                  </span>
+                </div>
+                <span className={`etiqueta ${item.expired ? 'roja' : 'dorada'}`}>{insuranceDue(item.daysLeft)}</span>
+                <Link
+                  href={item.kind === 'worker' ? `${base}/obras` : `${base}/padron/lotes/${item.lots[0]?.id ?? ''}`}
+                  className="boton chico"
+                  aria-label={`Cargar el seguro nuevo de ${item.fullName}`}
+                >
+                  Cargar el nuevo
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

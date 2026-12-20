@@ -1032,6 +1032,12 @@ input[type='radio'] {
   white-space: normal;
   border-radius: var(--radio);
 }
+.seguros li {
+  flex-wrap: wrap;
+}
+.seguros li > div {
+  flex: 1 1 14rem;
+}
 .ultimos li {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);

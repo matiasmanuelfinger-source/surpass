@@ -303,7 +303,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   base, de solo agregado, vencidos y vigentes), de un obrero (`works.manage`) o de un empleado o
   proveedor del padrón (`registry.manage`). Se sirven solo por la API con `Cache-Control: private,
   no-store`. Uno que vence después renueva `work_workers.insurance_until`; al del padrón el puesto
-  lo muestra pero no lo frena.
+  lo muestra pero no lo frena. Los vencidos y los que vencen en 15 días (`insurance/expiring`, de quienes todavía
+  pueden entrar) se avisan en el inicio de quien maneja obras o el padrón.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
@@ -338,8 +339,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
-  hace la administración), y no hay aviso al vencer un seguro (hoy se ve en la pantalla Obras y en
-  el portal, y el puesto lo frena).
+  hace la administración).
 - Eventos: no se cruzan con las reservas del salón común (SUM).
 - Política de contenido (CSP) estricta en el panel.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
@@ -377,8 +377,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pasaron a la cuenta.
 - Toque de queda: todavía no sale en Reportes ni en la planilla, no suena en el puesto y no hay
   hora por UF ni para un visitante frecuente (falta la ficha de terceros frecuentes).
-- Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), no hay aviso
-  antes de que venza y un seguro vencido de alguien del padrón no le frena la entrada.
+- Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), el aviso de
+  vencimiento se ve solo en el inicio (sin correo ni aviso en el teléfono) y un seguro vencido de
+  alguien del padrón no le frena la entrada.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
   se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
   se hizo.
