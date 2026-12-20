@@ -139,6 +139,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   en el inicio; la consulta pendiente sigue arriba de todas las pantallas. Con 10 secciones o más
   el menú se agrupa (`groupLinks`) y la cuenta (Mi cuenta, Salir) va arriba de las secciones. Al
   ingresar, los recorridos pasan por `fromHome` (`e2e/menu.ts`).
+- Formularios del panel: la hora se escribe en 24 h (`HourInput`, texto HH:MM) porque el selector
+  del navegador muestra a. m. y p. m.; día y hora van en dos campos (`DayAndHour`, manda
+  AAAA-MM-DDTHH:MM). Lo nuevo se carga desde un botón que despliega el formulario (`NewItem`,
+  abierto si no hay nada cargado), así la lista se ve primero; en los recorridos, `openNew`. Las
+  acciones de una fila van en «Acciones» (`.menu-acciones`). La ayuda de cada pantalla es un
+  renglón y el resto va en «Cómo funciona». Expensas se parte en pestañas (`?vista=liquidar`,
+  `?vista=cobro`). El padrón muestra el titular de hoy y su teléfono (`holder` en `GET lots`).
 - Panel web en Next.js (App Router), con CSS propio y Montserrat; sin librería de componentes.
   Textos de pantalla en español rioplatense, botones que dicen lo que hacen.
 - Un administrador activa cuentas con un enlace de un solo uso (72 h) que él mismo hace llegar.

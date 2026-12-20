@@ -167,6 +167,7 @@ test('otra administradora le quita el doble factor y al entrar lo activa de nuev
   await expect(
     ema.page.getByRole('row', { name: new RegExp(EMA.name) }).getByRole('button', { name: 'Quitar el doble factor' }),
   ).toHaveCount(0);
+  await row.getByText('Acciones', { exact: true }).click();
   await row.getByRole('button', { name: 'Quitar el doble factor' }).click();
   await row.getByRole('button', { name: `Sí, quitar el doble factor de ${DORA.name}` }).click();
   await expect(ema.page.getByRole('status')).toContainText(

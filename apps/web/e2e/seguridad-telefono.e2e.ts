@@ -186,7 +186,7 @@ test('en el teléfono la búsqueda va primero y el menú se abre con un botón',
   const lot = row.getByRole('cell').first();
   await expect(lot).toHaveAttribute('data-label', 'UF');
   const people = row.getByRole('cell').last();
-  await expect(people).toHaveAttribute('data-label', 'Personas');
+  await expect(people).toHaveAttribute('data-label', 'Estado');
   expect((await people.boundingBox())!.y).toBeGreaterThan((await lot.boundingBox())!.y);
   await fitsTheFinger(page, 'el padrón');
   await shot(page, '05-tabla-en-el-telefono');

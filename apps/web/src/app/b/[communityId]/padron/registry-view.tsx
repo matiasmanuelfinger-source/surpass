@@ -36,6 +36,8 @@ export function RegistryView({
     const needle = plain(term);
     return ordered.filter((lot) => plain(lot.code).includes(needle) || plain(lot.block ?? '').includes(needle));
   }, [lots, term]);
+  // La columna Manzana aparece solo si el barrio usa manzanas.
+  const withBlocks = lots.some((lot) => lot.block);
 
   // La búsqueda de personas espera a que se deje de escribir, para no consultar en cada tecla.
   useEffect(() => {
@@ -148,9 +150,11 @@ export function RegistryView({
             <thead>
               <tr>
                 <th>UF</th>
-                <th>Manzana</th>
-                <th>Estado</th>
+                {withBlocks && <th>Manzana</th>}
+                <th>Titular</th>
+                <th>Teléfono</th>
                 <th className="numero">Personas</th>
+                <th>Estado</th>
               </tr>
             </thead>
             <tbody>
@@ -161,9 +165,19 @@ export function RegistryView({
                       {lot.code}
                     </Link>
                   </td>
-                  <td>{lot.block}</td>
-                  <td>{lot.retiredAt ? <span className="etiqueta">Dada de baja</span> : STATUS_LABEL[lot.status]}</td>
+                  {withBlocks && <td>{lot.block}</td>}
+                  <td>{lot.holder?.fullName ?? <span className="apagado">Sin titular</span>}</td>
+                  <td>{lot.holder?.phone}</td>
                   <td className="numero">{lot.residentCount}</td>
+                  <td>
+                    {lot.retiredAt ? (
+                      <span className="etiqueta">Dada de baja</span>
+                    ) : (
+                      <span className={lot.status === 'occupied' ? 'apagado' : 'etiqueta dorada'}>
+                        {STATUS_LABEL[lot.status]}
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

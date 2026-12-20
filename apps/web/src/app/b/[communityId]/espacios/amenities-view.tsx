@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ErrorNote } from '@/components/ui';
+import { ErrorNote, HourInput, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { formatDate } from '@/lib/labels';
 import type { Amenity, Booking } from '@/lib/types';
@@ -29,25 +29,11 @@ function SettingsFields({ prefix, amenity }: { prefix: string; amenity?: Amenity
       <div className="ficha-fila">
         <div className="campo angosto">
           <label htmlFor={`${prefix}-abre`}>Abre</label>
-          <input
-            id={`${prefix}-abre`}
-            name="opensAt"
-            type="time"
-            step={1800}
-            required
-            defaultValue={amenity?.opensAt ?? '08:00'}
-          />
+          <HourInput id={`${prefix}-abre`} name="opensAt" required defaultValue={amenity?.opensAt ?? '08:00'} />
         </div>
         <div className="campo angosto">
           <label htmlFor={`${prefix}-cierra`}>Cierra</label>
-          <input
-            id={`${prefix}-cierra`}
-            name="closesAt"
-            type="time"
-            step={1800}
-            required
-            defaultValue={amenity?.closesAt ?? '23:00'}
-          />
+          <HourInput id={`${prefix}-cierra`} name="closesAt" required defaultValue={amenity?.closesAt ?? '23:00'} />
         </div>
         <div className="campo angosto">
           <label htmlFor={`${prefix}-horas`}>Horas por reserva</label>
@@ -148,24 +134,26 @@ export function AmenitiesView({
         </p>
       )}
 
-      <form key={formKey} className="ficha" aria-labelledby={`${id}-alta`} onSubmit={create}>
-        <h2 id={`${id}-alta`}>Dar de alta un espacio</h2>
-        <div className="ficha-campos">
-          <div className="ficha-fila">
-            <div className="campo">
-              <label htmlFor={`${id}-nombre`}>Nombre</label>
-              <input id={`${id}-nombre`} name="name" maxLength={80} required placeholder="SUM, Cancha de tenis 1" />
+      <NewItem label="Dar de alta un espacio" open={amenities.length === 0}>
+        <form key={formKey} className="ficha" aria-labelledby={`${id}-alta`} onSubmit={create}>
+          <h2 id={`${id}-alta`}>Dar de alta un espacio</h2>
+          <div className="ficha-campos">
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-nombre`}>Nombre</label>
+                <input id={`${id}-nombre`} name="name" maxLength={80} required placeholder="SUM, Cancha de tenis 1" />
+              </div>
+            </div>
+            <SettingsFields prefix={`${id}-alta`} />
+            <ErrorNote message={form.error} />
+            <div className="acciones">
+              <button type="submit" className="boton grande" disabled={form.pending}>
+                {form.pending ? 'Dando de alta…' : 'Dar de alta el espacio'}
+              </button>
             </div>
           </div>
-          <SettingsFields prefix={`${id}-alta`} />
-          <ErrorNote message={form.error} />
-          <div className="acciones">
-            <button type="submit" className="boton grande" disabled={form.pending}>
-              {form.pending ? 'Dando de alta…' : 'Dar de alta el espacio'}
-            </button>
-          </div>
-        </div>
-      </form>
+        </form>
+      </NewItem>
 
       <section className="seccion" aria-labelledby={`${id}-espacios`}>
         <h2 id={`${id}-espacios`}>Espacios ({amenities.filter((a) => !a.retiredAt).length})</h2>

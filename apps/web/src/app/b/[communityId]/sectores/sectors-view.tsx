@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ErrorNote } from '@/components/ui';
+import { ErrorNote, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import {
   DEVICE_BRAND_LABEL,
@@ -206,22 +206,24 @@ export function SectorsView({
       </div>
 
       {canManage && (
-        <form key={formKey} className="ficha" aria-labelledby={`${id}-alta`} onSubmit={create}>
-          <h2 id={`${id}-alta`}>Armar un sector</h2>
-          <p className="apagado">
-            Los faciales y lectores del sector los da de alta soporte. Las fotos de los faciales son las del padrón: el
-            facial del sector carga solo a quienes pueden entrar.
-          </p>
-          <div className="ficha-campos">
-            <SectorFields prefix={`${id}-nuevo`} />
-            <ErrorNote message={form.error} />
-            <div className="acciones">
-              <button type="submit" className="boton grande" disabled={form.pending}>
-                {form.pending ? 'Guardando…' : 'Armar el sector'}
-              </button>
+        <NewItem label="Armar un sector" open={active.length === 0}>
+          <form key={formKey} className="ficha" aria-labelledby={`${id}-alta`} onSubmit={create}>
+            <h2 id={`${id}-alta`}>Armar un sector</h2>
+            <p className="apagado">
+              Los faciales y lectores del sector los da de alta soporte. Las fotos de los faciales son las del padrón:
+              el facial del sector carga solo a quienes pueden entrar.
+            </p>
+            <div className="ficha-campos">
+              <SectorFields prefix={`${id}-nuevo`} />
+              <ErrorNote message={form.error} />
+              <div className="acciones">
+                <button type="submit" className="boton grande" disabled={form.pending}>
+                  {form.pending ? 'Guardando…' : 'Armar el sector'}
+                </button>
+              </div>
             </div>
-          </div>
-        </form>
+          </form>
+        </NewItem>
       )}
 
       {notice && (
