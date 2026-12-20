@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
+import { PhotoPicker } from '@/components/attached-photos';
 import { ErrorNote, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import {
@@ -31,6 +32,7 @@ export function ResidentRequestsView({
   const router = useRouter();
   const form = useSubmit();
   const [notice, setNotice] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<string[]>([]);
 
   function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,9 +45,11 @@ export function ResidentRequestsView({
         category: text(data, 'category'),
         title: text(data, 'title'),
         description: text(data, 'description'),
+        photos,
       });
       setNotice(`Tu pedido «${made.title}» le llegó a la administración. Te van a contestar acá.`);
       element.reset();
+      setPhotos([]);
       router.refresh();
     });
   }
@@ -123,6 +127,7 @@ export function ResidentRequestsView({
               <label htmlFor={`${id}-texto`}>Qué pasa</label>
               <textarea id={`${id}-texto`} name="description" rows={4} required maxLength={2000} />
             </div>
+            <PhotoPicker photos={photos} onChange={setPhotos} noun="del pedido" />
             <ErrorNote message={form.error} />
             <div className="acciones">
               <button type="submit" className="boton grande" disabled={form.pending}>

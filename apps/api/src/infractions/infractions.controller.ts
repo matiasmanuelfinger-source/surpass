@@ -5,12 +5,15 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   HttpCode,
   NotFoundException,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
@@ -19,6 +22,7 @@ import { residentLink } from '../authorizations/authorization-data';
 import { AccessService } from '../authz/access.service';
 import { Action } from '../authz/permissions';
 import { optionalText } from '../common/fields';
+import { checkPosition, insertPhotos, parsePhotos, photoAt, photoCount, photosField } from '../common/attached-photos';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { chargeFine } from '../fees/ledger';
@@ -50,6 +54,7 @@ const reportSchema = z
     place: optionalText(120),
     description: required(2000, 'Contá qué pasó.'),
     plate: optionalText(12),
+    photos: photosField('acta'),
   })
   .strict();
 
@@ -83,7 +88,7 @@ const STATUS = `case
 const INFRACTION_SELECT = `
   select i.id, i.lot_id as "lotId", l.code as "lotCode", i.category, i.occurred_at as "occurredAt",
          i.place, i.description, i.plate, i.reported_by_name as "reportedByName", i.created_at as "createdAt",
-         ${STATUS} as status,
+         ${STATUS} as status, ${photoCount('infraction', 'i')} as photos,
          case when a.id is null then null else json_build_object(
            'authorName', a.author_name, 'text', a.text, 'createdAt', a.created_at) end as appeal,
          case when d.id is null then null else json_build_object(
@@ -114,6 +119,7 @@ export class InfractionsController {
   ) {
     await this.access.assert(user, 'infractions.report', communityId);
     const input = parseBody(reportSchema, body);
+    const photos = parsePhotos(input.photos);
     return this.db.withCommunity(communityId, async (tx) => {
       const lot = await tx.query<{ retired: boolean }>('select retired_at is not null as retired from lots where id = $1', [
         input.lotId,
@@ -145,13 +151,14 @@ export class InfractionsController {
         ],
       );
       const infractionId = rows[0].id;
+      await insertPhotos(tx, 'infraction', communityId, infractionId, photos);
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'infraction.report',
         entity: 'infraction',
         entityId: infractionId,
-        detail: { infractionId, lotId: input.lotId, category: input.category },
+        detail: { infractionId, lotId: input.lotId, category: input.category, photos: photos.length },
       });
       return infractionView(tx, infractionId);
     });
@@ -220,6 +227,29 @@ export class InfractionsController {
       await requireVisible(tx, user, granted, infractionId);
       return infractionView(tx, infractionId);
     });
+  }
+
+  /** Una foto del acta. La ven quienes ven el acta: la administración y la UF que la recibe. */
+  @Get(':infractionId/photos/:position')
+  @Header('Cache-Control', 'private, no-store')
+  async photo(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('infractionId', ParseUUIDPipe) infractionId: string,
+    @Param('position', ParseIntPipe) position: number,
+  ): Promise<StreamableFile> {
+    const granted = await this.access.assertAny(
+      user,
+      ['infractions.view_all', 'infractions.view_own_lot'],
+      communityId,
+    );
+    checkPosition(position, 'acta');
+    const content = await this.db.withCommunity(communityId, async (tx) => {
+      await requireVisible(tx, user, granted, infractionId);
+      return photoAt(tx, 'infraction', infractionId, position);
+    });
+    if (!content) throw new NotFoundException('Esa acta no tiene esa foto.');
+    return new StreamableFile(content, { type: 'image/jpeg' });
   }
 
   /** El descargo de la UF: lo manda un residente vigente, una sola vez y antes de que se resuelva. */

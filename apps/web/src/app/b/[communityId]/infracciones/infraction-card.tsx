@@ -6,6 +6,7 @@ import {
   formatMoney,
 } from '@/lib/labels';
 import type { Infraction } from '@/lib/types';
+import { PhotoStrip } from '@/components/attached-photos';
 
 const OUTCOME_TEXT = {
   fined: 'Se aplicó una multa',
@@ -14,7 +15,15 @@ const OUTCOME_TEXT = {
 } as const;
 
 /** El acta con lo que pasó, el descargo de la UF y cómo se resolvió. Sirve en el panel y en el portal. */
-export function InfractionCard({ infraction: i, children }: { infraction: Infraction; children?: React.ReactNode }) {
+export function InfractionCard({
+  communityId,
+  infraction: i,
+  children,
+}: {
+  communityId: string;
+  infraction: Infraction;
+  children?: React.ReactNode;
+}) {
   const title = `${INFRACTION_CATEGORY_LABEL[i.category]} en la UF ${i.lotCode}`;
   return (
     <article className="ficha acta" aria-label={title}>
@@ -45,6 +54,11 @@ export function InfractionCard({ infraction: i, children }: { infraction: Infrac
         </div>
       </dl>
       <p className="acta-texto">{i.description}</p>
+      <PhotoStrip
+        count={i.photos}
+        base={`/api/backend/communities/${communityId}/infractions/${i.id}/photos`}
+        noun="del acta"
+      />
 
       {i.appeal && (
         <section className="acta-parte" aria-label="Descargo de la UF">

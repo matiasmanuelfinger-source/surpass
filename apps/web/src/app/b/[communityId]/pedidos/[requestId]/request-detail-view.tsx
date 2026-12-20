@@ -13,6 +13,7 @@ import {
   requestIsClosed,
 } from '@/lib/labels';
 import type { RequestStatus, ServiceRequestDetail } from '@/lib/types';
+import { PhotoStrip } from '@/components/attached-photos';
 
 const STATUSES = Object.keys(REQUEST_STATUS_LABEL) as RequestStatus[];
 
@@ -72,6 +73,11 @@ export function RequestDetailView({
             <span className="apagado">{formatDayTime(detail.createdAt)}</span>
           </p>
           <p className="conversacion-texto">{detail.description}</p>
+          <PhotoStrip
+            count={detail.photos}
+            base={`/api/backend/communities/${communityId}/requests/${detail.id}/photos`}
+            noun="del pedido"
+          />
         </li>
         {detail.updates.map((u) => (
           <li key={u.id} className={u.fromStaff ? 'de-la-administracion' : undefined}>
