@@ -456,11 +456,12 @@ describe('tablero del puesto', () => {
     test('solo con una invitación que sirve ahora', async () => {
       const { lotId } = await freshLot(true);
       const revoked = await invitation(lotId, portalPerson, 'Anulada Total', { companions: 2, revoked: true });
-      const tomorrow = await invitation(lotId, portalPerson, 'Para Mañana', {
+      // Pasado mañana: la de mañana ya sirve desde las 21 de hoy, por las 3 horas de margen.
+      const later = await invitation(lotId, portalPerson, 'Para Pasado Mañana', {
         companions: 2,
-        validFrom: addDays(today, 1),
+        validFrom: addDays(today, 2),
       });
-      for (const authorizationId of [revoked, tomorrow]) {
+      for (const authorizationId of [revoked, later]) {
         const res = await companionInvite('guardA', {
           authorizationId,
           companions: [{ fullName: 'Nadie Nuevo', documentNumber: dni() }],
