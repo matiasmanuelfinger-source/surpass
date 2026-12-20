@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -86,7 +87,7 @@ test.beforeAll(async ({ browser }) => {
   await seed(api);
   await api.dispose();
   lia = await session(browser, LIA.email);
-  await expect(lia.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(lia.page, 'Padrón');
 });
 
 test.afterAll(async () => {
@@ -128,6 +129,7 @@ test('el enlace para cambiar la contraseña de una vecina también', async () =>
 test('para el personal sin teléfono cargado, WhatsApp se abre para elegir a quién mandarlo', async () => {
   const { page } = lia;
   await nav(page).getByRole('link', { name: 'Usuarios' }).click();
+  await page.getByRole('row', { name: /Nico Guardia/ }).getByText('Acciones', { exact: true }).click();
   await page.getByRole('row', { name: /Nico Guardia/ }).getByRole('button', { name: /cambiar la contraseña de Nico/ }).click();
   const section = page.getByRole('region', { name: 'Enlace para cambiar la contraseña de Nico Guardia' });
   const message = await whatsappText(section.getByRole('link', { name: 'Enviar por WhatsApp a Nico Guardia' }));

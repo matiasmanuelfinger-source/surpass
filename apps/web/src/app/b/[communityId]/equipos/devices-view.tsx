@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ConfirmButton, ErrorNote, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import {
   DEVICE_BRAND_LABEL,
@@ -207,12 +207,15 @@ export function DevicesView({
       <div className="encabezado">
         <div>
           <h1>Equipos</h1>
-          <p>
-            Cámaras de patentes, terminales faciales y lectores de TAG de cada puesto. Abren la barrera solos a
-            residentes, invitados con su patente y personal de obra en regla, siempre que haya un guardia de turno en
-            ese puesto. Lo demás lo decide el guardia. Los equipos de un sector (gimnasio, sauna, SUM) abren solos según
-            las reglas del sector, sin guardia.
-          </p>
+          <p>Cámaras de patentes, terminales faciales y lectores de TAG de cada puesto.</p>
+          <details className="como-funciona">
+            <summary>Cómo funciona</summary>
+            <p>
+              Abren la barrera solos a residentes, invitados con su patente y personal de obra en regla, siempre que
+              haya un guardia de turno en ese puesto. Lo demás lo decide el guardia. Los equipos de un sector (gimnasio,
+              sauna, SUM) abren solos según las reglas del sector, sin guardia.
+            </p>
+          </details>
           {!canManage && <p>Los da de alta y los configura soporte de SurPass. Para sumar o cambiar uno, pedíselo.</p>}
         </div>
       </div>
@@ -237,74 +240,82 @@ export function DevicesView({
       )}
 
       {canManage && (
-        <form key={formKey} className="ficha" aria-labelledby={`${id}-alta`} onSubmit={create}>
-          <h2 id={`${id}-alta`}>Dar de alta un equipo</h2>
-          <div className="ficha-campos">
-            <div className="ficha-fila">
-              <div className="campo">
-                <label htmlFor={`${id}-nombre`}>Nombre</label>
-                <input id={`${id}-nombre`} name="name" maxLength={80} required placeholder="Cámara entrada principal" />
-              </div>
-              <div className="campo">
-                <label htmlFor={`${id}-puesto`}>Puesto o sector</label>
-                <select id={`${id}-puesto`} name="place" required defaultValue="">
-                  <option value="" disabled>
-                    Elegí
-                  </option>
-                  {posts.map((p) => (
-                    <option key={p.id} value={`post:${p.id}`}>
-                      {p.label}
+        <NewItem label="Dar de alta un equipo" open={active.length === 0}>
+          <form key={formKey} className="ficha" aria-labelledby={`${id}-alta`} onSubmit={create}>
+            <h2 id={`${id}-alta`}>Dar de alta un equipo</h2>
+            <div className="ficha-campos">
+              <div className="ficha-fila">
+                <div className="campo">
+                  <label htmlFor={`${id}-nombre`}>Nombre</label>
+                  <input
+                    id={`${id}-nombre`}
+                    name="name"
+                    maxLength={80}
+                    required
+                    placeholder="Cámara entrada principal"
+                  />
+                </div>
+                <div className="campo">
+                  <label htmlFor={`${id}-puesto`}>Puesto o sector</label>
+                  <select id={`${id}-puesto`} name="place" required defaultValue="">
+                    <option value="" disabled>
+                      Elegí
                     </option>
-                  ))}
-                  {sectors.map((s) => (
-                    <option key={s.id} value={`sector:${s.id}`}>
-                      Sector: {s.label}
-                    </option>
-                  ))}
-                </select>
+                    {posts.map((p) => (
+                      <option key={p.id} value={`post:${p.id}`}>
+                        {p.label}
+                      </option>
+                    ))}
+                    {sectors.map((s) => (
+                      <option key={s.id} value={`sector:${s.id}`}>
+                        Sector: {s.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+              <div className="ficha-fila">
+                <div className="campo">
+                  <label htmlFor={`${id}-tipo`}>Tipo</label>
+                  <select id={`${id}-tipo`} name="kind" required defaultValue="plate_camera">
+                    {(Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]).map((k) => (
+                      <option key={k} value={k}>
+                        {DEVICE_KIND_LABEL[k]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="campo angosto">
+                  <label htmlFor={`${id}-marca`}>Marca</label>
+                  <select id={`${id}-marca`} name="brand" required defaultValue="hikvision">
+                    {(Object.keys(DEVICE_BRAND_LABEL) as DeviceBrand[]).map((b) => (
+                      <option key={b} value={b}>
+                        {DEVICE_BRAND_LABEL[b]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="campo angosto">
+                  <label htmlFor={`${id}-sentido`}>Sentido</label>
+                  <select id={`${id}-sentido`} name="direction" required defaultValue="entry">
+                    <option value="entry">Entrada</option>
+                    <option value="exit">Salida</option>
+                  </select>
+                </div>
+              </div>
+              <ConnectionFields />
+              <ErrorNote message={form.error} />
+              <div className="acciones">
+                <button type="submit" className="boton grande" disabled={form.pending || posts.length === 0}>
+                  {form.pending ? 'Dando de alta…' : 'Dar de alta el equipo'}
+                </button>
+              </div>
+              {posts.length === 0 && (
+                <p className="apagado">Primero cargá un acceso con su puesto en Accesos y puestos.</p>
+              )}
             </div>
-            <div className="ficha-fila">
-              <div className="campo">
-                <label htmlFor={`${id}-tipo`}>Tipo</label>
-                <select id={`${id}-tipo`} name="kind" required defaultValue="plate_camera">
-                  {(Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]).map((k) => (
-                    <option key={k} value={k}>
-                      {DEVICE_KIND_LABEL[k]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="campo angosto">
-                <label htmlFor={`${id}-marca`}>Marca</label>
-                <select id={`${id}-marca`} name="brand" required defaultValue="hikvision">
-                  {(Object.keys(DEVICE_BRAND_LABEL) as DeviceBrand[]).map((b) => (
-                    <option key={b} value={b}>
-                      {DEVICE_BRAND_LABEL[b]}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="campo angosto">
-                <label htmlFor={`${id}-sentido`}>Sentido</label>
-                <select id={`${id}-sentido`} name="direction" required defaultValue="entry">
-                  <option value="entry">Entrada</option>
-                  <option value="exit">Salida</option>
-                </select>
-              </div>
-            </div>
-            <ConnectionFields />
-            <ErrorNote message={form.error} />
-            <div className="acciones">
-              <button type="submit" className="boton grande" disabled={form.pending || posts.length === 0}>
-                {form.pending ? 'Dando de alta…' : 'Dar de alta el equipo'}
-              </button>
-            </div>
-            {posts.length === 0 && (
-              <p className="apagado">Primero cargá un acceso con su puesto en Accesos y puestos.</p>
-            )}
-          </div>
-        </form>
+          </form>
+        </NewItem>
       )}
 
       <section className="seccion" aria-labelledby={`${id}-servicio`}>

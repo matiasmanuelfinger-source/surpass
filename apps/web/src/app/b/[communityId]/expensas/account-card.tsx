@@ -34,7 +34,7 @@ export function AccountCard({
     <article className="ficha cuenta-uf" aria-label={`Cuenta de la UF ${account.code}`}>
       <div className="obra-cabeza">
         <h2>UF {account.code}</h2>
-        <span className={`etiqueta ${owes ? 'roja' : 'verde'}`}>{balanceText(account.balance)}</span>
+        <span className={`etiqueta ${owes ? 'dorada' : 'verde'}`}>{balanceText(account.balance)}</span>
       </div>
       {children}
       {account.entries.length === 0 ? (

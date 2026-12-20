@@ -182,31 +182,34 @@ export function MembersView({
                           {person.secondFactor && <span className="etiqueta">Doble factor</span>}
                         </span>
                         {person.roles.every(canTouch) && person.userId !== myUserId && (
-                          <button
-                            type="button"
-                            className="boton chico secundario"
-                            disabled={action.pending}
-                            aria-label={`Generar enlace para cambiar la contraseña de ${person.fullName}`}
-                            onClick={() => createLink(person.userId, 'reset')}
-                          >
-                            Generar enlace para cambiar la contraseña
-                          </button>
-                        )}
-                        {person.secondFactor && person.roles.every(canTouch) && person.userId !== myUserId && (
-                          <ConfirmButton
-                            label="Quitar el doble factor"
-                            confirmLabel={`Sí, quitar el doble factor de ${person.fullName}`}
-                            disabled={action.pending}
-                            onConfirm={() => resetSecondFactor(person.userId)}
-                          />
-                        )}
-                        {person.roles.every(canTouch) && person.userId !== myUserId && (
-                          <ConfirmButton
-                            label="Cerrar sus sesiones"
-                            confirmLabel={`Sí, cerrar las sesiones de ${person.fullName}`}
-                            disabled={action.pending}
-                            onConfirm={() => closeSessions(person.userId)}
-                          />
+                          <details className="menu-acciones">
+                            <summary>Acciones</summary>
+                            <div>
+                              <button
+                                type="button"
+                                className="boton chico secundario"
+                                disabled={action.pending}
+                                aria-label={`Generar enlace para cambiar la contraseña de ${person.fullName}`}
+                                onClick={() => createLink(person.userId, 'reset')}
+                              >
+                                Generar enlace para cambiar la contraseña
+                              </button>
+                              {person.secondFactor && (
+                                <ConfirmButton
+                                  label="Quitar el doble factor"
+                                  confirmLabel={`Sí, quitar el doble factor de ${person.fullName}`}
+                                  disabled={action.pending}
+                                  onConfirm={() => resetSecondFactor(person.userId)}
+                                />
+                              )}
+                              <ConfirmButton
+                                label="Cerrar sus sesiones"
+                                confirmLabel={`Sí, cerrar las sesiones de ${person.fullName}`}
+                                disabled={action.pending}
+                                onConfirm={() => closeSessions(person.userId)}
+                              />
+                            </div>
+                          </details>
                         )}
                       </span>
                     ) : (
@@ -239,7 +242,8 @@ export function MembersView({
               ? 'Enviale este enlace por WhatsApp o por correo. Con él elige su contraseña.'
               : 'Enviale este enlace por WhatsApp o por correo. Con él elige una contraseña nueva. Hasta que lo use, su contraseña actual sigue sirviendo.'}{' '}
             Sirve una sola vez y vence el{' '}
-            {new Date(link.expiresAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', hour12: false })} h.
+            {new Date(link.expiresAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', hour12: false })}{' '}
+            h.
           </p>
           <code className="codigo-enlace">{link.url}</code>
           <div className="acciones">
@@ -273,7 +277,8 @@ export function MembersView({
 
 /** Sección con el enlace recién generado, titulada según para qué sirve. */
 function LinkTitle({ link, name, children }: { link: ActivationLink; name: string; children: React.ReactNode }) {
-  const title = link.kind === 'activation' ? `Enlace de activación para ${name}` : `Enlace para cambiar la contraseña de ${name}`;
+  const title =
+    link.kind === 'activation' ? `Enlace de activación para ${name}` : `Enlace para cambiar la contraseña de ${name}`;
   return (
     <section className="seccion pila" aria-live="polite" aria-label={title}>
       <h2>{title}</h2>

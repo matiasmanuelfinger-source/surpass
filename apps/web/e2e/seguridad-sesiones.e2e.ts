@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -95,6 +96,7 @@ test('la administración le cierra todas las sesiones a un guardia sin cambiarle
     page.getByRole('row', { name: new RegExp(SARA.name) }).getByRole('button', { name: 'Cerrar sus sesiones' }),
   ).toHaveCount(0);
   const row = page.getByRole('row', { name: new RegExp(TITO.name) });
+  await row.getByText('Acciones', { exact: true }).click();
   await row.getByRole('button', { name: 'Cerrar sus sesiones' }).click();
   await row.getByRole('button', { name: `Sí, cerrar las sesiones de ${TITO.name}` }).click();
   await expect(page.getByRole('status')).toHaveText(
@@ -138,5 +140,5 @@ test('desde Mi cuenta se cierra la sesión en todos los dispositivos', async ({ 
   await otherComputer.context.close();
 
   await login(page, SARA.email);
-  await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(page, 'Padrón');
 });

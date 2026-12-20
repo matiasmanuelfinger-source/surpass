@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useId, useState } from 'react';
-import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
+import { ConfirmButton, CopyableLink, ErrorNote, HourInput } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import {
   AUTHORIZATION_CATEGORY_LABEL,
   AUTHORIZATION_STATE_LABEL,
+  byWhenItApplies,
   dayOf,
   describeValidity,
   formatDate,
@@ -51,7 +52,7 @@ export function InvitationsView({
   const [notice, setNotice] = useState<string | null>(null);
   const revoking = useSubmit();
 
-  const live = data.filter((a) => LIVE.includes(a.state));
+  const live = byWhenItApplies(data.filter((a) => LIVE.includes(a.state)));
   const ended = data.filter((a) => !LIVE.includes(a.state)).slice(0, ENDED_SHOWN);
 
   function revoke(authorization: Authorization) {
@@ -397,11 +398,11 @@ function InvitationForm({
           <div className="ficha-fila">
             <div className="campo angosto">
               <label htmlFor={`${id}-hora-desde`}>Desde las</label>
-              <input id={`${id}-hora-desde`} name="timeFrom" type="time" defaultValue={preset?.timeFrom ?? '08:00'} required />
+              <HourInput id={`${id}-hora-desde`} name="timeFrom" defaultValue={preset?.timeFrom ?? '08:00'} required />
             </div>
             <div className="campo angosto">
               <label htmlFor={`${id}-hora-hasta`}>Hasta las</label>
-              <input id={`${id}-hora-hasta`} name="timeUntil" type="time" defaultValue={preset?.timeUntil ?? '18:00'} required />
+              <HourInput id={`${id}-hora-hasta`} name="timeUntil" defaultValue={preset?.timeUntil ?? '18:00'} required />
             </div>
             <div className="campo angosto">
               <label htmlFor={`${id}-fin`}>Vale hasta (opcional)</label>

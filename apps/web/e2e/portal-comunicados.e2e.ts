@@ -120,7 +120,7 @@ test('sin comunicados, la vecina no tiene avisos y la administración empieza de
   await expect(ana.page.getByText('Todavía no hay comunicados')).toBeVisible();
 
   const { page } = admin;
-  await page.getByRole('link', { name: 'Comunicados' }).click();
+  await page.getByRole('link', { name: 'Comunicados', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Comunicados', level: 1 })).toBeVisible();
   await expect(page.getByText('Todavía no hay comunicados')).toBeVisible();
 });
@@ -145,7 +145,9 @@ test('programa otro para más adelante: queda a la espera y los vecinos no lo ve
   await newForm(page).getByLabel('Texto').fill(MEETING.body);
   await newForm(page).getByRole('radio', { name: 'Más adelante' }).check();
   const year = new Date().getFullYear() + 1;
-  await newForm(page).getByLabel('Día y hora en que sale').fill(`${year}-03-10T19:30`);
+  const when = newForm(page).getByRole('group', { name: 'Día y hora en que sale' });
+  await when.getByLabel('Día').fill(`${year}-03-10`);
+  await when.getByLabel('Hora').fill('19:30');
   await newForm(page).getByRole('button', { name: 'Programar comunicado' }).click();
 
   await expect(page.getByRole('status').filter({ hasText: `Comunicado programado: los vecinos lo ven desde el 10/03/${year} 19:30.` })).toBeVisible();
@@ -155,13 +157,14 @@ test('programa otro para más adelante: queda a la espera y los vecinos no lo ve
   await expect(item(page, MEETING.title).getByRole('button', { name: 'Ver quién lo leyó' })).toHaveCount(0);
 });
 
-test('la vecina ve el aviso en cualquier pantalla de su portal, abre el comunicado y queda leído', async () => {
+test('la vecina ve el aviso en su inicio, abre el comunicado y queda leído', async () => {
   const { page } = ana;
-  await page.goto(`/b/${communityId}/invitaciones`);
-  const banner = page.getByRole('status').filter({ hasText: 'Tenés un comunicado sin leer: «Corte de agua el jueves».' });
-  await expect(banner).toBeVisible();
+  await page.goto(`/b/${communityId}`);
+  await expect(page.getByRole('heading', { name: 'Hola, Ana', level: 1 })).toBeVisible();
+  const card = page.getByRole('link', { name: /Comunicados sin leer/ });
+  await expect(card).toContainText('«Corte de agua el jueves»');
   await shot(page, '08-aviso-en-el-portal');
-  await banner.getByRole('link', { name: 'Leer comunicados' }).click();
+  await card.click();
 
   await expect(page.getByRole('heading', { name: 'Comunicados', level: 1 })).toBeVisible();
   await expect(page.getByText('Tenés 1 sin leer.')).toBeVisible();
@@ -177,9 +180,9 @@ test('la vecina ve el aviso en cualquier pantalla de su portal, abre el comunica
   await expect(page.getByText('Tenés 1 sin leer.')).toHaveCount(0);
   await shot(page, '09-comunicado-leido');
 
-  await goTo(page, 'Invitaciones');
-  await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
-  await expect(page.getByText(/sin leer/)).toHaveCount(0);
+  await goTo(page, 'Inicio');
+  await expect(page.getByRole('heading', { name: 'Hola, Ana', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Comunicados sin leer/ })).toHaveCount(0);
 });
 
 test('la administración ve quién lo leyó y quién todavía no, con su UF', async () => {

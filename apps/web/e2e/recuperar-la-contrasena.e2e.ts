@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -92,7 +93,7 @@ test.beforeAll(async ({ browser }) => {
   await api.dispose();
   ines = await newPage(browser);
   await login(ines.page, INES.email);
-  await expect(ines.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(ines.page, 'Padrón');
 });
 
 test.afterAll(async () => {
@@ -123,6 +124,7 @@ test('el guardia que olvidó su contraseña queda frenado y la administración l
     page.getByRole('row', { name: new RegExp(INES.name) }).getByRole('button', { name: /cambiar la contraseña/ }),
   ).toHaveCount(0);
 
+  await row.getByText('Acciones', { exact: true }).click();
   await row.getByRole('button', { name: `Generar enlace para cambiar la contraseña de ${RAUL.name}` }).click();
   const section = page.getByRole('region', { name: `Enlace para cambiar la contraseña de ${RAUL.name}` });
   await expect(section).toContainText('Sirve una sola vez');
@@ -208,6 +210,6 @@ test('a una propietaria con portal se le genera el enlace desde la ficha de la U
   await expect(olga.page.getByRole('heading', { name: 'Contraseña cambiada' })).toBeVisible();
   await olga.page.getByRole('link', { name: 'Ingresar' }).click();
   await login(olga.page, OLGA.email, NEW_PASSWORD);
-  await expect(olga.page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
+  await fromHome(olga.page, 'Invitaciones');
   await olga.context.close();
 });

@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -81,6 +82,8 @@ async function session(browser: Browser, email: string) {
   return { context, page };
 }
 
+const tab = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Partes de las expensas' }).getByRole('link', { name }).click();
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
 const row = (page: Page, uf: string) =>
   page.getByRole('row').filter({ has: page.getByRole('link', { name: `UF ${uf}`, exact: true }) });
@@ -96,9 +99,9 @@ test.beforeAll(async ({ browser }) => {
   await seed(api);
   await api.dispose();
   ada = await session(browser, ADA.email);
-  await expect(ada.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(ada.page, 'Padrón');
   pia = await session(browser, PIA.email);
-  await expect(pia.page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
+  await fromHome(pia.page, 'Invitaciones');
   gus = await session(browser, GUS.email);
   await expect(gus.page.getByRole('heading', { name: 'Puesto de guardia', level: 1 })).toBeVisible();
 });
@@ -114,6 +117,7 @@ test('la administradora ve la multa de la UF 7 y liquida el mes', async () => {
   await expect(row(page, '8')).toContainText('Al día');
   await expect(page.getByRole('link', { name: 'Descargar saldos' })).toHaveAttribute('href', /\/fees\/sheet$/);
 
+  await tab(page, 'Liquidar un mes');
   const form = page.getByRole('form', { name: 'Liquidar un mes' });
   await form.getByLabel('Mismo monto para todas').fill('85.000');
   await form.getByRole('button', { name: 'Poner en todas' }).click();
@@ -122,14 +126,16 @@ test('la administradora ve la multa de la UF 7 y liquida el mes', async () => {
   await shot(page, '01-liquidar-el-mes');
   await form.getByRole('button', { name: 'Liquidar el mes' }).click();
   await expect(form.getByRole('status')).toContainText('2 UF por $ 177.000,50');
-  await expect(row(page, '7')).toContainText('Debe $ 100.000,00');
-  await expect(row(page, '8')).toContainText('Debe $ 92.000,50');
   await expect(page.getByRole('heading', { name: 'Meses liquidados' })).toBeVisible();
 
   // El mismo mes no se liquida dos veces.
   await form.getByLabel('UF 7', { exact: true }).fill('1');
   await form.getByRole('button', { name: 'Liquidar el mes' }).click();
   await expect(form.getByRole('alert')).toContainText('Ese mes ya está liquidado.');
+
+  await tab(page, 'Saldos');
+  await expect(row(page, '7')).toContainText('Debe $ 100.000,00');
+  await expect(row(page, '8')).toContainText('Debe $ 92.000,50');
 });
 
 test('registra un pago, lo anula con motivo y registra el correcto', async () => {

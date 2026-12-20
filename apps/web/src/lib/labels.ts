@@ -363,13 +363,30 @@ export const can = {
     actions.includes('movements.view_own_lot') && !actions.includes('announcements.publish'),
   announcements: (actions: string[]) =>
     actions.includes('announcements.publish') || actions.includes('movements.view_own_lot'),
+  /** Pantalla de inicio con lo que hay que mirar hoy: la del vecino o la de la administración. */
+  home: (actions: string[]) =>
+    ['movements.view_own_lot', 'movements.view_all', 'fees.manage', 'infractions.view_all'].some((a) =>
+      actions.includes(a),
+    ),
 };
 
 /** Primera sección que este usuario puede abrir en un barrio, o null si ninguna. */
 export function homeSection(
   actions: string[],
-): 'guardia' | 'invitaciones' | 'mi-lote' | 'padron' | 'movimientos' | 'usuarios' | 'accesos' | 'pedidos' | 'ronda' | null {
+):
+  | 'guardia'
+  | 'inicio'
+  | 'invitaciones'
+  | 'mi-lote'
+  | 'padron'
+  | 'movimientos'
+  | 'usuarios'
+  | 'accesos'
+  | 'pedidos'
+  | 'ronda'
+  | null {
   if (can.guardPost(actions)) return 'guardia';
+  if (can.home(actions)) return 'inicio';
   if (can.invite(actions)) return 'invitaciones';
   if (can.viewOwnLot(actions)) return 'mi-lote';
   if (can.readRegistry(actions)) return 'padron';
@@ -658,4 +675,17 @@ export function invoiceSummary(invoices: Pick<BillingInvoice, 'total' | 'status'
   const paid = sum(live.filter((i) => i.status === 'paid'));
   const total = sum(live);
   return `${live.length} ${live.length === 1 ? 'factura' : 'facturas'} por ${formatMoney(total)}: cobrado ${formatMoney(paid)}, pendiente ${formatMoney(total - paid)}.`;
+}
+
+/**
+ * Invitaciones vigentes en el orden en que rigen: primero la que empieza antes (la de hoy antes que
+ * la de mañana, aunque se haya cargado después) y las permanentes al final.
+ */
+export function byWhenItApplies<T extends { kind: string; validFrom: string; createdAt: string }>(list: T[]): T[] {
+  return [...list].sort(
+    (a, b) =>
+      Number(a.kind === 'permanent') - Number(b.kind === 'permanent') ||
+      a.validFrom.localeCompare(b.validFrom) ||
+      a.createdAt.localeCompare(b.createdAt),
+  );
 }

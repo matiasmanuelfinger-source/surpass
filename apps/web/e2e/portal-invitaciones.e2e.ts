@@ -1,7 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
-import { goTo } from './menu';
+import { goTo, fromHome } from './menu';
 import { apiToken, passSecondFactor } from './second-factor';
 
 /**
@@ -158,7 +158,7 @@ test('la administración le da acceso al portal a una propietaria desde la ficha
   await shot(page, '01-dar-acceso-al-portal');
 });
 
-test('la propietaria activa su cuenta y entra directo a sus invitaciones', async ({ browser }) => {
+test('la propietaria activa su cuenta, entra a su inicio y de ahí a sus invitaciones', async ({ browser }) => {
   const context = await newContext(browser, true);
   const page = await context.newPage();
   ana = { context, page };
@@ -168,7 +168,7 @@ test('la propietaria activa su cuenta y entra directo a sus invitaciones', async
   await page.getByRole('button', { name: 'Activar la cuenta' }).click();
   await login(page, ANA.email);
 
-  await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
+  await fromHome(page, 'Invitaciones');
   await expect(page.getByText('UF 12.')).toBeVisible();
   await expect(page.getByText('No hay invitaciones vigentes para la UF 12')).toBeVisible();
   // El portal no muestra nada de la administración ni de la guardia.
@@ -415,7 +415,7 @@ test('la propietaria ve los movimientos de su UF, sin documentos', async () => {
 test('un conviviente invita y ve las invitaciones de la UF, pero no crea permanentes ni anula las ajenas', async ({ browser }) => {
   const beto = await session(browser, BETO.email, true);
   const { page } = beto;
-  await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
+  await fromHome(page, 'Invitaciones');
   await expect(page.getByRole('radio', { name: 'Un día' })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Permanente' })).toHaveCount(0);
 

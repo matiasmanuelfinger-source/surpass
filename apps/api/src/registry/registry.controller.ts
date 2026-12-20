@@ -177,12 +177,18 @@ export class RegistryController {
   async listLots(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assertAny(user, READ, communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query<LotRow & { resident_count: number }>(
+      // El titular de hoy: el inquilino si la UF está alquilada, si no el propietario.
+      const { rows } = await tx.query<LotRow & { resident_count: number; holder: unknown }>(
         `select l.id, l.code, l.block, l.status, l.notes, l.retired_at as "retiredAt", l.retired_reason as "retiredReason",
-                (select count(*)::int from lot_links k where k.lot_id = l.id) as resident_count
+                (select count(*)::int from lot_links k where k.lot_id = l.id) as resident_count,
+                (select json_build_object('fullName', p.full_name, 'phone', p.phone)
+                   from lot_links k join persons p on p.id = k.person_id
+                  where k.lot_id = l.id and k.kind in ('owner', 'tenant') and ${linkIsCurrent('k')}
+                  order by k.kind = 'tenant' desc, k.valid_from desc nulls last, p.full_name
+                  limit 1) as holder
            from lots l order by l.block nulls first, l.code`,
       );
-      return rows.map(({ resident_count, ...lot }) => ({ ...lot, residentCount: resident_count }));
+      return rows.map(({ resident_count, holder, ...lot }) => ({ ...lot, residentCount: resident_count, holder }));
     });
   }
 

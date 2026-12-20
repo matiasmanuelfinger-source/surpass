@@ -132,6 +132,20 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   como tarjetas: `CardTables` (`components/frame-client.tsx`) copia el título de cada columna a sus
   celdas (`data-label`) y el CSS arma la tarjeta. En los recorridos, `goTo` (`e2e/menu.ts`) abre el
   menú cuando hace falta. En el puesto la búsqueda va antes que los tipos de ingreso.
+- Inicio por perfil (`/b/<barrio>/inicio`, `can.home`): la administración y los vecinos entran ahí;
+  la guardia sigue entrando a su puesto y el rondín a su ronda. Las tarjetas salen de
+  `src/lib/home.ts` (`residentCards`, `staffCards`), cada dato solo si el rol lo lee, y lo que pide
+  atención va primero. Los avisos del portal (comunicados sin leer, foto para el facial) viven solo
+  en el inicio; la consulta pendiente sigue arriba de todas las pantallas. Con 10 secciones o más
+  el menú se agrupa (`groupLinks`) y la cuenta (Mi cuenta, Salir) va arriba de las secciones. Al
+  ingresar, los recorridos pasan por `fromHome` (`e2e/menu.ts`).
+- Formularios del panel: la hora se escribe en 24 h (`HourInput`, texto HH:MM) porque el selector
+  del navegador muestra a. m. y p. m.; día y hora van en dos campos (`DayAndHour`, manda
+  AAAA-MM-DDTHH:MM). Lo nuevo se carga desde un botón que despliega el formulario (`NewItem`,
+  abierto si no hay nada cargado), así la lista se ve primero; en los recorridos, `openNew`. Las
+  acciones de una fila van en «Acciones» (`.menu-acciones`). La ayuda de cada pantalla es un
+  renglón y el resto va en «Cómo funciona». Expensas se parte en pestañas (`?vista=liquidar`,
+  `?vista=cobro`). El padrón muestra el titular de hoy y su teléfono (`holder` en `GET lots`).
 - Panel web en Next.js (App Router), con CSS propio y Montserrat; sin librería de componentes.
   Textos de pantalla en español rioplatense, botones que dicen lo que hacen.
 - Un administrador activa cuentas con un enlace de un solo uso (72 h) que él mismo hace llegar.

@@ -4,7 +4,7 @@ import { join } from 'path';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { passSecondFactor } from './second-factor';
-import { goTo } from './menu';
+import { goTo, fromHome } from './menu';
 
 /**
  * Recorrido completo de la entrega 2, en el orden en que se pone en marcha un barrio:
@@ -103,36 +103,37 @@ test.describe('con la sesión de la administradora del barrio', () => {
     const context = await browser.newContext({ storageState: undefined });
     const page = await context.newPage();
     await login(page, ADMIN.email, ADMIN.password);
-    await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+    await fromHome(page, 'Padrón');
     await context.storageState({ path: STATE });
     await context.close();
   });
 
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+    await fromHome(page, 'Padrón');
   });
 
   test('entra directo a su barrio y no ve la gestión de la plataforma', async ({ page }) => {
     await expect(page.locator('.lateral-barrio')).toContainText('Solar del Bosque');
     await expect(page.getByRole('navigation', { name: 'Secciones' }).getByRole('link')).toHaveText([
+      'Inicio',
       'Movimientos',
       'Libro de novedades',
       'Paquetes',
       'Eventos del barrio',
       'Rondas',
       'Presentismo',
+      'Bloqueos',
+      'Emergencias',
+      'Reportes',
+      'Padrón',
+      'Pedidos y reclamos',
       'Infracciones',
       'Comunicados',
       'Votaciones',
       'Expensas',
       'Espacios comunes',
-      'Pedidos y reclamos',
-      'Reportes',
-      'Padrón',
       'Obras',
-      'Bloqueos',
-      'Emergencias',
       'Usuarios',
       'Accesos y puestos',
       'Equipos',

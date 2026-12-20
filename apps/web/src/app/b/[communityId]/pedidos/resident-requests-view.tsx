@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ErrorNote } from '@/components/ui';
+import { ErrorNote, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import {
   REQUEST_CATEGORY_LABEL,
@@ -79,57 +79,59 @@ export function ResidentRequestsView({
         </p>
       )}
 
-      <form className="ficha" aria-labelledby={`${id}-nuevo`} onSubmit={send}>
-        <h2 id={`${id}-nuevo`}>Nuevo pedido o reclamo</h2>
-        <div className="ficha-campos">
-          <div className="ficha-fila">
-            <div className="campo angosto">
-              <label htmlFor={`${id}-tipo`}>Tipo</label>
-              <select id={`${id}-tipo`} name="category" defaultValue="maintenance">
-                {CATEGORIES.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {lots.length > 1 ? (
+      <NewItem label="Nuevo pedido o reclamo" open={mine.length === 0}>
+        <form className="ficha" aria-labelledby={`${id}-nuevo`} onSubmit={send}>
+          <h2 id={`${id}-nuevo`}>Nuevo pedido o reclamo</h2>
+          <div className="ficha-campos">
+            <div className="ficha-fila">
               <div className="campo angosto">
-                <label htmlFor={`${id}-uf`}>UF</label>
-                <select id={`${id}-uf`} name="lotId" defaultValue={lots[0].id}>
-                  {lots.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.code}
+                <label htmlFor={`${id}-tipo`}>Tipo</label>
+                <select id={`${id}-tipo`} name="category" defaultValue="maintenance">
+                  {CATEGORIES.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
                     </option>
                   ))}
                 </select>
               </div>
-            ) : (
-              <input type="hidden" name="lotId" value={lots[0].id} />
-            )}
+              {lots.length > 1 ? (
+                <div className="campo angosto">
+                  <label htmlFor={`${id}-uf`}>UF</label>
+                  <select id={`${id}-uf`} name="lotId" defaultValue={lots[0].id}>
+                    {lots.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.code}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <input type="hidden" name="lotId" value={lots[0].id} />
+              )}
+              <div className="campo">
+                <label htmlFor={`${id}-asunto`}>Asunto</label>
+                <input
+                  id={`${id}-asunto`}
+                  name="title"
+                  required
+                  maxLength={120}
+                  placeholder="Luz de la calle quemada frente a mi casa"
+                />
+              </div>
+            </div>
             <div className="campo">
-              <label htmlFor={`${id}-asunto`}>Asunto</label>
-              <input
-                id={`${id}-asunto`}
-                name="title"
-                required
-                maxLength={120}
-                placeholder="Luz de la calle quemada frente a mi casa"
-              />
+              <label htmlFor={`${id}-texto`}>Qué pasa</label>
+              <textarea id={`${id}-texto`} name="description" rows={4} required maxLength={2000} />
+            </div>
+            <ErrorNote message={form.error} />
+            <div className="acciones">
+              <button type="submit" className="boton grande" disabled={form.pending}>
+                {form.pending ? 'Enviando…' : 'Enviar el pedido'}
+              </button>
             </div>
           </div>
-          <div className="campo">
-            <label htmlFor={`${id}-texto`}>Qué pasa</label>
-            <textarea id={`${id}-texto`} name="description" rows={4} required maxLength={2000} />
-          </div>
-          <ErrorNote message={form.error} />
-          <div className="acciones">
-            <button type="submit" className="boton grande" disabled={form.pending}>
-              {form.pending ? 'Enviando…' : 'Enviar el pedido'}
-            </button>
-          </div>
-        </div>
-      </form>
+        </form>
+      </NewItem>
 
       <section className="seccion" aria-labelledby={`${id}-mios`}>
         <h2 id={`${id}-mios`}>Mis pedidos ({mine.length})</h2>

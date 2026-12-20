@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ConfirmButton, ErrorNote } from '@/components/ui';
+import { ConfirmButton, ErrorNote, HourInput } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { ROLE_LABEL, attendanceSummary, dayOf, formatDate, formatTime, hoursText } from '@/lib/labels';
 import type { AttendanceReport, DutyGuard, DutyPost, DutySlot, Role } from '@/lib/types';
@@ -87,10 +87,11 @@ export function AttendanceView({
       <div className="encabezado">
         <div>
           <h1>Presentismo</h1>
-          <p>
-            Cargá el cuadrante de la guardia. Cada turno se compara con el que la persona abrió y cerró en el puesto:
-            llegar o irse hasta 10 minutos fuera de hora no cuenta.
-          </p>
+          <p>Cargá el cuadrante de la guardia.</p>
+          <details className="como-funciona">
+            <summary>Cómo funciona</summary>
+            <p>Cada turno se compara con el que la persona abrió y cerró en el puesto: llegar o irse hasta 10 minutos fuera de hora no cuenta.</p>
+          </details>
         </div>
       </div>
 
@@ -142,11 +143,11 @@ export function AttendanceView({
               </div>
               <div className="campo angosto">
                 <label htmlFor={`${id}-desde`}>Desde</label>
-                <input id={`${id}-desde`} type="time" name="from" required step={60} defaultValue="08:00" />
+                <HourInput id={`${id}-desde`} name="from" required defaultValue="08:00" />
               </div>
               <div className="campo angosto">
                 <label htmlFor={`${id}-hasta`}>Hasta</label>
-                <input id={`${id}-hasta`} type="time" name="until" required step={60} defaultValue="16:00" />
+                <HourInput id={`${id}-hasta`} name="until" required defaultValue="16:00" />
               </div>
               <div className="campo angosto al-pie">
                 <button type="submit" className="boton" disabled={form.pending}>

@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
-import { ErrorNote } from '@/components/ui';
+import { ErrorNote, DayAndHour } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { POLL_KIND_LABEL, formatDayTime } from '@/lib/labels';
 import type { Poll, PollKind } from '@/lib/types';
@@ -104,18 +104,7 @@ export function PollForm({ communityId }: { communityId: string }) {
             </button>
           )}
         </fieldset>
-        <div className="campo angosto">
-          <label htmlFor={`${id}-cierre`}>Cierra</label>
-          <input
-            id={`${id}-cierre`}
-            type="datetime-local"
-            name="closesAt"
-            required
-            defaultValue={defaults.closes}
-            min={defaults.min}
-            max={defaults.max}
-          />
-        </div>
+        <DayAndHour label="Cierra" name="closesAt" defaultValue={defaults.closes} min={defaults.min} max={defaults.max} />
         <ErrorNote message={form.error} />
         <div className="acciones">
           <button type="submit" className="boton" disabled={form.pending}>

@@ -1,4 +1,6 @@
+import type { Authorization } from '../src/lib/types';
 import {
+  byWhenItApplies,
   parseMoney,
   invoiceSummary,
   INVOICE_STATUS_LABEL,
@@ -426,6 +428,13 @@ describe('rondas', () => {
     expect(can.walkPatrols(['patrols.view_all'])).toBe(false);
   });
 
+  test('el vecino y la administración entran al inicio; la guardia, a su puesto', () => {
+    expect(homeSection(['movements.view_own_lot', 'invitations.create'])).toBe('inicio');
+    expect(homeSection(['movements.view_all', 'registry.manage', 'users.manage'])).toBe('inicio');
+    expect(homeSection(['fees.manage'])).toBe('inicio');
+    expect(homeSection(['movements.register', 'movements.view_all'])).toBe('guardia');
+  });
+
   test('el rondín, que solo hace rondas, entra directo a su ronda', () => {
     expect(homeSection(['patrols.walk'])).toBe('ronda');
     expect(homeSection(['patrols.walk', 'movements.register'])).toBe('guardia');
@@ -589,5 +598,20 @@ describe('expensas', () => {
   test('el mes se lee en castellano', () => {
     expect(monthLabel('2027-01')).toBe('Enero 2027');
     expect(monthLabel('2026-12')).toBe('Diciembre 2026');
+  });
+});
+
+describe('orden de las invitaciones vigentes', () => {
+  const inv = (id: string, kind: 'single' | 'range' | 'permanent', validFrom: string, createdAt: string) =>
+    ({ id, kind, validFrom, createdAt }) as Authorization;
+
+  test('primero la que rige antes: la de hoy va antes que la de mañana aunque se haya cargado después', () => {
+    const list = [
+      inv('manana', 'single', '2026-12-20', '2026-12-19T10:00:00Z'),
+      inv('hoy', 'single', '2026-12-19', '2026-12-19T12:00:00Z'),
+      inv('permanente', 'permanent', '2026-01-01', '2026-12-19T13:00:00Z'),
+      inv('rango', 'range', '2026-12-18', '2026-12-19T09:00:00Z'),
+    ];
+    expect(byWhenItApplies(list).map((a) => a.id)).toEqual(['rango', 'hoy', 'manana', 'permanente']);
   });
 });

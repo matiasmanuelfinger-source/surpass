@@ -28,10 +28,11 @@ export default async function OwnWorksPage({ params }: { params: Promise<{ commu
       <div className="encabezado">
         <div>
           <h1>Obras de mi UF</h1>
-          <p>
-            Las obras que la administración cargó para tu UF y el personal que la guardia deja entrar. Para sumar a
-            alguien, renovar un seguro o cargar una obra nueva, hablá con la administración.
-          </p>
+          <p>Las obras que la administración cargó para tu UF y el personal que la guardia deja entrar.</p>
+          <details className="como-funciona">
+            <summary>Cómo funciona</summary>
+            <p>Para sumar a alguien, renovar un seguro o cargar una obra nueva, hablá con la administración.</p>
+          </details>
         </div>
       </div>
 

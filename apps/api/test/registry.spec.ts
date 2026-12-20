@@ -65,7 +65,7 @@ describe('padrón de un barrio', () => {
         retiredReason: null,
       });
       const list = await api().get(`${base()}/lots`).set(as('staffA'));
-      expect(list.body).toContainEqual({ ...created.body, residentCount: 0 });
+      expect(list.body).toContainEqual({ ...created.body, residentCount: 0, holder: null });
     });
 
     test('un código de UF repetido en el barrio responde 409', async () => {
@@ -314,6 +314,32 @@ describe('padrón de un barrio', () => {
       expect(res.status).toBe(404);
       const detail = await api().get(`${base()}/lots/${lotId}`).set(as('staffA'));
       expect(detail.body.residents).toHaveLength(1);
+    });
+
+    test('la lista de UF dice quién es el titular hoy: el inquilino si está alquilada, si no el propietario', async () => {
+      const person = async (fullName: string, phone: string) =>
+        (
+          await api()
+            .post(`${base()}/persons`)
+            .set(as('staffA'))
+            .send({ fullName, documentNumber: dni(), phone })
+            .expect(201)
+        ).body.id as string;
+      const owned = await newLot();
+      const rented = await newLot();
+      const owner = await person('Olga Dueña', '11 5555-0001');
+      await api().post(`${base()}/lots/${owned}/residents`).set(as('staffA')).send({ personId: owner, kind: 'owner' }).expect(201);
+      await api().post(`${base()}/lots/${rented}/residents`).set(as('staffA')).send({ personId: owner, kind: 'owner' }).expect(201);
+      const tenant = await person('Iván Inquilino', '11 5555-0002');
+      await api()
+        .post(`${base()}/lots/${rented}/residents`)
+        .set(as('staffA'))
+        .send({ personId: tenant, kind: 'tenant', validUntil: '2099-12-31' })
+        .expect(201);
+      const list = await api().get(`${base()}/lots`).set(as('staffA'));
+      const holder = (id: string) => list.body.find((l: { id: string }) => l.id === id).holder;
+      expect(holder(owned)).toEqual({ fullName: 'Olga Dueña', phone: '11 5555-0001' });
+      expect(holder(rented)).toEqual({ fullName: 'Iván Inquilino', phone: '11 5555-0002' });
     });
 
     test('la lista de UF cuenta los residentes de cada UF', async () => {

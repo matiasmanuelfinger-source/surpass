@@ -158,25 +158,27 @@ test.afterAll(async () => {
 
 test('la administración encuentra reportes, reglas y auditoría en el menú', async () => {
   const { page } = abel;
-  await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hoy en /, level: 1 })).toBeVisible();
+  await expect(nav(page).getByRole('group')).toHaveText([/^Seguridad/, /^Vecinos/, /^Configuración/]);
   await expect(nav(page).getByRole('link')).toHaveText([
+    'Inicio',
     'Movimientos',
     'Libro de novedades',
     'Paquetes',
     'Eventos del barrio',
     'Rondas',
     'Presentismo',
+    'Bloqueos',
+    'Emergencias',
+    'Reportes',
+    'Padrón',
+    'Pedidos y reclamos',
     'Infracciones',
     'Comunicados',
     'Votaciones',
     'Expensas',
     'Espacios comunes',
-    'Pedidos y reclamos',
-    'Reportes',
-    'Padrón',
     'Obras',
-    'Bloqueos',
-    'Emergencias',
     'Usuarios',
     'Accesos y puestos',
     'Equipos',
