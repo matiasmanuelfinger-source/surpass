@@ -1,6 +1,7 @@
 import { formatMoney } from './labels';
 import type {
   AnnouncementSummary,
+  PaymentReport,
   Emergency,
   ExpiringInsurance,
   FeeAccount,
@@ -135,6 +136,7 @@ export function staffCards(
     infractions?: Infraction[];
     parcels?: Parcel[];
     balances?: FeeBalance[];
+    paymentReports?: PaymentReport[];
     works?: Work[];
     polls?: Poll[];
     insurance?: ExpiringInsurance[];
@@ -204,6 +206,19 @@ export function staffCards(
       detail: owing.length === 0 ? 'Todas las UF al día.' : `${owing.length} UF con saldo.`,
       href: `${base}/expensas`,
       attention: false,
+    });
+  }
+  if (data.paymentReports) {
+    const pending = data.paymentReports.filter((r) => r.state === 'pending').length;
+    cards.push({
+      title: 'Pagos informados para revisar',
+      value: String(pending),
+      detail:
+        pending === 0
+          ? 'No hay pagos para revisar.'
+          : `${pending === 1 ? 'Un vecino informó un pago' : 'Los vecinos informaron pagos'} con comprobante.`,
+      href: `${base}/expensas?vista=informados`,
+      attention: pending > 0,
     });
   }
   if (data.works) {

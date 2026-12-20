@@ -52,6 +52,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   correctsMovementId: null,
   emergencyId: null,
   entryId: null,
+  reportId: null,
   eventGuestId: null,
   eventId: null,
   fromShiftId: null,

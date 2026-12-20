@@ -299,6 +299,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pago de Mercado Pago (`creditIntent` en `src/fees/online-credit.ts`). Paga el residente vigente
   el saldo completo. Sin `PUBLIC_API_URL` no hay Mercado Pago; con `PAYMENTS_SIMULATOR=1` (la PC
   de pruebas y el e2e) hay cobro simulado, aprobado desde una pantalla del panel.
+- Pago informado (`fees/payment-reports`, migración 049): un residente vigente de la UF informa una
+  transferencia, un depósito o un cheque con el comprobante (PDF o JPEG de hasta 2 MB, servido solo
+  por la API con `no-store`). No toca el saldo hasta que `fees.manage` lo acepta: aceptar anota el
+  pago en `ledger_entries` en la misma transacción; rechazar pide motivo. Se revisa una vez
+  (`payment_report_reviews`); todo de solo agregado. Lo pendiente sale en el inicio y en la pestaña
+  `?vista=informados` de Expensas.
 - Facturación de SurPass (`/facturacion`, rutas `platform/billing/*`): solo el super admin. Tablas
   `billing_*` de plataforma, sin aislamiento por barrio. Abono por UF activa (con un vínculo
   vigente) según el plan, más la puesta en marcha en la primera factura vigente. Facturar el mes
@@ -415,8 +421,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   consola), sin módulos activados por plan (hoy el plan es solo un precio), sin ajuste automático
   por IPC ni cobro en línea al barrio.
 - Expensas: sin interés diario ni punitorio automático (la mora se aplica al liquidar cada mes),
-  sin aviso al vecino al liquidar y sin que el vecino informe
-  un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se
+  sin aviso al vecino al liquidar ni cuando le aceptan o rechazan un pago informado. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
 - Toque de queda: no hay hora por UF ni para un visitante que no está en el padrón, y los totales
   no lo cuentan por día.

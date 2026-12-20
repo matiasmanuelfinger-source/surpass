@@ -893,6 +893,26 @@ export interface OverstayReport {
   total: number;
 }
 
+/** Un pago que el vecino informó con su comprobante, y en qué quedó. */
+export interface PaymentReport {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  amount: number;
+  paidOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  note: string | null;
+  reportedByName: string;
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  createdAt: string;
+  state: 'pending' | 'accepted' | 'rejected';
+  reason: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+}
+
 export interface CurfewRow {
   entryId: string;
   fullName: string;

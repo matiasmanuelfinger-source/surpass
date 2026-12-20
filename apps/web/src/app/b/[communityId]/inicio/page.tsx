@@ -14,6 +14,7 @@ import type {
   OwnFacePhoto,
   Parcel,
   PatrolSchedule,
+  PaymentReport,
   Poll,
   Portal,
   ServiceRequest,
@@ -81,7 +82,7 @@ export default async function HomePage({ params }: { params: Promise<{ community
     maybe<ServiceRequest[]>(can.createRequests(actions) && !can.manageRequests(actions), `${api}/requests/mine`),
     maybe<OwnFacePhoto>(can.ownFacePhoto(actions), `${api}/faces/mine`),
   ]);
-  const [inside, emergencies, requests, infractions, parcels, balances, works, polls, insurance, schedule] =
+  const [inside, emergencies, requests, infractions, parcels, balances, works, polls, insurance, schedule, paymentReports] =
     await Promise.all([
       maybe<InsideEntry[]>(can.viewAllMovements(actions), `${api}/movements/inside`),
       maybe<Emergency[]>(can.emergencyHistory(actions), `${api}/emergencies`),
@@ -93,6 +94,7 @@ export default async function HomePage({ params }: { params: Promise<{ community
       maybe<Poll[]>(can.managePolls(actions), `${api}/polls`),
       maybe<ExpiringInsurance[]>(can.manageWorks(actions) || can.writeRegistry(actions), `${api}/insurance/expiring`),
       maybe<PatrolSchedule>(can.patrols(actions), `${api}/patrol-schedule`),
+      maybe<PaymentReport[]>(can.manageFees(actions), `${api}/fees/payment-reports?state=pending`),
     ]);
 
   const mine = residentCards(base, {
@@ -110,6 +112,7 @@ export default async function HomePage({ params }: { params: Promise<{ community
     infractions,
     parcels,
     balances,
+    paymentReports,
     works,
     polls,
     insurance,
