@@ -1,5 +1,6 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { fromHome } from './menu';
+import { barrier } from './pictures';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -107,6 +108,8 @@ test('la vecina abre un pedido desde el portal y lo ve abierto', async () => {
   await form.getByLabel('Tipo').selectOption({ label: 'Mantenimiento' });
   await form.getByLabel('Asunto').fill(LEAK);
   await form.getByLabel('Qué pasa').fill('Sale agua de la tapa del medidor desde anoche.');
+  await form.getByLabel('Archivo de la foto').setInputFiles({ name: 'medidor.png', mimeType: 'image/png', buffer: barrier() });
+  await expect(form.getByAltText('Foto 1 del pedido')).toBeVisible();
   await shot(page, '01-vecina-escribe-pedido');
   await form.getByRole('button', { name: 'Enviar el pedido' }).click();
   await expect(page.getByRole('status')).toContainText(`Tu pedido «${LEAK}» le llegó a la administración.`);
@@ -133,6 +136,10 @@ test('la intendencia entra directo a la bandeja, lo toma y contesta', async ({ b
   await row.getByRole('link', { name: LEAK }).click();
   await expect(page.getByRole('heading', { name: LEAK, level: 1 })).toBeVisible();
   await expect(page.getByText('Sale agua de la tapa del medidor desde anoche.')).toBeVisible();
+  // La foto que mandó la vecina se ve en la conversación y se abre desde la API.
+  const photo = conversation(page).getByAltText('Foto 1 del pedido');
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await reply(page, 'Mañana a la mañana pasa el plomero.', 'En curso');
   await expect(page.getByText('En curso', { exact: true }).first()).toBeVisible();
   await expect(conversation(page)).toContainText('Iván Intendente');

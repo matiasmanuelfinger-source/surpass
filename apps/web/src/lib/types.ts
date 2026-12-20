@@ -1077,6 +1077,7 @@ export interface ServiceRequest {
   createdByName: string;
   createdAt: string;
   status: RequestStatus;
+  photos: number;
   updatesCount: number;
   lastActivityAt: string;
 }
@@ -1202,6 +1203,7 @@ export interface Infraction {
   reportedByName: string;
   createdAt: string;
   status: InfractionStatus;
+  photos: number;
   appeal: { authorName: string; text: string; createdAt: string } | null;
   decision: {
     outcome: 'fined' | 'warning' | 'dismissed';

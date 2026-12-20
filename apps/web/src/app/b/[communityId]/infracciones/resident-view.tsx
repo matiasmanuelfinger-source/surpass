@@ -28,7 +28,7 @@ export function ResidentInfractionsView({ communityId, mine }: { communityId: st
       ) : (
         <div className="pila">
           {mine.map((infraction) => (
-            <InfractionCard key={infraction.id} infraction={infraction}>
+            <InfractionCard key={infraction.id} communityId={communityId} infraction={infraction}>
               {sentId === infraction.id ? (
                 <p className="aviso exito" role="status">
                   Mandaste tu descargo. La administración lo va a leer antes de resolver.

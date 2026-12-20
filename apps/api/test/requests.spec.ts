@@ -10,6 +10,10 @@ import { TestUser, appDatabase, createCommunity, createTestApp, createUser, logi
  * toman, contestan y lo dan por resuelto o rechazado. Nada se edita: el pedido es una
  * conversación de solo agregado y su estado sale del último cambio de estado.
  */
+/** JPEG mínimo: alcanza con el encabezado y el cierre para que la API lo tome como foto. */
+const jpeg = (mark: number) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, mark, 0xff, 0xd9]);
+const photoOf = (bytes: Buffer, type = 'image/jpeg') => `data:${type};base64,${bytes.toString('base64')}`;
+
 describe('pedidos y reclamos', () => {
   let app: INestApplication;
   let db: Database;
@@ -263,6 +267,59 @@ describe('pedidos y reclamos', () => {
       await update('adminA', req.id, { message: 'Visto' }).expect(201);
       await expect(sql(barrioA, "update requests set title = 'Otro' where id = $1", [req.id])).rejects.toThrow();
       await expect(sql(barrioA, 'delete from request_updates where request_id = $1', [req.id])).rejects.toThrow();
+    });
+  });
+
+  describe('fotos del pedido', () => {
+    const photoAt = (who: string, id: string, position: number, barrio = barrioA) =>
+      api().get(`${base(barrio)}/requests/${id}/photos/${position}`).set(as(who)).buffer(true);
+
+    test('el vecino adjunta fotos al abrir el pedido y la administración las ve', async () => {
+      const req = await created('ownerA', uf10, { photos: [photoOf(jpeg(1)), photoOf(jpeg(2))] });
+      expect(req.photos).toBe(2);
+      const second = await photoAt('maintenanceA', req.id, 2).expect(200);
+      expect(second.headers['content-type']).toBe('image/jpeg');
+      expect(second.headers['cache-control']).toBe('private, no-store');
+      expect(Buffer.compare(second.body, jpeg(2))).toBe(0);
+      // El que lo escribió y los demás residentes de la UF también.
+      expect((await photoAt('cohabA', req.id, 1)).status).toBe(200);
+      const audit = (await auditOf('request.create')).find((a) => a.detail.requestId === req.id);
+      expect(audit?.detail).toMatchObject({ photos: 2 });
+    });
+
+    test('sin fotos el pedido dice 0', async () => {
+      expect((await created()).photos).toBe(0);
+    });
+
+    test.each([
+      ['4 fotos', [1, 2, 3, 4].map((n) => photoOf(jpeg(n))), 'Hasta 3 fotos por pedido'],
+      ['algo que no es JPEG', [photoOf(Buffer.from('hola'), 'image/png')], null],
+    ])('rechaza %s', async (_, photos, message) => {
+      const res = await create('ownerA', { lotId: uf10, ...LEAK, photos });
+      expect(res.status).toBe(400);
+      if (message) expect(JSON.stringify(res.body)).toContain(message);
+    });
+
+    test('un vecino de otra UF y la administración de otro barrio no las ven', async () => {
+      const req = await created('ownerA', uf10, { photos: [photoOf(jpeg(3))] });
+      expect((await photoAt('owner11', req.id, 1)).status).toBe(404);
+      expect((await photoAt('guardA', req.id, 1)).status).toBe(403);
+      expect((await photoAt('adminB', req.id, 1)).status).toBe(403);
+      expect((await photoAt('adminB', req.id, 1, barrioB)).status).toBe(404);
+    });
+
+    test('una foto que no está da 404 y una posición fuera de rango, 400', async () => {
+      const req = await created('ownerA', uf10, { photos: [photoOf(jpeg(4))] });
+      expect((await photoAt('adminA', req.id, 2)).status).toBe(404);
+      expect((await photoAt('adminA', req.id, 4)).status).toBe(400);
+    });
+
+    test('una foto no se cambia ni se borra', async () => {
+      const req = await created('ownerA', uf10, { photos: [photoOf(jpeg(5))] });
+      await expect(sql(barrioA, 'delete from request_photos where request_id = $1', [req.id])).rejects.toThrow();
+      await expect(
+        sql(barrioA, "update request_photos set content = '\\xffd8ffd9' where request_id = $1", [req.id]),
+      ).rejects.toThrow();
     });
   });
 });

@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
+import { PhotoPicker } from '@/components/attached-photos';
 import { ErrorNote, DayAndHour } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { INFRACTION_CATEGORY_LABEL, formatDayTime } from '@/lib/labels';
@@ -22,6 +23,7 @@ export function ReportForm({ communityId, lots }: { communityId: string; lots: {
   const form = useSubmit();
   const [notice, setNotice] = useState<string | null>(null);
   const [now] = useState(nowLocal);
+  const [photos, setPhotos] = useState<string[]>([]);
 
   function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,12 +39,14 @@ export function ReportForm({ communityId, lots }: { communityId: string; lots: {
         place: text(data, 'place'),
         plate: text(data, 'plate'),
         description: text(data, 'description'),
+        photos,
       });
       setNotice(
         `Labraste el acta contra la UF ${made.lotCode} por ${INFRACTION_CATEGORY_LABEL[made.category].toLowerCase()}, ` +
           `del ${formatDayTime(made.occurredAt)}. La UF la ve en su portal.`,
       );
       element.reset();
+      setPhotos([]);
       router.refresh();
     });
   }
@@ -99,6 +103,7 @@ export function ReportForm({ communityId, lots }: { communityId: string; lots: {
             <label htmlFor={`${id}-que`}>Qué pasó</label>
             <textarea id={`${id}-que`} name="description" required maxLength={2000} rows={3} />
           </div>
+          <PhotoPicker photos={photos} onChange={setPhotos} noun="del acta" />
           <ErrorNote message={form.error} />
           <div className="acciones">
             <button type="submit" className="boton" disabled={form.pending}>

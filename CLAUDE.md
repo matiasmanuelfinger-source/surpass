@@ -247,7 +247,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
-  admite mensajes salvo que la administración lo reabra.
+  admite mensajes salvo que la administración lo reabra. Hasta 3 fotos al abrirlo (`request_photos`), como las del acta
+  (`infraction_photos`): JPEG de hasta 400 KB, de solo agregado, por `src/common/attached-photos.ts`
+  y servidas solo por la API a quien ve el pedido o el acta.
 - Rondas: puntos de control y recorridos los arman la administración y el jefe de seguridad
   (`patrols.manage`). El código de un punto sale de `CheckpointCodes` (HMAC con clave derivada de
   `JWT_SECRET`, más la versión del punto) y no se guarda. Una ronda por persona a la vez; guarda
@@ -356,12 +358,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Reservas: no hay cobro ni seña, ni aprobación previa de la administración, ni lista de espera;
   las reservas del día no van en el paquete del puesto sin conexión, y no hay aviso al vecino
   cuando la administración le cancela una (hoy lo ve en el portal).
-- Pedidos y reclamos: sin fotos adjuntas, sin aviso al vecino cuando le contestan (lo ve al abrir
+- Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje), sin aviso al vecino cuando le contestan (lo ve al abrir
   el portal), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos; sin cuadrante que se repita por semana (se
   carga turno por turno) y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
-- Infracciones: sin fotos en el acta, sin aviso al vecino (lo ve al abrir el portal), sin
+- Infracciones: fotos solo al labrar el acta (no en el descargo), sin aviso al vecino (lo ve al abrir el portal), sin
   reincidencias ni montos de multa fijados por el reglamento del barrio.
 - Votaciones: sin aviso al vecino cuando se publica una (la ve al abrir el portal), sin voto
   ponderado por superficie o coeficiente de la UF, sin quórum mínimo y sin acta para imprimir.

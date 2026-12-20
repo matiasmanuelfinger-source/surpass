@@ -9,6 +9,10 @@ import { TestUser, appDatabase, createCommunity, createTestApp, createUser, logi
  * residentes de esa UF la ven en el portal y pueden mandar un descargo, y la administración la
  * resuelve: multa con monto, apercibimiento o anulada. Nada se edita ni se borra.
  */
+/** JPEG mínimo: alcanza con el encabezado y el cierre para que la API lo tome como foto. */
+const jpeg = (mark: number) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, mark, 0xff, 0xd9]);
+const photoOf = (bytes: Buffer, type = 'image/jpeg') => `data:${type};base64,${bytes.toString('base64')}`;
+
 describe('infracciones', () => {
   let app: INestApplication;
   let db: Database;
@@ -354,6 +358,54 @@ describe('infracciones', () => {
       ]) {
         await expect(sql(barrioA, statement)).rejects.toThrow();
       }
+    });
+  });
+
+  describe('fotos del acta', () => {
+    const photoAt = (who: string, id: string, position: number, barrio = barrioA) =>
+      api().get(`${base(barrio)}/infractions/${id}/photos/${position}`).set(as(who)).buffer(true);
+
+    test('la guardia adjunta fotos al labrar el acta; la administración y los vecinos de la UF las ven', async () => {
+      const acta = await report('guardA', { photos: [photoOf(jpeg(1)), photoOf(jpeg(2)), photoOf(jpeg(3))] });
+      expect(acta.photos).toBe(3);
+      const third = await photoAt('adminA', acta.id, 3).expect(200);
+      expect(third.headers['content-type']).toBe('image/jpeg');
+      expect(third.headers['cache-control']).toBe('private, no-store');
+      expect(Buffer.compare(third.body, jpeg(3))).toBe(0);
+      // La UF que recibe el acta ve la prueba, para poder hacer su descargo.
+      expect((await photoAt('ownerA', acta.id, 1)).status).toBe(200);
+      expect((await photoAt('chiefA', acta.id, 1)).status).toBe(200);
+      const audit = (await auditOf('infraction.report')).find((a) => a.detail.infractionId === acta.id);
+      expect(audit?.detail).toMatchObject({ photos: 3 });
+    });
+
+    test('sin fotos el acta dice 0', async () => {
+      expect((await report()).photos).toBe(0);
+    });
+
+    test('más de 3 fotos no se aceptan', async () => {
+      const res = await post('guardA', 'infractions', {
+        lotId: uf10,
+        occurredAt: minutesAgo(10),
+        ...NOISE,
+        photos: [1, 2, 3, 4].map((n) => photoOf(jpeg(n))),
+      });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('Hasta 3 fotos por acta');
+    });
+
+    test('otra UF, la guardia y otro barrio no las ven', async () => {
+      const acta = await report('guardA', { photos: [photoOf(jpeg(4))] });
+      expect((await photoAt('owner11', acta.id, 1)).status).toBe(404);
+      expect((await photoAt('guardA', acta.id, 1)).status).toBe(403);
+      expect((await photoAt('adminB', acta.id, 1)).status).toBe(403);
+      expect((await photoAt('adminA', acta.id, 2)).status).toBe(404);
+      expect((await photoAt('adminA', acta.id, 0)).status).toBe(400);
+    });
+
+    test('una foto del acta no se cambia ni se borra', async () => {
+      const acta = await report('guardA', { photos: [photoOf(jpeg(5))] });
+      await expect(sql(barrioA, 'delete from infraction_photos where infraction_id = $1', [acta.id])).rejects.toThrow();
     });
   });
 });

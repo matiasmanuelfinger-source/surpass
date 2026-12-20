@@ -1,5 +1,6 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { fromHome } from './menu';
+import { barrier } from './pictures';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -74,12 +75,16 @@ async function session(browser: Browser, email: string) {
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
 const acta = (page: Page, uf: string) => page.getByRole('article', { name: `Ruidos molestos en la UF ${uf}` });
 
-async function labrar(page: Page, uf: string, description: string) {
+async function labrar(page: Page, uf: string, description: string, withPhoto = false) {
   const form = page.getByRole('form', { name: 'Labrar un acta' });
   await form.getByLabel('UF', { exact: true }).selectOption({ label: `UF ${uf}` });
   await form.getByLabel('Tipo').selectOption({ label: 'Ruidos molestos' });
   await form.getByLabel('Dónde (opcional)').fill('Frente a la UF');
   await form.getByLabel('Qué pasó').fill(description);
+  if (withPhoto) {
+    await form.getByLabel('Archivo de la foto').setInputFiles({ name: 'acta.png', mimeType: 'image/png', buffer: barrier() });
+    await expect(form.getByAltText('Foto 1 del acta')).toBeVisible();
+  }
   await form.getByRole('button', { name: 'Labrar el acta' }).click();
   await expect(form.getByRole('status')).toContainText(`Labraste el acta contra la UF ${uf} por ruidos molestos`);
 }
@@ -106,7 +111,7 @@ test('el guardia labra un acta contra una UF', async () => {
   await expect(page.getByRole('heading', { name: 'Infracciones', level: 1 })).toBeVisible();
   // La guardia labra actas pero no ve la lista del barrio.
   await expect(page.getByRole('table')).toHaveCount(0);
-  await labrar(page, '7', NOISE);
+  await labrar(page, '7', NOISE, true);
   await labrar(page, '8', 'Perros ladrando toda la noche');
   await shot(page, '01-labrar-acta');
 });
@@ -118,6 +123,8 @@ test('la propietaria ve el acta de su UF y manda su descargo', async () => {
   await expect(card).toContainText(NOISE);
   await expect(card).toContainText('Pendiente');
   await expect(card).toContainText('Gus Guardia');
+  // La prueba que adjuntó el guardia, para poder contestar.
+  await expect(card.getByAltText('Foto 1 del acta')).toBeVisible();
   // La de otra UF no le aparece.
   await expect(acta(page, '8')).toHaveCount(0);
 
@@ -141,6 +148,7 @@ test('la administradora lee el descargo y aplica una multa', async () => {
   await expect(page.getByRole('heading', { name: 'Acta de infracción', level: 1 })).toBeVisible();
   const card = acta(page, '7');
   await expect(card.getByRole('region', { name: 'Descargo de la UF' })).toContainText('cumpleaños de mi hija');
+  await expect(card.getByAltText('Foto 1 del acta')).toBeVisible();
 
   const form = card.getByRole('form', { name: 'Resolver el acta' });
   await form.getByRole('radio', { name: 'Multa' }).check();

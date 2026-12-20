@@ -4,18 +4,22 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   HttpCode,
   NotFoundException,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { residentLink } from '../authorizations/authorization-data';
 import { AccessService } from '../authz/access.service';
+import { checkPosition, insertPhotos, parsePhotos, photoAt, photoCount, photosField } from '../common/attached-photos';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
@@ -41,6 +45,7 @@ const createSchema = z
     category: z.enum(REQUEST_CATEGORIES),
     title: required(120, 'Escribí de qué se trata.'),
     description: required(2000, 'Contá qué pasa.'),
+    photos: photosField('pedido'),
   })
   .strict();
 
@@ -62,7 +67,7 @@ const STATUS_OF = (alias: string) => `coalesce(
 const REQUEST_SELECT = `
   select r.id, r.lot_id as "lotId", l.code as "lotCode", r.category, r.title, r.description,
          r.created_by_name as "createdByName", r.created_at as "createdAt",
-         ${STATUS_OF('r')} as status,
+         ${STATUS_OF('r')} as status, ${photoCount('request', 'r')} as photos,
          (select count(*)::int from request_updates u where u.request_id = r.id) as "updatesCount",
          coalesce((select max(u.created_at) from request_updates u where u.request_id = r.id), r.created_at)
            as "lastActivityAt"
@@ -78,6 +83,7 @@ interface RequestView {
   createdByName: string;
   createdAt: string;
   status: string;
+  photos: number;
   updatesCount: number;
   lastActivityAt: string;
 }
@@ -102,6 +108,7 @@ export class RequestsController {
   ) {
     await this.access.assert(user, 'requests.create', communityId);
     const input = parseBody(createSchema, body);
+    const photos = parsePhotos(input.photos);
     return this.db.withCommunity(communityId, async (tx) => {
       const link = await residentLink(tx, user.id, input.lotId);
       if (!link) throw new ForbiddenException('Solo escribe un residente vigente de esa UF.');
@@ -119,13 +126,14 @@ export class RequestsController {
           link.fullName,
         ],
       );
+      await insertPhotos(tx, 'request', communityId, rows[0].id, photos);
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'request.create',
         entity: 'request',
         entityId: rows[0].id,
-        detail: { requestId: rows[0].id, lotId: input.lotId, category: input.category },
+        detail: { requestId: rows[0].id, lotId: input.lotId, category: input.category, photos: photos.length },
       });
       return requestDetail(tx, rows[0].id);
     });
@@ -180,6 +188,25 @@ export class RequestsController {
       await requireVisible(tx, user, granted, requestId);
       return requestDetail(tx, requestId);
     });
+  }
+
+  /** Una foto del pedido. La ven quienes ven el pedido. */
+  @Get(':requestId/photos/:position')
+  @Header('Cache-Control', 'private, no-store')
+  async photo(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Param('position', ParseIntPipe) position: number,
+  ): Promise<StreamableFile> {
+    const granted = await this.access.assertAny(user, ['requests.manage', 'requests.create'], communityId);
+    checkPosition(position, 'pedido');
+    const content = await this.db.withCommunity(communityId, async (tx) => {
+      await requireVisible(tx, user, granted, requestId);
+      return photoAt(tx, 'request', requestId, position);
+    });
+    if (!content) throw new NotFoundException('Ese pedido no tiene esa foto.');
+    return new StreamableFile(content, { type: 'image/jpeg' });
   }
 
   @Post(':requestId/updates')
