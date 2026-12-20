@@ -1,4 +1,4 @@
-import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { APIRequestContext, Browser, BrowserContext, Page, Route, expect, request, test } from '@playwright/test';
 import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
@@ -221,6 +221,12 @@ test('el guardia completa la lectura con «Asistir»: registra el ingreso y la b
   const { page } = nico;
   const panel = page.getByRole('region', { name: 'Carriles y faciales' });
   const reads = panel.getByRole('list', { name: 'Lecturas de los equipos' });
+  // La búsqueda del TAG contesta tarde, después de la que hace el guardia: no tiene que pisarla.
+  const slowTag = async (route: Route) => {
+    if (route.request().postData()?.includes('FFFF0001')) await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  };
+  await page.route('**/guard/lookup', slowTag);
   await reads.getByRole('button', { name: 'Asistir la lectura FFFF0001' }).click();
   await expect(page.getByLabel('Quién entra o sale')).toHaveValue('FFFF0001');
   const banner = page.getByRole('status', { name: 'Lectura que estás completando' });
@@ -230,6 +236,8 @@ test('el guardia completa la lectura con «Asistir»: registra el ingreso y la b
   await page.getByLabel('Quién entra o sale').fill('sintag');
   await page.getByLabel('Quién entra o sale').press('Enter');
   const person = page.getByRole('article').filter({ hasText: 'Teo Sintag' });
+  await page.waitForTimeout(1800);
+  await page.unroute('**/guard/lookup', slowTag);
   await person.getByRole('button', { name: 'Registrar ingreso de Teo Sintag' }).click();
   await shot(page, '04-asistir-la-lectura');
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
