@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { can } from '@/lib/labels';
 import type { Poll } from '@/lib/types';
@@ -60,7 +61,15 @@ export default async function PollsPage({ params }: { params: Promise<{ communit
           <h2 id="cerradas">Cerradas</h2>
           <div className="pila">
             {closed.map((poll) => (
-              <PollCard key={poll.id} poll={poll} />
+              <PollCard key={poll.id} poll={poll}>
+                {manage && (
+                  <div className="acta-parte acciones">
+                    <Link className="boton chico secundario" href={`/b/${communityId}/votaciones/${poll.id}/acta`}>
+                      Acta para imprimir
+                    </Link>
+                  </div>
+                )}
+              </PollCard>
             ))}
           </div>
         </section>

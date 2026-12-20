@@ -8,7 +8,8 @@ import { apiToken, passSecondFactor } from './second-factor';
  * Votaciones: la administradora publica una votación por UF con tres opciones. La propietaria de
  * la UF 7 y el de la UF 8 votan desde el portal sin ver el resultado; la administradora ve el
  * conteo en vivo y la cierra antes. Al cerrar, los vecinos ven el resultado con la ganadora.
- * La guardia no ve votaciones.
+ * Después publica una votación por coeficiente de expensas con quórum: gana la opción con más
+ * coeficiente aunque empaten en UF, y el acta sale para imprimir. La guardia no ve votaciones.
  *
  * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
  * plataforma sin ningún barrio.
@@ -53,7 +54,14 @@ async function seed(api: APIRequestContext) {
       'lote;nombre;documento;vinculo',
       '7;Pía Propietaria;29888111;propietario',
       '8;Omar Ocho;29888222;propietario',
+      '9;Nora Nueve;29888333;propietario',
     ].join('\n'),
+  });
+  // Coeficientes de expensas: 60, 15 y 25 (suman 100).
+  const lots = (await (await api.get(`${base}/lots`, { headers })).json()) as { id: string; code: string }[];
+  const share: Record<string, number> = { '7': 60, '8': 15, '9': 25 };
+  await post(`${base}/fees/shares`, {
+    shares: lots.map((l) => ({ lotId: l.id, share: share[l.code] ?? null })),
   });
   for (const who of [ADA, GUS]) {
     const member = await post(`${base}/members`, { email: who.email, fullName: who.name, role: who.role });
@@ -137,7 +145,7 @@ test('la administradora publica una votación por UF', async () => {
   await form.getByRole('button', { name: 'Publicar la votación' }).click();
   await expect(form.getByRole('status')).toContainText(`Publicaste «${QUESTION}»`);
   await expect(card(page)).toContainText('Votación: un voto por UF');
-  await expect(results(page)).toContainText('Votaron 0 UF hasta ahora');
+  await expect(results(page)).toContainText('Votaron 0 UF de 3 habilitadas hasta ahora');
 });
 
 test('dos vecinos votan desde el portal, una vez por UF, sin ver el resultado', async () => {
@@ -153,7 +161,7 @@ test('dos vecinos votan desde el portal, una vez por UF, sin ver el resultado', 
 test('la administradora ve el conteo en vivo y la cierra antes', async () => {
   const { page } = ada;
   await page.reload();
-  await expect(results(page)).toContainText('Votaron 2 UF hasta ahora');
+  await expect(results(page)).toContainText('Votaron 2 UF de 3 habilitadas hasta ahora');
   await expect(results(page).getByRole('listitem').filter({ hasText: '2 votos' })).toContainText('2 votos (100 %)');
   await shot(page, '03-conteo-en-vivo');
   await card(page).getByRole('button', { name: 'Cerrar ahora' }).click();
@@ -168,13 +176,81 @@ test('al cerrar, la vecina ve el resultado con la ganadora', async () => {
   const { page } = pia;
   await page.reload();
   await expect(card(page)).toContainText('Cerrada');
-  await expect(results(page)).toContainText('Votaron 2 UF.');
+  await expect(results(page)).toContainText('Votaron 2 UF de 3 habilitadas.');
   const winner = results(page).getByRole('listitem').filter({ hasText: 'Ganó' });
   await expect(winner).toHaveCount(1);
   await expect(winner).toContainText('Sí');
   await expect(winner).toContainText('2 votos (100 %)');
   await expect(card(page).getByRole('button', { name: 'Votar' })).toHaveCount(0);
   await shot(page, '04-resultado-en-el-portal');
+});
+
+const WEIGHTED = '¿Cambiamos la empresa de seguridad?';
+const weighted = (page: Page) => page.getByRole('article', { name: WEIGHTED });
+
+test('la administradora publica una votación por coeficiente con quórum', async () => {
+  const { page } = ada;
+  const form = page.getByRole('form', { name: 'Publicar una votación' });
+  await form.getByLabel('Pregunta').fill(WEIGHTED);
+  await form.getByRole('radio', { name: 'Por coeficiente de expensas de la UF' }).check();
+  await form.getByLabel('Quórum en % (opcional)').fill('70');
+  await shot(page, '05-publicar-por-coeficiente');
+  await form.getByRole('button', { name: 'Publicar la votación' }).click();
+  await expect(form.getByRole('status')).toContainText(`Publicaste «${WEIGHTED}»`);
+  await expect(weighted(page)).toContainText('Por coeficiente de expensas de la UF');
+  await expect(weighted(page)).toContainText('70 % del coeficiente');
+  await expect(weighted(page).getByRole('note')).toHaveText('Todavía no se llegó al quórum.');
+
+  // En una encuesta no hay coeficiente ni quórum.
+  await form.getByRole('radio', { name: 'Encuesta: vota cada residente' }).check();
+  await expect(form.getByLabel('Quórum en % (opcional)')).toHaveCount(0);
+});
+
+test('cada vecino vota y su voto cuenta el coeficiente de su UF', async () => {
+  for (const [who, option, uf] of [
+    [pia, 'No', '7'],
+    [omar, 'Sí', '8'],
+  ] as const) {
+    const { page } = who;
+    await page.reload();
+    const poll = weighted(page);
+    await expect(poll).toContainText(`Votás por la UF ${uf}: tu voto cuenta el coeficiente de expensas de la UF.`);
+    await poll.getByRole('radio', { name: option, exact: true }).check();
+    await poll.getByRole('button', { name: 'Votar' }).click();
+    await expect(poll.getByRole('status')).toContainText(`Votaste por la UF ${uf}.`);
+  }
+});
+
+test('gana la opción con más coeficiente, con quórum, y el acta sale para imprimir', async () => {
+  const { page } = ada;
+  await page.reload();
+  const poll = weighted(page);
+  await expect(poll).toContainText('Votaron 2 UF de 3 habilitadas, 75 de 100 de coeficiente hasta ahora');
+  await expect(poll.getByRole('note')).toHaveText('Se llegó al quórum.');
+  await poll.getByRole('button', { name: 'Cerrar ahora' }).click();
+  await poll.getByRole('button', { name: 'Sí, cerrar la votación' }).click();
+  const winner = weighted(page).getByRole('listitem').filter({ hasText: 'Ganó' });
+  await expect(winner).toContainText('No');
+  await expect(winner).toContainText('1 voto · 60 de coeficiente (80 %)');
+  await shot(page, '06-resultado-por-coeficiente');
+
+  await weighted(page).getByRole('link', { name: 'Acta para imprimir' }).click();
+  await expect(page.getByRole('heading', { name: 'Acta de la votación', level: 1 })).toBeVisible();
+  const acta = page.getByRole('article', { name: 'Acta' });
+  await expect(acta).toContainText(`Acta de votación: ${WEIGHTED}`);
+  await expect(acta).toContainText('Los Robles de la Asamblea');
+  await expect(acta).toContainText('3, con 100 de coeficiente');
+  await expect(acta).toContainText('70 %');
+  await expect(acta).toContainText('Se llegó al quórum.');
+  await expect(acta).toContainText('Ganó «No».');
+  await expect(acta.getByRole('region', { name: 'UF que votaron' })).toContainText('UF 7, UF 8');
+  await expect(page.getByRole('button', { name: 'Imprimir' })).toBeVisible();
+  await shot(page, '07-acta');
+});
+
+test('los vecinos no tienen acta', async () => {
+  await pia.page.reload();
+  await expect(weighted(pia.page).getByRole('link', { name: 'Acta para imprimir' })).toHaveCount(0);
 });
 
 test('la guardia no ve votaciones', async () => {

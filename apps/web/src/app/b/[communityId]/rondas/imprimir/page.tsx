@@ -5,7 +5,7 @@ import QRCode from 'qrcode';
 import { can, formatCheckpointCode } from '@/lib/labels';
 import type { Checkpoint } from '@/lib/types';
 import { apiGet, getCommunity } from '@/server/api';
-import { PrintButton } from './print-button';
+import { PrintButton } from '@/components/print-button';
 
 export const metadata: Metadata = { title: 'Puntos de control para imprimir' };
 

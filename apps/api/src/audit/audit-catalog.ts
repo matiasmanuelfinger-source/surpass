@@ -88,6 +88,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'poll.create': { area: 'polls', label: 'Publicó una encuesta o votación' },
   'poll.vote': { area: 'polls', label: 'Votó en una encuesta o votación (el voto es secreto)' },
   'poll.close': { area: 'polls', label: 'Cerró una votación antes de la fecha' },
+  'poll.minutes': { area: 'polls', label: 'Abrió el acta de una votación' },
   'fee.issue': { area: 'fees', label: 'Liquidó las expensas de un mes' },
   'fee.payment': { area: 'fees', label: 'Registró un pago de expensas' },
   'fee.reverse': { area: 'fees', label: 'Anuló un movimiento de la cuenta de una UF' },

@@ -317,7 +317,7 @@ describe('encuestas y votaciones', () => {
       const [ballot] = await sql<Record<string, unknown>>(barrioA, 'select * from poll_ballots where poll_id = $1', [
         poll.id,
       ]);
-      expect(Object.keys(ballot).sort()).toEqual(['community_id', 'id', 'option_id', 'poll_id']);
+      expect(Object.keys(ballot).sort()).toEqual(['community_id', 'id', 'option_id', 'poll_id', 'weight']);
     });
   });
 });

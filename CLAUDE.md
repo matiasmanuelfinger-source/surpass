@@ -281,6 +281,15 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`poll_ballots`, sin votante ni hora) van separados para que el voto sea secreto; la auditoría
   no guarda la opción. El estado sale de `closes_at` y `poll_closures`. Los vecinos ven el
   resultado al cerrar; la administración, en vivo.
+- Votación por coeficiente y quórum (migración 050): una votación por UF puede contar cada voto por
+  `lots.fee_share` (`weighting = 'share'`) y pedir un quórum en % de las UF habilitadas o del
+  coeficiente. Las habilitadas (activas, con un residente vigente) y su coeficiente quedan fijas al
+  publicar (`eligible_units`, `eligible_share`); la boleta guarda el coeficiente al votar, sin la
+  UF (quien tenga la base podría deducir la UF si su coeficiente es único; la API solo da totales).
+  Una UF sin coeficiente no vota por coeficiente. Si hubo quórum y quién ganó lo dice la API
+  (`quorumReached`, `winnerOptionId`): sin quórum o con empate no gana nadie. El acta
+  (`polls/:id/minutes`, `polls.manage`, auditada) sale al cerrar, con las UF que votaron y nunca qué
+  votó cada una; el panel la muestra para imprimir en `/votaciones/<id>/acta`.
 - Expensas: la cuenta de cada UF es `ledger_entries`, de solo agregado; el saldo es la suma (lo
   que se debe suma, lo pagado resta). Un mes se liquida una vez (`fee_periods`); un error se anula
   con un movimiento `reversal` que apunta al original, una sola vez. Liquida y cobra
@@ -413,7 +422,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Infracciones: fotos solo al labrar el acta (no en el descargo), sin aviso al vecino (lo ve al abrir el portal), sin
   reincidencias ni montos de multa fijados por el reglamento del barrio.
 - Votaciones: sin aviso al vecino cuando se publica una (la ve al abrir el portal), sin voto
-  ponderado por superficie o coeficiente de la UF, sin quórum mínimo y sin acta para imprimir.
+  ponderado por superficie (sí por coeficiente) y sin mayorías especiales (dos tercios, unanimidad).
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
   pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que
   Mercado Pago devuelve o contracarga no se descuenta solo: la administración lo anula a mano.

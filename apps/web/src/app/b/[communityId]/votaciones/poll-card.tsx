@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { POLL_KIND_LABEL, formatDayTime, leadingOption, voteShare } from '@/lib/labels';
+import { POLL_KIND_LABEL, POLL_WEIGHTING_LABEL, formatDayTime, formatWeight } from '@/lib/labels';
+import { optionText, participationText, quorumText } from '@/lib/polls';
 import type { Poll } from '@/lib/types';
 
 /** La pregunta con sus datos y, si se puede ver, el resultado con una barra por opción. */
@@ -21,6 +22,21 @@ export function PollCard({ poll, children }: { poll: Poll; children?: React.Reac
           <dt>Cómo se vota</dt>
           <dd>{POLL_KIND_LABEL[poll.kind]}</dd>
         </div>
+        {poll.weighting === 'share' && (
+          <div>
+            <dt>Cada voto cuenta</dt>
+            <dd>{POLL_WEIGHTING_LABEL.share}</dd>
+          </div>
+        )}
+        {poll.quorumPercent !== null && (
+          <div>
+            <dt>Quórum</dt>
+            <dd>
+              {formatWeight(poll.quorumPercent)} %{' '}
+              {poll.weighting === 'share' ? 'del coeficiente' : `de las ${poll.eligibleUnits ?? 0} UF habilitadas`}
+            </dd>
+          </div>
+        )}
         <div>
           <dt>{open ? 'Cierra' : 'Cerró'}</dt>
           <dd>{formatDayTime(open ? poll.closesAt : (poll.closedAt ?? poll.closesAt))}</dd>
@@ -45,15 +61,21 @@ export function PollCard({ poll, children }: { poll: Poll; children?: React.Reac
 
 function Results({ poll }: { poll: Poll }) {
   const results = poll.results ?? [];
-  const total = poll.votes ?? 0;
-  const leader = poll.status === 'closed' ? leadingOption(results) : null;
-  const who = poll.kind === 'per_unit' ? 'UF' : total === 1 ? 'residente' : 'residentes';
+  const byShare = poll.weighting === 'share';
+  const total = byShare ? (poll.participation?.share ?? 0) : (poll.votes ?? 0);
+  const leader = poll.winnerOptionId;
+  const quorum = quorumText(poll);
   return (
     <section className="votacion-resultado" aria-label="Resultado">
       <p className="apagado">
-        {total === 1 ? 'Votó' : 'Votaron'} {total} {who}
+        {participationText(poll)}
         {poll.status === 'open' ? ' hasta ahora. Los vecinos ven el resultado al cerrar.' : '.'}
       </p>
+      {quorum && (
+        <p className={poll.quorumReached ? 'apagado' : 'aviso'} role="note">
+          {quorum}
+        </p>
+      )}
       <ul>
         {results.map((r) => (
           <li key={r.optionId} className={r.optionId === leader ? 'gana' : undefined}>
@@ -62,9 +84,9 @@ function Results({ poll }: { poll: Poll }) {
               {r.optionId === leader && <span className="etiqueta dorada">Ganó</span>}
             </span>
             <span className="votacion-barra" aria-hidden="true">
-              <span style={{ width: total === 0 ? 0 : `${(r.votes / total) * 100}%` }} />
+              <span style={{ width: total === 0 ? 0 : `${((byShare ? (r.weight ?? 0) : r.votes) / total) * 100}%` }} />
             </span>
-            <span className="votacion-votos">{voteShare(r.votes, total)}</span>
+            <span className="votacion-votos">{optionText(poll, r.votes, r.weight)}</span>
           </li>
         ))}
       </ul>
@@ -151,7 +173,10 @@ export function VoteForm({ communityId, poll }: { communityId: string; poll: Pol
             pending.length === 1 && (
               <>
                 <input type="hidden" name="lotId" value={pending[0].lotId} />
-                <p className="apagado">Votás por la UF {pending[0].code}: vale un voto por UF.</p>
+                <p className="apagado">
+                  Votás por la UF {pending[0].code}
+                  {poll.weighting === 'share' ? ': tu voto cuenta el coeficiente de expensas de la UF.' : ': vale un voto por UF.'}
+                </p>
               </>
             )
           )}

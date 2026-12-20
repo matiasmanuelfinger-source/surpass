@@ -3545,3 +3545,28 @@ button.enlace {
   margin: 0;
   font-weight: 600;
 }
+
+/* Acta de una votación, para imprimir y firmar. */
+.acta-votacion h3 {
+  margin-top: 1.5rem;
+}
+.acta-firmas {
+  margin-top: 2.5rem;
+}
+.acta-firmas > div {
+  display: flex;
+  gap: 3rem;
+  margin-top: 4rem;
+}
+.acta-firmas > div span {
+  flex: 1;
+  border-top: 1px solid currentColor;
+  padding-top: 0.4rem;
+  font-size: 0.85rem;
+}
+@media print {
+  .acta-votacion {
+    border: none;
+    box-shadow: none;
+  }
+}

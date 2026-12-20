@@ -1338,10 +1338,14 @@ export interface Infraction {
 }
 
 export type PollKind = 'per_person' | 'per_unit';
+/** Cómo cuenta cada voto de una votación por UF: uno por UF, o el coeficiente de expensas de la UF. */
+export type PollWeighting = 'unit' | 'share';
 export interface PollResult {
   optionId: string;
   label: string;
   votes: number;
+  /** En una votación por coeficiente, la suma del coeficiente de las UF que la eligieron. */
+  weight: number | null;
 }
 /** Una encuesta o votación. Resultado y total llegan nulos mientras está abierta, salvo a la administración. */
 export interface Poll {
@@ -1358,6 +1362,17 @@ export interface Poll {
   options: { id: string; label: string }[];
   results: PollResult[] | null;
   votes: number | null;
+  weighting: PollWeighting;
+  /** Qué parte de lo habilitado tiene que votar para que valga (solo votaciones por UF). */
+  quorumPercent: number | null;
+  /** Las UF habilitadas al publicar, y la suma de su coeficiente si se vota por coeficiente. */
+  eligibleUnits: number | null;
+  eligibleShare: number | null;
+  /** Cuántas UF (o personas) votaron, y cuánto coeficiente. Nulo para el vecino mientras está abierta. */
+  participation: { units: number; share: number | null } | null;
+  quorumReached: boolean | null;
+  /** La opción que ganó, que dice la API al cerrar: nula con empate o sin quórum. */
+  winnerOptionId: string | null;
   /** Solo para quien vota: si ya votó, y en una votación por UF, cada UF suya. */
   voted?: boolean;
   myLots?: { lotId: string; code: string; voted: boolean }[] | null;
@@ -1535,4 +1550,12 @@ export interface SectorRead {
   simulated: boolean;
   deviceName: string;
   direction: 'entry' | 'exit';
+}
+
+/** El acta de una votación cerrada, para imprimir. */
+export interface PollMinutes {
+  poll: Poll;
+  /** Las UF que votaron, nunca qué votó cada una. */
+  votedLots: string[];
+  generatedAt: string;
 }

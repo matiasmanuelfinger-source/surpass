@@ -11,7 +11,8 @@ import {
   onlinePaymentText,
   balanceText,
   monthLabel,
-  leadingOption,
+  formatWeight,
+  shareOfVotes,
   voteShare,
   INFRACTION_CATEGORY_LABEL,
   INFRACTION_STATUS_LABEL,
@@ -539,11 +540,11 @@ describe('encuestas y votaciones', () => {
     expect(voteShare(0, 0)).toBe('0 votos');
   });
 
-  test('la ganadora es la de más votos; si empatan, no hay', () => {
-    const r = (...votes: number[]) => votes.map((v, i) => ({ optionId: String(i), label: String(i), votes: v }));
-    expect(leadingOption(r(2, 1, 0))).toBe('0');
-    expect(leadingOption(r(1, 1, 0))).toBeNull();
-    expect(leadingOption(r(0, 0))).toBeNull();
+  test('en una votación por coeficiente, dice el coeficiente con coma y la parte de lo votado', () => {
+    expect(formatWeight(12.5)).toBe('12,5');
+    expect(formatWeight(33.333333)).toBe('33,33');
+    expect(shareOfVotes(50, 90)).toBe('50 de coeficiente (56 %)');
+    expect(shareOfVotes(0, 0)).toBe('0 de coeficiente');
   });
 });
 

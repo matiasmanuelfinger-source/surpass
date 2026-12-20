@@ -30,7 +30,7 @@ import type {
   InvoiceStatus,
   PaymentMethod,
   PollKind,
-  PollResult,
+  PollWeighting,
   Role,
 } from './types';
 
@@ -608,11 +608,20 @@ export function voteShare(votes: number, total: number): string {
   return total === 0 ? count : `${count} (${Math.round((votes / total) * 100)} %)`;
 }
 
-/** La opción que ganó: la única con más votos. Con empate o sin votos, ninguna. */
-export function leadingOption(results: PollResult[]): string | null {
-  const top = Math.max(0, ...results.map((r) => r.votes));
-  const leaders = results.filter((r) => r.votes === top);
-  return top > 0 && leaders.length === 1 ? leaders[0].optionId : null;
+export const POLL_WEIGHTING_LABEL: Record<PollWeighting, string> = {
+  unit: 'Un voto por UF',
+  share: 'Por coeficiente de expensas de la UF',
+};
+
+/** Un coeficiente como se escribe acá: hasta dos decimales, con coma. */
+export function formatWeight(value: number): string {
+  return value.toLocaleString('es-AR', { maximumFractionDigits: 2 });
+}
+
+/** Cuánto coeficiente sacó una opción, y qué parte de lo votado. */
+export function shareOfVotes(weight: number, total: number): string {
+  const share = `${formatWeight(weight)} de coeficiente`;
+  return total === 0 ? share : `${share} (${Math.round((weight / total) * 100)} %)`;
 }
 
 /** El saldo de una UF en palabras: lo que debe, al día o a favor. */
