@@ -284,6 +284,14 @@ export function LotView({
             />
           )}
           {editing && (
+            <MergePerson
+              key={`unir-${editing.person.id}`}
+              communityId={communityId}
+              person={editing.person}
+              onDone={() => setEditing(null)}
+            />
+          )}
+          {editing && (
             <div className="ficha">
               <FacePhoto key={editing.person.id} communityId={communityId} person={editing.person} canWrite={canWrite} />
             </div>
@@ -731,6 +739,86 @@ function PersonEditForm({
         />
       </div>
     </form>
+  );
+}
+
+/**
+ * Unir una persona cargada dos veces: se busca la duplicada y se la une a esta, que se queda con
+ * sus UF, vehículos, foto, cuenta y los datos que le faltaban. La historia de la duplicada queda.
+ */
+function MergePerson({ communityId, person, onDone }: { communityId: string; person: Person; onDone: () => void }) {
+  const router = useRouter();
+  const search = useSubmit();
+  const merging = useSubmit();
+  const [term, setTerm] = useState('');
+  const [found, setFound] = useState<Person[] | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const base = `/communities/${communityId}`;
+
+  function find(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void search.run(async () => {
+      const list = await api<Person[]>('GET', `${base}/persons?search=${encodeURIComponent(term.trim())}`);
+      setFound(list.filter((p) => p.id !== person.id));
+    });
+  }
+
+  function merge(duplicate: Person) {
+    void merging.run(async () => {
+      await api('POST', `${base}/persons/${person.id}/merge`, { duplicateId: duplicate.id });
+      setNotice(`Uniste a ${duplicate.fullName} con ${person.fullName}.`);
+      setFound(null);
+      setTerm('');
+      router.refresh();
+    });
+  }
+
+  return (
+    <div className="ficha unir-personas">
+      <h3>¿Está cargada dos veces?</h3>
+      <p className="apagado">
+        Buscá la otra ficha y unila a esta: {person.fullName} se queda con sus UF, vehículos, foto, cuenta del portal y
+        los datos que le falten. Lo que ya registró la guardia no cambia.
+      </p>
+      {notice && (
+        <p className="aviso exito" role="status">
+          {notice}{' '}
+          <button type="button" className="boton chico secundario" onClick={onDone}>
+            Listo
+          </button>
+        </p>
+      )}
+      <form className="ficha-fila" role="search" aria-label="Buscar la ficha duplicada" onSubmit={find}>
+        <label className="campo">
+          <span>Nombre o documento de la otra ficha</span>
+          <input value={term} onChange={(e) => setTerm(e.target.value)} minLength={2} required />
+        </label>
+        <button className="boton secundario" disabled={search.pending}>
+          {search.pending ? 'Buscando…' : 'Buscar'}
+        </button>
+      </form>
+      <ErrorNote message={search.error ?? merging.error} />
+      {found && found.length === 0 && <p className="apagado">No hay otra ficha con ese nombre o documento.</p>}
+      {found && found.length > 0 && (
+        <ul className="lista-simple" aria-label="Fichas encontradas">
+          {found.map((p) => (
+            <li key={p.id}>
+              <span>
+                <strong>{p.fullName}</strong>
+                {p.documentNumber ? ` · DNI ${p.documentNumber}` : ' · Sin documento'}
+                {p.lots.length > 0 ? ` · UF ${p.lots.map((l) => l.code).join(', ')}` : ''}
+              </span>
+              <ConfirmButton
+                label="Unir a esta"
+                confirmLabel={`Sí, unir a ${p.fullName} con ${person.fullName}`}
+                disabled={merging.pending}
+                onConfirm={() => merge(p)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

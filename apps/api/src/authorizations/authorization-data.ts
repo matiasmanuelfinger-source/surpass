@@ -1,4 +1,5 @@
 import { Tx } from '../db/database';
+import { effectivePerson } from '../registry/person-merge';
 import { RESIDENT_KINDS, isEffective, isOpenStay, linkIsCurrent, orderByKind } from '../guard/guard-data';
 import { readAccessRules } from '../platform/access-rules';
 import { AuthorizationRules, AuthorizationState, authorizationState } from './validity';
@@ -56,7 +57,7 @@ export interface AuthorizationRow {
 export const hostIsCurrent = (a: string) => `(
   ${a}.created_by_person_id is null or exists (
     select 1 from lot_links k
-     where k.person_id = ${a}.created_by_person_id and k.lot_id = ${a}.lot_id
+     where k.person_id = ${effectivePerson(`${a}.created_by_person_id`)} and k.lot_id = ${a}.lot_id
        and k.kind in (${RESIDENT_KINDS.map((kind) => `'${kind}'`).join(', ')}) and ${linkIsCurrent('k')}))`;
 
 export const AUTHORIZATION_SELECT = `

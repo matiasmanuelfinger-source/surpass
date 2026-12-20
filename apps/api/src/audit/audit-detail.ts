@@ -28,6 +28,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   // Referencias que se leen con su nombre.
   lotId: ref('UF', 'lot'),
   personId: ref('Persona', 'person'),
+  duplicateId: ref('Persona duplicada', 'person'),
   answeredByPersonId: ref('Respondió', 'person'),
   calledByPersonId: ref('Avisó por teléfono', 'person'),
   // Invitación con la que llegó el acompañante: el detalle ya nombra al acompañante y la UF.
@@ -147,6 +148,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   validUntil: plain('Hasta'),
   value: plain('Lectura'),
   vehicles: { label: 'Vehículos', tally: 'm' },
+  movedPhoto: plain('Pasó la foto'),
+  movedAccount: plain('Pasó la cuenta del portal'),
   voided: plain('Anulado'),
   workers: plain('Obreros'),
   host: plain('IP o nombre del equipo'),

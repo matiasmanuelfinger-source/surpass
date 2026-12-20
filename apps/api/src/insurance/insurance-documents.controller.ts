@@ -21,6 +21,7 @@ import { TODAY, linkIsCurrent } from '../guard/guard-data';
 import { READ, WRITE } from '../registry/registry.controller';
 import { workState } from '../works/work-data';
 import { lockOpenWork, requireActiveWorker } from '../works/works.controller';
+import { effectivePerson, samePersonAs } from '../registry/person-merge';
 
 /** Tope del archivo ya armado: un PDF escaneado o una foto que el panel achica. La base lo repite. */
 export const MAX_DOCUMENT_BYTES = 2_000_000;
@@ -96,8 +97,8 @@ const EXPIRING_PERSONS = `
          json_agg(distinct jsonb_build_object('id', l.id, 'code', l.code)) as lots, null as "workDescription",
          array_agg(distinct k.kind order by k.kind) as "linkKinds", s.until
     from persons p
-    join (select person_id, max(valid_until) as until from insurance_documents
-           where person_id is not null group by person_id) s on s.person_id = p.id
+    join (select ${effectivePerson('person_id')} as person_id, max(valid_until) as until from insurance_documents
+           where person_id is not null group by 1) s on s.person_id = p.id
     join lot_links k on k.person_id = p.id and ${linkIsCurrent('k')}
     join lots l on l.id = k.lot_id and l.retired_at is null
    where s.until <= ${TODAY} + $1::int
@@ -202,7 +203,7 @@ export class InsuranceDocumentsController {
     await this.access.assertAny(user, READ, communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       await requirePerson(tx, personId);
-      const { rows } = await tx.query(`${DOCUMENT_SELECT} where d.person_id = $1 ${ORDER}`, [personId]);
+      const { rows } = await tx.query(`${DOCUMENT_SELECT} where ${samePersonAs('d.person_id', '$1::uuid')} ${ORDER}`, [personId]);
       return rows;
     });
   }
@@ -290,4 +291,4 @@ async function documentById(tx: Tx, id: string) {
 
 /** Hasta cuándo tiene seguro una persona del padrón, según lo cargado. Sin nada cargado, nulo. */
 export const PERSON_INSURANCE_UNTIL = (person: string) =>
-  `(select to_char(max(d.valid_until), 'YYYY-MM-DD') from insurance_documents d where d.person_id = ${person})`;
+  `(select to_char(max(d.valid_until), 'YYYY-MM-DD') from insurance_documents d where ${samePersonAs('d.person_id', person)})`;

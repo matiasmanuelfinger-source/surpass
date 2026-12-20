@@ -3,6 +3,7 @@ import { writeAudit } from '../audit/audit';
 import { Database, Tx } from '../db/database';
 import { TODAY } from './guard-data';
 import { Identity } from './visit-data';
+import { samePersonAs } from '../registry/person-merge';
 
 /** El bloqueo `alias` rige hoy: nadie lo levantó y no pasó su fecha de fin. */
 export const blockIsActive = (alias: string) =>
@@ -22,7 +23,7 @@ export async function activeBlockFor(
   const { rows } = await tx.query<{ id: string; reason: string }>(
     `select b.id, b.reason from block_list_entries b
       where ${blockIsActive('b')}
-        and (($1::uuid is not null and b.person_id = $1)
+        and (($1::uuid is not null and ${samePersonAs('b.person_id', '$1::uuid')})
           or ($2::text is not null and b.document_number = $2)
           or ($3::text is not null and b.plate = $3))
       order by b.created_at desc limit 1`,

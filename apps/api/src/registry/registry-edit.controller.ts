@@ -10,6 +10,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
@@ -44,6 +45,8 @@ const PERSON_FIELDS = {
   email: 'email',
   curfewTime: 'curfew_time',
 };
+
+const mergeSchema = z.object({ duplicateId: z.string().uuid() }).strict();
 
 const linkPatch = z.object({ validFrom: blankAsNull(isoDate), validUntil: blankAsNull(isoDate) }).strict();
 const LINK_FIELDS = { validFrom: 'valid_from', validUntil: 'valid_until' };
@@ -102,8 +105,17 @@ export class RegistryEditController {
   ) {
     await this.access.assertAny(user, READ, communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query<PersonRow & { has_account: boolean; insurance_until: string | null; lots: unknown[] }>(
+      const { rows } = await tx.query<
+        PersonRow & {
+          has_account: boolean;
+          insurance_until: string | null;
+          lots: unknown[];
+          merged: { id: string; fullName: string } | null;
+        }
+      >(
         `select ${PERSON_COLUMNS}, user_id is not null as has_account,
+                (select json_build_object('id', m.id, 'fullName', m.full_name)
+                   from persons m where m.id = persons.merged_into) as merged,
                 ${PERSON_INSURANCE_UNTIL('persons.id')} as insurance_until,
                 coalesce(
                   (select json_agg(json_build_object('lotId', l.id, 'code', l.code, 'kind', k.kind) order by l.code, k.kind)
@@ -123,6 +135,8 @@ export class RegistryEditController {
         faceTerminals: await faceTerminalsOf(tx, personId),
         lots: rows[0].lots,
         hasAccount: rows[0].has_account,
+        // Si se unió a otra persona del padrón: a cuál. Su historia sigue acá.
+        mergedInto: rows[0].merged,
       };
     });
   }
@@ -192,6 +206,111 @@ export class RegistryEditController {
       if (pgErrorCode(err) === PG_FOREIGN_KEY_VIOLATION) throw new ConflictException(PERSON_HAS_HISTORY);
       throw err;
     }
+  }
+
+  /**
+   * Une una persona duplicada a esta. La que queda se lleva las UF, los vehículos, la foto, la
+   * cuenta del portal y los datos que le faltaban. La duplicada no se borra: su historia es de solo
+   * agregado y sigue apuntando a ella, con `merged_into` señalando a la que queda.
+   */
+  @Post('persons/:personId/merge')
+  @HttpCode(201)
+  async mergePerson(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('personId', ParseUUIDPipe) personId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, WRITE, communityId);
+    const { duplicateId } = parseBody(mergeSchema, body);
+    if (duplicateId === personId) throw new BadRequestException('Elegí dos personas distintas.');
+    await this.db.withCommunity(communityId, async (tx) => {
+      type Row = {
+        id: string;
+        full_name: string;
+        user_id: string | null;
+        document_number: string | null;
+        birth_date: string | null;
+        phone: string | null;
+        email: string | null;
+        curfew_time: string | null;
+        merged_into: string | null;
+      };
+      const { rows } = await tx.query<Row>(
+        `select id, full_name, user_id, document_number, birth_date, phone, email, curfew_time, merged_into
+           from persons where id = any($1::uuid[]) order by id for update`,
+        [[personId, duplicateId]],
+      );
+      const keep = rows.find((r) => r.id === personId);
+      const dup = rows.find((r) => r.id === duplicateId);
+      if (!keep || !dup) throw new NotFoundException(PERSON_NOT_FOUND);
+      if (keep.merged_into || dup.merged_into) throw new ConflictException('Esa persona ya se unió a otra del padrón.');
+      if (keep.user_id && dup.user_id) {
+        throw new ConflictException(
+          'Las dos personas tienen cuenta del portal. Quitale el acceso a la duplicada desde Usuarios y después unilas.',
+        );
+      }
+      if (keep.document_number && dup.document_number) {
+        throw new ConflictException(
+          'Las dos personas tienen documentos distintos. Corregí el que está mal antes de unirlas.',
+        );
+      }
+
+      // El documento y la cuenta son únicos: primero se los quita a la duplicada.
+      await tx.query('update persons set document_number = null, user_id = null where id = $1', [duplicateId]);
+      await tx.query(
+        `update persons set document_number = coalesce(document_number, $2), user_id = coalesce(user_id, $3),
+                birth_date = coalesce(birth_date, $4::date), phone = coalesce(phone, $5),
+                email = coalesce(email, $6), curfew_time = coalesce(curfew_time, $7::time)
+          where id = $1`,
+        [personId, dup.document_number, dup.user_id, dup.birth_date, dup.phone, dup.email, dup.curfew_time],
+      );
+
+      // Vínculos: si ya tiene el mismo con la UF, queda el suyo y el grupo familiar pasa a ese.
+      const repeated = await tx.query<{ dup_link: string; keep_link: string }>(
+        `select d.id as dup_link, k.id as keep_link from lot_links d
+           join lot_links k on k.lot_id = d.lot_id and k.kind = d.kind and k.person_id = $2
+          where d.person_id = $1`,
+        [duplicateId, personId],
+      );
+      for (const { dup_link, keep_link } of repeated.rows) {
+        await tx.query('update lot_links set household_link_id = $2 where household_link_id = $1', [dup_link, keep_link]);
+        await tx.query('delete from lot_links where id = $1', [dup_link]);
+      }
+      const links = await tx.query('update lot_links set person_id = $2 where person_id = $1', [duplicateId, personId]);
+      const vehicles = await tx.query('update vehicles set person_id = $2 where person_id = $1', [duplicateId, personId]);
+
+      // Una foto por persona: si la que queda no tenía, pasa la de la duplicada; si no, esa se borra.
+      const photo = await tx.query<{ id: string }>(
+        `insert into person_photos (community_id, person_id, content, uploaded_by, uploaded_by_name, uploaded_at)
+         select community_id, $2, content, uploaded_by, uploaded_by_name, uploaded_at from person_photos
+          where person_id = $1 and not exists (select 1 from person_photos where person_id = $2)
+         returning id`,
+        [duplicateId, personId],
+      );
+      await tx.query('delete from person_photos where person_id = $1', [duplicateId]);
+
+      // Quien ya se había unido a la duplicada pasa a apuntar a la que queda.
+      await tx.query('update persons set merged_into = $2 where merged_into = $1', [duplicateId, personId]);
+      await tx.query('update persons set merged_into = $2 where id = $1', [duplicateId, personId]);
+
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'person.merge',
+        entity: 'person',
+        entityId: personId,
+        detail: {
+          duplicateId,
+          fullName: dup.full_name,
+          links: (links.rowCount ?? 0) + repeated.rows.length,
+          vehicles: vehicles.rowCount ?? 0,
+          movedPhoto: photo.rows.length > 0,
+          movedAccount: !keep.user_id && Boolean(dup.user_id),
+        },
+      });
+    });
+    return this.getPerson(user, communityId, personId);
   }
 
   // ---- Vínculo con la UF ----

@@ -3416,3 +3416,27 @@ button.enlace {
     max-width: 100%;
   }
 }
+
+/* Unir una persona cargada dos veces: búsqueda y fichas encontradas. */
+.unir-personas h3 {
+  margin: 0 0 0.25rem;
+}
+.unir-personas .ficha-fila {
+  align-items: flex-end;
+  margin: 0.75rem 0;
+}
+.lista-simple {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--linea);
+}
+.lista-simple li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--linea);
+}

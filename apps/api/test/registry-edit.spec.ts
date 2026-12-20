@@ -118,6 +118,7 @@ describe('editar y dar de baja en el padrón', () => {
         faceTerminals: { loaded: 0, total: 0 },
         lots: [{ lotId, code: expect.any(String), kind: 'owner' }],
         hasAccount: false,
+        mergedInto: null,
       });
     });
 

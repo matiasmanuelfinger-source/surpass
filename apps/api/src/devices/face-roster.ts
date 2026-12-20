@@ -3,6 +3,7 @@ import type { DeviceRow } from './device-reads';
 import { blockIsActive } from '../guard/block-list';
 import { sectorBlockIsActive } from '../sectors/sector-rules';
 import { linkIsCurrent } from '../guard/guard-data';
+import { samePersonAs } from '../registry/person-merge';
 
 /** Tope de la foto para los faciales: las bibliotecas de caras de los terminales no aceptan más. */
 export const MAX_FACE_PHOTO_BYTES = 200_000;
@@ -55,14 +56,14 @@ export const FACE_ROSTER = (device: string) => `
    where p.document_number is not null
      and not exists (
        select 1 from block_list_entries b
-        where ${blockIsActive('b')} and (b.person_id = p.id or b.document_number = p.document_number))
+        where ${blockIsActive('b')} and (${samePersonAs('b.person_id', 'p.id')} or b.document_number = p.document_number))
      and (dv.sector_id is null or (
            sc.retired_at is null
            and k.kind = any(sc.audience)
            and not exists (
              select 1 from sector_blocks sb
               where sb.sector_id = sc.id and ${sectorBlockIsActive('sb')}
-                and (sb.person_id = p.id or sb.lot_id in (
+                and (${samePersonAs('sb.person_id', 'p.id')} or sb.lot_id in (
                   select k2.lot_id from lot_links k2 where k2.person_id = p.id and ${linkIsCurrent('k2')})))))
    group by p.id, ph.id`;
 
