@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -92,7 +93,7 @@ test.beforeAll(async ({ browser }) => {
   await api.dispose();
   ines = await newPage(browser);
   await login(ines.page, INES.email);
-  await expect(ines.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(ines.page, 'Padrón');
 });
 
 test.afterAll(async () => {
@@ -208,6 +209,6 @@ test('a una propietaria con portal se le genera el enlace desde la ficha de la U
   await expect(olga.page.getByRole('heading', { name: 'Contraseña cambiada' })).toBeVisible();
   await olga.page.getByRole('link', { name: 'Ingresar' }).click();
   await login(olga.page, OLGA.email, NEW_PASSWORD);
-  await expect(olga.page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
+  await fromHome(olga.page, 'Invitaciones');
   await olga.context.close();
 });

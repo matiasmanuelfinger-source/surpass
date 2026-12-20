@@ -1,11 +1,10 @@
 import Link from 'next/link';
 import { can } from '@/lib/labels';
+import { groupLinks, type NavLink } from '@/lib/home';
 import type { Community, Me } from '@/lib/types';
 import { Mark } from './brand';
 import { CardTables, Lateral, LogoutButton, NavLinks } from './frame-client';
 import { PendingConsultations } from './pending-consultations';
-import { FacePhotoReminder } from './face-photo-reminder';
-import { UnreadAnnouncements } from './unread-announcements';
 
 /** Los colores del barrio pisan los de SurPass solo dentro del lateral. */
 export function brandStyle(
@@ -13,6 +12,79 @@ export function brandStyle(
 ): React.CSSProperties | undefined {
   if (!brand?.color) return undefined;
   return { '--negro': brand.color, ...(brand.accent ? { '--dorado': brand.accent } : {}) } as React.CSSProperties;
+}
+
+type Entry = false | { path: string; label: string; group: string };
+
+/**
+ * Secciones del barrio según lo que el rol puede hacer. Con muchas, el menú las agrupa: el vecino
+ * por sus visitas, su UF y el barrio; la administración por seguridad, vecinos y configuración.
+ */
+function communityLinks(community: Community): NavLink[] {
+  const a = community.actions;
+  const staff =
+    can.viewAllMovements(a) || can.readRegistry(a) || can.manageUsers(a) || can.configure(a) || can.manageRequests(a);
+  const shared = staff ? 'Vecinos' : 'Barrio';
+  const entries: Entry[] = [
+    can.home(a) && !can.guardPost(a) && { path: 'inicio', label: 'Inicio', group: '' },
+    can.guardPost(a) && { path: 'guardia', label: 'Puesto de guardia', group: '' },
+    can.walkPatrols(a) && { path: 'ronda', label: 'Mi ronda', group: '' },
+    can.raiseEmergency(a) && { path: 'emergencia', label: 'Emergencia', group: '' },
+    can.invite(a) && { path: 'invitaciones', label: 'Invitaciones', group: 'Visitas' },
+    can.invite(a) && { path: 'eventos', label: 'Eventos', group: 'Visitas' },
+    can.viewOwnLot(a) && { path: 'mi-lote', label: 'Movimientos de mi UF', group: 'Visitas' },
+    can.ownParcels(a) && { path: 'mis-paquetes', label: 'Mis paquetes', group: 'Mi UF' },
+    can.ownFees(a) && { path: 'expensas', label: 'Expensas', group: 'Mi UF' },
+    can.book(a) && { path: 'reservas', label: 'Reservas', group: 'Mi UF' },
+    can.createRequests(a) && !can.manageRequests(a) && { path: 'pedidos', label: 'Pedidos y reclamos', group: 'Mi UF' },
+    can.ownInfractions(a) && { path: 'infracciones', label: 'Infracciones', group: 'Mi UF' },
+    can.ownWorks(a) && { path: 'mis-obras', label: 'Obras de mi UF', group: 'Mi UF' },
+    can.manageHousehold(a) && { path: 'mi-grupo', label: 'Mi grupo familiar', group: 'Mi UF' },
+    can.ownFacePhoto(a) && { path: 'mi-foto', label: 'Mi foto para el facial', group: 'Mi UF' },
+    can.viewMovements(a) && { path: 'movimientos', label: 'Movimientos', group: 'Seguridad' },
+    can.logbook(a) && { path: 'novedades', label: 'Libro de novedades', group: 'Seguridad' },
+    can.parcels(a) && { path: 'paquetes', label: 'Paquetes', group: 'Seguridad' },
+    can.allEvents(a) && { path: 'eventos-del-barrio', label: 'Eventos del barrio', group: 'Seguridad' },
+    can.patrols(a) && { path: 'rondas', label: 'Rondas', group: 'Seguridad' },
+    can.attendance(a) && { path: 'presentismo', label: 'Presentismo', group: 'Seguridad' },
+    can.manageBlocks(a) && { path: 'bloqueos', label: 'Bloqueos', group: 'Seguridad' },
+    can.emergencyHistory(a) && { path: 'emergencias', label: 'Emergencias', group: 'Seguridad' },
+    can.reports(a) && { path: 'reportes', label: 'Reportes', group: 'Seguridad' },
+    can.readRegistry(a) && { path: 'padron', label: 'Padrón', group: 'Vecinos' },
+    can.manageRequests(a) && { path: 'pedidos', label: 'Pedidos y reclamos', group: 'Vecinos' },
+    (can.infractions(a) || (can.reportInfractions(a) && !can.ownInfractions(a))) && {
+      path: 'infracciones',
+      label: 'Infracciones',
+      group: staff ? 'Vecinos' : 'Seguridad',
+    },
+    can.announcements(a) && { path: 'comunicados', label: 'Comunicados', group: shared },
+    can.polls(a) && { path: 'votaciones', label: 'Votaciones', group: shared },
+    can.manageFees(a) && { path: 'expensas', label: 'Expensas', group: 'Vecinos' },
+    can.manageAmenities(a) && { path: 'espacios', label: 'Espacios comunes', group: 'Vecinos' },
+    can.manageWorks(a) && { path: 'obras', label: 'Obras', group: 'Vecinos' },
+    can.manageUsers(a) && { path: 'usuarios', label: 'Usuarios', group: 'Configuración' },
+    can.configure(a) && { path: 'accesos', label: 'Accesos y puestos', group: 'Configuración' },
+    can.viewDevices(a) && { path: 'equipos', label: 'Equipos', group: 'Configuración' },
+    can.sectors(a) && { path: 'sectores', label: 'Sectores', group: 'Configuración' },
+    can.configure(a) && { path: 'reglas', label: 'Reglas de acceso', group: 'Configuración' },
+    can.configure(a) && { path: 'ajustes', label: 'Ajustes del barrio', group: 'Configuración' },
+    can.audit(a) && { path: 'auditoria', label: 'Auditoría', group: 'Configuración' },
+  ];
+  return entries
+    .filter((e): e is Exclude<Entry, false> => Boolean(e))
+    .map((e) => ({ href: `/b/${community.id}/${e.path}`, label: e.label, group: e.group }));
+}
+
+function platformLinks(me: Me, manyCommunities: boolean): NavLink[] {
+  if (me.assignments.some((a) => a.role === 'super_admin')) {
+    return [
+      { href: '/barrios', label: 'Barrios', group: '' },
+      { href: '/facturacion', label: 'Facturación', group: '' },
+      { href: '/auditoria', label: 'Auditoría', group: '' },
+    ];
+  }
+  // Fuera de un barrio (en Mi cuenta, con varios barrios): la lista para volver a uno.
+  return manyCommunities ? [{ href: '/barrios', label: 'Mis barrios', group: '' }] : [];
 }
 
 /** Marco de todas las pantallas con sesión: marca, barrio en uso, secciones y usuario. */
@@ -27,61 +99,7 @@ export function Frame({
   manyCommunities: boolean;
   children: React.ReactNode;
 }) {
-  const links = community
-    ? [
-        can.guardPost(community.actions) && { href: `/b/${community.id}/guardia`, label: 'Puesto de guardia' },
-        can.walkPatrols(community.actions) && { href: `/b/${community.id}/ronda`, label: 'Mi ronda' },
-        can.raiseEmergency(community.actions) && { href: `/b/${community.id}/emergencia`, label: 'Emergencia' },
-        can.invite(community.actions) && { href: `/b/${community.id}/invitaciones`, label: 'Invitaciones' },
-        can.invite(community.actions) && { href: `/b/${community.id}/eventos`, label: 'Eventos' },
-        can.viewOwnLot(community.actions) && { href: `/b/${community.id}/mi-lote`, label: 'Movimientos de mi UF' },
-        can.ownParcels(community.actions) && { href: `/b/${community.id}/mis-paquetes`, label: 'Mis paquetes' },
-        can.ownWorks(community.actions) && { href: `/b/${community.id}/mis-obras`, label: 'Obras de mi UF' },
-        can.book(community.actions) && { href: `/b/${community.id}/reservas`, label: 'Reservas' },
-        can.createRequests(community.actions) &&
-          !can.manageRequests(community.actions) && { href: `/b/${community.id}/pedidos`, label: 'Pedidos y reclamos' },
-        can.manageHousehold(community.actions) && { href: `/b/${community.id}/mi-grupo`, label: 'Mi grupo familiar' },
-        can.ownFacePhoto(community.actions) && { href: `/b/${community.id}/mi-foto`, label: 'Mi foto para el facial' },
-        can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },
-        can.logbook(community.actions) && { href: `/b/${community.id}/novedades`, label: 'Libro de novedades' },
-        can.parcels(community.actions) && { href: `/b/${community.id}/paquetes`, label: 'Paquetes' },
-        can.allEvents(community.actions) && {
-          href: `/b/${community.id}/eventos-del-barrio`,
-          label: 'Eventos del barrio',
-        },
-        can.patrols(community.actions) && { href: `/b/${community.id}/rondas`, label: 'Rondas' },
-        can.attendance(community.actions) && { href: `/b/${community.id}/presentismo`, label: 'Presentismo' },
-        (can.infractions(community.actions) ||
-          can.reportInfractions(community.actions) ||
-          can.ownInfractions(community.actions)) && { href: `/b/${community.id}/infracciones`, label: 'Infracciones' },
-        can.announcements(community.actions) && { href: `/b/${community.id}/comunicados`, label: 'Comunicados' },
-        can.polls(community.actions) && { href: `/b/${community.id}/votaciones`, label: 'Votaciones' },
-        can.fees(community.actions) && { href: `/b/${community.id}/expensas`, label: 'Expensas' },
-        can.manageAmenities(community.actions) && { href: `/b/${community.id}/espacios`, label: 'Espacios comunes' },
-        can.manageRequests(community.actions) && { href: `/b/${community.id}/pedidos`, label: 'Pedidos y reclamos' },
-        can.reports(community.actions) && { href: `/b/${community.id}/reportes`, label: 'Reportes' },
-        can.readRegistry(community.actions) && { href: `/b/${community.id}/padron`, label: 'Padrón' },
-        can.manageWorks(community.actions) && { href: `/b/${community.id}/obras`, label: 'Obras' },
-        can.manageBlocks(community.actions) && { href: `/b/${community.id}/bloqueos`, label: 'Bloqueos' },
-        can.emergencyHistory(community.actions) && { href: `/b/${community.id}/emergencias`, label: 'Emergencias' },
-        can.manageUsers(community.actions) && { href: `/b/${community.id}/usuarios`, label: 'Usuarios' },
-        can.configure(community.actions) && { href: `/b/${community.id}/accesos`, label: 'Accesos y puestos' },
-        can.viewDevices(community.actions) && { href: `/b/${community.id}/equipos`, label: 'Equipos' },
-        can.sectors(community.actions) && { href: `/b/${community.id}/sectores`, label: 'Sectores' },
-        can.configure(community.actions) && { href: `/b/${community.id}/reglas`, label: 'Reglas de acceso' },
-        can.configure(community.actions) && { href: `/b/${community.id}/ajustes`, label: 'Ajustes del barrio' },
-        can.audit(community.actions) && { href: `/b/${community.id}/auditoria`, label: 'Auditoría' },
-      ].filter((link): link is { href: string; label: string } => Boolean(link))
-    : me.assignments.some((a) => a.role === 'super_admin')
-      ? [
-          { href: '/barrios', label: 'Barrios' },
-          { href: '/facturacion', label: 'Facturación' },
-          { href: '/auditoria', label: 'Auditoría' },
-        ]
-      : manyCommunities
-        ? // Fuera de un barrio (en Mi cuenta, con varios barrios): la lista para volver a uno.
-          [{ href: '/barrios', label: 'Mis barrios' }]
-        : [];
+  const links: NavLink[] = community ? communityLinks(community) : platformLinks(me, manyCommunities);
   return (
     <div className="marco">
       <Lateral
@@ -110,23 +128,23 @@ export function Frame({
             {manyCommunities && <Link href="/barrios">Cambiar de barrio</Link>}
           </div>
         )}
-        {links.length > 0 && <NavLinks links={links} />}
-        <div className="lateral-pie">
+        <div className="lateral-cuenta">
           <strong>{me.fullName}</strong>
           <span>{me.email}</span>
-          <Link href="/mi-cuenta" className="enlace-cuenta">
-            Mi cuenta
-          </Link>
-          <LogoutButton />
+          <div>
+            <Link href="/mi-cuenta" className="enlace-cuenta">
+              Mi cuenta
+            </Link>
+            <LogoutButton />
+          </div>
         </div>
+        {links.length > 0 && <NavLinks groups={groupLinks(links)} />}
       </Lateral>
       <main className="contenido">
         <CardTables />
         {community && can.respondConsultations(community.actions) && (
           <PendingConsultations communityId={community.id} />
         )}
-        {community && can.readAnnouncements(community.actions) && <UnreadAnnouncements communityId={community.id} />}
-        {community && can.ownFacePhoto(community.actions) && <FacePhotoReminder communityId={community.id} />}
         {children}
       </main>
     </div>

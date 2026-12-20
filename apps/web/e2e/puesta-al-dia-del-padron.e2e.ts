@@ -2,7 +2,7 @@ import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
-import { goTo } from './menu';
+import { goTo, fromHome } from './menu';
 
 /**
  * Recorrido de las correcciones del padrón: la administración corrige los datos de una persona,
@@ -115,7 +115,7 @@ test.beforeAll(async ({ browser }) => {
   await seed(api);
   await api.dispose();
   elsa = await session(browser, ELSA.email);
-  await expect(elsa.page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(elsa.page, 'Padrón');
 });
 
 test.afterAll(async () => {

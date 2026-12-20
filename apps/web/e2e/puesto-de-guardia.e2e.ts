@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -383,7 +384,7 @@ test.describe('con la sesión de la supervisora', () => {
 
 test('la administración ve los movimientos del día con su foto, sin acceso al puesto', async ({ browser }) => {
   const { page, context } = await session(browser, ADMIN.email);
-  await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await fromHome(page, 'Padrón');
   await expect(page.getByRole('link', { name: 'Puesto de guardia' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Movimientos', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Movimientos', level: 1 })).toBeVisible();
