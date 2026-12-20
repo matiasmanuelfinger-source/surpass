@@ -13,6 +13,7 @@ import type {
   InsideEntry,
   OwnFacePhoto,
   Parcel,
+  PatrolSchedule,
   Poll,
   Portal,
   ServiceRequest,
@@ -79,17 +80,19 @@ export default async function HomePage({ params }: { params: Promise<{ community
     maybe<ServiceRequest[]>(can.createRequests(actions) && !can.manageRequests(actions), `${api}/requests/mine`),
     maybe<OwnFacePhoto>(can.ownFacePhoto(actions), `${api}/faces/mine`),
   ]);
-  const [inside, emergencies, requests, infractions, parcels, balances, works, polls, insurance] = await Promise.all([
-    maybe<InsideEntry[]>(can.viewAllMovements(actions), `${api}/movements/inside`),
-    maybe<Emergency[]>(can.emergencyHistory(actions), `${api}/emergencies`),
-    maybe<ServiceRequest[]>(can.manageRequests(actions), `${api}/requests?status=pending`),
-    maybe<Infraction[]>(can.infractions(actions), `${api}/infractions?status=pending`),
-    maybe<Parcel[]>(staff && can.parcels(actions), `${api}/parcels`),
-    maybe<FeeBalance[]>(can.manageFees(actions), `${api}/fees/lots`),
-    maybe<Work[]>(can.manageWorks(actions), `${api}/works`),
-    maybe<Poll[]>(can.managePolls(actions), `${api}/polls`),
-    maybe<ExpiringInsurance[]>(can.manageWorks(actions) || can.writeRegistry(actions), `${api}/insurance/expiring`),
-  ]);
+  const [inside, emergencies, requests, infractions, parcels, balances, works, polls, insurance, schedule] =
+    await Promise.all([
+      maybe<InsideEntry[]>(can.viewAllMovements(actions), `${api}/movements/inside`),
+      maybe<Emergency[]>(can.emergencyHistory(actions), `${api}/emergencies`),
+      maybe<ServiceRequest[]>(can.manageRequests(actions), `${api}/requests?status=pending`),
+      maybe<Infraction[]>(can.infractions(actions), `${api}/infractions?status=pending`),
+      maybe<Parcel[]>(staff && can.parcels(actions), `${api}/parcels`),
+      maybe<FeeBalance[]>(can.manageFees(actions), `${api}/fees/lots`),
+      maybe<Work[]>(can.manageWorks(actions), `${api}/works`),
+      maybe<Poll[]>(can.managePolls(actions), `${api}/polls`),
+      maybe<ExpiringInsurance[]>(can.manageWorks(actions) || can.writeRegistry(actions), `${api}/insurance/expiring`),
+      maybe<PatrolSchedule>(can.patrols(actions), `${api}/patrol-schedule`),
+    ]);
 
   const mine = residentCards(base, {
     parcels: ownParcels,
@@ -109,6 +112,7 @@ export default async function HomePage({ params }: { params: Promise<{ community
     works,
     polls,
     insurance,
+    patrolSlots: schedule?.slots,
   });
   const firstName = (portal?.person?.fullName ?? me.fullName).split(' ')[0];
   const lots = portal?.lots.map((lot) => `UF ${lot.code}`).join(', ');

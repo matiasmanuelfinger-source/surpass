@@ -210,3 +210,54 @@ test('cambiar el código de un punto deja de aceptar el impreso', async () => {
     walker.getByRole('alert').filter({ hasText: 'Ese código no es de ningún punto de control del barrio.' }),
   ).toBeVisible();
 });
+
+/** La hora de Argentina de ahora más tantos minutos, como HH:MM, o null si ya no es hoy. */
+function localTime(plusMinutes = 0): string | null {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const value = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  const minutes = value('hour') * 60 + value('minute') + plusMinutes;
+  if (minutes < 0 || minutes >= 24 * 60) return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+
+test('la jefa programa los horarios del recorrido y ve cuál se hizo y cuál no', async () => {
+  const { page } = jana;
+  const now = localTime()!;
+  const before = localTime(-45);
+  const times = before ? [before, now] : [now];
+  await nav(page).getByRole('link', { name: 'Rondas', exact: true }).click();
+  await page.getByRole('link', { name: 'Puntos y recorridos' }).click();
+  const route = page.getByRole('article', { name: 'Recorrido Perímetro de noche' });
+  await expect(route).toContainText('Sin horarios: se hace cuando haga falta');
+  await route.getByText('Cambiar los horarios').click();
+  const form = route.getByRole('form', { name: 'Horarios de Perímetro de noche' });
+  await form.getByLabel('Horarios (opcional)').fill(times.join(', '));
+  await form.getByRole('button', { name: 'Guardar los horarios' }).click();
+  await expect(page.getByRole('status')).toContainText(`Perímetro de noche: todos los días a las`);
+  await expect(route).toContainText(`Todos los días a las ${times.join(' y ')}`);
+
+  await page.getByRole('link', { name: 'Rondas del día' }).click();
+  const today = page.getByRole('region', { name: 'Programadas para hoy' });
+  // Las rondas de Rufo empezaron hace un rato: cuentan para el horario de ahora.
+  const current = today.getByRole('listitem').filter({ hasText: `${now} · Perímetro de noche` });
+  await expect(current).toContainText('Hecha');
+  await expect(current).toContainText('Rufo Rondín');
+  if (before) {
+    const missed = today.getByRole('listitem').filter({ hasText: `${before} · Perímetro de noche` });
+    await expect(missed).toContainText('No se hizo');
+  }
+  await shot(page, '05-rondas-programadas');
+});
+
+test('el rondín ve en su ronda las programadas de hoy', async () => {
+  const { page } = rufo;
+  await page.reload();
+  const today = page.getByRole('region', { name: 'Rondas programadas de hoy' });
+  await expect(today.getByRole('listitem').filter({ hasText: 'Perímetro de noche' }).first()).toBeVisible();
+});

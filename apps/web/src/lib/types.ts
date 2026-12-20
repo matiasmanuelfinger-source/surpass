@@ -1109,12 +1109,29 @@ export interface PatrolRoute {
   id: string;
   name: string;
   maxMinutes: number;
+  /** Días (1 lunes … 7 domingo) y horarios de salida de las rondas programadas. */
+  weekdays: number[];
+  times: string[];
   retiredAt: string | null;
   /** En el orden del recorrido, sin los códigos. */
   checkpoints: { id: string; name: string; hint: string | null }[];
 }
 
 export type PatrolStatus = 'in_progress' | 'completed' | 'incomplete';
+
+/** Una ronda programada de hoy y cómo va. */
+export interface PatrolSlot {
+  routeId: string;
+  routeName: string;
+  time: string;
+  state: 'upcoming' | 'due' | 'missed' | 'in_progress' | 'done';
+  patrol: { id: string; guardName: string; startedAt: string; endedAt: string | null } | null;
+}
+
+export interface PatrolSchedule {
+  date: string;
+  slots: PatrolSlot[];
+}
 
 export interface PatrolRound {
   id: string;

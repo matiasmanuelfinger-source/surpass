@@ -5,10 +5,49 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { formatCheckpointCode } from '@/lib/labels';
+import { formatCheckpointCode, patrolScheduleText, splitTimes } from '@/lib/labels';
 import type { Checkpoint, PatrolRoute } from '@/lib/types';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
+const days = (data: FormData) => data.getAll('weekdays').map(Number);
+
+const DAYS: [number, string][] = [
+  [1, 'Lun'],
+  [2, 'Mar'],
+  [3, 'Mié'],
+  [4, 'Jue'],
+  [5, 'Vie'],
+  [6, 'Sáb'],
+  [7, 'Dom'],
+];
+
+/** Días y horarios de las rondas programadas de un recorrido. Sin horarios, no hay programadas. */
+function ScheduleFields({ idPrefix, weekdays, times }: { idPrefix: string; weekdays: number[]; times: string[] }) {
+  return (
+    <div className="ficha-fila">
+      <fieldset className="opciones dias">
+        <legend>Días de las rondas</legend>
+        {DAYS.map(([value, label]) => (
+          <label key={value}>
+            <input type="checkbox" name="weekdays" value={value} defaultChecked={weekdays.includes(value)} />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      <div className="campo">
+        <label htmlFor={`${idPrefix}-horarios`}>Horarios (opcional)</label>
+        <input
+          id={`${idPrefix}-horarios`}
+          name="times"
+          defaultValue={times.join(', ')}
+          placeholder="08:00, 14:00, 22:00"
+          inputMode="numeric"
+        />
+        <small>En 24 h, separados por coma. Si nadie la empieza hasta media hora después, figura que no se hizo.</small>
+      </div>
+    </div>
+  );
+}
 
 export function PatrolSetupView({
   communityId,
@@ -178,6 +217,8 @@ function RouteForm({ base, points, onDone }: { base: string; points: Checkpoint[
         name: text(data, 'name'),
         maxMinutes: Number(text(data, 'maxMinutes')),
         checkpointIds: chosen,
+        weekdays: days(data),
+        times: splitTimes(text(data, 'times')),
       });
       onDone(`El recorrido ${made.name} ya se puede recorrer.`);
       element.reset();
@@ -222,6 +263,7 @@ function RouteForm({ base, points, onDone }: { base: string; points: Checkpoint[
             </button>
           </div>
         </div>
+        <ScheduleFields idPrefix={id} weekdays={[1, 2, 3, 4, 5, 6, 7]} times={[]} />
         {chosen.length === 0 ? (
           <p className="apagado">Sumá los puntos en el orden en que se recorren.</p>
         ) : (
@@ -252,8 +294,25 @@ function RouteForm({ base, points, onDone }: { base: string; points: Checkpoint[
 }
 
 function RouteCard({ route, base, onDone }: { route: PatrolRoute; base: string; onDone: (m: string) => void }) {
+  const id = useId();
   const router = useRouter();
   const action = useSubmit();
+  const schedule = useSubmit();
+  function saveSchedule(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void schedule.run(async () => {
+      const saved = await api<PatrolRoute>('POST', `${base}/patrol-routes/${route.id}`, {
+        name: route.name,
+        maxMinutes: route.maxMinutes,
+        checkpointIds: route.checkpoints.map((p) => p.id),
+        weekdays: days(data),
+        times: splitTimes(text(data, 'times')),
+      });
+      onDone(`${route.name}: ${patrolScheduleText(saved.weekdays, saved.times).toLowerCase()}.`);
+      router.refresh();
+    });
+  }
   const run = (path: string, message: string) =>
     void action.run(async () => {
       await api('POST', `${base}/patrol-routes/${route.id}/${path}`, {});
@@ -268,6 +327,21 @@ function RouteCard({ route, base, onDone }: { route: PatrolRoute; base: string; 
       </div>
       <p>{route.checkpoints.map((p) => p.name).join(', ')}</p>
       <p className="apagado">Hasta {route.maxMinutes} minutos para hacerlo.</p>
+      <p className="apagado">{patrolScheduleText(route.weekdays, route.times)}.</p>
+      {!route.retiredAt && (
+        <details className="como-funciona">
+          <summary>Cambiar los horarios</summary>
+          <form aria-label={`Horarios de ${route.name}`} onSubmit={saveSchedule}>
+            <ScheduleFields idPrefix={id} weekdays={route.weekdays} times={route.times} />
+            <ErrorNote message={schedule.error} />
+            <div className="acciones">
+              <button type="submit" className="boton chico" disabled={schedule.pending}>
+                Guardar los horarios
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
       <ErrorNote message={action.error} />
       <div className="acciones">
         {route.retiredAt ? (

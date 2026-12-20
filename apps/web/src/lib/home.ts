@@ -9,6 +9,7 @@ import type {
   InsideEntry,
   OwnFacePhoto,
   Parcel,
+  PatrolSlot,
   Poll,
   ServiceRequest,
   Work,
@@ -137,6 +138,7 @@ export function staffCards(
     works?: Work[];
     polls?: Poll[];
     insurance?: ExpiringInsurance[];
+    patrolSlots?: PatrolSlot[];
   },
 ): HomeCard[] {
   const cards: HomeCard[] = [];
@@ -223,6 +225,17 @@ export function staffCards(
       detail: open === 0 ? 'Ninguna abierta.' : 'Se ven en vivo.',
       href: `${base}/votaciones`,
       attention: false,
+    });
+  }
+  if (data.patrolSlots && data.patrolSlots.length > 0) {
+    const done = data.patrolSlots.filter((s) => s.state === 'done').length;
+    const missed = data.patrolSlots.filter((s) => s.state === 'missed').length;
+    cards.push({
+      title: 'Rondas de hoy',
+      value: `${done} de ${data.patrolSlots.length}`,
+      detail: missed === 0 ? 'Ninguna sin hacer.' : `${missed} ${missed === 1 ? 'no se hizo' : 'no se hicieron'}.`,
+      href: `${base}/rondas`,
+      attention: missed > 0,
     });
   }
   if (data.insurance && data.insurance.length > 0) {

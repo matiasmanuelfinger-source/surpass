@@ -46,6 +46,8 @@ import {
   formatDayTime,
   readsText,
   weekdaysText,
+  splitTimes,
+  patrolScheduleText,
 } from '../src/lib/labels';
 
 describe('días de una autorización permanente', () => {
@@ -613,5 +615,20 @@ describe('orden de las invitaciones vigentes', () => {
       inv('rango', 'range', '2026-12-18', '2026-12-19T09:00:00Z'),
     ];
     expect(byWhenItApplies(list).map((a) => a.id)).toEqual(['rango', 'hoy', 'manana', 'permanente']);
+  });
+});
+
+describe('horarios de las rondas', () => {
+  test('separa los horarios escritos con coma, espacios o punto y coma, y les pone el cero', () => {
+    expect(splitTimes(' 8:00, 14:30;22:00  ')).toEqual(['08:00', '14:30', '22:00']);
+    expect(splitTimes('')).toEqual([]);
+    // Lo que no parece una hora pasa tal cual: la API dice qué está mal.
+    expect(splitTimes('8 hs')).toEqual(['8', 'hs']);
+  });
+
+  test('dice los días y horarios en una línea', () => {
+    expect(patrolScheduleText([1, 2, 3, 4, 5], ['08:00', '22:00'])).toBe('Lunes a viernes a las 08:00 y 22:00');
+    expect(patrolScheduleText([1, 2, 3, 4, 5, 6, 7], ['23:00'])).toBe('Todos los días a las 23:00');
+    expect(patrolScheduleText([1, 2, 3, 4, 5, 6, 7], [])).toBe('Sin horarios: se hace cuando haga falta');
   });
 });

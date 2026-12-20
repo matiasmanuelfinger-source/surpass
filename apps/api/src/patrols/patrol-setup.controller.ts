@@ -16,7 +16,9 @@ import { AccessService } from '../authz/access.service';
 import { optionalText } from '../common/fields';
 import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
+import { TIME_ZONE, TODAY } from '../guard/guard-data';
 import { CheckpointCodes } from './checkpoint-codes';
+import { DayPatrol, slotsOfDay } from './patrol-schedule';
 
 /** Texto que tiene que venir escrito, con el mensaje que ve la persona si falta. */
 const required = (max: number, message: string) =>
@@ -40,8 +42,16 @@ const routeSchema = z
       .min(1, 'Elegí al menos un punto.')
       .max(50)
       .refine((ids) => new Set(ids).size === ids.length, 'Un punto figura dos veces.'),
+    weekdays: z.array(z.number().int().min(1).max(7)).max(7).default([1, 2, 3, 4, 5, 6, 7]),
+    times: z
+      .array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Escribí cada horario en 24 h, como 22:00.'))
+      .max(24, 'Hasta 24 horarios por día.')
+      .default([])
+      .refine((times) => new Set(times).size === times.length, 'Un horario figura dos veces.'),
   })
-  .strict();
+  .strict()
+  .refine((v) => v.times.length === 0 || v.weekdays.length > 0, { path: ['weekdays'], message: 'Elegí al menos un día.' })
+  .transform((v) => ({ ...v, weekdays: [...new Set(v.weekdays)].sort(), times: [...v.times].sort() }));
 
 interface CheckpointRow {
   id: string;
@@ -56,11 +66,16 @@ interface RouteRow {
   name: string;
   maxMinutes: number;
   checkpointIds: string[];
+  weekdays: number[];
+  times: string[];
   retiredAt: string | null;
 }
 
 const CHECKPOINT_SELECT = `select id, name, hint, code_version as "codeVersion", retired_at as "retiredAt" from checkpoints`;
-const ROUTE_SELECT = `select id, name, max_minutes as "maxMinutes", checkpoint_ids as "checkpointIds", retired_at as "retiredAt"
+const ROUTE_SELECT = `select id, name, max_minutes as "maxMinutes", checkpoint_ids as "checkpointIds",
+         weekdays::int[] as weekdays,
+         array(select to_char(t, 'HH24:MI') from unnest(times) t order by t) as times,
+         retired_at as "retiredAt"
   from patrol_routes`;
 
 /**
@@ -202,6 +217,32 @@ export class PatrolSetupController {
     });
   }
 
+  /**
+   * Las rondas programadas de hoy y cómo van. Las ven quienes arman y supervisan las rondas, y
+   * quienes las hacen, para saber cuál les toca.
+   */
+  @Get('patrol-schedule')
+  async todaySchedule(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assertAny(user, ['patrols.manage', 'patrols.view_all', 'patrols.walk'], communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows: today } = await tx.query<{ date: string; weekday: number; now: Date }>(
+        `select to_char(${TODAY}, 'YYYY-MM-DD') as date, extract(isodow from ${TODAY})::int as weekday, now() as now`,
+      );
+      const { rows: routes } = await tx.query<RouteRow>(
+        `${ROUTE_SELECT} where retired_at is null and cardinality(times) > 0`,
+      );
+      // Desde las 23:45 de ayer: una ronda puede adelantarse 15 minutos al primer horario del día.
+      const { rows: patrols } = await tx.query<DayPatrol>(
+        `select p.id, p.route_id as "routeId", p.guard_name as "guardName", p.started_at as "startedAt",
+                e.ended_at as "endedAt"
+           from patrols p left join patrol_ends e on e.patrol_id = p.id
+          where p.started_at >= ($1::date::timestamp - interval '15 minutes') at time zone '${TIME_ZONE}'`,
+        [today[0].date],
+      );
+      return { date: today[0].date, slots: slotsOfDay(routes, patrols, today[0], today[0].now) };
+    });
+  }
+
   @Post('patrol-routes')
   @HttpCode(201)
   async createRoute(
@@ -214,8 +255,9 @@ export class PatrolSetupController {
     return this.db.withCommunity(communityId, async (tx) => {
       await requireUsableCheckpoints(tx, input.checkpointIds);
       const { rows } = await tx.query<{ id: string }>(
-        `insert into patrol_routes (community_id, name, checkpoint_ids, max_minutes) values ($1, $2, $3, $4) returning id`,
-        [communityId, input.name, input.checkpointIds, input.maxMinutes],
+        `insert into patrol_routes (community_id, name, checkpoint_ids, max_minutes, weekdays, times)
+         values ($1, $2, $3, $4, $5, $6::time[]) returning id`,
+        [communityId, input.name, input.checkpointIds, input.maxMinutes, input.weekdays, input.times],
       );
       await audit(tx, user, communityId, 'patrol_route.create', 'patrol_route', rows[0].id, { routeId: rows[0].id });
       return routeView(tx, rows[0].id);
@@ -235,12 +277,11 @@ export class PatrolSetupController {
     return this.db.withCommunity(communityId, async (tx) => {
       await requireRoute(tx, routeId);
       await requireUsableCheckpoints(tx, input.checkpointIds);
-      await tx.query('update patrol_routes set name = $2, checkpoint_ids = $3, max_minutes = $4 where id = $1', [
-        routeId,
-        input.name,
-        input.checkpointIds,
-        input.maxMinutes,
-      ]);
+      await tx.query(
+        `update patrol_routes set name = $2, checkpoint_ids = $3, max_minutes = $4, weekdays = $5, times = $6::time[]
+          where id = $1`,
+        [routeId, input.name, input.checkpointIds, input.maxMinutes, input.weekdays, input.times],
+      );
       await audit(tx, user, communityId, 'patrol_route.update', 'patrol_route', routeId, { routeId });
       return routeView(tx, routeId);
     });
