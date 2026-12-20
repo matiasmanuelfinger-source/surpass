@@ -166,6 +166,8 @@ export function GuardDesk({
   const search = useSubmit();
   const action = useSubmit();
   const input = useRef<HTMLInputElement>(null);
+  /** La última búsqueda pedida: si una anterior contesta después, su respuesta ya no sirve. */
+  const lookupTicket = useRef(0);
 
   const closed = summary !== null;
   const inside = useLive<InsideEntry[]>(closed ? null : `${base}/movements/inside`, initialInside);
@@ -233,9 +235,11 @@ export function GuardDesk({
     const text = typed.trim();
     if (text === '') return;
     setNotice(null);
+    const ticket = ++lookupTicket.current;
     void search.run(() =>
       guard(async () => {
         const found = await api<LookupResult>('POST', `${base}/guard/lookup`, { query: text });
+        if (ticket !== lookupTicket.current) return;
         setSearched(text);
         // Un QR vigente va directo a la ficha: la invitación ya dice quién es y a qué UF va.
         if (found.qr === 'ok' && found.inside.length === 0 && found.authorizations[0]?.state === 'valid') {
@@ -618,7 +622,9 @@ export function GuardDesk({
                     spellCheck={false}
                     maxLength={500}
                   />
-                  <button type="submit" className="boton grande" disabled={search.pending}>
+                  {/* No se apaga mientras busca: un Enter tiene que valer aunque la búsqueda anterior no haya
+                      contestado (la que llega tarde se descarta). */}
+                  <button type="submit" className="boton grande">
                     Buscar
                   </button>
                 </div>
