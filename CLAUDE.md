@@ -124,7 +124,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (valores de fábrica, mínimos y máximos). Viven en `communities.settings`.
 - Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
   como texto lo que empieza con `=`, `+`, `-` o `@`. Toda descarga se audita.
-- Reportes: movimientos, rechazos, permanencias excedidas y totales, en pestañas de `/reportes`.
+- Reportes: movimientos, rechazos, permanencias excedidas, toque de queda y totales, en pestañas de `/reportes`.
   El período y su validación viven en `src/reports/period.ts`. Los frenados por la lista de
   bloqueo salen de la auditoría (`block.hit`); el resto, de las tablas del puesto.
 - El BFF rechaza también las lecturas que el navegador marca como pedidas desde otro sitio
@@ -317,7 +317,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `src/platform/access-rules.ts`, de fábrica ninguna) y hora propia de una persona del padrón
   (`persons.curfew_time`), que manda. Nunca para residentes. Empieza entre 12:00 y 05:00 y corre
   hasta las 6 (`curfew_start` en la base). Queda fija al entrar en `movements.curfew_at` (online, sin
-  conexión y equipos); "Adentro ahora" calcula si ya pasó con el reloj de la base.
+  conexión y equipos); "Adentro ahora" calcula si ya pasó con el reloj de la base. El puesto
+  pita una vez por persona que lo pasa (`beep` en `lib/beep.ts`) y Reportes tiene la pestaña «Toque
+  de queda» (`reports/curfew`, con planilla) con quien salió tarde o sigue adentro.
 - Seguros y ART: cada uno con su archivo en `insurance_documents` (PDF o JPEG de hasta 2 MB en la
   base, de solo agregado, vencidos y vigentes), de un obrero (`works.manage`) o de un empleado o
   proveedor del padrón (`registry.manage`). Se sirven solo por la API con `Cache-Control: private,
@@ -416,8 +418,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   sin aviso al vecino al liquidar y sin que el vecino informe
   un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
-- Toque de queda: todavía no sale en Reportes ni en la planilla, no suena en el puesto y no hay
-  hora por UF ni para un visitante frecuente (falta la ficha de terceros frecuentes).
+- Toque de queda: no hay hora por UF ni para un visitante que no está en el padrón, y los totales
+  no lo cuentan por día.
 - Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), el aviso de
   vencimiento se ve solo en el inicio (sin correo ni aviso en el teléfono) y un seguro vencido de
   alguien del padrón no le frena la entrada.

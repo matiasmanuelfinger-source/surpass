@@ -893,6 +893,25 @@ export interface OverstayReport {
   total: number;
 }
 
+export interface CurfewRow {
+  entryId: string;
+  fullName: string;
+  documentNumber: string | null;
+  category: MovementCategory;
+  lotCode: string;
+  plate: string | null;
+  enteredAt: string;
+  curfewAt: string;
+  exitedAt: string | null;
+  minutesPast: number;
+  guardPostName: string;
+}
+
+export interface CurfewReport {
+  curfew: CurfewRow[];
+  total: number;
+}
+
 export interface DayCounts {
   entries: number;
   exits: number;

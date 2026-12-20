@@ -1,6 +1,7 @@
 'use client';
 
 import { InsideFilters } from '@/components/inside-filters';
+import { beep } from '@/lib/beep';
 import { filterInside, type InsideFilter } from '@/lib/inside';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -169,6 +170,13 @@ export function GuardDesk({
   const closed = summary !== null;
   const inside = useLive<InsideEntry[]>(closed ? null : `${base}/movements/inside`, initialInside);
   const pastCurfew = inside.data.filter((entry) => entry.pastCurfew);
+  // Suena una vez por cada persona que pasa el toque de queda mientras el puesto está abierto.
+  const curfewHeard = useRef(new Set<string>());
+  useEffect(() => {
+    const fresh = pastCurfew.filter((entry) => !curfewHeard.current.has(entry.entryId));
+    for (const entry of fresh) curfewHeard.current.add(entry.entryId);
+    if (fresh.length > 0) beep(660, 0.6);
+  }, [pastCurfew]);
   const list = useLive<MovementList>(closed ? null : `${base}/movements?limit=${LATEST_SHOWN}`, initialList);
   const consultations = useLive<ConsultationRequest[]>(closed ? null : `${base}/consultation-requests`, initialConsultations);
   // Los eventos cambian poco: alcanza con mirar cada medio minuto quién va llegando.

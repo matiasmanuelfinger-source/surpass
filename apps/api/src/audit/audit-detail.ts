@@ -249,6 +249,7 @@ const REPORT_LABEL: Record<string, string> = {
   billing: 'Facturación',
   fees: 'Saldos de expensas',
   inside: 'Adentro ahora',
+  curfew: 'Toque de queda',
 };
 
 /** Valores de las listas cerradas, dichos como en las pantallas. */

@@ -4,29 +4,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { EMERGENCY_KIND_LABEL, formatTime } from '@/lib/labels';
+import { beep } from '@/lib/beep';
 import { useLive } from '@/lib/live';
 import type { Emergency } from '@/lib/types';
 
 /** Una emergencia no puede esperar: el puesto pregunta cada 3 segundos. */
 const POLL_MS = 3000;
-
-/** Un pitido corto cuando llega una emergencia nueva. Si el navegador no deja, queda solo el cartel. */
-function beep() {
-  try {
-    const Context =
-      window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Context) return;
-    const audio = new Context();
-    const tone = audio.createOscillator();
-    tone.frequency.value = 880;
-    tone.connect(audio.destination);
-    tone.start();
-    tone.stop(audio.currentTime + 0.4);
-    tone.onended = () => void audio.close();
-  } catch {
-    // Sin sonido no se pierde nada: el cartel rojo sigue arriba de todo.
-  }
-}
 
 /** Emergencias avisadas desde el portal, arriba de todo en el puesto, hasta que alguien las cierra. */
 export function EmergencyAlerts({ communityId, initial }: { communityId: string; initial: Emergency[] }) {

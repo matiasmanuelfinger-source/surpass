@@ -175,6 +175,7 @@ test('los reportes tienen una pestaña para cada uno, empezando por movimientos'
     'Movimientos',
     'Rechazos',
     'Permanencias excedidas',
+    'Toque de queda',
     'Totales',
   ]);
   await expect(tabs(page).getByRole('link', { name: 'Movimientos' })).toHaveAttribute('aria-current', 'page');

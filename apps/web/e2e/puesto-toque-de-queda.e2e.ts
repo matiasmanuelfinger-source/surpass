@@ -191,8 +191,19 @@ test('quien pasó el toque de queda aparece arriba en rojo y en los contadores, 
     await pool.end();
   }
 
+  // Para oír el pitido sin parlantes: cada tono que arranca se cuenta en la página.
+  await pedro.context.addInitScript(() => {
+    const counted = window as unknown as { tones: number };
+    counted.tones = 0;
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args: Parameters<OscillatorNode['start']>) {
+      counted.tones += 1;
+      return start.apply(this, args);
+    };
+  });
   await page.reload();
   await expect(page.getByRole('alert').filter({ hasText: /pas(ó|aron) el toque de queda/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { tones: number }).tones)).toBe(1);
   await expect(
     page.locator('dl[aria-label="Contadores del puesto"] > div').filter({ hasText: 'Toque de queda' }),
   ).toHaveClass(/alerta/);
@@ -204,6 +215,27 @@ test('quien pasó el toque de queda aparece arriba en rojo y en los contadores, 
   await expect(inside(page).getByRole('listitem').first()).toContainText('Ramón Proveedor');
   await shot(page, '03-paso-el-toque-de-queda');
 
+  // Suena una sola vez por persona, aunque el puesto siga preguntando.
+  await page.waitForTimeout(3500);
+  expect(await page.evaluate(() => (window as unknown as { tones: number }).tones)).toBe(1);
+
   await ramon.getByRole('button', { name: 'Registrar salida de Ramón Proveedor' }).click();
   await expect(inside(page).getByRole('listitem').filter({ hasText: 'Ramón Proveedor' })).toHaveCount(0);
+});
+
+test('la administración ve en Reportes quién pasó el toque de queda y baja la planilla', async () => {
+  const { page } = lidia;
+  await page.goto(`/b/${communityId}/reportes`);
+  await page.getByRole('navigation', { name: 'Reportes' }).getByRole('link', { name: 'Toque de queda' }).click();
+  await expect(page.getByRole('status')).toHaveText('1 persona pasó el toque de queda en los últimos 7 días.');
+  const row = page.locator('tbody tr').filter({ hasText: 'Ramón Proveedor' });
+  await expect(row).toContainText('51');
+  await expect(row).toContainText('AF456GH');
+  await expect(row).toContainText(/2[5-7] min/);
+  await shot(page, '04-reporte-toque-de-queda');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Descargar planilla' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^toque-de-queda_\d{4}-\d{2}-\d{2}_a_\d{4}-\d{2}-\d{2}\.csv$/);
 });

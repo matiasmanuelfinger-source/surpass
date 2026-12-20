@@ -96,6 +96,70 @@ const OVERSTAYS = `
     from stays
    where coalesce("exitedAt", now()) > "enteredAt" + make_interval(mins => "maxStayMinutes")`;
 
+/**
+ * Ingresos del período con toque de queda que lo pasaron: salieron después de la hora fijada al
+ * entrar o siguen adentro pasada esa hora. `$1` y `$2` son el período.
+ */
+const CURFEW = `
+  with stays as (
+    select m.id as "entryId", m.full_name as "fullName", m.document_number as "documentNumber", m.category,
+           l.code as "lotCode", m.plate, m.occurred_at as "enteredAt", m.curfew_at as "curfewAt",
+           x.occurred_at as "exitedAt", gp.name as "guardPostName"
+      from movements m
+      join lots l on l.id = m.lot_id
+      join guard_posts gp on gp.id = m.guard_post_id
+      left join lateral (
+        select e.occurred_at from movements e
+         where e.entry_origin_id = m.origin_id and e.direction = 'exit' and ${isEffective('e')}
+         order by e.occurred_at limit 1) x on true
+     where m.direction = 'entry' and m.curfew_at is not null
+       and ${isEffective('m')} and ${inPeriod('m.occurred_at', '$1', '$2')}
+  )
+  select *, floor(extract(epoch from (coalesce("exitedAt", now()) - "curfewAt")) / 60)::int as "minutesPast"
+    from stays
+   where coalesce("exitedAt", now()) > "curfewAt"`;
+
+interface CurfewRow {
+  entryId: string;
+  fullName: string;
+  documentNumber: string | null;
+  category: string;
+  lotCode: string;
+  plate: string | null;
+  enteredAt: Date;
+  curfewAt: Date;
+  exitedAt: Date | null;
+  minutesPast: number;
+  guardPostName: string;
+}
+
+const CURFEW_HEADER = [
+  'Ingreso',
+  'Hora',
+  'Toque de queda',
+  'Salida',
+  'Hora de salida',
+  'Tipo',
+  'Nombre',
+  'Documento',
+  'UF',
+  'Minutos de más',
+  'Puesto',
+];
+const curfewLine = (row: CurfewRow) => [
+  csvDate(row.enteredAt),
+  csvTime(row.enteredAt),
+  csvTime(row.curfewAt),
+  row.exitedAt ? csvDate(row.exitedAt) : 'Sigue adentro',
+  row.exitedAt ? csvTime(row.exitedAt) : '',
+  CATEGORY_LABEL[row.category] ?? row.category,
+  row.fullName,
+  row.documentNumber,
+  row.lotCode,
+  row.minutesPast,
+  row.guardPostName,
+];
+
 interface RejectionRow {
   at: Date;
   kind: 'consultation' | 'block';
@@ -249,6 +313,36 @@ export class AnalysisReportsController {
       return { period, rows };
     });
     return this.file('permanencias', period, toCsv(OVERSTAYS_HEADER, rows.map(overstayLine)));
+  }
+
+  @Get('curfew')
+  async curfew(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string, @Query() query: unknown) {
+    await this.access.assert(user, 'movements.view_all', communityId);
+    const { from, to, lot } = parseBody(lotFilterSchema, query);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const period = await resolvePeriod(tx, from, to);
+      const { rows, total } = await this.listed<CurfewRow>(tx, CURFEW, '"enteredAt"', period, lot, MAX_LISTED);
+      return { curfew: rows, total };
+    });
+  }
+
+  @Get('curfew/export')
+  @Header('Cache-Control', 'private, no-store')
+  async exportCurfew(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Query() query: unknown,
+  ): Promise<StreamableFile> {
+    await this.access.assert(user, 'movements.view_all', communityId);
+    const { from, to, lot } = parseBody(lotFilterSchema, query);
+    const { period, rows } = await this.db.withCommunity(communityId, async (tx) => {
+      const period = await resolvePeriod(tx, from, to);
+      const { rows } = await this.listed<CurfewRow>(tx, CURFEW, '"enteredAt"', period, lot, MAX_EXPORTED + 1);
+      this.refuseTooMany(rows.length, 'ingresos que pasaron el toque de queda');
+      await this.audit(tx, user, communityId, 'curfew', period, { lot }, rows.length);
+      return { period, rows };
+    });
+    return this.file('toque-de-queda', period, toCsv(CURFEW_HEADER, rows.map(curfewLine)));
   }
 
   @Get('totals')
