@@ -102,6 +102,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Correcciones del padrón: una actualización parcial manda solo lo que cambia y la API mira qué
   claves llegaron (`sentFields`), porque `optionalText` convierte lo ausente en nulo. Una persona
   con cuenta o con historia no se borra: se la quita del lote.
+- Unir personas duplicadas (`persons/:id/merge`, `registry.manage`): la que queda se lleva vínculos,
+  vehículos, foto, cuenta y los datos que le faltan. La duplicada no se borra: su historia es de
+  solo agregado y sigue apuntando a ella, con `persons.merged_into` (migración 046); no figura en el
+  padrón ni en el puesto. Las reglas que miran a una persona (invitaciones y eventos que creó,
+  bloqueos, sectores, seguros, votos) la cuentan como la misma con `effectivePerson` y
+  `samePersonAs` (`src/registry/person-merge.ts`). No se unen dos con cuenta ni con documentos
+  distintos.
 - Accesos y puestos no se borran: se dan de baja con `retired_at` y se reactivan. Un puesto dado
   de baja no se ofrece en `guard/posts` ni admite turnos nuevos.
 - Una UF tampoco se borra: se da de baja con `retired_at` y `retired_reason` (migración 031), solo
@@ -278,6 +285,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   que se debe suma, lo pagado resta). Un mes se liquida una vez (`fee_periods`); un error se anula
   con un movimiento `reversal` que apunta al original, una sola vez. Liquida y cobra
   `fees.manage` (administración y su personal); el vecino ve su UF (`fees.view_own_lot`).
+- Coeficiente y mora: cada UF puede tener un coeficiente de expensas (`lots.fee_share`, porcentaje;
+  nulo no entra en el reparto). Un mes se liquida con el monto de cada UF o con un total que la API
+  reparte en proporción al coeficiente, con los centavos del redondeo a la UF de mayor coeficiente
+  (`splitByShare`). El interés por mora es opcional al liquidar (hasta 20 %): un movimiento
+  `interest` por UF sobre lo vencido (saldo menos expensas e intereses que todavía no vencieron),
+  atado al mes y con su vencimiento (`chargeLateInterest`, migración 045). El total del mes cuenta
+  solo las expensas.
 - Cobro en línea: cada barrio cobra con su cuenta de Mercado Pago (Checkout Pro), con el token y
   la clave de los avisos cifrados (`PaymentSecrets`, AES-256-GCM, clave derivada de `JWT_SECRET`).
   El aviso (`public/payments/mercadopago/:barrio`, sin sesión) vale solo firmado; la API pregunta
@@ -316,7 +330,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
   WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
-- Unir dos personas duplicadas que ya tienen historia, y unir dos UF (hoy se da de baja una).
+- Unir dos UF (hoy se da de baja una).
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
   Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, también en el
@@ -376,8 +390,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Facturación de SurPass: sin factura electrónica de ARCA (se hace aparte con los montos de la
   consola), sin módulos activados por plan (hoy el plan es solo un precio), sin ajuste automático
   por IPC ni cobro en línea al barrio.
-- Expensas: sin coeficiente por UF para repartir un
-  gasto total, sin intereses por mora, sin aviso al vecino al liquidar y sin que el vecino informe
+- Expensas: sin interés diario ni punitorio automático (la mora se aplica al liquidar cada mes),
+  sin aviso al vecino al liquidar y sin que el vecino informe
   un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
 - Toque de queda: todavía no sale en Reportes ni en la planilla, no suena en el puesto y no hay

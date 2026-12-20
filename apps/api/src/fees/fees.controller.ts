@@ -30,13 +30,38 @@ const MAX_AMOUNT = 100_000_000;
 const isoDate = (message: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, message);
 const money = z.number().positive('El monto tiene que ser mayor que cero.').max(MAX_AMOUNT);
 
+/** Tope del interés por mora de un mes, en porcentaje sobre lo vencido. */
+export const MAX_LATE_INTEREST_PERCENT = 20;
+
 const periodSchema = z
   .object({
     period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Ese mes no es válido.'),
     dueDate: isoDate('Esa fecha de vencimiento no es válida.'),
+    // El monto de cada UF, o el total del mes para repartir según el coeficiente de cada una.
     items: z
       .array(z.object({ lotId: z.string().uuid(), amount: money }).strict())
       .min(1, 'Cargá el monto de al menos una UF.')
+      .max(5000)
+      .refine((list) => new Set(list.map((i) => i.lotId)).size === list.length, 'Una UF figura dos veces.')
+      .optional(),
+    total: money.optional(),
+    lateInterestPercent: z.number().min(0).max(MAX_LATE_INTEREST_PERCENT).optional(),
+  })
+  .strict()
+  .refine((v) => !(v.items && v.total !== undefined), {
+    path: ['total'],
+    message: 'Cargá el monto de cada UF o el total a repartir, no los dos.',
+  })
+  .refine((v) => v.items || v.total !== undefined, {
+    path: ['items'],
+    message: 'Cargá el monto de cada UF o el total a repartir.',
+  });
+
+const sharesSchema = z
+  .object({
+    shares: z
+      .array(z.object({ lotId: z.string().uuid(), share: z.number().min(0).max(100).nullable() }).strict())
+      .min(1)
       .max(5000)
       .refine((list) => new Set(list.map((i) => i.lotId)).size === list.length, 'Una UF figura dos veces.'),
   })
@@ -103,7 +128,8 @@ export class FeesController {
       await lock(tx, `fee-period:${communityId}:${period}`);
       const exists = await tx.query('select 1 from fee_periods where period = $1', [period]);
       if (exists.rows[0]) throw new ConflictException('Ese mes ya está liquidado.');
-      const ids = input.items.map((i) => i.lotId);
+      const items = input.items ?? (await splitByShare(tx, input.total as number));
+      const ids = items.map((i) => i.lotId);
       const { rows: found } = await tx.query<{ count: number; retired: number }>(
         'select count(*)::int as count, count(retired_at)::int as retired from lots where id = any($1::uuid[])',
         [ids],
@@ -128,19 +154,64 @@ export class FeesController {
           user.id,
           user.fullName,
           ids,
-          input.items.map((i) => round(i.amount)),
+          items.map((i) => round(i.amount)),
         ],
       );
-      const total = round(input.items.reduce((sum, i) => sum + round(i.amount), 0));
+      const total = round(items.reduce((sum, i) => sum + round(i.amount), 0));
+      const interest = input.lateInterestPercent
+        ? await chargeLateInterest(tx, user, periodId, input.period, input.dueDate, input.lateInterestPercent)
+        : 0;
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'fee.issue',
         entity: 'fee_period',
         entityId: periodId,
-        detail: { periodId, period: input.period, units: ids.length, total },
+        detail: {
+          periodId,
+          period: input.period,
+          units: ids.length,
+          total,
+          ...(input.total !== undefined ? { byShare: true } : {}),
+          ...(input.lateInterestPercent ? { lateInterestPercent: input.lateInterestPercent, interest } : {}),
+        },
       });
-      return (await periods(tx, periodId))[0];
+      return { ...(await periods(tx, periodId))[0], interest };
+    });
+  }
+
+  /** El coeficiente de cada UF, para repartir el total del mes. Nulo: la UF no entra en el reparto. */
+  @Post('shares')
+  @HttpCode(201)
+  async setShares(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'fees.manage', communityId);
+    const { shares } = parseBody(sharesSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const ids = shares.map((s) => s.lotId);
+      const { rows: found } = await tx.query<{ count: number }>(
+        'select count(*)::int as count from lots where id = any($1::uuid[])',
+        [ids],
+      );
+      if (found[0].count !== ids.length) throw new NotFoundException('Esa UF no existe en este barrio.');
+      await tx.query(
+        `update lots l set fee_share = s.share
+           from unnest($1::uuid[], $2::numeric[]) as s (lot_id, share)
+          where l.id = s.lot_id`,
+        [ids, shares.map((s) => s.share)],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'fee.shares',
+        entity: 'community',
+        entityId: communityId,
+        detail: { units: ids.length },
+      });
+      return balances(tx);
     });
   }
 
@@ -308,7 +379,7 @@ export class FeesController {
 interface EntryRow {
   id: string;
   lotId: string;
-  kind: 'fee' | 'fine' | 'payment' | 'reversal';
+  kind: 'fee' | 'fine' | 'payment' | 'reversal' | 'interest';
   amount: number;
   concept: string;
   reversedBy: string | null;
@@ -324,7 +395,7 @@ async function periods(tx: Tx, id: string | null) {
     `select p.id, to_char(p.period, 'YYYY-MM') as period, to_char(p.due_date, 'YYYY-MM-DD') as "dueDate",
             p.issued_by_name as "issuedByName", p.created_at as "createdAt",
             count(e.id)::int as units, coalesce(sum(e.amount), 0)::float8 as total
-       from fee_periods p left join ledger_entries e on e.period_id = p.id
+       from fee_periods p left join ledger_entries e on e.period_id = p.id and e.kind = 'fee'
       where $1::uuid is null or p.id = $1
       group by p.id
       order by p.period desc
@@ -335,8 +406,14 @@ async function periods(tx: Tx, id: string | null) {
 }
 
 async function balances(tx: Tx) {
-  const { rows } = await tx.query<{ lotId: string; code: string; balance: number; lastPaymentOn: string | null }>(
-    `select l.id as "lotId", l.code, coalesce(sum(e.amount), 0)::float8 as balance,
+  const { rows } = await tx.query<{
+    lotId: string;
+    code: string;
+    balance: number;
+    lastPaymentOn: string | null;
+    share: number | null;
+  }>(
+    `select l.id as "lotId", l.code, coalesce(sum(e.amount), 0)::float8 as balance, l.fee_share::float8 as share,
             to_char(max(e.paid_on) filter (where e.kind = 'payment' and r.id is null), 'YYYY-MM-DD') as "lastPaymentOn"
        from lots l
        left join ledger_entries e on e.lot_id = l.id
@@ -361,4 +438,66 @@ async function accountOf(tx: Tx, lotId: string) {
     [lotId],
   );
   return { lotId, code: rows[0].code, balance: rows[0].balance, entries };
+}
+
+/**
+ * Reparte el total del mes entre las UF activas con coeficiente, en proporción a cada uno (los
+ * coeficientes no tienen que sumar 100). Lo que sobra o falta por redondear a centavos va a la UF
+ * de mayor coeficiente, así la suma da justo el total.
+ */
+async function splitByShare(tx: Tx, total: number) {
+  const { rows } = await tx.query<{ lotId: string; share: number }>(
+    `select id as "lotId", fee_share::float8 as share from lots
+      where retired_at is null and fee_share > 0
+      order by fee_share desc, length(code), code, id`,
+  );
+  if (rows.length === 0) {
+    throw new ConflictException('Cargá el coeficiente de las UF antes de repartir un total.');
+  }
+  const sum = rows.reduce((acc, r) => acc + r.share, 0);
+  const items = rows.map((r) => ({ lotId: r.lotId, amount: round((total * r.share) / sum) }));
+  const cents = Math.round((total - items.reduce((acc, i) => acc + i.amount, 0)) * 100);
+  items[0].amount = round(items[0].amount + cents / 100);
+  return items.filter((i) => i.amount > 0);
+}
+
+const pesos = (n: number) =>
+  `$ ${n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Interés por mora: a cada UF con deuda vencida le suma ese porcentaje de lo vencido, atado al mes
+ * que se liquida. Vencido es el saldo menos las expensas e intereses que todavía no vencieron (y
+ * que no se anularon). Devuelve el total cargado.
+ */
+async function chargeLateInterest(
+  tx: Tx,
+  user: AuthUser,
+  periodId: string,
+  period: string,
+  dueDate: string,
+  percent: number,
+): Promise<number> {
+  const { rows } = await tx.query<{ lotId: string; overdue: number }>(
+    `select l.id as "lotId",
+            (coalesce((select sum(e.amount) from ledger_entries e where e.lot_id = l.id), 0)
+             - coalesce((select sum(e.amount) from ledger_entries e
+                          where e.lot_id = l.id and e.kind in ('fee', 'interest') and e.due_date >= ${TODAY}
+                            and not exists (select 1 from ledger_entries r where r.reverses_id = e.id)), 0))::float8
+              as overdue
+       from lots l
+      where l.retired_at is null`,
+  );
+  let total = 0;
+  for (const { lotId, overdue } of rows) {
+    const amount = round((overdue * percent) / 100);
+    if (overdue <= 0 || amount <= 0) continue;
+    const concept = `Interés por mora ${monthText(period)}: ${percent.toLocaleString('es-AR')} % sobre ${pesos(round(overdue))} vencidos`;
+    await tx.query(
+      `insert into ledger_entries (community_id, lot_id, kind, amount, concept, period_id, due_date, created_by, created_by_name)
+       select community_id, $1, 'interest', $2, $3, $4, $5, $6, $7 from fee_periods where id = $4`,
+      [lotId, amount, concept, periodId, dueDate, user.id, user.fullName],
+    );
+    total = round(total + amount);
+  }
+  return total;
 }

@@ -21,6 +21,7 @@ import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
 import { lock } from '../guard/visit-data';
+import { samePersonAs } from '../registry/person-merge';
 
 export const POLL_KINDS = ['per_person', 'per_unit'] as const;
 /** Una votación dura hasta 90 días. */
@@ -197,7 +198,7 @@ export class PollsController {
         if (!rows[0]) throw new ForbiddenException('Solo votan los residentes del barrio.');
         personId = rows[0].id;
         const voted = await tx.query(
-          'select 1 from poll_participations where poll_id = $1 and person_id = $2 and lot_id is null',
+          `select 1 from poll_participations where poll_id = $1 and ${samePersonAs('person_id', '$2::uuid')} and lot_id is null`,
           [pollId, personId],
         );
         if (voted.rows[0]) throw new ConflictException('Ya votaste.');

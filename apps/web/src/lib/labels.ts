@@ -643,6 +643,7 @@ export const LEDGER_KIND_LABEL: Record<LedgerKind, string> = {
   fine: 'Multa',
   payment: 'Pago',
   reversal: 'Anulación',
+  interest: 'Interés por mora',
 };
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   transfer: 'Transferencia',
@@ -674,6 +675,17 @@ export function parseMoney(text: string): number | null {
   if (/^\d{1,3}(\.\d{3})+$/.test(clean)) return Number(clean.replace(/\./g, ''));
   return Number(clean);
 }
+
+/** Un coeficiente o un porcentaje: acepta coma o punto decimal (no lleva separador de miles). */
+export function parseDecimal(text: string): number | null {
+  const clean = text.replace(/[\s%]/g, '');
+  if (clean === '') return null;
+  return Number(clean.replace(',', '.'));
+}
+
+/** El coeficiente de expensas de una UF, como se lee. */
+export const formatShare = (share: number | null) =>
+  share === null ? 'Sin coeficiente' : `${share.toLocaleString('es-AR', { maximumFractionDigits: 6 })} %`;
 
 export const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
   pending: 'Pendiente',

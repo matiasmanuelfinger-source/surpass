@@ -4,6 +4,7 @@ import { activeBlockFor } from '../guard/block-list';
 import { TIME_ZONE, TODAY } from '../guard/guard-data';
 import type { DeviceKind } from '../devices/device-reads';
 import { holders } from '../devices/device-reads';
+import { samePersonAs } from '../registry/person-merge';
 
 /** Vínculos con la UF que puede tener el público de un sector. */
 export const AUDIENCE_KINDS = ['owner', 'cohabitant', 'tenant', 'employee', 'provider'] as const;
@@ -128,7 +129,7 @@ export async function decideSectorRead(
   const sectorBlocks = await tx.query<{ id: string; reason: string; lot_id: string | null }>(
     `select b.id, b.reason, b.lot_id from sector_blocks b
       where b.sector_id = $1 and ${sectorBlockIsActive('b')}
-        and (b.person_id = $2 or b.lot_id = any($3::uuid[]))
+        and (${samePersonAs('b.person_id', '$2::uuid')} or b.lot_id = any($3::uuid[]))
       order by b.created_at desc limit 1`,
     [sector.id, holder.personId, found.map((h) => h.lotId)],
   );

@@ -395,9 +395,10 @@ export class RegistryController {
                     where k.person_id = persons.id),
                   '[]'::json) as lots
            from persons
-          where $1 = ''
+          where merged_into is null
+            and ($1 = ''
              or position(lower($1) in lower(full_name)) > 0
-             or ($2 <> '' and document_number like $2 || '%')
+             or ($2 <> '' and document_number like $2 || '%'))
           order by lower(full_name), id limit 50`,
         [term, asDocument],
       );
