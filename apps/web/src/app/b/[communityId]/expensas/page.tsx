@@ -86,7 +86,7 @@ export default async function FeesPage({
       <div className="encabezado">
         <div>
           <h1>Expensas</h1>
-          <p>Liquidá el mes con el monto de cada UF y registrá los pagos. Las multas resueltas se suman solas.</p>
+          <p>Liquidá el mes por UF o con un total repartido por coeficiente, y registrá los pagos. Las multas resueltas se suman solas.</p>
         </div>
         <a className="boton secundario" href={`/api/backend${base}/sheet`} download>
           Descargar saldos

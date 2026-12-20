@@ -8,7 +8,9 @@ import { apiToken, passSecondFactor } from './second-factor';
  * Expensas: la UF 7 ya tiene una multa por ruidos. La administradora liquida el mes con el mismo
  * monto para las dos UF y corrige el de la UF 8. En la cuenta de la UF 7 registra un pago, lo anula
  * porque era de otra UF y registra el correcto. La propietaria ve la cuenta de su UF al día, con la
- * multa, la expensa y el pago. La guardia no ve expensas.
+ * multa, la expensa y el pago. Después la administradora carga el coeficiente de cada UF y liquida
+ * el mes siguiente con un total repartido y con interés por mora sobre lo vencido. La guardia no
+ * ve expensas.
  *
  * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
  * plataforma sin ningún barrio.
@@ -28,6 +30,7 @@ type Session = { context: BrowserContext; page: Page };
 let pia: Session;
 let ada: Session;
 let gus: Session;
+let communityId = '';
 
 async function seed(api: APIRequestContext) {
   const token = await apiToken(api, SUPER_ADMIN);
@@ -41,7 +44,7 @@ async function seed(api: APIRequestContext) {
     const link = await post(`${base}/members/${userId}/activation-link`, {});
     await post('/auth/activate', { token: link.token, password: PASSWORD });
   };
-  const communityId = (await post('/communities', { name: 'Los Robles de las Cuentas' })).id;
+  communityId = (await post('/communities', { name: 'Los Robles de las Cuentas' })).id;
   const base = `/communities/${communityId}`;
   const gate = await post(`${base}/gates`, { name: 'Acceso principal' });
   await post(`${base}/gates/${gate.id}/posts`, { name: 'Garita 1' });
@@ -175,6 +178,62 @@ test('la propietaria ve la cuenta de su UF al día, con la multa, la expensa y e
   await expect(account(page, '8')).toHaveCount(0);
   await expect(mine.getByRole('button', { name: 'Anular' })).toHaveCount(0);
   await shot(page, '03-mis-expensas');
+});
+
+test('carga el coeficiente de cada UF y liquida un total con interés por mora', async () => {
+  // Una multa nueva para la UF 8: vence en el acto, así queda deuda vencida.
+  const api = await request.newContext({ baseURL: E2E_API_URL });
+  const headers = { Authorization: `Bearer ${await apiToken(api, SUPER_ADMIN)}` };
+  const base = `/communities/${communityId}`;
+  const lots = await (await api.get(`${base}/infractions/lots`, { headers })).json();
+  const uf8 = lots.find((l: { code: string }) => l.code === '8').id;
+  const acta = await (
+    await api.post(`${base}/infractions`, {
+      headers,
+      data: {
+        lotId: uf8,
+        category: 'noise',
+        occurredAt: new Date(Date.now() - 3_600_000).toISOString(),
+        description: 'Fiesta hasta la mañana',
+      },
+    })
+  ).json();
+  const decided = await api.post(`${base}/infractions/${acta.id}/decision`, {
+    headers,
+    data: { outcome: 'fined', fineAmount: 10000, reason: 'Reincide' },
+  });
+  expect(decided.ok()).toBe(true);
+  await api.dispose();
+
+  const { page } = ada;
+  await openFees(page);
+  await tab(page, 'Liquidar un mes');
+  const form = page.getByRole('form', { name: 'Liquidar un mes' });
+  await form.getByLabel('Un total repartido por coeficiente').check();
+  await form.getByLabel('UF 7', { exact: true }).fill('60');
+  await form.getByLabel('UF 8', { exact: true }).fill('40');
+  await expect(form).toContainText('Suman 100 %');
+  await form.getByRole('button', { name: 'Guardar coeficientes' }).click();
+  await expect(form.getByRole('status').filter({ hasText: 'Guardaste los coeficientes.' })).toBeVisible();
+
+  // El mes que sigue al ya liquidado.
+  const [year, month] = (await form.getByLabel('Mes', { exact: true }).inputValue()).split('-').map(Number);
+  const next = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`;
+  await form.getByLabel('Mes', { exact: true }).fill(next);
+  await form.getByLabel('Total del mes').fill('200.000');
+  await form.getByLabel('Interés por mora (%)').fill('3');
+  await shot(page, '04-liquidar-por-coeficiente');
+  await form.getByRole('button', { name: 'Liquidar el mes' }).click();
+  await expect(form.getByRole('status').filter({ hasText: 'Liquidaste' })).toContainText(
+    '2 UF por $ 200.000,00. Interés por mora: $ 300,00.',
+  );
+
+  await tab(page, 'Saldos');
+  await expect(row(page, '7')).toContainText('Debe $ 120.000,00');
+  await expect(row(page, '8')).toContainText('Debe $ 182.300,50');
+  await row(page, '8').getByRole('link', { name: 'UF 8' }).click();
+  await expect(account(page, '8')).toContainText('Interés por mora');
+  await expect(account(page, '8')).toContainText('3 % sobre $ 10.000,00 vencidos');
 });
 
 test('la guardia no ve expensas', async () => {

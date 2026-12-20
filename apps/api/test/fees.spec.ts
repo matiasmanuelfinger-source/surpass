@@ -357,4 +357,162 @@ describe('expensas', () => {
       await get('ownerA', 'fees/sheet').expect(403);
     });
   });
+
+  describe('coeficientes y mora', () => {
+    // Un barrio aparte: el reparto mira todas las UF con coeficiente del barrio.
+    let barrioC: string;
+    const ufs: Record<string, string> = {};
+    const postC = (who: string, path: string, body: Body = {}) => post(who, path, body, barrioC);
+    const lotsC = async () =>
+      (await get('adminC', 'fees/lots', barrioC).expect(200)).body as {
+        lotId: string;
+        code: string;
+        balance: number;
+        share: number | null;
+      }[];
+    const accountC = async (lotId: string) =>
+      (await get('adminC', `fees/lots/${lotId}`, barrioC).expect(200)).body as Account;
+    const auditC = (action: string) =>
+      sql<{ detail: Record<string, unknown> }>(
+        barrioC,
+        'select detail from audit_log where community_id = $1 and action = $2 order by id',
+        [barrioC, action],
+      );
+
+    beforeAll(async () => {
+      barrioC = await createCommunity(db, { name: 'Barrio de los Coeficientes' });
+      for (const code of ['1', '2', '3', '4']) ufs[code] = await newLot(code, barrioC);
+      users.adminC = await createUser(db, { role: 'community_admin', communityId: barrioC });
+      users.staffC = await createUser(db, { role: 'community_staff', communityId: barrioC });
+      users.ownerC = await createUser(db, { role: 'owner', communityId: barrioC });
+      for (const who of ['adminC', 'staffC', 'ownerC']) tokens[who] = await login(app, users[who]);
+    });
+
+    test('sin coeficientes cargados no se puede repartir un total', async () => {
+      const res = await postC('adminC', 'fees/periods', { period: '2031-01', dueDate: '2031-01-10', total: 1000 });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('Cargá el coeficiente de las UF antes de repartir un total.');
+    });
+
+    test('la administración carga el coeficiente de cada UF y queda auditado', async () => {
+      const res = await postC('staffC', 'fees/shares', {
+        shares: [
+          { lotId: ufs['1'], share: 33.333333 },
+          { lotId: ufs['2'], share: 33.333333 },
+          { lotId: ufs['3'], share: 33.333334 },
+          { lotId: ufs['4'], share: null },
+        ],
+      });
+      expect(res.status).toBe(201);
+      const listed = Object.fromEntries((await lotsC()).map((l) => [l.code, l.share]));
+      expect(listed).toEqual({ '1': 33.333333, '2': 33.333333, '3': 33.333334, '4': null });
+      expect((await auditC('fee.shares')).at(-1)?.detail).toMatchObject({ units: 4 });
+    });
+
+    test.each([
+      [{ shares: [{ lotId: 'x', share: 1 }] }],
+      [{ shares: [{ share: -1 }] }],
+      [{ shares: [{ share: 101 }] }],
+    ])('rechaza coeficientes inválidos: %j', async (body) => {
+      const shares = (body.shares as Body[]).map((s) => ({ lotId: ufs['1'], ...s }));
+      expect((await postC('adminC', 'fees/shares', { shares })).status).toBe(400);
+    });
+
+    test('el vecino no carga coeficientes', async () => {
+      await postC('ownerC', 'fees/shares', { shares: [{ lotId: ufs['1'], share: 1 }] }).expect(403);
+    });
+
+    test('liquidar un total lo reparte según el coeficiente; el redondeo va a la UF de mayor coeficiente', async () => {
+      const res = await postC('adminC', 'fees/periods', { period: '2031-02', dueDate: '2026-02-10', total: 100 });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ units: 3, total: 100 });
+      const balance = Object.fromEntries((await lotsC()).map((l) => [l.code, l.balance]));
+      expect(balance).toEqual({ '1': 33.33, '2': 33.33, '3': 33.34, '4': 0 });
+    });
+
+    test('se manda el monto de cada UF o el total a repartir, no los dos ni ninguno', async () => {
+      const both = await postC('adminC', 'fees/periods', {
+        period: '2031-03',
+        dueDate: '2031-03-10',
+        total: 100,
+        items: [{ lotId: ufs['1'], amount: 1 }],
+      });
+      expect(both.status).toBe(400);
+      expect(JSON.stringify(both.body)).toContain('Cargá el monto de cada UF o el total a repartir, no los dos.');
+      expect((await postC('adminC', 'fees/periods', { period: '2031-03', dueDate: '2031-03-10' })).status).toBe(400);
+    });
+
+    test('con interés por mora, cada UF con deuda vencida suma el interés sobre lo vencido, una vez', async () => {
+      // La UF 1 debe 33,33 del 2031-02, que venció el 10/02/2026. Paga 13,33: quedan 20 vencidos.
+      await postC('adminC', 'fees/payments', {
+        lotId: ufs['1'],
+        amount: 13.33,
+        method: 'cash',
+        paidOn: '2026-01-05',
+      }).expect(201);
+      // La UF 2 paga todo: no debe nada vencido.
+      await postC('adminC', 'fees/payments', {
+        lotId: ufs['2'],
+        amount: 33.33,
+        method: 'cash',
+        paidOn: '2026-01-05',
+      }).expect(201);
+      const res = await postC('adminC', 'fees/periods', {
+        period: '2031-04',
+        dueDate: '2099-04-10',
+        total: 300,
+        lateInterestPercent: 5,
+      });
+      expect(res.status).toBe(201);
+      // El mes muestra solo las expensas; el interés va aparte.
+      expect(res.body).toMatchObject({ units: 3, total: 300, interest: 2.67 });
+      const interest1 = (await accountC(ufs['1'])).entries.filter((e) => e.kind === 'interest');
+      expect(interest1).toEqual([
+        expect.objectContaining({ amount: 1, concept: 'Interés por mora 04/2031: 5 % sobre $ 20,00 vencidos' }),
+      ]);
+      expect((await accountC(ufs['2'])).entries.filter((e) => e.kind === 'interest')).toEqual([]);
+      expect((await accountC(ufs['3'])).entries.filter((e) => e.kind === 'interest')).toEqual([
+        expect.objectContaining({ amount: 1.67 }),
+      ]);
+      expect((await auditC('fee.issue')).at(-1)?.detail).toMatchObject({ period: '2031-04', interest: 2.67 });
+    });
+
+    test('lo que todavía no venció no genera interés', async () => {
+      // El 2031-04 vence en 2099: al liquidar el siguiente no está vencido.
+      await postC('adminC', 'fees/payments', {
+        lotId: ufs['1'],
+        amount: 21,
+        method: 'cash',
+        paidOn: '2026-01-05',
+      }).expect(201);
+      await postC('adminC', 'fees/payments', {
+        lotId: ufs['3'],
+        amount: 35.01,
+        method: 'cash',
+        paidOn: '2026-01-05',
+      }).expect(201);
+      await postC('adminC', 'fees/periods', {
+        period: '2031-05',
+        dueDate: '2099-05-10',
+        total: 300,
+        lateInterestPercent: 5,
+      }).expect(201);
+      for (const code of ['1', '2', '3']) {
+        const interest = (await accountC(ufs[code])).entries.filter(
+          (e) => e.kind === 'interest' && e.concept.includes('05/2031'),
+        );
+        expect(interest).toEqual([]);
+      }
+    });
+
+    test.each([[-1], [21], ['3']])('rechaza un interés de %j', async (lateInterestPercent) => {
+      const res = await postC('adminC', 'fees/periods', {
+        period: '2031-06',
+        dueDate: '2031-06-10',
+        total: 1,
+        lateInterestPercent,
+      });
+      expect(res.status).toBe(400);
+    });
+  });
 });

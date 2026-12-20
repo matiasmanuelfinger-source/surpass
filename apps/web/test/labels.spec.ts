@@ -2,6 +2,9 @@ import type { Authorization } from '../src/lib/types';
 import {
   byWhenItApplies,
   parseMoney,
+  parseDecimal,
+  LEDGER_KIND_LABEL,
+  formatShare,
   invoiceSummary,
   INVOICE_STATUS_LABEL,
   MANUAL_PAYMENT_METHODS,
@@ -566,6 +569,24 @@ describe('expensas', () => {
     expect(parseMoney('120.50')).toBe(120.5);
     expect(parseMoney('  ')).toBeNull();
     expect(parseMoney('mucho')).toBeNaN();
+  });
+
+  test('un coeficiente o un porcentaje se escribe con coma o con punto decimal', () => {
+    expect(parseDecimal('33,333333')).toBe(33.333333);
+    expect(parseDecimal('2.5')).toBe(2.5);
+    expect(parseDecimal(' 5 ')).toBe(5);
+    expect(parseDecimal('')).toBeNull();
+    expect(parseDecimal('mucho')).toBeNaN();
+  });
+
+  test('el coeficiente de una UF se lee con coma y sin ceros de más', () => {
+    expect(formatShare(33.333333)).toBe('33,333333 %');
+    expect(formatShare(12.5)).toBe('12,5 %');
+    expect(formatShare(null)).toBe('Sin coeficiente');
+  });
+
+  test('el interés por mora tiene su nombre en la cuenta de la UF', () => {
+    expect(LEDGER_KIND_LABEL.interest).toBe('Interés por mora');
   });
 
   test('la administración no registra a mano un pago de Mercado Pago: entra solo', () => {

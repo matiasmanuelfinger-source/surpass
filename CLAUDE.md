@@ -278,6 +278,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   que se debe suma, lo pagado resta). Un mes se liquida una vez (`fee_periods`); un error se anula
   con un movimiento `reversal` que apunta al original, una sola vez. Liquida y cobra
   `fees.manage` (administración y su personal); el vecino ve su UF (`fees.view_own_lot`).
+- Coeficiente y mora: cada UF puede tener un coeficiente de expensas (`lots.fee_share`, porcentaje;
+  nulo no entra en el reparto). Un mes se liquida con el monto de cada UF o con un total que la API
+  reparte en proporción al coeficiente, con los centavos del redondeo a la UF de mayor coeficiente
+  (`splitByShare`). El interés por mora es opcional al liquidar (hasta 20 %): un movimiento
+  `interest` por UF sobre lo vencido (saldo menos expensas e intereses que todavía no vencieron),
+  atado al mes y con su vencimiento (`chargeLateInterest`, migración 045). El total del mes cuenta
+  solo las expensas.
 - Cobro en línea: cada barrio cobra con su cuenta de Mercado Pago (Checkout Pro), con el token y
   la clave de los avisos cifrados (`PaymentSecrets`, AES-256-GCM, clave derivada de `JWT_SECRET`).
   El aviso (`public/payments/mercadopago/:barrio`, sin sesión) vale solo firmado; la API pregunta
@@ -376,8 +383,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Facturación de SurPass: sin factura electrónica de ARCA (se hace aparte con los montos de la
   consola), sin módulos activados por plan (hoy el plan es solo un precio), sin ajuste automático
   por IPC ni cobro en línea al barrio.
-- Expensas: sin coeficiente por UF para repartir un
-  gasto total, sin intereses por mora, sin aviso al vecino al liquidar y sin que el vecino informe
+- Expensas: sin interés diario ni punitorio automático (la mora se aplica al liquidar cada mes),
+  sin aviso al vecino al liquidar y sin que el vecino informe
   un pago con comprobante desde el portal. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
 - Toque de queda: todavía no sale en Reportes ni en la planilla, no suena en el puesto y no hay

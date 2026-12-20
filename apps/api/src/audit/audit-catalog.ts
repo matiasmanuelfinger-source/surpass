@@ -91,6 +91,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'fee.issue': { area: 'fees', label: 'Liquidó las expensas de un mes' },
   'fee.payment': { area: 'fees', label: 'Registró un pago de expensas' },
   'fee.reverse': { area: 'fees', label: 'Anuló un movimiento de la cuenta de una UF' },
+  'fee.shares': { area: 'fees', label: 'Cargó el coeficiente de expensas de las UF' },
   'fee.fine': { area: 'fees', label: 'Pasó una multa a la cuenta de la UF' },
   'fees.download': { area: 'fees', label: 'Descargó la planilla de saldos de expensas' },
   'billing.plan_price': { area: null, label: 'Cambió el precio de un plan de SurPass' },
