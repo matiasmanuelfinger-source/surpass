@@ -153,6 +153,9 @@ describe('padrón de un barrio', () => {
         phone: '11 5555-0000',
         email: null,
         curfewTime: null,
+        trade: null,
+        company: null,
+        taxId: null,
       });
     });
 

@@ -7,11 +7,11 @@ import { formatDate, formatDayTime } from '@/lib/labels';
 import type { InsuranceDocument } from '@/lib/types';
 
 /** Tope que acepta la API. Una foto se achica antes; un PDF va como está. */
-const MAX_BYTES = 2_000_000;
+export const MAX_BYTES = 2_000_000;
 /** Lado mayor de la foto de una póliza: se tiene que poder leer la letra chica. */
 const MAX_SIDE = 1800;
 
-function readAsDataUrl(file: Blob): Promise<string> {
+export function readAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -20,7 +20,7 @@ function readAsDataUrl(file: Blob): Promise<string> {
   });
 }
 
-async function photoToJpeg(file: File): Promise<string> {
+export async function photoToJpeg(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -32,9 +32,9 @@ async function photoToJpeg(file: File): Promise<string> {
 }
 
 /** Bytes que ocupa un data URL ya armado, sin el encabezado. */
-const dataUrlBytes = (dataUrl: string) => Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4);
+export const dataUrlBytes = (dataUrl: string) => Math.floor(((dataUrl.length - dataUrl.indexOf(',') - 1) * 3) / 4);
 
-const sizeText = (bytes: number) =>
+export const sizeText = (bytes: number) =>
   bytes < 1_000_000
     ? `${Math.max(1, Math.round(bytes / 1000))} KB`
     : `${(bytes / 1_000_000).toFixed(1).replace('.', ',')} MB`;

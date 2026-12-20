@@ -324,6 +324,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   no-store`. Uno que vence después renueva `work_workers.insurance_until`; al del padrón el puesto
   lo muestra pero no lo frena. Los vencidos y los que vencen en 15 días (`insurance/expiring`, de quienes todavía
   pueden entrar) se avisan en el inicio de quien maneja obras o el padrón.
+- Ficha de terceros (empleados y proveedores del padrón, como en OpenKey): tarea de una lista fija
+  (`TRADES` en `src/registry/trades.ts`, nombres en `TRADE_LABEL` del panel), empresa y CUIT en
+  `persons`. Los papeles (certificado de antecedentes por fecha de emisión, licencia y monotributo
+  por vencimiento) van en `person_documents`, PDF o JPEG de hasta 2 MB, de solo agregado: se guardan
+  todos. Las notas de comportamiento (`person_notes`, semáforo bien/regular/mal) las escriben la
+  administración y la guardia; el semáforo es el de la última. La auditoría guarda el semáforo y no
+  el texto. El puesto lo ve al buscar (`PERSON_PAPERS`, `PERSON_BEHAVIOR` en `src/registry/third-party.ts`).
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base

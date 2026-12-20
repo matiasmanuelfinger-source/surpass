@@ -61,6 +61,7 @@ import { MembersController } from './platform/members.controller';
 import { OrganizationsController } from './platform/organizations.controller';
 import { RegistryImportController } from './registry/registry-import.controller';
 import { RegistryEditController } from './registry/registry-edit.controller';
+import { ThirdPartyController } from './registry/third-party.controller';
 import { RegistryController } from './registry/registry.controller';
 
 @Module({})
@@ -77,6 +78,7 @@ export class AppModule implements OnModuleDestroy {
         MembersController,
         RegistryController,
         RegistryEditController,
+        ThirdPartyController,
         RegistryImportController,
         HouseholdController,
         BlockListController,

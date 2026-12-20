@@ -21,6 +21,7 @@ import { parseDniScan } from './dni-scan';
 import { GUARD_BLOCK_COLUMNS, blockIsActive } from './block-list';
 import { RESIDENT_KINDS, TODAY, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
 import { effectivePerson } from '../registry/person-merge';
+import { PERSON_BEHAVIOR, PERSON_PAPERS } from '../registry/third-party';
 
 /** Una lectura de DNI del formato anterior ronda los 200 caracteres, y un QR de SurPass, 163. */
 const lookupSchema = z.object({ query: z.string().trim().min(1).max(500) });
@@ -108,6 +109,9 @@ export class LookupController {
         `select p.id as "personId", p.full_name as "fullName", p.document_number as "documentNumber",
                 to_char(p.curfew_time, 'HH24:MI') as "curfewTime",
                 ${PERSON_INSURANCE_UNTIL('p.id')} as "insuranceUntil",
+                p.trade, p.company,
+                ${PERSON_PAPERS('p.id')} as papers,
+                ${PERSON_BEHAVIOR('p.id')} as behavior,
                 coalesce(
                   (select json_agg(json_build_object('lotId', l.id, 'lotCode', l.code, 'kind', k.kind,
                                                      'current', ${linkIsCurrent('k')},

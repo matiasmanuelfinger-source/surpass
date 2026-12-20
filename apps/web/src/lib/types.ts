@@ -133,6 +133,50 @@ export interface Person {
   faceTerminals?: { loaded: number; total: number };
   /** Si esta ficha se unió a otra del padrón: a cuál. */
   mergedInto?: { id: string; fullName: string } | null;
+  /** Ficha de terceros: tarea, empresa y CUIT. */
+  trade?: Trade | null;
+  company?: string | null;
+  taxId?: string | null;
+  papers?: PersonPapers;
+  behavior?: PersonBehavior | null;
+}
+
+/** Tareas de un tercero del padrón; el nombre que se ve está en `TRADE_LABEL`. */
+export type Trade = (typeof import('./labels'))['TRADES'][number];
+export type Rating = 'good' | 'fair' | 'bad';
+export type PaperKind = 'background_check' | 'driver_license' | 'monotributo';
+/** El último papel de cada tipo: fecha del certificado de antecedentes y vencimiento de los demás. */
+export interface PersonPapers {
+  backgroundCheckOn: string | null;
+  driverLicenseUntil: string | null;
+  monotributoUntil: string | null;
+}
+/** Semáforo de hoy: la última nota de comportamiento y cuántas hay. */
+export interface PersonBehavior {
+  rating: Rating;
+  note: string;
+  at: string;
+  authorName: string;
+  count: number;
+}
+export interface PersonDocument {
+  id: string;
+  kind: PaperKind;
+  issuedOn: string | null;
+  validUntil: string | null;
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  size: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  state: 'valid' | 'expired';
+}
+export interface PersonNote {
+  id: string;
+  rating: Rating;
+  note: string;
+  authorName: string;
+  createdAt: string;
 }
 
 export interface Member {
@@ -288,6 +332,11 @@ export interface LookupPerson {
   /** `current`: el vínculo rige hoy. `resident`: además le permite entrar y salir como residente. */
   links: { lotId: string; lotCode: string; kind: LinkKind; current: boolean; resident: boolean }[];
   inside: { entryId: string; since: string; lotCode: string } | null;
+  /** Ficha de terceros: lo que la guardia ve al llegar. */
+  trade?: Trade | null;
+  company?: string | null;
+  papers?: PersonPapers;
+  behavior?: PersonBehavior | null;
 }
 export type EmergencyKind = 'medical' | 'security' | 'fire' | 'other';
 export type EmergencyOutcome = 'attended' | 'false_alarm' | 'cancelled';

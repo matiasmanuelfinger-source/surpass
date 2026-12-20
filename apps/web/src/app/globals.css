@@ -3440,3 +3440,40 @@ button.enlace {
   padding: 0.625rem 0;
   border-bottom: 1px solid var(--linea);
 }
+
+/* Ficha de terceros: semáforo de comportamiento y notas. */
+.semaforo.verde:has(input:checked) {
+  border-color: var(--verde);
+  background: var(--verde-claro);
+}
+.semaforo.dorada:has(input:checked) {
+  border-color: var(--dorado-oscuro);
+  background: var(--dorado-claro);
+}
+.semaforo.roja:has(input:checked) {
+  border-color: var(--rojo);
+  background: var(--rojo-claro);
+}
+.notas-comportamiento h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+.lista-notas {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+.lista-notas li {
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--linea);
+}
+.lista-notas li:last-child {
+  border-bottom: 0;
+}
+.ficha-tercero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.375rem 0 0;
+}

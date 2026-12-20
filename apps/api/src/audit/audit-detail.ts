@@ -146,6 +146,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   until: plain('Hasta'),
   validFrom: plain('Desde'),
   validUntil: plain('Hasta'),
+  issuedOn: plain('Emitido el'),
+  rating: enumerated('Comportamiento'),
   value: plain('Lectura'),
   vehicles: { label: 'Vehículos', tally: 'm' },
   movedPhoto: plain('Pasó la foto'),
@@ -196,6 +198,9 @@ const FIELD_LABEL: Record<string, string> = {
   lot: 'UF',
   validUntil: 'Hasta',
   brand: 'Marca',
+  trade: 'Tarea',
+  company: 'Empresa',
+  taxId: 'CUIT',
 };
 
 /** Reglas de acceso del barrio, como las nombra la pantalla Reglas, con su unidad. */
@@ -249,6 +254,13 @@ const VALUE_LABEL: Record<string, string> = {
   accesos: 'Accesos',
   guardia: 'Accesos y guardia',
   completo: 'Completo',
+  // Ficha de terceros.
+  good: 'Bien',
+  fair: 'Regular',
+  bad: 'Mal',
+  background_check: 'Certificado de antecedentes',
+  driver_license: 'Licencia de conducir',
+  monotributo: 'Monotributo',
   // Tipos de ingreso, vínculos y roles.
   resident: 'Residente',
   visit: 'Visita',

@@ -18,7 +18,12 @@ import {
   formatDocument,
   formatMinutes,
   formatTime,
+  formatDayTime,
+  RATING_LABEL,
+  RATING_TAG,
+  TRADE_LABEL,
 } from '@/lib/labels';
+import { BehaviorNotes } from '@/components/third-party-file';
 import { useLive } from '@/lib/live';
 import { SyncReport, forgetOfflineData, useOfflinePost } from '@/lib/offline-client';
 import type {
@@ -567,6 +572,7 @@ export function GuardDesk({
 
               {result && (
                 <Results
+                  communityId={communityId}
                   result={result}
                   searched={searched}
                   pending={action.pending}
@@ -783,6 +789,7 @@ export function GuardDesk({
 }
 
 function Results({
+  communityId,
   result,
   searched,
   pending,
@@ -794,6 +801,7 @@ function Results({
   onResidentExit,
   onVisit,
 }: {
+  communityId: string;
   result: LookupResult;
   searched: string;
   pending: boolean;
@@ -805,6 +813,8 @@ function Results({
   onResidentExit: (person: LookupPerson, lotId: string) => void;
   onVisit: (lot: { lotId: string; code: string } | null) => void;
 }) {
+  // Notas de comportamiento abiertas: de una persona a la vez.
+  const [notesFor, setNotesFor] = useState<string | null>(null);
   const nothing =
     result.qr === null &&
     result.blocks.length === 0 &&
@@ -976,6 +986,7 @@ function Results({
                 ) : (
                   <p className="etiqueta verde">Seguro o ART hasta el {formatDate(person.insuranceUntil)}</p>
                 ))}
+              <ThirdPartySummary person={person} />
             </div>
             <div className="acciones">
               <button
@@ -997,7 +1008,23 @@ function Results({
                   Registrar salida
                 </button>
               )}
+              {!residentLink && (
+                <button
+                  type="button"
+                  className="boton secundario"
+                  aria-expanded={notesFor === person.personId}
+                  aria-label={`Comportamiento de ${person.fullName}`}
+                  onClick={() => setNotesFor(notesFor === person.personId ? null : person.personId)}
+                >
+                  Comportamiento
+                </button>
+              )}
             </div>
+            {notesFor === person.personId && (
+              <div className="fila-entera">
+                <BehaviorNotes communityId={communityId} personId={person.personId} who={person.fullName} />
+              </div>
+            )}
           </article>
         );
       })}
@@ -1207,5 +1234,58 @@ function SyncNotice({ report, onClose }: { report: SyncReport; onClose: () => vo
         Entendido
       </button>
     </section>
+  );
+}
+
+/**
+ * Lo que la guardia tiene que ver de un tercero al llegar: tarea y empresa, el semáforo de su
+ * última nota y los papeles que tiene cargados o vencidos.
+ */
+function ThirdPartySummary({ person }: { person: LookupPerson }) {
+  const today = dayOf(new Date());
+  const papers = person.papers;
+  const items: React.ReactNode[] = [];
+  if (person.trade || person.company) {
+    items.push(
+      <span key="tarea" className="etiqueta">
+        {[person.trade && TRADE_LABEL[person.trade], person.company].filter(Boolean).join(' · ')}
+      </span>,
+    );
+  }
+  if (person.behavior) {
+    items.push(
+      <span key="semaforo" className={`etiqueta ${RATING_TAG[person.behavior.rating]}`} title={person.behavior.note}>
+        Comportamiento: {RATING_LABEL[person.behavior.rating]}
+      </span>,
+    );
+  }
+  if (papers?.backgroundCheckOn) {
+    items.push(
+      <span key="antecedentes" className="etiqueta">
+        Antecedentes del {formatDate(papers.backgroundCheckOn)}
+      </span>,
+    );
+  }
+  for (const [key, until, label, expired] of [
+    ['licencia', papers?.driverLicenseUntil, 'Licencia', 'vencida'],
+    ['monotributo', papers?.monotributoUntil, 'Monotributo', 'vencido'],
+  ] as const) {
+    if (!until) continue;
+    items.push(
+      <span key={key} className={`etiqueta ${until < today ? 'roja' : 'verde'}`}>
+        {label} {until < today ? expired : 'hasta'} el {formatDate(until)}
+      </span>,
+    );
+  }
+  if (items.length === 0) return null;
+  return (
+    <>
+      <p className="ficha-tercero">{items}</p>
+      {person.behavior && person.behavior.rating !== 'good' && (
+        <p className="apagado">
+          «{person.behavior.note}» ({person.behavior.authorName}, {formatDayTime(person.behavior.at)})
+        </p>
+      )}
+    </>
   );
 }

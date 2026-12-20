@@ -23,6 +23,8 @@ import { curfewTime } from '../platform/access-rules';
 import { PERSON_INSURANCE_UNTIL } from '../insurance/insurance-documents.controller';
 import { faceTerminalsOf } from '../devices/face-roster';
 import { PHOTO_SELECT } from './person-photo.controller';
+import { PERSON_BEHAVIOR, PERSON_PAPERS } from './third-party';
+import { TRADES } from './trades';
 import { PERSON_COLUMNS, PersonRow, READ, WRITE, isoDate, requireLot, toPerson } from './registry.controller';
 
 // En una corrección cada campo es opcional: se cambia solo lo que llega. Un dato que llega vacío
@@ -35,6 +37,14 @@ const personPatch = z
     phone: optionalText(40),
     email: blankAsNull(z.string().trim().email().max(254)),
     curfewTime: curfewTime.optional(),
+    trade: blankAsNull(z.enum(TRADES, { message: 'Elegí una tarea de la lista' })),
+    company: optionalText(120),
+    taxId: blankAsNull(
+      z
+        .string()
+        .transform((v) => v.replace(/[\s.-]/g, ''))
+        .refine((v) => /^[0-9]{11}$/.test(v), 'El CUIT tiene 11 números'),
+    ),
   })
   .strict();
 const PERSON_FIELDS = {
@@ -44,6 +54,9 @@ const PERSON_FIELDS = {
   phone: 'phone',
   email: 'email',
   curfewTime: 'curfew_time',
+  trade: 'trade',
+  company: 'company',
+  taxId: 'tax_id',
 };
 
 const mergeSchema = z.object({ duplicateId: z.string().uuid() }).strict();
@@ -111,12 +124,16 @@ export class RegistryEditController {
           insurance_until: string | null;
           lots: unknown[];
           merged: { id: string; fullName: string } | null;
+          papers: unknown;
+          behavior: unknown;
         }
       >(
         `select ${PERSON_COLUMNS}, user_id is not null as has_account,
                 (select json_build_object('id', m.id, 'fullName', m.full_name)
                    from persons m where m.id = persons.merged_into) as merged,
                 ${PERSON_INSURANCE_UNTIL('persons.id')} as insurance_until,
+                ${PERSON_PAPERS('persons.id')} as papers,
+                ${PERSON_BEHAVIOR('persons.id')} as behavior,
                 coalesce(
                   (select json_agg(json_build_object('lotId', l.id, 'code', l.code, 'kind', k.kind) order by l.code, k.kind)
                      from lot_links k join lots l on l.id = k.lot_id
@@ -131,6 +148,9 @@ export class RegistryEditController {
         ...toPerson(rows[0]),
         // Hasta cuándo tiene seguro, según los archivos cargados.
         insuranceUntil: rows[0].insurance_until,
+        // El último papel de cada tipo y el semáforo de comportamiento.
+        papers: rows[0].papers,
+        behavior: rows[0].behavior,
         photo,
         faceTerminals: await faceTerminalsOf(tx, personId),
         lots: rows[0].lots,
@@ -234,10 +254,14 @@ export class RegistryEditController {
         phone: string | null;
         email: string | null;
         curfew_time: string | null;
+        trade: string | null;
+        company: string | null;
+        tax_id: string | null;
         merged_into: string | null;
       };
       const { rows } = await tx.query<Row>(
-        `select id, full_name, user_id, document_number, birth_date, phone, email, curfew_time, merged_into
+        `select id, full_name, user_id, document_number, birth_date, phone, email, curfew_time, trade, company, tax_id,
+                merged_into
            from persons where id = any($1::uuid[]) order by id for update`,
         [[personId, duplicateId]],
       );
@@ -261,9 +285,21 @@ export class RegistryEditController {
       await tx.query(
         `update persons set document_number = coalesce(document_number, $2), user_id = coalesce(user_id, $3),
                 birth_date = coalesce(birth_date, $4::date), phone = coalesce(phone, $5),
-                email = coalesce(email, $6), curfew_time = coalesce(curfew_time, $7::time)
+                email = coalesce(email, $6), curfew_time = coalesce(curfew_time, $7::time),
+                trade = coalesce(trade, $8), company = coalesce(company, $9), tax_id = coalesce(tax_id, $10)
           where id = $1`,
-        [personId, dup.document_number, dup.user_id, dup.birth_date, dup.phone, dup.email, dup.curfew_time],
+        [
+          personId,
+          dup.document_number,
+          dup.user_id,
+          dup.birth_date,
+          dup.phone,
+          dup.email,
+          dup.curfew_time,
+          dup.trade,
+          dup.company,
+          dup.tax_id,
+        ],
       );
 
       // Vínculos: si ya tiene el mismo con la UF, queda el suyo y el grupo familiar pasa a ese.

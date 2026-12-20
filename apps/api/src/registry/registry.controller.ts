@@ -112,7 +112,7 @@ const LOT_COLUMNS = 'id, code, block, status, notes, retired_at as "retiredAt", 
 const LOT_FIELDS = ['code', 'block', 'status', 'notes'] as const;
 
 export const PERSON_COLUMNS =
-  "id, full_name, document_number, to_char(birth_date, 'YYYY-MM-DD') as birth_date, phone, email, to_char(curfew_time, 'HH24:MI') as curfew_time";
+  "id, full_name, document_number, to_char(birth_date, 'YYYY-MM-DD') as birth_date, phone, email, to_char(curfew_time, 'HH24:MI') as curfew_time, trade, company, tax_id";
 export interface PersonRow {
   id: string;
   full_name: string;
@@ -121,6 +121,9 @@ export interface PersonRow {
   phone: string | null;
   email: string | null;
   curfew_time: string | null;
+  trade: string | null;
+  company: string | null;
+  tax_id: string | null;
 }
 export const toPerson = (r: PersonRow) => ({
   id: r.id,
@@ -131,6 +134,10 @@ export const toPerson = (r: PersonRow) => ({
   email: r.email,
   // Toque de queda propio: desde qué hora no puede seguir adentro, si entra sin ser residente.
   curfewTime: r.curfew_time,
+  // Ficha de terceros: qué tarea hace, para qué empresa y su CUIT.
+  trade: r.trade,
+  company: r.company,
+  taxId: r.tax_id,
 });
 
 export async function requireLot(tx: Tx, lotId: string): Promise<LotRow> {

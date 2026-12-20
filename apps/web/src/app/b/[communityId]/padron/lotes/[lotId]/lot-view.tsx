@@ -4,9 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { FacePhoto } from '@/components/face-photo';
 import { InsuranceDocuments } from '@/components/insurance-documents';
+import { BehaviorNotes, PersonPapers } from '@/components/third-party-file';
 import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
-import { KIND_LABEL, STATUS_LABEL, formatDate, formatDayTime } from '@/lib/labels';
+import { KIND_LABEL, STATUS_LABEL, TRADES, TRADE_LABEL, formatDate, formatDayTime, formatTaxId } from '@/lib/labels';
 import type { LinkKind, LotDetail, Person, Pet, Resident, Vehicle } from '@/lib/types';
 import { linkMessage, whatsappLink } from '@/lib/whatsapp';
 
@@ -304,6 +305,27 @@ export function LotView({
                 path={`persons/${editing.person.id}/insurance-documents`}
                 who={editing.person.fullName}
                 canUpload
+              />
+            </div>
+          )}
+          {editing && (editing.resident.kind === 'employee' || editing.resident.kind === 'provider') && (
+            <div className="ficha">
+              <PersonPapers
+                key={`papeles-${editing.person.id}`}
+                communityId={communityId}
+                personId={editing.person.id}
+                who={editing.person.fullName}
+                canUpload
+              />
+            </div>
+          )}
+          {editing && (editing.resident.kind === 'employee' || editing.resident.kind === 'provider') && (
+            <div className="ficha">
+              <BehaviorNotes
+                key={`notas-${editing.person.id}`}
+                communityId={communityId}
+                personId={editing.person.id}
+                who={editing.person.fullName}
               />
             </div>
           )}
@@ -635,7 +657,14 @@ function PersonEditForm({
       birthDate: text(data, 'birthDate') || null,
       phone: text(data, 'phone') || null,
       email: text(data, 'email') || null,
-      ...(mayHaveCurfew ? { curfewTime: text(data, 'curfewTime') || null } : {}),
+      ...(mayHaveCurfew
+        ? {
+            curfewTime: text(data, 'curfewTime') || null,
+            trade: text(data, 'trade') || null,
+            company: text(data, 'company') || null,
+            taxId: text(data, 'taxId').replace(/\D/g, '') || null,
+          }
+        : {}),
     };
     const changed = Object.fromEntries(
       (Object.keys(typed) as (keyof typeof typed)[])
@@ -704,6 +733,35 @@ function PersonEditForm({
           />
           <small id="toque-propio">Vacío: rige la del barrio.</small>
         </label>
+      )}
+      {mayHaveCurfew && (
+        <>
+          <label className="campo">
+            <span>Tarea</span>
+            <select name="trade" defaultValue={person.trade ?? ''}>
+              <option value="">Sin indicar</option>
+              {TRADES.map((t) => (
+                <option key={t} value={t}>
+                  {TRADE_LABEL[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="campo">
+            <span>Empresa</span>
+            <input name="company" maxLength={120} defaultValue={person.company ?? ''} />
+          </label>
+          <label className="campo angosto">
+            <span>CUIT</span>
+            <input
+              name="taxId"
+              inputMode="numeric"
+              maxLength={13}
+              placeholder="20-12345678-9"
+              defaultValue={person.taxId ? formatTaxId(person.taxId) : ''}
+            />
+          </label>
+        </>
       )}
       {hasDates && (
         <>
