@@ -20,6 +20,7 @@ import { GUARD_WORKER_SELECT } from '../works/work-data';
 import { parseDniScan } from './dni-scan';
 import { GUARD_BLOCK_COLUMNS, blockIsActive } from './block-list';
 import { RESIDENT_KINDS, TODAY, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
+import { effectivePerson } from '../registry/person-merge';
 
 /** Una lectura de DNI del formato anterior ronda los 200 caracteres, y un QR de SurPass, 163. */
 const lookupSchema = z.object({ query: z.string().trim().min(1).max(500) });
@@ -120,10 +121,11 @@ export class LookupController {
                   where m.person_id = p.id and ${isOpenStay('m')}
                   order by m.occurred_at desc limit 1) as inside
            from persons p
-          where ($1 <> '' and position(search_text($1) in search_text(p.full_name)) > 0)
+          where p.merged_into is null
+            and (($1 <> '' and position(search_text($1) in search_text(p.full_name)) > 0)
              or ($2 <> '' and p.document_number like $2 || '%')
              or ($3 <> '' and p.document_number = $3)
-             or p.id = any($4::uuid[])
+             or p.id = any($4::uuid[]))
           order by lower(p.full_name), p.id limit 20`,
         [name, documentPrefix, exactDocument, vehicleOwners, RESIDENT_KINDS],
       );
@@ -176,7 +178,7 @@ export class LookupController {
               or ($2 <> '' and b.document_number like $2 || '%')
               or ($3 <> '' and b.document_number = $3)
               or ($4 <> '' and b.plate like $4 || '%')
-              or b.person_id = any($5::uuid[]))
+              or ${effectivePerson('b.person_id')} = any($5::uuid[]))
           order by b.created_at desc limit 10`,
         [name, documentPrefix, exactDocument, platePrefix, persons.rows.map((p) => p.personId as string)],
       );

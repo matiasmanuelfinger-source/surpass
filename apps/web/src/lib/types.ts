@@ -131,6 +131,8 @@ export interface Person {
   photo?: { id: string; uploadedBy: string; uploadedAt: string } | null;
   /** En cuántos faciales en servicio está cargada la foto de hoy. */
   faceTerminals?: { loaded: number; total: number };
+  /** Si esta ficha se unió a otra del padrón: a cuál. */
+  mergedInto?: { id: string; fullName: string } | null;
 }
 
 export interface Member {

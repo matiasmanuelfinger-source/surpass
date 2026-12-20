@@ -102,6 +102,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Correcciones del padrón: una actualización parcial manda solo lo que cambia y la API mira qué
   claves llegaron (`sentFields`), porque `optionalText` convierte lo ausente en nulo. Una persona
   con cuenta o con historia no se borra: se la quita del lote.
+- Unir personas duplicadas (`persons/:id/merge`, `registry.manage`): la que queda se lleva vínculos,
+  vehículos, foto, cuenta y los datos que le faltan. La duplicada no se borra: su historia es de
+  solo agregado y sigue apuntando a ella, con `persons.merged_into` (migración 046); no figura en el
+  padrón ni en el puesto. Las reglas que miran a una persona (invitaciones y eventos que creó,
+  bloqueos, sectores, seguros, votos) la cuentan como la misma con `effectivePerson` y
+  `samePersonAs` (`src/registry/person-merge.ts`). No se unen dos con cuenta ni con documentos
+  distintos.
 - Accesos y puestos no se borran: se dan de baja con `retired_at` y se reactivan. Un puesto dado
   de baja no se ofrece en `guard/posts` ni admite turnos nuevos.
 - Una UF tampoco se borra: se da de baja con `retired_at` y `retired_reason` (migración 031), solo
@@ -323,7 +330,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
   WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
-- Unir dos personas duplicadas que ya tienen historia, y unir dos UF (hoy se da de baja una).
+- Unir dos UF (hoy se da de baja una).
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
   Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, también en el

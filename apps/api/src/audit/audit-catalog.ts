@@ -143,6 +143,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'person.photo_upload': { area: 'registry', label: 'Cargó la foto de una persona para los faciales' },
   'person.photo_remove': { area: 'registry', label: 'Quitó la foto de una persona de los faciales' },
   'person.delete': { area: 'registry', label: 'Borró a una persona del padrón' },
+  'person.merge': { area: 'registry', label: 'Unió una persona duplicada del padrón' },
   'vehicle.update': { area: 'registry', label: 'Corrigió un vehículo' },
   'vehicle.delete': { area: 'registry', label: 'Quitó un vehículo' },
   'pet.update': { area: 'registry', label: 'Corrigió una mascota' },

@@ -6,8 +6,8 @@ import { goTo, fromHome } from './menu';
 
 /**
  * Recorrido de las correcciones del padrón: la administración corrige los datos de una persona,
- * la vigencia de un vínculo, un vehículo y una mascota, borra a quien se cargó por error, y
- * renombra, da de baja y reactiva accesos y puestos de guardia.
+ * la vigencia de un vínculo, un vehículo y una mascota, borra a quien se cargó por error, une a
+ * una persona cargada dos veces, y renombra, da de baja y reactiva accesos y puestos de guardia.
  *
  * El barrio y sus datos se preparan por la API, como quedarían después de importar la planilla.
  * Corregir, quitar y dar de baja se hace en el navegador.
@@ -91,6 +91,7 @@ async function seed(api: APIRequestContext) {
       '7;Tomás Inquilino;33444555;inquilino;;31/03/2027;',
       '7;Ana Pérez Repetida;;conviviente;;;',
       '9;Carla Ruiz;28999888;propietario;;;',
+      '10;Carla R.;;propietario;11 4321-0000;;AC 123 CD',
     ].join('\n'),
   });
   const lots = (await get(`${base}/lots`)) as { id: string; code: string }[];
@@ -234,6 +235,29 @@ test.describe('correcciones en una UF', () => {
       'Esa persona tiene una cuenta del portal. Quitale primero el acceso desde Usuarios.',
     );
     await expect(row(page, /Carla Ruiz/)).toBeVisible();
+  });
+
+  test('une a una persona cargada dos veces: se queda con la otra UF y su vehículo', async () => {
+    const { page } = elsa;
+    await row(page, /Carla Ruiz/).getByRole('button', { name: 'Corregir datos' }).click();
+    const merge = page.locator('.unir-personas');
+    await merge.getByLabel('Nombre o documento de la otra ficha').fill('Carla');
+    await merge.getByRole('button', { name: 'Buscar' }).click();
+    const found = merge.getByRole('list', { name: 'Fichas encontradas' }).getByRole('listitem');
+    await expect(found).toHaveCount(1);
+    await expect(found).toContainText('Carla R. · Sin documento · UF 10');
+    await found.getByRole('button', { name: 'Unir a esta' }).click();
+    await shot(page, '05-unir-persona');
+    await found.getByRole('button', { name: 'Sí, unir a Carla R. con Carla Ruiz' }).click();
+    await expect(merge.getByRole('status')).toHaveText(/Uniste a Carla R\. con Carla Ruiz\./);
+    await merge.getByRole('button', { name: 'Listo' }).click();
+
+    // La ficha duplicada ya no figura: Carla Ruiz aparece en la UF 10 con el vehículo.
+    await openLot(page, '10');
+    await expect(row(page, /Carla Ruiz/)).toBeVisible();
+    await expect(row(page, /Carla R\./)).toHaveCount(0);
+    await expect(row(page, /AC123CD/)).toBeVisible();
+    await openLot(page, '9');
   });
 
   test('en un teléfono la UF con el formulario abierto entra en el ancho', async () => {
