@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { goTo } from './menu';
 import { apiToken, passSecondFactor } from './second-factor';
 
 /**
@@ -56,7 +57,7 @@ async function session(browser: Browser, email: string, viewport?: { width: numb
   });
   const page = await context.newPage();
   await login(page, email);
-  await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'SurPass' })).toBeVisible();
   return { context, page };
 }
 
@@ -115,7 +116,7 @@ test.afterAll(async () => {
 
 test('sin comunicados, la vecina no tiene avisos y la administración empieza de cero', async () => {
   await expect(ana.page.getByText(/sin leer/)).toHaveCount(0);
-  await ana.page.getByRole('link', { name: 'Comunicados' }).click();
+  await goTo(ana.page, 'Comunicados');
   await expect(ana.page.getByText('Todavía no hay comunicados')).toBeVisible();
 
   const { page } = admin;
@@ -176,7 +177,7 @@ test('la vecina ve el aviso en cualquier pantalla de su portal, abre el comunica
   await expect(page.getByText('Tenés 1 sin leer.')).toHaveCount(0);
   await shot(page, '09-comunicado-leido');
 
-  await page.getByRole('link', { name: 'Invitaciones' }).click();
+  await goTo(page, 'Invitaciones');
   await expect(page.getByRole('heading', { name: 'Invitaciones', level: 1 })).toBeVisible();
   await expect(page.getByText(/sin leer/)).toHaveCount(0);
 });
@@ -211,7 +212,7 @@ test('un comunicado retirado deja de verse en el portal y queda marcado en la ad
   // Beto no lo había leído: ya no tiene aviso ni lo encuentra en la lista.
   const beto = await session(browser, BETO.email, PHONE);
   await expect(beto.page.getByText(/sin leer/)).toHaveCount(0);
-  await beto.page.getByRole('link', { name: 'Comunicados' }).click();
+  await goTo(beto.page, 'Comunicados');
   await expect(beto.page.getByText('Todavía no hay comunicados')).toBeVisible();
   await beto.context.close();
 });

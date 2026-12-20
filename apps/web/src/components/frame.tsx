@@ -2,13 +2,15 @@ import Link from 'next/link';
 import { can } from '@/lib/labels';
 import type { Community, Me } from '@/lib/types';
 import { Mark } from './brand';
-import { LogoutButton, NavLinks } from './frame-client';
+import { CardTables, Lateral, LogoutButton, NavLinks } from './frame-client';
 import { PendingConsultations } from './pending-consultations';
 import { FacePhotoReminder } from './face-photo-reminder';
 import { UnreadAnnouncements } from './unread-announcements';
 
 /** Los colores del barrio pisan los de SurPass solo dentro del lateral. */
-export function brandStyle(brand?: { color: string | null; accent: string | null } | null): React.CSSProperties | undefined {
+export function brandStyle(
+  brand?: { color: string | null; accent: string | null } | null,
+): React.CSSProperties | undefined {
   if (!brand?.color) return undefined;
   return { '--negro': brand.color, ...(brand.accent ? { '--dorado': brand.accent } : {}) } as React.CSSProperties;
 }
@@ -43,7 +45,10 @@ export function Frame({
         can.viewMovements(community.actions) && { href: `/b/${community.id}/movimientos`, label: 'Movimientos' },
         can.logbook(community.actions) && { href: `/b/${community.id}/novedades`, label: 'Libro de novedades' },
         can.parcels(community.actions) && { href: `/b/${community.id}/paquetes`, label: 'Paquetes' },
-        can.allEvents(community.actions) && { href: `/b/${community.id}/eventos-del-barrio`, label: 'Eventos del barrio' },
+        can.allEvents(community.actions) && {
+          href: `/b/${community.id}/eventos-del-barrio`,
+          label: 'Eventos del barrio',
+        },
         can.patrols(community.actions) && { href: `/b/${community.id}/rondas`, label: 'Rondas' },
         can.attendance(community.actions) && { href: `/b/${community.id}/presentismo`, label: 'Presentismo' },
         (can.infractions(community.actions) ||
@@ -73,14 +78,24 @@ export function Frame({
           { href: '/facturacion', label: 'Facturación' },
           { href: '/auditoria', label: 'Auditoría' },
         ]
-      : [];
+      : manyCommunities
+        ? // Fuera de un barrio (en Mi cuenta, con varios barrios): la lista para volver a uno.
+          [{ href: '/barrios', label: 'Mis barrios' }]
+        : [];
   return (
     <div className="marco">
-      <aside className="lateral" style={community ? brandStyle(community.brand) : undefined}>
-        <Link href="/" className="marca">
-          <Mark />
-          SurPass
-        </Link>
+      <Lateral
+        style={community ? brandStyle(community.brand) : undefined}
+        head={
+          <>
+            <Link href="/" className="marca">
+              <Mark />
+              SurPass
+            </Link>
+            {community && <span className="lateral-barrio-corto">{community.name}</span>}
+          </>
+        }
+      >
         {community && (
           <div className="lateral-barrio">
             {community.brand?.logoVersion && (
@@ -104,8 +119,9 @@ export function Frame({
           </Link>
           <LogoutButton />
         </div>
-      </aside>
+      </Lateral>
       <main className="contenido">
+        <CardTables />
         {community && can.respondConsultations(community.actions) && (
           <PendingConsultations communityId={community.id} />
         )}

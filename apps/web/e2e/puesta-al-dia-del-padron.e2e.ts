@@ -2,6 +2,7 @@ import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
+import { goTo } from './menu';
 
 /**
  * Recorrido de las correcciones del padrón: la administración corrige los datos de una persona,
@@ -57,7 +58,7 @@ const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 async function openLot(page: Page, code: string) {
-  await nav(page).getByRole('link', { name: 'Padrón' }).click();
+  await goTo(page, 'Padrón');
   await page.getByRole('link', { name: code, exact: true }).click();
   await expect(page.getByRole('heading', { name: `UF ${code}` })).toBeVisible();
 }

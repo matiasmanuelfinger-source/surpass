@@ -158,6 +158,48 @@ test('el guardia toma su puesto y carga una visita desde el teléfono', async ({
   await shot(page, '02-visita-en-el-telefono');
 });
 
+test('en el teléfono la búsqueda va primero y el menú se abre con un botón', async () => {
+  const { page } = gabi;
+  await page.reload();
+  // Lo que más usa la guardia arriba: la búsqueda antes que los tipos de ingreso.
+  const search = page.getByLabel('Quién entra o sale');
+  const tiles = page.getByRole('region', { name: '¿Qué entra?' });
+  await expect(tiles).toBeVisible();
+  expect((await search.boundingBox())!.y).toBeLessThan((await tiles.boundingBox())!.y);
+
+  // Las secciones no ocupan la pantalla: aparecen al tocar «Menú» y se cierran al elegir una.
+  const nav = page.getByRole('navigation', { name: 'Secciones' });
+  await expect(nav).toBeHidden();
+  const menu = page.getByRole('button', { name: 'Menú' });
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await menu.click();
+  await expect(page.getByRole('button', { name: 'Cerrar el menú' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(nav.getByRole('link', { name: 'Padrón' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible();
+  await shot(page, '04-menu-en-el-telefono');
+  await nav.getByRole('link', { name: 'Padrón' }).click();
+  await expect(page.getByRole('heading', { name: 'Padrón', level: 1 })).toBeVisible();
+  await expect(nav).toBeHidden();
+
+  // Cada fila de una tabla se lee como una tarjeta, con el nombre de cada dato, sin correrse de costado.
+  const row = page.getByRole('row').filter({ hasText: '12' }).last();
+  const lot = row.getByRole('cell').first();
+  await expect(lot).toHaveAttribute('data-label', 'UF');
+  const people = row.getByRole('cell').last();
+  await expect(people).toHaveAttribute('data-label', 'Personas');
+  expect((await people.boundingBox())!.y).toBeGreaterThan((await lot.boundingBox())!.y);
+  await fitsTheFinger(page, 'el padrón');
+  await shot(page, '05-tabla-en-el-telefono');
+
+  // Mi cuenta sigue mostrando las secciones del barrio, para volver.
+  await page.getByRole('button', { name: 'Menú' }).click();
+  await page.getByRole('link', { name: 'Mi cuenta' }).click();
+  await expect(page.getByRole('heading', { name: 'Mi cuenta', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'Menú' }).click();
+  await nav.getByRole('link', { name: 'Puesto de guardia' }).click();
+  await expect(page.getByRole('heading', { name: 'Garita 1', level: 1 })).toBeVisible();
+});
+
 test('el rondín toma turno y hace la ronda desde el teléfono', async ({ browser }) => {
   rufo = await phone(browser, RUFO.email);
   const { page } = rufo;
