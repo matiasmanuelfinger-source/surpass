@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { Mark } from '@/components/brand';
 import { AUTHORIZATION_CATEGORY_LABEL, describeValidity } from '@/lib/labels';
 import type { PublicInvitation } from '@/lib/types';
-import { publicApiGet } from '@/server/api';
+import { PublicBusyError, publicApiGet } from '@/server/api';
 import { ArrivalForm, GuestForm } from './guest-form';
 
 // El enlace es personal: que no lo indexe ningún buscador ni viaje como referencia a otro sitio.
@@ -23,9 +23,15 @@ const ENDED: Partial<Record<PublicInvitation['state'], { title: string; text: st
 /** Página del invitado: sin cuenta ni instalación, pensada para el teléfono. */
 export default async function InvitationPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const invitation = /^[A-Za-z0-9_-]{1,100}$/.test(token)
-    ? await publicApiGet<PublicInvitation>(`/public/invitations/${token}`)
-    : null;
+  let invitation: PublicInvitation | null | 'busy' = null;
+  if (/^[A-Za-z0-9_-]{1,100}$/.test(token)) {
+    try {
+      invitation = await publicApiGet<PublicInvitation>(`/public/invitations/${token}`);
+    } catch (error) {
+      if (!(error instanceof PublicBusyError)) throw error;
+      invitation = 'busy';
+    }
+  }
 
   return (
     <div className="pase-pagina">
@@ -33,7 +39,9 @@ export default async function InvitationPage({ params }: { params: Promise<{ tok
         <Mark size={24} />
         SurPass
       </header>
-      <main className="pase">{invitation ? <Pass token={token} invitation={invitation} /> : <Missing />}</main>
+      <main className="pase">
+        {invitation === 'busy' ? <Busy /> : invitation ? <Pass token={token} invitation={invitation} /> : <Missing />}
+      </main>
       <footer className="portada-pie">SurPass, de Sistemas Informáticos del Sur</footer>
     </div>
   );
@@ -44,6 +52,15 @@ function Missing() {
     <div className="pase-cuerpo">
       <h1>No encontramos esta invitación</h1>
       <p>Revisá que el enlace esté completo, tal como te lo mandaron, o pedile uno nuevo a quien te invitó.</p>
+    </div>
+  );
+}
+
+function Busy() {
+  return (
+    <div className="pase-cuerpo">
+      <h1>Esperá un minuto</h1>
+      <p>Este enlace se abrió muchas veces seguidas. Esperá un minuto y volvé a abrirlo.</p>
     </div>
   );
 }

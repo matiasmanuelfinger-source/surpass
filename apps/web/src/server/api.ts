@@ -69,9 +69,17 @@ export async function getCommunity(communityId: string): Promise<Community> {
  * Consulta una ruta pública de la API, sin sesión: la usa la página del invitado. Nunca manda la
  * cookie de quien tenga el panel abierto en ese navegador. Devuelve null si la API dice que no existe.
  */
+/** La API frenó una ruta pública por demasiados pedidos seguidos (429). */
+export class PublicBusyError extends Error {
+  constructor() {
+    super('La API frenó una ruta pública por demasiados pedidos');
+  }
+}
+
 export async function publicApiGet<T>(path: string): Promise<T | null> {
   const res = await fetch(`${bffConfig().apiUrl}${path}`, { cache: 'no-store' });
   if (res.status === 404) return null;
+  if (res.status === 429) throw new PublicBusyError();
   if (!res.ok) throw new Error(`La API respondió ${res.status} en una ruta pública`);
   return (await res.json()) as T;
 }
