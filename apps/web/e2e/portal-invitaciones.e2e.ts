@@ -345,6 +345,22 @@ test('una invitación anulada deja de servir en la guardia y en el teléfono del
   await expect(results(guard.page).getByRole('button', { name: /Registrar ingreso de Laura Anulada/ })).toHaveCount(0);
 });
 
+test('un enlace abierto muchas veces seguidas pide esperar un minuto', async ({ browser }) => {
+  // La página es pública: cada enlace admite 30 lecturas por minuto. Las primeras van directo a la API.
+  const token = laura.link.split('/i/')[1];
+  const api = await request.newContext({ baseURL: E2E_API_URL });
+  for (let i = 0; i < 30; i++) await api.get(`/public/invitations/${token}`);
+  expect((await api.get(`/public/invitations/${token}`)).status()).toBe(429);
+  await api.dispose();
+
+  const context = await newContext(browser, true);
+  const page = await context.newPage();
+  await page.goto(laura.link);
+  await expect(page.getByRole('heading', { name: 'Esperá un minuto' })).toBeVisible();
+  await expect(page.getByText('Laura Anulada')).toHaveCount(0);
+  await context.close();
+});
+
 test('la titular autoriza a una empleada en forma permanente y la guardia la encuentra por nombre', async () => {
   const { page } = ana;
   await newInvitation(page);

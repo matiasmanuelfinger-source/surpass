@@ -9,7 +9,9 @@ import {
   NotFoundException,
   Param,
   Post,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { Public } from '../auth/current-user';
@@ -28,6 +30,7 @@ import {
   stateOf,
 } from './authorization-data';
 import { CredentialCodes, CredentialRef } from './credential-codes';
+import { PublicLinkUse, countPublicLinkUse } from './public-link-limit';
 import { authorizationExpiry } from './validity';
 
 // La forma del pedido la mira zod; lo que escribió el invitado se revisa abajo, con mensajes que
@@ -109,8 +112,8 @@ export class PublicInvitationsController {
   @Public()
   @Get(':token')
   @Header('Cache-Control', 'private, no-store')
-  async view(@Param('token') token: string) {
-    const ref = this.refOf(token);
+  async view(@Param('token') token: string, @Res({ passthrough: true }) res: Response) {
+    const ref = await this.counted(token, 'view', res);
     return this.db.withCommunity(ref.communityId, (tx) => this.load(tx, ref));
   }
 
@@ -119,8 +122,8 @@ export class PublicInvitationsController {
   @Post(':token/guest')
   @HttpCode(200)
   @Header('Cache-Control', 'private, no-store')
-  async fill(@Param('token') token: string, @Body() body: unknown) {
-    const ref = this.refOf(token);
+  async fill(@Param('token') token: string, @Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const ref = await this.counted(token, 'save', res);
     const input = parseBody(guestSchema, body);
     return this.db.withCommunity(ref.communityId, async (tx) => {
       const locked = await tx.query<{ id: string }>(
@@ -183,6 +186,21 @@ export class PublicInvitationsController {
 
   private notFound() {
     return new NotFoundException('La invitación no existe.');
+  }
+
+  /**
+   * El enlace verificado, con el pedido sumado a su cuenta. La firma se mira primero: un enlace
+   * falso no toca la base.
+   */
+  private async counted(token: string, use: PublicLinkUse, res: Response): Promise<CredentialRef> {
+    const ref = this.refOf(token);
+    try {
+      await countPublicLinkUse(this.db, ref.credentialId, use);
+    } catch (error) {
+      res.setHeader('Retry-After', '60');
+      throw error;
+    }
+    return ref;
   }
 
   private refOf(token: string): CredentialRef {

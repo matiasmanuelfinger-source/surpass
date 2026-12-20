@@ -74,6 +74,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   además del ingreso (también el de cada barrio, `/ingresar/<dirección>` con `public/brand/*`), la
   activación, `device-agent/*` (que pide la clave de un equipo) y
   `public/payments/mercadopago/*` (que pide la firma de Mercado Pago). Devuelven lo mínimo y nunca el documento completo.
+  Cada enlace de invitado admite 30 pedidos por minuto para mirar y 10 para guardar
+  (`public_link_hits`, `src/authorizations/public-link-limit.ts`); pasado eso, 429 con `Retry-After`.
 - El archivo `apps/web/e2e/panel.e2e.ts` corre primero (orden alfabético) porque empieza con la
   plataforma vacía. Un recorrido nuevo tiene que llamarse de modo que quede después.
 - SQL escrito a mano con `pg`, sin ORM, para tener control total sobre las políticas por fila.
@@ -328,7 +330,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Grupo familiar: la administración todavía no asigna a un grupo a quien cargó por planilla o desde
   la ficha (queda sin grupo y no lo afecta el alquiler), y el titular no corrige los datos de su
   grupo: lo quita y lo vuelve a cargar.
-- Límite de pedidos por minuto en las rutas públicas de la página del invitado.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
   residente comparte el enlace desde su propio WhatsApp.
 - Delivery y servicio anunciados por horas con permanencia máxima propia: hoy se invitan por día.
