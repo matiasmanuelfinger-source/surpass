@@ -254,7 +254,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`patrols.manage`). El código de un punto sale de `CheckpointCodes` (HMAC con clave derivada de
   `JWT_SECRET`, más la versión del punto) y no se guarda. Una ronda por persona a la vez; guarda
   los puntos del recorrido al empezar y termina sola con el último. No pide turno abierto, porque
-  el rondín puede no tener puesto. Rondas, marcas y finales son de solo agregado.
+  el rondín puede no tener puesto. Rondas, marcas y finales son de solo agregado. Un recorrido puede
+  tener días y horarios (`patrol_routes.weekdays`, `times`); si se hizo cada ronda programada no se
+  guarda: sale de las rondas que empezaron desde 15 minutos antes hasta 30 después (`slotsOfDay`
+  en `src/patrols/patrol-schedule.ts`, `GET patrol-schedule`). Se ve en Rondas, en Mi ronda y en el inicio.
 - Presentismo: el cuadrante (`duty_slots`) lo arman la administración y el jefe de seguridad
   (`attendance.manage`); la base impide que una persona tenga dos turnos que se pisen. Cómo se
   cumplió no se guarda: sale de los `shifts` que pisan el horario (`attendanceOf` en
@@ -383,5 +386,5 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   vencimiento se ve solo en el inicio (sin correo ni aviso en el teléfono) y un seguro vencido de
   alguien del padrón no le frena la entrada.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
-  se usa el lector del puesto), no hay rondas programadas por horario ni aviso cuando una ronda no
-  se hizo.
+  se usa el lector del puesto) y la ronda que no se hizo se ve en el panel, sin aviso en el
+  teléfono.

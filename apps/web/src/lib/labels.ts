@@ -1,5 +1,6 @@
 import type {
   DutySlot,
+  PatrolSlot,
   InfractionCategory,
   InfractionStatus,
   ParcelState,
@@ -245,6 +246,21 @@ export function weekdaysText(days: number[]): string {
   if (consecutive && names.length >= 3) return capitalize(`${names[0]} a ${names[names.length - 1]}`);
   if (names.length === 1) return capitalize(names[0]);
   return capitalize(`${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`);
+}
+
+/** Los horarios de las rondas como se escriben en el formulario: "8:00, 14:30; 22:00". */
+export function splitTimes(text: string): string[] {
+  return text
+    .split(/[\s,;]+/)
+    .filter(Boolean)
+    .map((t) => (/^\d:\d\d$/.test(t) ? `0${t}` : t));
+}
+
+/** Cuándo sale cada ronda programada de un recorrido, en una línea. */
+export function patrolScheduleText(weekdays: number[], times: string[]): string {
+  if (times.length === 0) return 'Sin horarios: se hace cuando haga falta';
+  const list = times.length === 1 ? times[0] : `${times.slice(0, -1).join(', ')} y ${times[times.length - 1]}`;
+  return `${weekdaysText(weekdays)} a las ${list}`;
 }
 
 /** Cuándo vale una autorización, en una línea. */
@@ -689,3 +705,18 @@ export function byWhenItApplies<T extends { kind: string; validFrom: string; cre
       a.createdAt.localeCompare(b.createdAt),
   );
 }
+
+export const PATROL_SLOT_LABEL: Record<PatrolSlot['state'], string> = {
+  upcoming: 'Más tarde',
+  due: 'Le toca ahora',
+  missed: 'No se hizo',
+  in_progress: 'En curso',
+  done: 'Hecha',
+};
+export const PATROL_SLOT_TAG: Record<PatrolSlot['state'], string> = {
+  upcoming: '',
+  due: 'dorada',
+  missed: 'roja',
+  in_progress: 'dorada',
+  done: 'verde',
+};

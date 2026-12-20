@@ -154,6 +154,35 @@ describe('seguros por vencer', () => {
   });
 });
 
+describe('rondas programadas de hoy', () => {
+  const slot = (state: string) => ({ state }) as never;
+
+  test('sin rondas programadas no hay tarjeta', () => {
+    expect(staffCards(base, { patrolSlots: [] })).toEqual([]);
+  });
+
+  test('cuenta las hechas y avisa las que no se hicieron', () => {
+    const [card] = staffCards(base, {
+      patrolSlots: [slot('done'), slot('missed'), slot('missed'), slot('in_progress'), slot('upcoming')],
+    });
+    expect(card).toEqual({
+      title: 'Rondas de hoy',
+      value: '1 de 5',
+      detail: '2 no se hicieron.',
+      href: `${base}/rondas`,
+      attention: true,
+    });
+    expect(staffCards(base, { patrolSlots: [slot('missed')] })[0].detail).toBe('1 no se hizo.');
+  });
+
+  test('sin faltas no pide atención', () => {
+    expect(staffCards(base, { patrolSlots: [slot('done'), slot('upcoming')] })[0]).toMatchObject({
+      detail: 'Ninguna sin hacer.',
+      attention: false,
+    });
+  });
+});
+
 describe('cuándo vence un seguro', () => {
   test.each([
     [-1, 'Venció ayer'],

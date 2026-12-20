@@ -457,4 +457,92 @@ describe('rondas', () => {
       await expect(sql(barrioA, 'delete from patrol_ends where patrol_id = $1', [round.id])).rejects.toThrow();
     });
   });
+
+  describe('rondas programadas', () => {
+    beforeEach(finishOpenRounds);
+
+    /** La hora de Argentina de ahora más tantos minutos, como HH:MM, y si sigue siendo hoy. */
+    const localTime = (plusMinutes = 0) => {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'America/Argentina/Buenos_Aires',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      }).formatToParts(new Date());
+      const minutes =
+        Number(parts.find((p) => p.type === 'hour')!.value) * 60 +
+        Number(parts.find((p) => p.type === 'minute')!.value) +
+        plusMinutes;
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return {
+        text: `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`,
+        today: minutes >= 0 && minutes < 24 * 60,
+      };
+    };
+    type Slot = { routeId: string; time: string; state: string; patrol: (Body & { guardName: string }) | null };
+    const schedule = async (who = 'chiefA') =>
+      (await get(who, 'patrol-schedule').expect(200)).body as { date: string; slots: Slot[] };
+    const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
+
+    test('un recorrido guarda sus días y horarios, ordenados', async () => {
+      const r = await route([await point()], { weekdays: [5, 1], times: ['22:00', '08:00'] });
+      expect(r).toMatchObject({ weekdays: [1, 5], times: ['08:00', '22:00'] });
+      const sinHorario = await route([await point()]);
+      expect(sinHorario).toMatchObject({ weekdays: EVERY_DAY, times: [] });
+    });
+
+    test.each([
+      [{ times: ['25:00'] }, 'Escribí cada horario en 24 h, como 22:00.'],
+      [{ times: ['08:00', '08:00'] }, 'Un horario figura dos veces.'],
+      [{ times: ['08:00'], weekdays: [] }, 'Elegí al menos un día.'],
+      [{ weekdays: [0] }, null],
+    ])('rechaza horarios inválidos: %j', async (change, message) => {
+      const a = await point();
+      const res = await post('adminA', 'patrol-routes', {
+        name: 'Con horario',
+        maxMinutes: 30,
+        checkpointIds: [a.id],
+        ...change,
+      });
+      expect(res.status).toBe(400);
+      if (message) expect(JSON.stringify(res.body)).toContain(message);
+    });
+
+    test('la ronda de este horario le toca ahora y pasa a en curso cuando alguien la empieza', async () => {
+      const now = localTime();
+      const r = await route([await point(), await point()], { weekdays: EVERY_DAY, times: [now.text] });
+      const before = (await schedule()).slots.find((x) => x.routeId === r.id);
+      expect(before).toMatchObject({ time: now.text, state: 'due', patrol: null });
+      const round = await start(r.id);
+      const after = (await schedule('supervisorA')).slots.find((x) => x.routeId === r.id);
+      expect(after).toMatchObject({ state: 'in_progress', patrol: { id: round.id, guardName: 'Usuario de Prueba' } });
+    });
+
+    test('pasada la media hora sin ronda, la de ese horario no se hizo', async () => {
+      const past = localTime(-45);
+      if (!past.today) return; // Recién pasada la medianoche no hay horario de hoy 45 minutos atrás.
+      const r = await route([await point()], { weekdays: EVERY_DAY, times: [past.text] });
+      expect((await schedule('adminA')).slots.find((x) => x.routeId === r.id)).toMatchObject({ state: 'missed' });
+    });
+
+    test('un recorrido dado de baja no tiene rondas programadas', async () => {
+      const r = await route([await point()], { weekdays: EVERY_DAY, times: [localTime().text] });
+      await post('adminA', `patrol-routes/${r.id}/retire`).expect(201);
+      expect((await schedule()).slots.map((x) => x.routeId)).not.toContain(r.id);
+    });
+
+    test('la ve también quien hace las rondas; los vecinos y el personal administrativo no', async () => {
+      await get('rondinA', 'patrol-schedule').expect(200);
+      await get('guardA', 'patrol-schedule').expect(200);
+      await get('ownerA', 'patrol-schedule').expect(403);
+      await get('staffA', 'patrol-schedule').expect(403);
+      await get('adminB', 'patrol-schedule').expect(403);
+    });
+
+    test('cada barrio ve solo sus recorridos', async () => {
+      const r = await route([await point()], { weekdays: EVERY_DAY, times: [localTime().text] });
+      const other = (await get('rondinB', 'patrol-schedule', barrioB).expect(200)).body as { slots: Slot[] };
+      expect(other.slots.map((x) => x.routeId)).not.toContain(r.id);
+    });
+  });
 });

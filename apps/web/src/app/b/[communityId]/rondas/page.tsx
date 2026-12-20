@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PATROL_STATUS_LABEL, PATROL_STATUS_TAG, can, dayOf, formatDate, formatTime } from '@/lib/labels';
-import type { PatrolRound } from '@/lib/types';
+import type { PatrolRound, PatrolSchedule } from '@/lib/types';
 import { apiSearch, getCommunity } from '@/server/api';
+import { ScheduleList } from './schedule-list';
 import { PatrolTabs } from './tabs';
 
 export const metadata: Metadata = { title: 'Rondas' };
@@ -22,6 +23,7 @@ export default async function RoundsPage({
   const date = fecha || dayOf(new Date());
   const result = await apiSearch<PatrolRound[]>(`/communities/${communityId}/patrols?date=${encodeURIComponent(date)}`);
   const rounds = result.data ?? [];
+  const schedule = await apiSearch<PatrolSchedule>(`/communities/${communityId}/patrol-schedule`);
 
   return (
     <>
@@ -33,6 +35,8 @@ export default async function RoundsPage({
       </div>
 
       {can.managePatrols(community.actions) && <PatrolTabs communityId={communityId} current="dia" />}
+
+      {schedule.data && <ScheduleList slots={schedule.data.slots} title="Programadas para hoy" />}
 
       <form className="filtros" method="get" aria-label="Elegir el día">
         <div className="campo angosto">

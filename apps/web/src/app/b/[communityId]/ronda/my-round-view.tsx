@@ -17,12 +17,15 @@ export function MyRoundView({
   routes,
   initial,
   shiftCard,
+  schedule,
 }: {
   communityId: string;
   routes: PatrolRoute[];
   initial: PatrolRound | null;
   /** El turno del rondín, si lo toma desde acá. */
   shiftCard?: React.ReactNode;
+  /** Las rondas programadas de hoy, para saber cuál toca. */
+  schedule?: React.ReactNode;
 }) {
   const id = useId();
   const base = `/communities/${communityId}/patrols`;
@@ -87,6 +90,7 @@ export function MyRoundView({
       </div>
 
       {shiftCard}
+      {schedule}
 
       {notice && (
         <p className="aviso exito" role="status">
