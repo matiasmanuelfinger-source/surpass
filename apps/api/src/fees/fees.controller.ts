@@ -316,6 +316,9 @@ export class FeesController {
       await lock(tx, `ledger-entry:${entryId}`);
       const original = await entryOf(tx, entryId);
       if (!original) throw new NotFoundException('Ese movimiento no existe en este barrio.');
+      if (original.kind === 'transfer') {
+        throw new ConflictException('Un pase de saldo entre UF no se anula.');
+      }
       if (original.kind === 'reversal') {
         throw new ConflictException('Una anulación no se anula: cargá el movimiento de nuevo.');
       }
@@ -379,7 +382,7 @@ export class FeesController {
 interface EntryRow {
   id: string;
   lotId: string;
-  kind: 'fee' | 'fine' | 'payment' | 'reversal' | 'interest';
+  kind: 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer';
   amount: number;
   concept: string;
   reversedBy: string | null;

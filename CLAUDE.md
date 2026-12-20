@@ -109,6 +109,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   bloqueos, sectores, seguros, votos) la cuentan como la misma con `effectivePerson` y
   `samePersonAs` (`src/registry/person-merge.ts`). No se unen dos con cuenta ni con documentos
   distintos.
+- Unir dos UF (`lots/:id/merge`, `registry.manage`, migración 051): la que queda se lleva los
+  vínculos (con su grupo familiar; si alguien ya estaba en las dos queda una vez), vehículos,
+  mascotas, invitaciones vigentes, el saldo de expensas (un movimiento `transfer` en cada cuenta,
+  con `related_lot_id`, que no se anula) y la suma de los coeficientes. La otra queda dada de baja
+  con `merged_into` y no se reactiva; su historia la sigue nombrando. No se une si alguna está
+  alquilada, ni si la que se suma tiene emergencia abierta, obra en curso o por empezar, evento o
+  reserva por venir, acta sin resolver, pago informado sin revisar o bloqueo de sector vigente.
 - Accesos y puestos no se borran: se dan de baja con `retired_at` y se reactivan. Un puesto dado
   de baja no se ofrece en `guard/posts` ni admite turnos nuevos.
 - Una UF tampoco se borra: se da de baja con `retired_at` y `retired_reason` (migración 031), solo
@@ -369,7 +376,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
   WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
-- Unir dos UF (hoy se da de baja una).
 - Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
   bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
   Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, también en el

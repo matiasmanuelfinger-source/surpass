@@ -107,8 +107,11 @@ interface LotRow {
   notes: string | null;
   retiredAt: string | null;
   retiredReason: string | null;
+  mergedInto: string | null;
+  mergedIntoCode: string | null;
 }
-const LOT_COLUMNS = 'id, code, block, status, notes, retired_at as "retiredAt", retired_reason as "retiredReason"';
+const LOT_COLUMNS = `id, code, block, status, notes, retired_at as "retiredAt", retired_reason as "retiredReason",
+  merged_into as "mergedInto", (select m.code from lots m where m.id = lots.merged_into) as "mergedIntoCode"`;
 const LOT_FIELDS = ['code', 'block', 'status', 'notes'] as const;
 
 export const PERSON_COLUMNS =
@@ -187,6 +190,7 @@ export class RegistryController {
       // El titular de hoy: el inquilino si la UF está alquilada, si no el propietario.
       const { rows } = await tx.query<LotRow & { resident_count: number; holder: unknown }>(
         `select l.id, l.code, l.block, l.status, l.notes, l.retired_at as "retiredAt", l.retired_reason as "retiredReason",
+                l.merged_into as "mergedInto", (select m.code from lots m where m.id = l.merged_into) as "mergedIntoCode",
                 (select count(*)::int from lot_links k where k.lot_id = l.id) as resident_count,
                 (select json_build_object('fullName', p.full_name, 'phone', p.phone)
                    from lot_links k join persons p on p.id = k.person_id
@@ -340,6 +344,7 @@ export class RegistryController {
     return this.db.withCommunity(communityId, async (tx) => {
       const lot = await requireLot(tx, lotId);
       if (!lot.retiredAt) throw new ConflictException('La UF no está dada de baja');
+      if (lot.mergedInto) throw new ConflictException(`La UF se unió a la UF ${lot.mergedIntoCode}: no se reactiva.`);
       const { rows } = await tx.query<LotRow>(
         `update lots set retired_at = null, retired_reason = null where id = $1 returning ${LOT_COLUMNS}`,
         [lotId],

@@ -30,7 +30,7 @@ export default async function LotAccountPage({ params }: { params: Promise<{ com
       <AccountCard
         account={account}
         actions={(e) =>
-          e.kind !== 'reversal' && !e.reversedBy ? <ReverseButton communityId={communityId} entry={e} /> : null
+          e.kind !== 'reversal' && e.kind !== 'transfer' && !e.reversedBy ? <ReverseButton communityId={communityId} entry={e} /> : null
         }
       />
     </>

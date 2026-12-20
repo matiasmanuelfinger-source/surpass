@@ -74,6 +74,9 @@ export interface Lot {
   /** Null mientras la UF está en uso. Dada de baja no se le carga nada nuevo. */
   retiredAt: string | null;
   retiredReason: string | null;
+  /** Si se unió a otra UF: queda dada de baja y apunta a la que la absorbió. */
+  mergedInto: string | null;
+  mergedIntoCode: string | null;
 }
 export interface LotListItem extends Lot {
   residentCount: number;
@@ -1378,7 +1381,7 @@ export interface Poll {
   myLots?: { lotId: string; code: string; voted: boolean }[] | null;
 }
 
-export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest';
+export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer';
 export type PaymentMethod = 'transfer' | 'cash' | 'check' | 'other' | 'mercadopago';
 /** Cómo cobra el barrio en línea: su cuenta de Mercado Pago o, para probar, el cobro simulado. */
 export type OnlineProvider = 'mercadopago' | 'simulator';

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { FacePhoto } from '@/components/face-photo';
@@ -12,6 +13,14 @@ import type { LinkKind, LotDetail, Person, Pet, Resident, Vehicle } from '@/lib/
 import { linkMessage, whatsappLink } from '@/lib/whatsapp';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
+
+/** En uso (ocupada o libre), dada de baja, o unida a otra UF. */
+const lotState = (lot: LotDetail) =>
+  lot.mergedIntoCode
+    ? `Unida a la UF ${lot.mergedIntoCode}`
+    : lot.retiredAt
+      ? 'Dada de baja'
+      : STATUS_LABEL[lot.status];
 
 /** Enlace con el que un residente elige su contraseña y entra al portal. */
 interface PortalLink {
@@ -27,12 +36,14 @@ export function LotView({
   communityName,
   lot,
   canWrite,
+  otherLots,
   canGrantPortal,
 }: {
   communityId: string;
   communityName: string;
   lot: LotDetail;
   canWrite: boolean;
+  otherLots: { id: string; code: string }[];
   canGrantPortal: boolean;
 }) {
   const router = useRouter();
@@ -139,13 +150,21 @@ export function LotView({
         <div>
           <h1>UF {lot.code}</h1>
           <p>
-            {[lot.block, lot.retiredAt ? 'Dada de baja' : STATUS_LABEL[lot.status]].filter(Boolean).join(', ')}
+            {[lot.block, lotState(lot)].filter(Boolean).join(', ')}
             {lot.notes ? `. ${lot.notes}` : ''}
           </p>
         </div>
       </div>
 
-      {lot.retiredAt && (
+      {lot.retiredAt && lot.mergedInto && (
+        <p className="aviso" role="note">
+          Esta UF se unió a la{' '}
+          <Link href={`/b/${communityId}/padron/lotes/${lot.mergedInto}`}>UF {lot.mergedIntoCode}</Link> el{' '}
+          {formatDayTime(lot.retiredAt)}. Su gente, sus vehículos y su saldo pasaron a esa UF; lo ya registrado la
+          sigue nombrando.
+        </p>
+      )}
+      {lot.retiredAt && !lot.mergedInto && (
         <p className="aviso" role="note">
           Esta UF está dada de baja desde el {formatDayTime(lot.retiredAt)}: {lot.retiredReason}. No se le
           puede cargar gente, vehículos, expensas ni actas, y el puesto no la ofrece.
@@ -490,8 +509,75 @@ export function LotView({
         </section>
       </div>
 
-      {canWrite && <RetireLot communityId={communityId} lot={lot} />}
+      {canWrite && !lot.retiredAt && otherLots.length > 0 && (
+        <MergeLot communityId={communityId} lot={lot} otherLots={otherLots} />
+      )}
+      {canWrite && !lot.mergedInto && <RetireLot communityId={communityId} lot={lot} />}
     </>
+  );
+}
+
+/**
+ * Unir otra UF a esta, cuando alguien compra la de al lado y las junta. La API dice si se puede
+ * (sin alquiler, sin obra ni evento por venir, sin actas ni pagos por revisar) y hace el pase.
+ */
+function MergeLot({
+  communityId,
+  lot,
+  otherLots,
+}: {
+  communityId: string;
+  lot: LotDetail;
+  otherLots: { id: string; code: string }[];
+}) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+  const [absorbedId, setAbsorbedId] = useState('');
+  const [done, setDone] = useState<string | null>(null);
+  const absorbed = otherLots.find((l) => l.id === absorbedId);
+  return (
+    <section className="seccion" aria-labelledby="uf-unir">
+      <h2 id="uf-unir">Unir otra UF a esta</h2>
+      <p className="apagado">
+        Cuando se juntan dos UF. Esta se lleva la gente con su grupo familiar, los vehículos, las mascotas, las
+        invitaciones vigentes, el saldo de expensas y el coeficiente. La otra queda dada de baja, unida a esta, con su
+        historia.
+      </p>
+      {done && (
+        <p className="aviso exito" role="status">
+          {done}
+        </p>
+      )}
+      <div className="formulario" role="group" aria-label="Unir otra UF a esta">
+        <label className="campo angosto">
+          <span>UF que se suma</span>
+          <select value={absorbedId} onChange={(e) => setAbsorbedId(e.target.value)}>
+            <option value="">Elegí una UF</option>
+            {otherLots.map((l) => (
+              <option key={l.id} value={l.id}>
+                UF {l.code}
+              </option>
+            ))}
+          </select>
+        </label>
+        <ConfirmButton
+          label={`Unir a la UF ${lot.code}`}
+          confirmLabel={absorbed ? `Sí, unir la UF ${absorbed.code} a la UF ${lot.code}` : 'Elegí una UF'}
+          disabled={pending || !absorbed}
+          onConfirm={() =>
+            void run(async () => {
+              if (!absorbed) return;
+              setDone(null);
+              await api('POST', `/communities/${communityId}/lots/${lot.id}/merge`, { absorbedId: absorbed.id });
+              setDone(`La UF ${absorbed.code} se unió a la UF ${lot.code}.`);
+              setAbsorbedId('');
+              router.refresh();
+            })
+          }
+        />
+      </div>
+      <ErrorNote message={error} />
+    </section>
   );
 }
 
@@ -534,8 +620,8 @@ function RetireLot({ communityId, lot }: { communityId: string; lot: LotDetail }
     <section className="seccion" aria-labelledby="uf-baja">
       <h2 id="uf-baja">Dar de baja la UF</h2>
       <p className="apagado">
-        Para una UF que se unió con otra o se cargó por error. No se borra: queda en la historia con su motivo y se
-        puede reactivar. Antes hay que quitar a las personas vigentes, dejar el saldo de expensas en cero y dar por
+        Para una UF que se cargó por error o deja de existir. Si se juntó con otra, uníla desde la que queda. No se
+        borra: queda en la historia con su motivo y se puede reactivar. Antes hay que quitar a las personas vigentes, dejar el saldo de expensas en cero y dar por
         terminada la obra, si tiene.
       </p>
       <div className="formulario" role="group" aria-label="Dar de baja la UF">

@@ -60,6 +60,7 @@ import { CommunitiesController } from './platform/communities.controller';
 import { MembersController } from './platform/members.controller';
 import { OrganizationsController } from './platform/organizations.controller';
 import { RegistryImportController } from './registry/registry-import.controller';
+import { LotMergeController } from './registry/lot-merge.controller';
 import { RegistryEditController } from './registry/registry-edit.controller';
 import { ThirdPartyController } from './registry/third-party.controller';
 import { InsideHistoryController } from './guard/inside-history.controller';
@@ -80,6 +81,7 @@ export class AppModule implements OnModuleDestroy {
         MembersController,
         RegistryController,
         RegistryEditController,
+        LotMergeController,
         ThirdPartyController,
         InsideHistoryController,
         PaymentReportsController,

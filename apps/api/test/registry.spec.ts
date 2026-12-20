@@ -63,6 +63,8 @@ describe('padrón de un barrio', () => {
         notes: null,
         retiredAt: null,
         retiredReason: null,
+        mergedInto: null,
+        mergedIntoCode: null,
       });
       const list = await api().get(`${base()}/lots`).set(as('staffA'));
       expect(list.body).toContainEqual({ ...created.body, residentCount: 0, holder: null });

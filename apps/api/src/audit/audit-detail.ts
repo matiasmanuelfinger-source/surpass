@@ -44,6 +44,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   checkpointId: ref('Punto', 'checkpoint'),
   routeId: ref('Recorrido', 'route'),
   // Números internos.
+  absorbedId: null,
   authorizationId: null,
   blockId: null,
   sectorBlockId: null,
@@ -75,9 +76,11 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   workerId: null,
   // Datos que se leen tal cual o con su formato.
   advanceDays: plain('Días de anticipación'),
+  absorbedCode: plain('UF unida'),
   amount: money('Monto'),
   insurer: plain('Aseguradora'),
   authorizations: plain('Invitaciones'),
+  balance: money('Saldo que pasó'),
   basis: enumerated('Por qué entró'),
   blocks: plain('Bloqueos'),
   brand: enumerated('Marca'),
@@ -123,6 +126,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   paymentId: plain('Pago de Mercado Pago'),
   period: { label: 'Mes', as: 'month' },
   persons: { label: 'Personas', tally: 'f' },
+  pets: plain('Mascotas'),
   photos: plain('Fotos'),
   pieces: plain('Bultos'),
   plan: enumerated('Plan'),
