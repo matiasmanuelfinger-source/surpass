@@ -22,6 +22,21 @@ const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 };
 
+/**
+ * La hora propia de la empleada cae siempre en el futuro: dos horas después de ahora en la
+ * Argentina, o las 12 si eso cae entre las 6 y las 11 (el toque de queda empieza entre las 12 y
+ * las 5). Así ella nunca lo pasa durante el recorrido, corra a la hora que corra.
+ */
+const NILDA_CURFEW = (() => {
+  const now = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'America/Argentina/Buenos_Aires',
+  }).format(new Date());
+  const hour = (Number(now) + 2) % 24;
+  return hour > 5 && hour < 12 ? '12:00' : `${String(hour).padStart(2, '0')}:00`;
+})();
+
 let communityId: string;
 let uf51: string;
 let pedroId: string;
@@ -126,11 +141,11 @@ test('a la empleada de una UF le pone una hora propia, que se ve en la ficha de 
     .getByRole('button', { name: 'Corregir datos' })
     .click();
   const form = page.getByRole('form', { name: 'Corregir los datos de Nilda Empleada' });
-  await form.getByLabel('Toque de queda propio').fill('17:00');
+  await form.getByLabel('Toque de queda propio').fill(NILDA_CURFEW);
   await shot(page, '02-hora-propia-en-el-padron');
   await form.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(form).toHaveCount(0);
-  await expect(page.getByRole('row', { name: /Nilda Empleada/ })).toContainText('Toque de queda 17:00');
+  await expect(page.getByRole('row', { name: /Nilda Empleada/ })).toContainText(`Toque de queda ${NILDA_CURFEW}`);
 
   // A la propietaria no se le ofrece: un residente nunca tiene toque de queda.
   await page
@@ -155,14 +170,14 @@ test('la guardia ve la hora antes de registrar el ingreso de la empleada', async
     .click();
   await expect(page.getByRole('heading', { name: 'Ingreso de Nilda Empleada' })).toBeVisible();
   // Manda su hora propia, no la de los empleados del barrio.
-  await expect(page.getByText('Toque de queda: 17:00.')).toBeVisible();
+  await expect(page.getByText(`Toque de queda: ${NILDA_CURFEW}.`)).toBeVisible();
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Ingreso registrado: Nilda Empleada, UF 51.' }),
   ).toBeVisible();
   // Según la hora a la que corre la prueba, ya puede haber empezado.
   await expect(inside(page).getByRole('listitem').filter({ hasText: 'Nilda Empleada' })).toContainText(
-    /Toque de queda 17:00|Pasó el toque de queda de las 17:00/,
+    `Toque de queda ${NILDA_CURFEW}`,
   );
 });
 
