@@ -2,6 +2,7 @@ import { formatMoney } from './labels';
 import type {
   AnnouncementSummary,
   Emergency,
+  ExpiringInsurance,
   FeeAccount,
   FeeBalance,
   Infraction,
@@ -135,6 +136,7 @@ export function staffCards(
     balances?: FeeBalance[];
     works?: Work[];
     polls?: Poll[];
+    insurance?: ExpiringInsurance[];
   },
 ): HomeCard[] {
   const cards: HomeCard[] = [];
@@ -223,7 +225,31 @@ export function staffCards(
       attention: false,
     });
   }
+  if (data.insurance && data.insurance.length > 0) {
+    const expired = data.insurance.filter((i) => i.expired).length;
+    const soon = data.insurance.length - expired;
+    const parts = [
+      ...(expired > 0 ? [`${expired} ${expired === 1 ? 'vencido' : 'vencidos'}`] : []),
+      ...(soon > 0 ? [`${soon} por vencer en 15 días`] : []),
+    ];
+    cards.push({
+      title: 'Seguros por vencer',
+      value: String(data.insurance.length),
+      detail: `${parts.join(' y ')}.`,
+      href: `${base}/inicio#seguros`,
+      attention: true,
+    });
+  }
   return attentionFirst(cards);
+}
+
+/** Cuándo vence o venció un seguro, contado en días desde hoy. */
+export function insuranceDue(daysLeft: number): string {
+  if (daysLeft === -1) return 'Venció ayer';
+  if (daysLeft < 0) return `Venció hace ${-daysLeft} días`;
+  if (daysLeft === 0) return 'Vence hoy';
+  if (daysLeft === 1) return 'Vence mañana';
+  return `Vence en ${daysLeft} días`;
 }
 
 export interface NavLink {

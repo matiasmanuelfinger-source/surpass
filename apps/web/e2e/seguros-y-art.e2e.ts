@@ -83,6 +83,11 @@ async function seed(api: APIRequestContext) {
     documentNumber: '30666333',
     insuranceUntil: dayInAr(10),
   });
+  await post(`${base}/works/${work.id}/workers`, {
+    fullName: 'Ramiro Pintor',
+    documentNumber: '31666444',
+    insuranceUntil: dayInAr(7),
+  });
 }
 
 async function session(browser: Browser, email: string) {
@@ -226,4 +231,32 @@ test('la guardia ve al buscarlo que el seguro del proveedor está vencido', asyn
   const card = page.getByRole('article').filter({ hasText: 'Julio Jardinero' });
   await expect(card).toContainText(`Seguro o ART vencido el ${shown(dayInAr(-3))}`);
   await shot(page, '03-seguro-vencido-en-el-puesto');
+});
+
+test('el inicio de la administración avisa los seguros vencidos y los que están por vencer', async () => {
+  const { page } = nora;
+  await nav(page).getByRole('link', { name: 'Inicio' }).click();
+  const card = page.getByRole('link', { name: /Seguros por vencer/ });
+  await expect(card).toContainText('2');
+  await expect(card).toContainText('1 vencido y 1 por vencer en 15 días.');
+
+  const list = page.getByRole('region', { name: 'Seguros por vencer (2)' });
+  const items = list.getByRole('listitem');
+  // Primero el vencido. Hernán ya no figura: su seguro nuevo vence en 200 días.
+  await expect(items.nth(0)).toContainText('Julio Jardinero');
+  await expect(items.nth(0)).toContainText('Proveedor · UF 61');
+  await expect(items.nth(0)).toContainText('Venció hace 3 días');
+  await expect(items.nth(1)).toContainText('Ramiro Pintor');
+  await expect(items.nth(1)).toContainText('Obra: Ampliación del quincho · UF 61');
+  await expect(items.nth(1)).toContainText('Vence en 7 días');
+  await expect(list).not.toContainText('Hernán Albañil');
+  await shot(page, '04-inicio-con-seguros-por-vencer');
+
+  await list.getByRole('link', { name: 'Cargar el seguro nuevo de Julio Jardinero' }).click();
+  await expect(page).toHaveURL(new RegExp(`/padron/lotes/${uf61}$`));
+});
+
+test('la guardia no recibe ese aviso', async () => {
+  const res = await luis.page.request.get(`/api/backend/communities/${communityId}/insurance/expiring`);
+  expect(res.status()).toBe(403);
 });

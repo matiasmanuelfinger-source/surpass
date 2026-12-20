@@ -17,8 +17,9 @@ import { AccessService } from '../authz/access.service';
 import { optionalText } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { TODAY } from '../guard/guard-data';
+import { TODAY, linkIsCurrent } from '../guard/guard-data';
 import { READ, WRITE } from '../registry/registry.controller';
+import { workState } from '../works/work-data';
 import { lockOpenWork, requireActiveWorker } from '../works/works.controller';
 
 /** Tope del archivo ya armado: un PDF escaneado o una foto que el panel achica. La base lo repite. */
@@ -73,6 +74,35 @@ const ORDER = 'order by d.valid_until desc, d.uploaded_at desc, d.id';
 
 type Subject = { workerId: string } | { personId: string };
 
+/** Días antes del vencimiento en que un seguro empieza a figurar como por vencer. */
+export const INSURANCE_NOTICE_DAYS = 15;
+
+/**
+ * Seguros vencidos o por vencer de quienes todavía pueden entrar: obreros de una obra en curso o
+ * por empezar, y personas del padrón con un vínculo vigente con una UF activa. Primero los
+ * vencidos, cada grupo por fecha.
+ */
+const EXPIRING_WORKERS = `
+  select 'worker' as kind, k.id, w.id as "workId", null::uuid as "personId", k.full_name as "fullName",
+         json_build_array(json_build_object('id', l.id, 'code', l.code)) as lots, w.description as "workDescription", array[]::text[] as "linkKinds",
+         k.insurance_until as until
+    from work_workers k
+    join works w on w.id = k.work_id
+    join lots l on l.id = w.lot_id
+   where k.removed_at is null and ${workState('w')} in ('active', 'upcoming')
+     and k.insurance_until <= ${TODAY} + $1::int`;
+const EXPIRING_PERSONS = `
+  select 'person' as kind, p.id, null::uuid as "workId", p.id as "personId", p.full_name as "fullName",
+         json_agg(distinct jsonb_build_object('id', l.id, 'code', l.code)) as lots, null as "workDescription",
+         array_agg(distinct k.kind order by k.kind) as "linkKinds", s.until
+    from persons p
+    join (select person_id, max(valid_until) as until from insurance_documents
+           where person_id is not null group by person_id) s on s.person_id = p.id
+    join lot_links k on k.person_id = p.id and ${linkIsCurrent('k')}
+    join lots l on l.id = k.lot_id and l.retired_at is null
+   where s.until <= ${TODAY} + $1::int
+   group by p.id, p.full_name, s.until`;
+
 /**
  * Seguros y ART con su archivo, de un obrero o de una persona del padrón. Los de los obreros los
  * cargan y los ven quienes manejan las obras; los del padrón, quienes lo corrigen, y los ve
@@ -84,6 +114,27 @@ export class InsuranceDocumentsController {
     private readonly db: Database,
     private readonly access: AccessService,
   ) {}
+
+  /** Seguros vencidos o por vencer, para avisar en el inicio. Cada uno ve lo que maneja. */
+  @Get('insurance/expiring')
+  async expiring(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    const granted = await this.access.assertAny(user, ['works.manage', WRITE], communityId);
+    const parts = [
+      ...(granted.has('works.manage') ? [EXPIRING_WORKERS] : []),
+      ...(granted.has(WRITE) ? [EXPIRING_PERSONS] : []),
+    ];
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query(
+        `select e.kind, e.id, e."workId", e."personId", e."fullName", e.lots, e."workDescription", e."linkKinds",
+                to_char(e.until, 'YYYY-MM-DD') as "untilDate", e.until < ${TODAY} as expired,
+                (e.until - ${TODAY})::int as "daysLeft"
+           from (${parts.join(' union all ')}) e
+          order by e.until < ${TODAY} desc, e.until, e."fullName", e.id`,
+        [INSURANCE_NOTICE_DAYS],
+      );
+      return rows;
+    });
+  }
 
   @Post('works/:workId/workers/:workerId/insurance-documents')
   async uploadForWorker(
