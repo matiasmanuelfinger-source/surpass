@@ -27,6 +27,7 @@ import { BehaviorNotes } from '@/components/third-party-file';
 import { useLive } from '@/lib/live';
 import { SyncReport, forgetOfflineData, useOfflinePost } from '@/lib/offline-client';
 import type {
+  DeviceRead,
   CommunityEvent,
   GuardBooking,
   Device,
@@ -148,6 +149,9 @@ export function GuardDesk({
   const [workSearch, setWorkSearch] = useState(false);
   // Ingreso de varios juntos: null mientras no se arma un grupo.
   const [group, setGroup] = useState<GroupMember[] | null>(null);
+  // Lectura de un equipo que la guardia está completando («Asistir»).
+  const [assisting, setAssisting] = useState<DeviceRead | null>(null);
+  const assist = assisting ? { deviceReadId: assisting.id } : {};
   // Salida de varios juntos: los ingresos elegidos en «Adentro ahora».
   const [leaving, setLeaving] = useState<string[]>([]);
   const [summary, setSummary] = useState<ShiftSummary | null>(null);
@@ -203,6 +207,7 @@ export function GuardDesk({
 
   const backToSearch = (message: string | null) => {
     setDraft(null);
+    setAssisting(null);
     setQuery('');
     setResult(null);
     setNotice(message);
@@ -257,6 +262,7 @@ export function GuardDesk({
           workerId: worker.workerId,
           plate: plateFromSearch,
           method: result?.scan ? 'dni_scan' : 'manual',
+          ...(assisting?.direction === 'entry' ? assist : {}),
         });
         backToSearch(`Ingreso registrado: ${worker.fullName}, obra de la UF ${worker.lotCode}.`);
       }),
@@ -275,6 +281,7 @@ export function GuardDesk({
           eventGuestId: guest.guestId,
           plate: plateFromSearch,
           method: result?.scan ? 'dni_scan' : 'manual',
+          ...(assisting?.direction === 'entry' ? assist : {}),
         });
         backToSearch(`Ingreso registrado: ${guest.fullName}, invitado a ${guest.title} en la UF ${guest.lotCode}.`);
         void events.refresh();
@@ -284,7 +291,10 @@ export function GuardDesk({
   const registerExit = (body: Record<string, unknown>, who: string) =>
     action.run(() =>
       guard(async () => {
-        await api<Movement>('POST', `${base}/movements/exits`, body);
+        await api<Movement>('POST', `${base}/movements/exits`, {
+          ...body,
+          ...(assisting?.direction === 'exit' ? assist : {}),
+        });
         backToSearch(`Salida registrada: ${who}.`);
       }),
     );
@@ -496,6 +506,18 @@ export function GuardDesk({
             </p>
           )}
           <ErrorNote message={action.error} />
+          {assisting && (
+            <p className="aviso nota asistiendo" role="status" aria-label="Lectura que estás completando">
+              <span>
+                Completás la lectura de <strong>{assisting.deviceName}</strong> ({assisting.value}, a las{' '}
+                {formatTime(assisting.readAt)}). Al registrar el {assisting.direction === 'entry' ? 'ingreso' : 'egreso'}, la
+                barrera se abre.
+              </span>
+              <button type="button" className="boton chico secundario" onClick={() => setAssisting(null)}>
+                Dejar la lectura
+              </button>
+            </p>
+          )}
           {!closed && !offline.connected && offline.pkg === null && (
             <p className="aviso error" role="alert">
               Sin conexión con el servidor, y esta computadora todavía no bajó los datos para trabajar sin conexión.
@@ -541,6 +563,7 @@ export function GuardDesk({
               draft={draft}
               canOverride={canOverride}
               curfew={curfew}
+              deviceReadId={assisting?.direction === 'entry' ? assisting.id : null}
               onDone={backToSearch}
               onCancel={() => {
                 setDraft(null);
@@ -723,10 +746,11 @@ export function GuardDesk({
             <DevicePanel
               communityId={communityId}
               devices={devices}
-              onSearch={(value) => {
+              onAssist={(read) => {
                 setDraft(null);
-                setQuery(value);
-                lookup(value);
+                setAssisting(read);
+                setQuery(read.value);
+                lookup(read.value);
               }}
             />
           )}

@@ -336,6 +336,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   en una sola transacción; si uno no puede, no entra ni sale nadie y el error lleva `index`. En el
   puesto se arma con «Entran varios juntos» (`group-entry.tsx`) y la patente va con el primero,
   que maneja; la salida se elige con «Junto» en Adentro ahora.
+- «Asistir» una lectura de equipo (`device_read_assists`, migración 048): la que quedó para la
+  guardia (`decision = 'guard'`) se completa desde el puesto con un ingreso o egreso normal que
+  lleva `deviceReadId`. Solo con turno abierto en el puesto del equipo, en el mismo sentido, una
+  vez y hasta 15 minutos después (`assistableRead` en `src/devices/read-assist.ts`); toma el medio
+  del equipo y la patente de la cámara, y manda la orden de abrir.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base

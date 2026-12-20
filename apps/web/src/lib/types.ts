@@ -1032,6 +1032,8 @@ export interface DeviceRead {
   deviceName: string;
   kind: DeviceKind;
   direction: 'entry' | 'exit';
+  /** Si la guardia completó el movimiento desde esta lectura: quién entró o salió y quién lo registró. */
+  assisted?: { movementId: string; fullName: string; byName: string; at: string } | null;
 }
 
 export interface ReadResult {

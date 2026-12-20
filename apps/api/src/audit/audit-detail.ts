@@ -60,6 +60,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   intentId: null,
   invoiceId: null,
   documentId: null,
+  // Lectura del equipo que la guardia completó («Asistir»): el detalle ya nombra el equipo.
+  deviceReadId: null,
   parcelId: null,
   patrolId: null,
   periodId: null,

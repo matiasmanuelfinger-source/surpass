@@ -22,6 +22,7 @@ import { Action } from '../authz/permissions';
 import { blankAsNull, documentNumber, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
+import { assistableRead, completeAssist } from '../devices/read-assist';
 import {
   INSIDE_SELECT,
   MOVEMENT_SELECT,
@@ -84,6 +85,8 @@ const entrySchema = z
     override: z.object({ reason }).optional(),
     confirmAlreadyInside: z.boolean().default(false),
     photo: z.string().optional(),
+    // Lectura de un equipo del puesto que la guardia completa («Asistir»).
+    deviceReadId: z.string().uuid().optional(),
   })
   .refine((v) => (v.personId === undefined) !== (v.visitor === undefined), {
     path: ['visitor'],
@@ -92,8 +95,15 @@ const entrySchema = z
   .refine((v) => !v.vehicle || v.plate !== null, { path: ['plate'], message: 'Cargá la patente del vehículo' });
 
 const exitSchema = z.union([
-  z.object({ entryId: z.string().uuid() }).strict(),
-  z.object({ personId: z.string().uuid(), lotId: z.string().uuid(), plate: blankAsNull(plate) }).strict(),
+  z.object({ entryId: z.string().uuid(), deviceReadId: z.string().uuid().optional() }).strict(),
+  z
+    .object({
+      personId: z.string().uuid(),
+      lotId: z.string().uuid(),
+      plate: blankAsNull(plate),
+      deviceReadId: z.string().uuid().optional(),
+    })
+    .strict(),
 ]);
 
 const rejectionSchema = z
@@ -252,11 +262,14 @@ export class MovementsController {
     mayOverride: boolean,
   ): Promise<string> {
     const shift = await requireOpenShift(tx, user.id);
+    const assist = input.deviceReadId ? await assistableRead(tx, input.deviceReadId, shift, 'entry') : null;
+    // Lo que leyó una cámara de patentes es la patente, si la guardia no cargó otra.
+    const sentPlate = input.plate ?? (assist?.kind === 'plate_camera' ? assist.value : null);
     const lot = await requireActiveLot(tx, input.lotId);
     const who = await identify(tx, input);
     await lock(tx, identityKey(communityId, who));
     // Nada habilita el ingreso de alguien bloqueado: ni el padrón, ni una invitación, ni un supervisor.
-    await refuseIfBlocked(this.db, tx, { communityId, userId: user.id, lotId: lot.id, who, plate: input.plate });
+    await refuseIfBlocked(this.db, tx, { communityId, userId: user.id, lotId: lot.id, who, plate: sentPlate });
 
     // Una autorización vigente o un vínculo vigente con la UF alcanzan para entrar. Sin
     // ninguno de los dos, decide la UF.
@@ -283,7 +296,7 @@ export class MovementsController {
       if (authorization.guestDocument && who.documentNumber && authorization.guestDocument !== who.documentNumber) {
         reviewFlags.push('document_mismatch');
       }
-      if (authorization.plate && input.plate && authorization.plate !== input.plate) {
+      if (authorization.plate && sentPlate && authorization.plate !== sentPlate) {
         reviewFlags.push('plate_mismatch');
       }
     } else if (worker) {
@@ -364,13 +377,13 @@ export class MovementsController {
         shift.id,
         shift.guardPostId,
         user.id,
-        input.method,
+        assist?.method ?? input.method,
         category,
         who.personId,
         who.fullName,
         who.documentNumber,
         lot.id,
-        input.plate,
+        sentPlate,
         input.companions,
         input.notes,
         basis,
@@ -400,6 +413,7 @@ export class MovementsController {
         [id, approvedRequest.id],
       );
     }
+    if (assist) await completeAssist(tx, communityId, assist, id, user.id);
     await writeAudit(tx, {
       actorUserId: user.id,
       communityId,
@@ -408,6 +422,7 @@ export class MovementsController {
       entityId: id,
       detail: {
         lotId: lot.id,
+        ...(assist ? { deviceReadId: assist.id } : {}),
         category,
         basis,
         ...(authorization ? { authorizationId: authorization.id } : {}),
@@ -473,6 +488,8 @@ export class MovementsController {
   /** Registra una salida dentro de la transacción y devuelve su id. */
   private async exit(tx: Tx, user: AuthUser, communityId: string, input: z.infer<typeof exitSchema>): Promise<string> {
     const shift = await requireOpenShift(tx, user.id);
+    const assist = input.deviceReadId ? await assistableRead(tx, input.deviceReadId, shift, 'exit') : null;
+    const method = assist?.method ?? 'manual';
     let id: string;
     if ('entryId' in input) {
       const entry = await latestOfChain(tx, input.entryId);
@@ -482,7 +499,7 @@ export class MovementsController {
       if (await hasEffectiveExit(tx, entry.origin_id)) {
         throw new ConflictException('Ese ingreso ya tiene registrada la salida.');
       }
-      id = await insertExit(tx, communityId, entry, shift, user.id, 'manual');
+      id = await insertExit(tx, communityId, entry, shift, user.id, method);
     } else {
       // Un residente sale sin que haga falta haber registrado su ingreso.
       const lot = await requireLot(tx, input.lotId);
@@ -495,18 +512,31 @@ export class MovementsController {
         `with fresh as (select gen_random_uuid() as id)
          insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
                                 category, person_id, full_name, document_number, lot_id, plate)
-         select id, id, $1, 'exit', $2, $3, $4, 'manual', 'resident', $5, $6, $7, $8, $9 from fresh
+         select id, id, $1, 'exit', $2, $3, $4, $10, 'resident', $5, $6, $7, $8, $9 from fresh
          returning id`,
-        [communityId, shift.id, shift.guardPostId, user.id, who.personId, who.fullName, who.documentNumber, lot.id, input.plate],
+        [
+          communityId,
+          shift.id,
+          shift.guardPostId,
+          user.id,
+          who.personId,
+          who.fullName,
+          who.documentNumber,
+          lot.id,
+          input.plate ?? (assist?.kind === 'plate_camera' ? assist.value : null),
+          method,
+        ],
       );
       id = rows[0].id;
     }
+    if (assist) await completeAssist(tx, communityId, assist, id, user.id);
     await writeAudit(tx, {
       actorUserId: user.id,
       communityId,
       action: 'movement.exit',
       entity: 'movement',
       entityId: id,
+      ...(assist ? { detail: { deviceReadId: assist.id } } : {}),
     });
     return id;
   }

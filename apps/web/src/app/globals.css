@@ -3503,3 +3503,12 @@ button.enlace {
   gap: 0.25rem;
   font-size: 0.8125rem;
 }
+
+/* Lectura de un equipo que la guardia está completando («Asistir»). */
+.aviso.asistiendo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}

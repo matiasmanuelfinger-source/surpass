@@ -77,6 +77,7 @@ export function EntryForm({
   onCancel,
   onUseAuthorization,
   curfew,
+  deviceReadId = null,
 }: {
   communityId: string;
   communityName: string;
@@ -88,6 +89,8 @@ export function EntryForm({
   onUseAuthorization: (authorization: LookupAuthorization, typed: TypedVisit) => void;
   /** Hora del toque de queda de cada tipo de visita, según las reglas del barrio. */
   curfew: CurfewRules;
+  /** Lectura de un equipo del puesto que se está completando («Asistir»). */
+  deviceReadId?: string | null;
 }) {
   const id = useId();
   const base = `/communities/${communityId}`;
@@ -358,6 +361,7 @@ export function EntryForm({
           ...(byPortal && request ? { consultationRequestId: request.id } : {}),
           ...(answeredBy && !byPortal && !extra.override ? { approval: { answeredByPersonId: answeredBy } } : {}),
           ...(photo ? { photo } : {}),
+          ...(deviceReadId ? { deviceReadId } : {}),
           confirmAlreadyInside: confirmInside || extra.confirmAlreadyInside === true,
           ...(extra.override ? { override: extra.override } : {}),
         });
