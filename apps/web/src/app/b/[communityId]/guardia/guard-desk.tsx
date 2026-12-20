@@ -1,5 +1,7 @@
 'use client';
 
+import { InsideFilters } from '@/components/inside-filters';
+import { filterInside, type InsideFilter } from '@/lib/inside';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
@@ -151,6 +153,7 @@ export function GuardDesk({
   const [group, setGroup] = useState<GroupMember[] | null>(null);
   // Lectura de un equipo que la guardia está completando («Asistir»).
   const [assisting, setAssisting] = useState<DeviceRead | null>(null);
+  const [insideFilter, setInsideFilter] = useState<InsideFilter>({});
   const assist = assisting ? { deviceReadId: assisting.id } : {};
   // Salida de varios juntos: los ingresos elegidos en «Adentro ahora».
   const [leaving, setLeaving] = useState<string[]>([]);
@@ -781,11 +784,20 @@ export function GuardDesk({
                 Registrar salida de {leaving.filter((id) => inside.data.some((e) => e.entryId === id)).length} juntos
               </button>
             )}
+            {inside.data.length > 0 && (
+              <InsideFilters
+                communityId={communityId}
+                inside={inside.data}
+                shown={filterInside(inside.data, insideFilter).length}
+                filter={insideFilter}
+                onChange={setInsideFilter}
+              />
+            )}
             {inside.data.length === 0 ? (
               <p className="apagado">No hay visitas adentro.</p>
             ) : (
-              <ul className="adentro">
-                {inside.data.map((entry) => (
+              <ul className="adentro" aria-label="Quienes están adentro">
+                {filterInside(inside.data, insideFilter).map((entry) => (
                   <li key={entry.entryId} className={entry.overdue || entry.pastCurfew ? 'excedido' : undefined}>
                     <div>
                       <strong>{entry.fullName}</strong>

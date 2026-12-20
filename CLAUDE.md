@@ -341,6 +341,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   lleva `deviceReadId`. Solo con turno abierto en el puesto del equipo, en el mismo sentido, una
   vez y hasta 15 minutos después (`assistableRead` en `src/devices/read-assist.ts`); toma el medio
   del equipo y la patente de la cámara, y manda la orden de abrir.
+- «Adentro ahora» se filtra en el panel (`filterInside` en `lib/inside.ts`: nombre, documento,
+  patente o UF, tipo y solo excedidos), en el puesto y en el inicio; la planilla
+  (`movements/inside/export`, la guardia también) se audita. Historial de visitas
+  (`movements/history`, `movements.view_all`, `/movimientos/historial`): por documento o por
+  patente, de toda la vida del barrio, con los rechazos por documento; se llega tocando un nombre.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base

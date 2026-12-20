@@ -294,6 +294,20 @@ export interface Rejection {
   guardName: string;
   guardPostName: string;
 }
+/** Todas las veces que vino alguien (por documento) o un vehículo (por patente). */
+export interface VisitHistory {
+  documentNumber?: string;
+  plate?: string;
+  fullName: string | null;
+  entries: number;
+  firstAt: string | null;
+  lastAt: string | null;
+  rejections: number;
+  lots: { lotId: string; lotCode: string; entries: number }[];
+  plates: string[];
+  movements: Movement[];
+  rejected: Rejection[];
+}
 export interface MovementList {
   movements: Movement[];
   rejections: Rejection[];

@@ -3512,3 +3512,36 @@ button.enlace {
   justify-content: space-between;
   gap: 0.5rem 1rem;
 }
+
+/* Filtros de «Adentro ahora»: buscar, tipo, solo excedidos y la planilla. */
+.filtros-adentro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0.5rem 0 0.75rem;
+}
+.filtros-adentro input[type='search'] {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+.filtros-adentro p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Historial de visitas: el resumen en renglones cortos. */
+.resumen-historial {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  margin: 0 0 1rem;
+}
+.resumen-historial dt {
+  font-size: 0.8rem;
+  color: var(--gris, #666);
+}
+.resumen-historial dd {
+  margin: 0;
+  font-weight: 600;
+}

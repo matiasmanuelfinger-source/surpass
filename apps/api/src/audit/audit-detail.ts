@@ -248,6 +248,7 @@ const REPORT_LABEL: Record<string, string> = {
   attendance: 'Presentismo',
   billing: 'Facturación',
   fees: 'Saldos de expensas',
+  inside: 'Adentro ahora',
 };
 
 /** Valores de las listas cerradas, dichos como en las pantallas. */

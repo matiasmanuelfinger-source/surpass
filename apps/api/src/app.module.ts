@@ -62,6 +62,7 @@ import { OrganizationsController } from './platform/organizations.controller';
 import { RegistryImportController } from './registry/registry-import.controller';
 import { RegistryEditController } from './registry/registry-edit.controller';
 import { ThirdPartyController } from './registry/third-party.controller';
+import { InsideHistoryController } from './guard/inside-history.controller';
 import { RegistryController } from './registry/registry.controller';
 
 @Module({})
@@ -79,6 +80,7 @@ export class AppModule implements OnModuleDestroy {
         RegistryController,
         RegistryEditController,
         ThirdPartyController,
+        InsideHistoryController,
         RegistryImportController,
         HouseholdController,
         BlockListController,

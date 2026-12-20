@@ -1,10 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Fragment, useId, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { CATEGORY_LABEL, REVIEW_FLAG_LABEL, basisText, formatDate, formatDocument, formatTime } from '@/lib/labels';
+import { historyHref } from '@/lib/inside';
 import { useLive } from '@/lib/live';
 import type { Movement, MovementList, Shift } from '@/lib/types';
 
@@ -46,6 +48,11 @@ export function MovementsView({
               : `Ingresos y egresos del ${formatDate(day ?? '')} en todos los puestos.`}
           </p>
         </div>
+        {day !== undefined && (
+          <Link className="boton secundario" href={`/b/${communityId}/movimientos/historial`}>
+            Historial de visitas
+          </Link>
+        )}
         {day !== undefined && (
           <div className="campo angosto">
             <label htmlFor="dia-movimientos">Día</label>
@@ -115,7 +122,13 @@ export function MovementsView({
                       <span className="apagado">{CATEGORY_LABEL[movement.category]}</span>
                     </td>
                     <td>
-                      <strong>{movement.fullName}</strong>
+                      {day !== undefined && historyHref(communityId, movement) ? (
+                        <Link href={historyHref(communityId, movement)!} title="Ver el historial de visitas">
+                          <strong>{movement.fullName}</strong>
+                        </Link>
+                      ) : (
+                        <strong>{movement.fullName}</strong>
+                      )}
                       {movement.companions > 0 && <span className="apagado"> + {movement.companions}</span>}
                       {movement.documentNumber && (
                         <span className="apagado bloque">DNI {formatDocument(movement.documentNumber)}</span>
