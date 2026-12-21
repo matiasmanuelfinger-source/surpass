@@ -67,6 +67,9 @@ import { ThirdPartyController } from './registry/third-party.controller';
 import { InsideHistoryController } from './guard/inside-history.controller';
 import { PaymentReportsController } from './fees/payment-reports.controller';
 import { RegistryController } from './registry/registry.controller';
+import { PushController } from './push/push.controller';
+import { PushService } from './push/push.service';
+import { PushKeys } from './push/web-push';
 
 @Module({})
 export class AppModule implements OnModuleDestroy {
@@ -134,6 +137,7 @@ export class AppModule implements OnModuleDestroy {
         AuditController,
         PlatformAuditController,
         AccessRulesController,
+        PushController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
@@ -146,6 +150,9 @@ export class AppModule implements OnModuleDestroy {
         { provide: PaymentSecrets, useFactory: () => new PaymentSecrets(config.jwtSecret) },
         { provide: DeviceSecrets, useFactory: () => new DeviceSecrets(config.jwtSecret) },
         { provide: SecondFactorKeys, useFactory: () => new SecondFactorKeys(config.jwtSecret) },
+        // La clave con que el servidor firma los avisos al teléfono, también derivada del secreto.
+        { provide: PushKeys, useFactory: () => new PushKeys(config.jwtSecret) },
+        PushService,
         MercadoPagoClient,
         UsersRepository,
         AccessService,

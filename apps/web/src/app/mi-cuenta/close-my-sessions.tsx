@@ -3,6 +3,7 @@
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { panel, useSubmit } from '@/lib/client';
 import { forgetOfflineData } from '@/lib/offline-client';
+import { forgetPushOnLogout } from '@/lib/push';
 
 /**
  * Cierra la sesión en todos los dispositivos, también en este: un teléfono perdido, una
@@ -15,6 +16,7 @@ export function CloseMySessions() {
     void action.run(async () => {
       await panel('DELETE', '/api/session/all');
       forgetOfflineData();
+      await forgetPushOnLogout();
       window.location.assign('/ingresar?cerrado=sesiones');
     });
   }

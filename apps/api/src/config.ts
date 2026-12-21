@@ -22,6 +22,8 @@ export interface AppConfig {
    * escribir el encabezado.
    */
   trustClientIp?: boolean;
+  /** Con qué se llama a los servicios de avisos (Web Push). Se cambia solo en pruebas. */
+  pushFetch?: typeof fetch;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
