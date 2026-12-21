@@ -6,7 +6,8 @@ import { apiToken, passSecondFactor } from './second-factor';
 
 /**
  * Grupo familiar de la UF desde el portal: la titular carga a su familia y a su empleada, le da
- * portal a su hijo y le manda el enlace por WhatsApp. Con la UF alquilada, el grupo lo arma la
+ * portal a su hijo y le manda el enlace por WhatsApp. La administración suma a su grupo a una
+ * conviviente que vino en la planilla, y la titular le corrige los datos. Con la UF alquilada, el grupo lo arma la
  * inquilina y el propietario no figura hasta que termine el contrato.
  *
  * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
@@ -68,7 +69,7 @@ async function seed(api: APIRequestContext) {
   const communityId = (await post('/communities', { name: 'Lomas del Grupo' })).id;
   const base = `/communities/${communityId}`;
   await post(`${base}/registry/import`, {
-    csv: ['lote;nombre;documento;vinculo', '5;Pilar Propietaria;26111222;propietario', '6;Hugo Dueño;26333444;propietario'].join(
+    csv: ['lote;nombre;documento;vinculo', '5;Pilar Propietaria;26111222;propietario', '5;Clara Conviviente;;conviviente', '6;Hugo Dueño;26333444;propietario'].join(
       '\n',
     ),
   });
@@ -184,6 +185,46 @@ test('la administración ve el grupo en la ficha de la UF', async ({ browser }) 
   await expect(ana.page.getByRole('row', { name: new RegExp(LUCAS.name) })).toContainText('Grupo de Pilar Propietaria');
   await expect(ana.page.getByRole('row', { name: /Rosa Casera/ })).toContainText('Empleado');
   await ana.context.close();
+});
+
+test('la administración suma a su grupo a una conviviente que vino en la planilla', async ({ browser }) => {
+  const ana = await session(browser, ANA.email, 'Padrón');
+  await ana.page.getByRole('link', { name: '5', exact: true }).click();
+  const clara = ana.page.getByRole('row', { name: /Clara Conviviente/ });
+  await expect(clara).not.toContainText('Grupo de');
+  await clara.getByRole('button', { name: 'Corregir datos' }).click();
+  const form = ana.page.getByRole('form', { name: 'Corregir los datos de Clara Conviviente' });
+  await form.getByLabel('Grupo familiar').selectOption({ label: 'De Pilar Propietaria (propietario)' });
+  await shot(ana.page, 'grupo-03-la-administracion-suma-al-grupo');
+  await form.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(form).toHaveCount(0);
+  await expect(ana.page.getByRole('row', { name: /Clara Conviviente/ })).toContainText('Grupo de Pilar Propietaria');
+  await ana.context.close();
+});
+
+test('la titular corrige los datos de alguien de su grupo', async () => {
+  const { page } = pilar;
+  await page.reload();
+  const clara = page.getByRole('list', { name: 'Familia' }).getByRole('listitem').filter({ hasText: 'Clara Conviviente' });
+  await expect(clara).toContainText('Sin documento');
+  await clara.getByRole('button', { name: 'Corregir los datos de Clara Conviviente' }).click();
+  const form = page.getByRole('form', { name: 'Corregir los datos de Clara Conviviente' });
+  await form.getByLabel('Nombre y apellido').fill('Clara Propietaria');
+  await form.getByLabel('Documento').fill('41222333');
+  await form.getByLabel('Teléfono').fill('11 15 4444-0404');
+  await shot(page, 'grupo-04-la-titular-corrige-datos');
+  await form.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(form).toHaveCount(0);
+  const fixed = page.getByRole('list', { name: 'Familia' }).getByRole('listitem').filter({ hasText: 'Clara Propietaria' });
+  await expect(fixed).toContainText('DNI 41.222.333');
+
+  // Un documento ya cargado lo corrige la administración.
+  await fixed.getByRole('button', { name: 'Corregir los datos de Clara Propietaria' }).click();
+  await expect(page.getByRole('form', { name: 'Corregir los datos de Clara Propietaria' }).getByLabel('Documento')).toHaveAttribute(
+    'readonly',
+    '',
+  );
+  await page.getByRole('form', { name: 'Corregir los datos de Clara Propietaria' }).getByRole('button', { name: 'Cancelar' }).click();
 });
 
 test('la titular quita a alguien de su grupo', async () => {

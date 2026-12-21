@@ -730,6 +730,9 @@ function PersonEditForm({
   const { pending, error, run } = useSubmit();
   const base = `/communities/${communityId}`;
   const hasDates = resident.kind !== 'owner';
+  // Convivientes y personal de la casa pueden estar en el grupo de un titular vigente de la UF.
+  const inGroup = resident.kind === 'cohabitant' || resident.kind === 'employee';
+  const heads = lot.residents.filter((r) => (r.kind === 'owner' || r.kind === 'tenant') && r.current);
   // Un residente nunca tiene toque de queda: solo quien trabaja en la UF.
   const mayHaveCurfew = resident.kind === 'employee' || resident.kind === 'provider';
   const otherLots = person.lots.filter((l) => l.lotId !== lot.id).map((l) => l.code);
@@ -759,9 +762,12 @@ function PersonEditForm({
     );
     const dates = { validFrom: text(data, 'validFrom') || null, validUntil: text(data, 'validUntil') || null };
     const datesChanged = hasDates && (dates.validFrom !== resident.validFrom || dates.validUntil !== resident.validUntil);
+    const headLinkId = text(data, 'household') || null;
+    const groupChanged = inGroup && headLinkId !== resident.householdLinkId;
     void run(async () => {
       if (Object.keys(changed).length > 0) await api('PATCH', `${base}/persons/${person.id}`, changed);
       if (datesChanged) await api('PATCH', `${base}/lots/${lot.id}/residents/${resident.linkId}`, dates);
+      if (groupChanged) await api('PUT', `${base}/lots/${lot.id}/residents/${resident.linkId}/household`, { headLinkId });
       onDone();
       router.refresh();
     });
@@ -848,6 +854,23 @@ function PersonEditForm({
             />
           </label>
         </>
+      )}
+      {inGroup && (
+        <label className="campo">
+          <span>Grupo familiar</span>
+          <select name="household" defaultValue={resident.householdLinkId ?? ''}>
+            <option value="">Sin grupo</option>
+            {heads.map((h) => (
+              <option key={h.linkId} value={h.linkId}>
+                De {h.fullName} ({KIND_LABEL[h.kind].toLowerCase()})
+              </option>
+            ))}
+            {resident.householdLinkId && !heads.some((h) => h.linkId === resident.householdLinkId) && (
+              <option value={resident.householdLinkId}>De {resident.householdOf} (ya no rige)</option>
+            )}
+          </select>
+          <small>El titular lo ve en su portal. El grupo de un inquilino dura lo que su contrato.</small>
+        </label>
       )}
       {hasDates && (
         <>

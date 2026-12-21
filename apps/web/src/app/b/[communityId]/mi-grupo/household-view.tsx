@@ -41,6 +41,7 @@ export function HouseholdView({
   const removal = useSubmit();
   const access = useSubmit();
   const [granting, setGranting] = useState<HouseholdMember | null>(null);
+  const [editing, setEditing] = useState<HouseholdMember | null>(null);
   const [link, setLink] = useState<ActivationLink | null>(null);
   const family = members.filter((m) => m.kind === 'cohabitant');
   const staff = members.filter((m) => m.kind === 'employee');
@@ -95,6 +96,18 @@ export function HouseholdView({
           {state && <span className={`etiqueta ${state.tone}`}>{state.label}</span>}
         </div>
         <div className="acciones">
+          <button
+            type="button"
+            className="boton chico secundario"
+            aria-label={`Corregir los datos de ${member.fullName}`}
+            onClick={() => {
+              setLink(null);
+              setGranting(null);
+              setEditing(member);
+            }}
+          >
+            Corregir datos
+          </button>
           {member.kind === 'cohabitant' && member.portal.state === 'none' && (
             <button
               type="button"
@@ -158,6 +171,19 @@ export function HouseholdView({
 
       <ErrorNote message={removal.error} />
       <ErrorNote message={access.error} />
+
+      {editing && (
+        <EditMemberForm
+          key={editing.linkId}
+          path={`${path}/${editing.linkId}`}
+          member={editing}
+          onDone={() => {
+            setEditing(null);
+            router.refresh();
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      )}
 
       {granting && (
         <form
@@ -298,6 +324,85 @@ function AddMemberForm({ path, onAdded }: { path: string; onAdded: () => void })
       <div className="acciones">
         <button className="boton" disabled={submit.pending}>
           {submit.pending ? 'Sumando…' : 'Sumar al grupo'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** El titular corrige los datos de alguien de su grupo. Manda solo lo que cambió. */
+function EditMemberForm({
+  path,
+  member,
+  onDone,
+  onCancel,
+}: {
+  path: string;
+  member: HouseholdMember;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const submit = useSubmit();
+
+  return (
+    <form
+      className="formulario"
+      aria-label={`Corregir los datos de ${member.fullName}`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const value = (name: string) => String(data.get(name) ?? '').trim() || null;
+        const typed: Record<string, string | null> = {
+          fullName: value('fullName'),
+          phone: value('phone'),
+          birthDate: value('birthDate'),
+          ...(member.documentNumber ? {} : { documentNumber: value('documentNumber') }),
+        };
+        const changed = Object.fromEntries(
+          Object.entries(typed).filter(([key, v]) => v !== (member[key as keyof HouseholdMember] ?? null)),
+        );
+        if (Object.keys(changed).length === 0) return onCancel();
+        void submit.run(async () => {
+          await api('PATCH', path, changed);
+          onDone();
+        });
+      }}
+    >
+      <h3 className="fila-entera">Corregir los datos de {member.fullName}</h3>
+      <label className="campo">
+        <span>Nombre y apellido</span>
+        <input name="fullName" required maxLength={120} defaultValue={member.fullName} autoFocus />
+      </label>
+      <label className="campo angosto">
+        <span>Documento</span>
+        <input
+          name="documentNumber"
+          inputMode="numeric"
+          maxLength={20}
+          defaultValue={member.documentNumber ?? ''}
+          readOnly={Boolean(member.documentNumber)}
+          aria-describedby={`${id}-documento`}
+        />
+        <small id={`${id}-documento`}>
+          {member.documentNumber ? 'Si está mal, lo corrige la administración.' : 'Se carga una sola vez.'}
+        </small>
+      </label>
+      <label className="campo angosto">
+        <span>Fecha de nacimiento</span>
+        <input name="birthDate" type="date" defaultValue={member.birthDate ?? ''} />
+      </label>
+      <label className="campo angosto">
+        <span>Teléfono</span>
+        <input name="phone" type="tel" maxLength={40} defaultValue={member.phone ?? ''} />
+      </label>
+      <ErrorNote message={submit.error} />
+      <div className="acciones fila-entera">
+        <button className="boton" disabled={submit.pending}>
+          {submit.pending ? 'Guardando…' : 'Guardar cambios'}
+        </button>
+        <button type="button" className="boton secundario" onClick={onCancel}>
+          Cancelar
         </button>
       </div>
     </form>

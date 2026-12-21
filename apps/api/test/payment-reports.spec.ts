@@ -39,7 +39,8 @@ describe('pago informado con comprobante', () => {
   const balanceOf = async (lotId: string) =>
     (await api().get(`${base()}/lots/${lotId}`).set(as('adminA')).expect(200)).body.balance as number;
 
-  const today = new Date().toISOString().slice(0, 10);
+  // El día del pago se cuenta en hora de Argentina, como en la API.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
   const report = (who: string, body: Record<string, unknown>) =>
     api().post(`${base()}/payment-reports`).set(as(who)).send({
       lotId: uf10,

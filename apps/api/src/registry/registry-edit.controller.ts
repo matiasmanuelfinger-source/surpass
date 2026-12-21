@@ -11,6 +11,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
@@ -20,6 +21,7 @@ import { blankAsNull, documentNumber, optionalText, plate } from '../common/fiel
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { curfewTime } from '../platform/access-rules';
+import { linkIsCurrent } from '../guard/guard-data';
 import { PERSON_INSURANCE_UNTIL } from '../insurance/insurance-documents.controller';
 import { faceTerminalsOf } from '../devices/face-roster';
 import { PHOTO_SELECT } from './person-photo.controller';
@@ -58,6 +60,8 @@ const PERSON_FIELDS = {
   company: 'company',
   taxId: 'tax_id',
 };
+
+const householdSchema = z.object({ headLinkId: z.string().uuid().nullable() }).strict();
 
 const mergeSchema = z.object({ duplicateId: z.string().uuid() }).strict();
 
@@ -392,6 +396,53 @@ export class RegistryEditController {
         detail: { personId: rows[0].personId, kind: next.kind, validFrom: next.validFrom, validUntil: next.validUntil },
       });
       return rows[0];
+    });
+  }
+
+  /**
+   * Suma a un conviviente o a alguien del personal de la casa al grupo familiar de un titular de la
+   * UF (o lo saca, con `headLinkId` nulo). Así entra quien se cargó por planilla o desde la ficha:
+   * el titular lo ve en su portal y, si es el grupo de un inquilino, dura lo que dura su contrato.
+   */
+  @Put('lots/:lotId/residents/:linkId/household')
+  async setHousehold(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('lotId', ParseUUIDPipe) lotId: string,
+    @Param('linkId', ParseUUIDPipe) linkId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, WRITE, communityId);
+    const { headLinkId } = parseBody(householdSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const member = await tx.query<{ kind: string; person_id: string }>(
+        'select kind, person_id from lot_links where id = $1 and lot_id = $2 for update',
+        [linkId, lotId],
+      );
+      if (!member.rows[0]) throw new NotFoundException(LINK_NOT_FOUND);
+      if (!['cohabitant', 'employee'].includes(member.rows[0].kind)) {
+        throw new ConflictException('Al grupo de un titular entran convivientes y personal de la casa.');
+      }
+      let headPersonId: string | null = null;
+      if (headLinkId) {
+        const head = await tx.query<{ person_id: string }>(
+          `select k.person_id from lot_links k
+            where k.id = $1 and k.lot_id = $2 and k.kind in ('owner', 'tenant') and ${linkIsCurrent('k')}`,
+          [headLinkId, lotId],
+        );
+        if (!head.rows[0]) throw new ConflictException('El grupo es de un propietario o un inquilino vigente de esta UF.');
+        headPersonId = head.rows[0].person_id;
+      }
+      await tx.query('update lot_links set household_link_id = $2 where id = $1', [linkId, headLinkId]);
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'resident.household',
+        entity: 'lot',
+        entityId: lotId,
+        detail: { personId: member.rows[0].person_id, headPersonId },
+      });
+      return { linkId, householdLinkId: headLinkId };
     });
   }
 
