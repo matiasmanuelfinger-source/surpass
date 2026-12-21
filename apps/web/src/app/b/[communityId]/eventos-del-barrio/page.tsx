@@ -135,6 +135,7 @@ function EventRow({ event }: { event: CommunityEvent }) {
       <td>
         <strong>{event.title}</strong>
         <div className="apagado">Lo armó {event.createdByName}</div>
+        {event.place && <div className="apagado">En el {event.place}</div>}
         {event.notes && (
           <div className="apagado">
             <strong>Para la guardia:</strong> {event.notes}

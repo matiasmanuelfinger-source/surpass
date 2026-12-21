@@ -219,7 +219,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `eventEarlyEntryMinutes` antes (una hora de fábrica) hasta el final (`usableEventGuest` en `src/events/event-data.ts`), y el evento
   vale mientras quien lo armó siga siendo residente. Un evento no se borra: se cancela. La
   administración, su personal y el jefe de seguridad los ven todos (`events.view_all`, Eventos del
-  barrio), sin cambiarlos.
+  barrio), sin cambiarlos. Un evento puede ir en un espacio común: se arma sobre una reserva de la
+  misma UF (`events.booking_id`, migración 053), en pie, sin otro evento en pie y que abarque su
+  horario (`requireBookingFor` en `events.controller.ts`). El puesto y la administración ven dónde
+  es (`place`); el vecino no cancela una reserva con evento en pie (primero cancela el evento) y,
+  si la cancela la administración, el evento lo avisa (`bookingCancelled`) pero sigue en pie.
 - WhatsApp sin API: todo lo que se manda por WhatsApp sale del WhatsApp propio de quien lo envía,
   con un enlace `wa.me` armado en `apps/web/src/lib/whatsapp.ts` (número argentino a `549` + 10
   dígitos; sin teléfono válido, WhatsApp pide elegir el contacto). Las respuestas no vuelven a SurPass.
@@ -409,7 +413,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
   hace la administración).
-- Eventos: no se cruzan con las reservas del salón común (SUM).
 - Política de contenido (CSP) estricta en el panel.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
 - Puesto sin internet: la página no se vuelve a abrir sin conexión (haría falta un service worker,

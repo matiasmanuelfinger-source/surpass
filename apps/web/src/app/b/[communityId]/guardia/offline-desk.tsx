@@ -304,7 +304,7 @@ export function OfflineDesk({
                       <h3>{g.fullName}</h3>
                       <p>
                         {g.documentNumber && <>DNI {formatDocument(g.documentNumber)} · </>}
-                        Invitado a {g.title}, de {g.createdByName} · UF {g.lotCode}, de {g.timeFrom} a {g.timeUntil}
+                        Invitado a {g.title}, de {g.createdByName} · {g.place ? `${g.place} (UF ${g.lotCode})` : `UF ${g.lotCode}`}, de {g.timeFrom} a {g.timeUntil}
                       </p>
                     </div>
                     <button

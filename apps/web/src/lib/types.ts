@@ -424,6 +424,12 @@ export interface CommunityEvent {
   cancelledAt: string | null;
   state: EventState;
   hostCurrent: boolean;
+  /** Reserva de un espacio común donde se hace; sin ella, es en la UF. */
+  bookingId: string | null;
+  /** Nombre del espacio común reservado (el SUM, por ejemplo). */
+  place: string | null;
+  /** La administración canceló la reserva del espacio después de armado el evento. */
+  bookingCancelled: boolean;
   guests: EventGuest[];
   /** Solo en el portal: si quien mira puede sumar, quitar o cancelar. */
   canManage?: boolean;
@@ -463,6 +469,8 @@ export interface LookupEventGuest {
   timeFrom: string;
   timeUntil: string;
   state: EventGuestState;
+  /** Espacio común donde es el evento; sin él, es en la UF. */
+  place?: string | null;
 }
 /** Obra de una UF, como la ve la administración. */
 /** Un seguro vencido o por vencer (15 días), de un obrero o de alguien del padrón. */
@@ -1168,6 +1176,8 @@ export interface Booking {
   cancelledAt: string | null;
   cancelledByName: string | null;
   cancelReason: string | null;
+  /** Evento en pie armado sobre esta reserva. */
+  eventTitle: string | null;
 }
 
 /** Lo ocupado de un día. De lo ajeno, el vecino no sabe de qué UF es. */

@@ -76,7 +76,8 @@ const BOOKING_SELECT = `
          ${local('b.starts_at', 'YYYY-MM-DD')} as date, ${local('b.starts_at', 'HH24:MI')} as "from",
          ${local('b.ends_at', 'HH24:MI')} as until, b.starts_at as "startsAt", b.ends_at as "endsAt", b.note,
          b.booked_by_name as "bookedByName", b.created_at as "createdAt", b.cancelled_at as "cancelledAt",
-         b.cancelled_by_name as "cancelledByName", b.cancel_reason as "cancelReason"
+         b.cancelled_by_name as "cancelledByName", b.cancel_reason as "cancelReason",
+         (select e.title from events e where e.booking_id = b.id and e.cancelled_at is null) as "eventTitle"
     from amenity_bookings b
     join amenities a on a.id = b.amenity_id
     join lots l on l.id = b.lot_id`;
@@ -406,8 +407,10 @@ export class AmenitiesController {
       );
       if (!found[0]) throw new NotFoundException('La reserva no existe en este barrio.');
       await lock(tx, `amenity:${found[0].amenityId}`);
-      const { rows } = await tx.query<{ cancelled: boolean; started: boolean }>(
-        `select cancelled_at is not null as cancelled, starts_at <= now() as started from amenity_bookings where id = $1`,
+      const { rows } = await tx.query<{ cancelled: boolean; started: boolean; eventTitle: string | null }>(
+        `select cancelled_at is not null as cancelled, starts_at <= now() as started,
+                (select e.title from events e where e.booking_id = b.id and e.cancelled_at is null) as "eventTitle"
+           from amenity_bookings b where id = $1 for update`,
         [bookingId],
       );
       if (rows[0].cancelled) throw new ConflictException('Esa reserva ya estaba cancelada.');
@@ -425,6 +428,9 @@ export class AmenitiesController {
       } else if (link) {
         if (rows[0].started) {
           throw new ConflictException('La reserva ya empezó: pedile a la administración que la cancele.');
+        }
+        if (rows[0].eventTitle) {
+          throw new ConflictException(`Esa reserva tiene el evento «${rows[0].eventTitle}»: cancelá primero el evento.`);
         }
         byName = link.fullName;
       } else {

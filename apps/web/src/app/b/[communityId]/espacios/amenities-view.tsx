@@ -320,6 +320,7 @@ function BookingRow({ booking, base, onNotice }: { booking: Booking; base: strin
             UF {booking.lotCode}, la hizo {booking.bookedByName}
             {booking.note && `. ${booking.note}`}
           </p>
+          {booking.eventTitle && <p>Evento: {booking.eventTitle}</p>}
           {booking.cancelledAt && (
             <p className="apagado">
               Cancelada por {booking.cancelledByName}

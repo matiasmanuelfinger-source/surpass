@@ -1242,7 +1242,7 @@ function EventGuestCard({
         <h3>{guest.fullName}</h3>
         <p>
           {guest.documentNumber ? <>DNI {formatDocument(guest.documentNumber)} · </> : null}
-          en la lista de {guest.title} · UF {guest.lotCode} · de {guest.timeFrom} a {guest.timeUntil}, armado por{' '}
+          en la lista de {guest.title} · {guest.place ? `${guest.place} (UF ${guest.lotCode})` : `UF ${guest.lotCode}`} · de {guest.timeFrom} a {guest.timeUntil}, armado por{' '}
           {guest.createdByName}
         </p>
         {guest.notes && (
@@ -1295,7 +1295,8 @@ function TodayEvents({ events }: { events: CommunityEvent[] }) {
                 <summary>
                   <strong>{event.title}</strong>
                   <span className="apagado">
-                    UF {event.lotCode} · de {event.timeFrom} a {event.timeUntil} · llegaron {arrived} de{' '}
+                    {event.place ? `${event.place} (UF ${event.lotCode})` : `UF ${event.lotCode}`} · de {event.timeFrom} a{' '}
+                    {event.timeUntil} · llegaron {arrived} de{' '}
                     {event.guests.length}
                   </span>
                   {event.state === 'upcoming' && <span className="etiqueta dorada">Todavía no se entra</span>}

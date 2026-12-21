@@ -192,3 +192,31 @@ test('la administración ve las reservas, cancela una con motivo y cambia el hor
   );
   await expect(dayRegion(tita.page)).toContainText('Libre: 10:00 a 23:00');
 });
+
+test('la vecina arma su evento en el SUM reservado y la reserva queda atada al evento', async () => {
+  const { page } = tita;
+  await page.reload();
+  await reserve(page, '14:00', '18:00');
+  await expect(page.getByRole('status')).toContainText('de 14:00 a 18:00.');
+
+  await nav(page).getByRole('link', { name: 'Eventos' }).click();
+  const form = page.getByRole('form', { name: 'Armar un evento' });
+  await form.getByLabel('Qué se festeja').fill('Cumple de Tita');
+  await expect(form.getByLabel('Dónde')).toContainText('SUM, ');
+  await form.getByLabel('Dónde').selectOption({ index: 1 });
+  await expect(form.getByLabel('Desde la hora')).toHaveValue('14:00');
+  await expect(form.getByLabel('Hasta la hora')).toHaveValue('18:00');
+  await form.getByLabel('Hasta la hora').fill('19:00');
+  await form.getByRole('button', { name: 'Armar el evento' }).click();
+  await expect(form.getByRole('alert')).toContainText('El evento tiene que quedar dentro de la reserva del SUM, de 14:00 a 18:00.');
+  await form.getByLabel('Desde la hora').fill('15:00');
+  await form.getByLabel('Hasta la hora').fill('18:00');
+  await shot(page, '03-evento-en-el-sum');
+  await form.getByRole('button', { name: 'Armar el evento' }).click();
+  await expect(page.getByRole('article', { name: /Cumple de Tita/ })).toContainText('SUM (UF 82)');
+
+  await nav(page).getByRole('link', { name: 'Reservas' }).click();
+  const booking = page.getByRole('article', { name: /^Reserva de SUM, .* de 14:00 a 18:00$/ });
+  await expect(booking).toContainText('Evento: Cumple de Tita. Para cancelar la reserva, cancelá primero el evento');
+  await expect(booking.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
+});

@@ -281,7 +281,11 @@ function MyBooking({ booking, base, onDone }: { booking: Booking; base: string; 
         UF {booking.lotCode}, la hizo {booking.bookedByName}
         {booking.note && `. ${booking.note}`}
       </p>
-      {asking ? (
+      {booking.eventTitle ? (
+        <p>
+          Evento: {booking.eventTitle}. Para cancelar la reserva, cancelá primero el evento en Eventos.
+        </p>
+      ) : asking ? (
         <form className="ficha-fila obra-sumar" aria-label={`Cancelar la reserva de ${title}`} onSubmit={cancel}>
           <div className="campo">
             <label htmlFor={`${id}-motivo`}>Motivo (opcional)</label>
