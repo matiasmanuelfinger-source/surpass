@@ -51,6 +51,10 @@ ufw allow OpenSSH
 ufw allow 80/tcp
 ufw allow 443
 ufw --force enable
+
+# Memoria de reserva en el disco: armar el panel en una versión nueva pide más de 2 GB
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
 ```
 
 Si el proveedor tiene un cortafuegos propio en su panel, abrí también ahí los puertos 22, 80 y 443.
