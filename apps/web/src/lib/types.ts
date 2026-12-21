@@ -1156,8 +1156,12 @@ export interface Amenity {
   maxHours: number;
   advanceDays: number;
   maxUpcomingPerLot: number;
+  /** Cada reserva espera que la administración la apruebe. */
+  requiresApproval: boolean;
   retiredAt: string | null;
 }
+
+export type BookingState = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
 
 export interface Booking {
   id: string;
@@ -1178,6 +1182,29 @@ export interface Booking {
   cancelReason: string | null;
   /** Evento en pie armado sobre esta reserva. */
   eventTitle: string | null;
+  needsApproval: boolean;
+  state: BookingState;
+  /** Motivo del rechazo, si la administración la rechazó. */
+  reviewReason: string | null;
+  reviewedByName: string | null;
+}
+
+/** Anotación en la lista de espera de un horario ocupado. */
+export interface WaitlistEntry {
+  id: string;
+  amenityId: string;
+  amenityName: string;
+  lotId: string;
+  lotCode: string;
+  date: string;
+  from: string;
+  until: string;
+  joinedByName: string;
+  createdAt: string;
+  bookingId: string | null;
+  state: 'waiting' | 'booked' | 'left' | 'expired';
+  /** Lugar entre los que esperan ese espacio, mientras espera. */
+  position: number | null;
 }
 
 /** Lo ocupado de un día. De lo ajeno, el vecino no sabe de qué UF es. */

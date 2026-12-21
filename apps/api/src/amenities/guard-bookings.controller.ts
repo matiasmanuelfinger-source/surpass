@@ -1,6 +1,7 @@
 import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
+import { bookingConfirmed } from './booking-rules';
 import { Database } from '../db/database';
 import { TIME_ZONE, TODAY } from '../guard/guard-data';
 
@@ -34,7 +35,7 @@ export class GuardBookingsController {
            from amenity_bookings b
            join amenities a on a.id = b.amenity_id
            join lots l on l.id = b.lot_id
-          where b.cancelled_at is null
+          where ${bookingConfirmed('b')}
             and ((b.starts_at at time zone '${TIME_ZONE}')::date = ${TODAY}
                  or now() between b.starts_at and b.ends_at)
           order by b.starts_at, a.name, b.id`,

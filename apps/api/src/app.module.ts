@@ -53,6 +53,7 @@ import { DeviceSecrets } from './devices/device-secrets';
 import { SecondFactorKeys } from './auth/second-factor';
 import { RequestsController } from './requests/requests.controller';
 import { AmenitiesController } from './amenities/amenities.controller';
+import { WaitlistController } from './amenities/waitlist.controller';
 import { GuardBookingsController } from './amenities/guard-bookings.controller';
 import { GuardDashboardController } from './guard/dashboard.controller';
 import { ShiftsController } from './guard/shifts.controller';
@@ -118,6 +119,7 @@ export class AppModule implements OnModuleDestroy {
         MercadoPagoWebhookController,
         BillingController,
         AmenitiesController,
+        WaitlistController,
         GuardBookingsController,
         GuardDashboardController,
         DeviceAgentController,

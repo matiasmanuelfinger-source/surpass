@@ -271,6 +271,14 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ordena con un candado por espacio. Una reserva no se mueve: se cancela (la API solo escribe las
   columnas de la cancelación). Los horarios son de media hora, en hora de Argentina. El puesto ve
   las de hoy (`guard/bookings`, con `movements.register`), sin las canceladas ni sus motivos.
+  Un espacio puede pedir aprobación (`amenities.requires_approval`, migración 054): la reserva copia
+  la regla (`needs_approval`), ocupa el horario mientras espera y se revisa una vez
+  (`amenity_booking_reviews`, de solo agregado); rechazar pide motivo y además la cancela. El estado
+  sale de `bookingState` (`src/amenities/booking-rules.ts`); el puesto ve solo las confirmadas
+  (`bookingConfirmed`) y no se arma un evento sobre una pendiente. Lista de espera
+  (`amenity_waitlist`): un residente se anota solo a un horario ocupado; al cancelarse o rechazarse
+  una reserva, `offerFreedSlot` le da el horario al primero de la lista que entra (residente, sin
+  pisarse y bajo el tope de la UF), con la nota «De la lista de espera».
 - Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
@@ -425,8 +433,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Paquetería: el aviso al vecino es por WhatsApp desde el puesto (sin aviso en el teléfono), no
   hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
   retirarlo desde el portal.
-- Reservas: no hay cobro ni seña, ni aprobación previa de la administración, ni lista de espera;
-  las reservas del día no van en el paquete del puesto sin conexión, y no hay aviso al vecino
+- Reservas: no hay cobro ni seña; la lista de espera no avisa al vecino cuando le llega un horario
+  (lo ve en el portal); las reservas del día no van en el paquete del puesto sin conexión, y no hay aviso al vecino
   cuando la administración le cancela una (hoy lo ve en el portal).
 - Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje), sin aviso al vecino cuando le contestan (lo ve al abrir
   el portal), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.

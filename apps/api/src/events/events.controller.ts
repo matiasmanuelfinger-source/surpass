@@ -274,12 +274,14 @@ async function requireBookingFor(tx: Tx, bookingId: string, lotId: string, start
     from: string;
     until: string;
     taken: boolean;
+    pending: boolean;
   }>(
     `select b.lot_id as "lotId", b.cancelled_at is not null as cancelled,
             b.starts_at <= $2 and b.ends_at >= $3 as covers, a.name as amenity,
             to_char(b.starts_at at time zone '${TIME_ZONE}', 'HH24:MI') as "from",
             to_char(b.ends_at at time zone '${TIME_ZONE}', 'HH24:MI') as until,
-            exists (select 1 from events e where e.booking_id = b.id and e.cancelled_at is null) as taken
+            exists (select 1 from events e where e.booking_id = b.id and e.cancelled_at is null) as taken,
+            b.needs_approval and not exists (select 1 from amenity_booking_reviews r where r.booking_id = b.id) as pending
        from amenity_bookings b join amenities a on a.id = b.amenity_id
       where b.id = $1 for update of b`,
     [bookingId, startsAt, endsAt],
@@ -288,6 +290,7 @@ async function requireBookingFor(tx: Tx, bookingId: string, lotId: string, start
   if (!booking) throw new NotFoundException('Esa reserva no existe en este barrio.');
   if (booking.lotId !== lotId) throw new ConflictException('Esa reserva no es de esta UF.');
   if (booking.cancelled) throw new ConflictException('Esa reserva está cancelada.');
+  if (booking.pending) throw new ConflictException('Esa reserva todavía espera la aprobación de la administración.');
   if (booking.taken) throw new ConflictException('Esa reserva ya tiene un evento.');
   if (!booking.covers) {
     throw new ConflictException(

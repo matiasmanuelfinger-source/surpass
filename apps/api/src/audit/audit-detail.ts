@@ -117,6 +117,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   lots: { label: 'UF', tally: 'f' },
   maxHours: plain('Horas por reserva'),
   maxUpcomingPerLot: plain('Reservas por UF'),
+  requiresApproval: plain('Pide aprobación'),
+  waitlistId: null,
   method: enumerated('Cómo se registró'),
   minutes: plain('Minutos'),
   missing: plain('Puntos sin marcar'),
