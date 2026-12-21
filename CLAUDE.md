@@ -192,6 +192,19 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   clave). Copia diaria con `pg_dump` como superusuario (las tablas fuerzan RLS), 14 días, en
   `servidor/copias`; `restaurar.sh` guarda antes cómo estaba.
 
+- Avisos con el teléfono bloqueado (Web Push, sin librerías ni tiendas): `me/push` da la clave del
+  servidor (VAPID, derivada de `JWT_SECRET` en `PushKeys`) y activa o apaga los avisos de un
+  teléfono (`push_subscriptions`, migración 056, tabla de plataforma). Solo se aceptan servicios de
+  avisos conocidos (`isPushEndpoint`: Google, Apple, Mozilla, Microsoft), así la API no le habla a
+  cualquier dirección. Cada suscripción queda atada a la sesión que la activó: salir o cerrar
+  todas las sesiones la apaga. `PushService.notify` cifra (RFC 8291) y manda después de responder,
+  sin esperar; un 404 o 410 borra la suscripción. Hoy avisa: la consulta de la guardia a los
+  residentes de la UF, la emergencia a quien tiene turno abierto en el barrio y «la guardia va en
+  camino» a quien la mandó. El panel los activa desde la invitación de arriba (`PushNudge`, «Más
+  tarde» la esconde en ese teléfono) o Mi cuenta (`PushSettings`); lo que se ve al llegar lo arma
+  `public/sw.js`. En iPhone solo con el panel agregado a la pantalla de inicio; sin HTTPS no hay.
+  Chromium sin ventana dice siempre que los avisos están bloqueados: el e2e simula el permiso y el
+  servicio de avisos, y `test/sw.spec.ts` prueba lo que muestra el teléfono.
 - En pantallas, mensajes y planillas se dice **UF** (femenino: "la UF", "Ocupada"), nunca "lote".
   En el código sigue siendo `lot`, y las direcciones (`/padron/lotes/`, `?lote=`) no cambian. La
   planilla del padrón acepta la columna «lote» o «uf».
@@ -406,12 +419,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
   WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
-- Segunda parte de la entrega 5: app para iOS y Android, aviso de la consulta con el teléfono
-  bloqueado (push) y consulta por WhatsApp. Hoy el residente la ve solo con el portal abierto.
-  Lo mismo para las emergencias: el puesto las ve solo con el panel abierto, también en el
-  teléfono de la guardia.
+- Segunda parte de la entrega 5: app de tiendas para iOS y Android y consulta por WhatsApp. El
+  aviso con el teléfono bloqueado ya está (Web Push, solo con HTTPS); faltan avisos para lo demás
+  (paquetes, pedidos, comunicados, expensas, reservas, votaciones), que hoy se ven al abrir el portal.
 - Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
-  HTTPS no hay service worker, ni cámara, ni aviso con el teléfono bloqueado.
+  HTTPS no hay cámara ni avisos con el teléfono bloqueado. El trabajador del panel (`sw.js`) solo
+  muestra avisos: todavía no guarda el panel para abrirlo sin conexión.
 - Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y
   adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
 - Auditoría de la plataforma: no muestra el alta de los barrios (vive en la auditoría de cada uno)
