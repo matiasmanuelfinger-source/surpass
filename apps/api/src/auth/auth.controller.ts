@@ -4,6 +4,7 @@ import {
   ConflictException,
   Controller,
   Get,
+  Headers,
   HttpCode,
   HttpException,
   HttpStatus,
@@ -19,10 +20,12 @@ import { Database } from '../db/database';
 import { MIN_PASSWORD_LENGTH, hashActivationToken } from './activation';
 import { AuthUser, CurrentSession, CurrentUser, Public } from './current-user';
 import {
-  LOGIN_BLOCKED,
+  CLIENT_IP_HEADER,
   LOGIN_WINDOW_MINUTES,
   MAX_FAILED_LOGINS,
+  addressKey,
   clearLoginAttempts,
+  loginAddress,
   loginKey,
   reserveLoginAttempt,
 } from './login-attempts';
@@ -82,12 +85,14 @@ export class AuthController {
   @Public()
   @Post('auth/login')
   @HttpCode(200)
-  async login(@Body() body: unknown) {
+  async login(@Body() body: unknown, @Headers(CLIENT_IP_HEADER) clientIp?: string) {
     const { email, password } = parseBody(loginSchema, body);
-    // El freno es por correo, exista o no la cuenta: así no revela qué cuentas hay.
+    // El freno es por correo, exista o no la cuenta: así no revela qué cuentas hay. Con un proxy
+    // de confianza adelante, también por la dirección de red de quien intenta.
     const key = loginKey(email, this.config.jwtSecret);
-    const attempt = await reserveLoginAttempt(this.db, key);
-    if (attempt.blocked) throw new HttpException(LOGIN_BLOCKED, HttpStatus.TOO_MANY_REQUESTS);
+    const address = this.config.trustClientIp ? loginAddress(clientIp) : null;
+    const attempt = await reserveLoginAttempt(this.db, key, address && addressKey(address, this.config.jwtSecret));
+    if (attempt.blocked) throw new HttpException(attempt.message, HttpStatus.TOO_MANY_REQUESTS);
 
     const user = await this.users.findCredentialsByEmail(email);
     const passwordOk = await verifyPassword(password, user?.passwordHash ?? (await this.dummyHash));
@@ -129,7 +134,7 @@ export class AuthController {
     if (!pending) throw new UnauthorizedException(BAD_CHALLENGE);
     const key = this.secondFactorKey(pending.userId);
     const attempt = await reserveLoginAttempt(this.db, key);
-    if (attempt.blocked) throw new HttpException(LOGIN_BLOCKED, HttpStatus.TOO_MANY_REQUESTS);
+    if (attempt.blocked) throw new HttpException(attempt.message, HttpStatus.TOO_MANY_REQUESTS);
 
     const { rows } = await this.db.query<{ totp_secret: Buffer | null; email: string }>(
       `select totp_secret, email from users

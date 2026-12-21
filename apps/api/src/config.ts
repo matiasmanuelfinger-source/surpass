@@ -16,6 +16,12 @@ export interface AppConfig {
    * apagan, salvo las del doble factor.
    */
   requireSecondFactor?: boolean;
+  /**
+   * Hay un proxy de confianza adelante (el servidor con HTTPS) que informa la dirección de red de
+   * quien pide en `X-Surpass-Client-Ip`. Solo así la API la mira: sin ese proxy, cualquiera podría
+   * escribir el encabezado.
+   */
+  trustClientIp?: boolean;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -33,5 +39,6 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     publicApiUrl: env.PUBLIC_API_URL?.replace(/\/+$/, '') || undefined,
     mercadoPagoApiUrl: env.MERCADOPAGO_API_URL || undefined,
     paymentsSimulator: env.PAYMENTS_SIMULATOR === '1',
+    trustClientIp: env.TRUST_CLIENT_IP === '1',
   };
 }

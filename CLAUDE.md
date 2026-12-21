@@ -15,6 +15,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - En `apps/web`: `pnpm dev` (puerto 3001, con `API_URL` apuntando a la API).
 - Base local: `docker compose up -d`, o un PostgreSQL 16 con `apps/api/scripts/dev-db.sql` aplicado.
 - Sistema completo como lo prueba Matías: `pwsh local/iniciar.ps1` (ver `local/LEEME.md`).
+- Servidor con HTTPS (piloto y barrios): `sh servidor/instalar.sh` (ver `servidor/LEEME.md`).
 
 ## Reglas que no se negocian
 
@@ -181,7 +182,15 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Desde el panel se dan de alta solo roles de personal y guardia. Los vecinos llegan con el portal
   de propietarios.
 - Entorno de pruebas de Matías: una PC propia con Docker (`docker-compose.local.yml`), sin HTTPS
-  y solo dentro de su red. La nube queda para cuando el piloto necesite acceso desde afuera.
+  y solo dentro de su red.
+- Servidor publicado (`servidor/`): cualquier Linux con Docker; Caddy adelante con HTTPS de Let's
+  Encrypt para el dominio. De la API se publican solo `public/payments/*` y `device-agent/*`; lo
+  demás pasa por el panel. Caddy escribe siempre `X-Surpass-Client-Ip` (pisa lo que mande el
+  navegador), el BFF lo pasa en el ingreso y la API lo mira solo con `TRUST_CLIENT_IP=1`. Con esa
+  dirección el ingreso se frena por correo y conexión (5), por conexión (20, IPv6 por /64) y por
+  correo desde todas (50), en 15 minutos (`login_attempts.address_hash`, migración 055, huella con
+  clave). Copia diaria con `pg_dump` como superusuario (las tablas fuerzan RLS), 14 días, en
+  `servidor/copias`; `restaurar.sh` guarda antes cómo estaba.
 
 - En pantallas, mensajes y planillas se dice **UF** (femenino: "la UF", "Ocupada"), nunca "lote".
   En el código sigue siendo `lot`, y las direcciones (`/padron/lotes/`, `?lote=`) no cambian. La
@@ -407,9 +416,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
 - Auditoría de la plataforma: no muestra el alta de los barrios (vive en la auditoría de cada uno)
   ni filtra por tipo de acción.
-- Límite de intentos de ingreso por dirección de red, además del que hay por correo: hace falta
-  un proxy de confianza adelante que informe la dirección. Hoy, quien conoce un correo puede
-  frenarle el ingreso 15 minutos insistiendo.
+- Límite de intentos por conexión: rige solo en el servidor con Caddy. En la PC de pruebas (sin
+  proxy) sigue el freno por correo solo, y quien conoce un correo puede frenarle el ingreso.
+  Copias de la base fuera del servidor: hoy se bajan a mano.
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el

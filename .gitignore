@@ -10,3 +10,6 @@ next-env.d.ts
 *.tsbuildinfo
 test-results/
 playwright-report/
+
+# Claves y copias de la base del servidor: nunca al repositorio.
+servidor/copias/

@@ -124,6 +124,20 @@ describe('ingreso desde el panel', () => {
     expect(api.calls).toEqual([]);
   });
 
+  test('pasa a la API la dirección de red que informó el proxy de adelante, para contar los intentos', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-123' });
+    const req = browserRequest('/api/session', { method: 'POST', body: credentials });
+    req.headers.set('x-surpass-client-ip', '198.51.100.7');
+    await handleLogin(req, config(api.fetchFn));
+    expect(api.calls[0].headers.get('x-surpass-client-ip')).toBe('198.51.100.7');
+  });
+
+  test('sin proxy adelante no inventa una dirección', async () => {
+    const api = fakeApi(200, { accessToken: 'jwt-123' });
+    await handleLogin(browserRequest('/api/session', { method: 'POST', body: credentials }), config(api.fetchFn));
+    expect(api.calls[0].headers.has('x-surpass-client-ip')).toBe(false);
+  });
+
   test('si la API no responde devuelve 502 con un mensaje claro', async () => {
     const down = (async () => {
       throw new Error('ECONNREFUSED');

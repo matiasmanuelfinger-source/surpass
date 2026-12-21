@@ -51,6 +51,7 @@ consulta a la UF por el portal); la app, las notificaciones y WhatsApp son la se
 | Reglas de acceso | La administración ajusta la espera de la consulta, el tiempo para responderla y cuánto sirve una aprobación, el margen y el largo de las invitaciones, las permanencias máximas y desde cuándo entran los invitados de un evento |
 | Ajustes del barrio | La administración corrige el nombre y el tipo del barrio y carga su dirección y el teléfono de la guardia, que el invitado ve en su invitación. Desde ahí llega a las reglas, la marca, los accesos, el cobro en línea, los equipos y los sectores |
 | Instalación en una PC | Todo el sistema con un doble clic sobre Docker Desktop. Ver [local/LEEME.md](local/LEEME.md) |
+| Instalación en un servidor | Publicado en internet con su dominio y HTTPS automático, copias diarias de la base y freno de intentos de ingreso por conexión. Ver [servidor/LEEME.md](servidor/LEEME.md) |
 
 La fase 2 tiene la lista de bloqueo, el botón de emergencias, las obras con su personal, los
 eventos con lista de invitados, el puesto sin internet y los equipos del acceso (barreras,
@@ -64,8 +65,7 @@ cobro en línea y la consola de facturación de la plataforma. Con ella terminan
 queda la prueba real en el barrio piloto.
 
 Lo que sigue de la fase 1: la entrega 7 y la segunda parte de la 5 (la app para iOS y Android, las
-notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta,
-y la nube).
+notificaciones y la consulta por WhatsApp, que necesitan las cuentas de Apple, Google Play y Meta).
 
 ## Estructura
 
@@ -97,6 +97,11 @@ local/              Instalación en una PC propia con Docker
 
 Para ver el sistema funcionando sin instalar herramientas de desarrollo, seguí
 [local/LEEME.md](local/LEEME.md): Docker Desktop, un doble clic y queda en `http://localhost:8080`.
+
+## Publicarlo en un servidor
+
+Para el piloto y los barrios, [servidor/LEEME.md](servidor/LEEME.md): un servidor Linux con Docker,
+un dominio y `sh servidor/instalar.sh`. Caddy pide el certificado HTTPS solo.
 
 ## Puesta en marcha para desarrollo
 
