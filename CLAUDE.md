@@ -196,6 +196,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   o inquilino vigente de esa UF). El titular corrige nombre, teléfono y fecha de nacimiento de su
   grupo (`PATCH lots/:id/household/:linkId`); el documento solo si faltaba, y no a quien figura
   también en otra UF (eso lo corrige la administración).
+  El propietario habilita a un conviviente de su grupo a crear autorizaciones permanentes
+  (`PUT lots/:id/household/:linkId/permanent-authorizations`, `lot_links.may_authorize_permanent`,
+  migración 052); la API lo mira con `permanentGrant` y solo si el grupo es de un propietario (el
+  inquilino no crea permanentes). Al quitarlo, las que ya creó siguen hasta que alguien las anule.
 - Lista de bloqueo: la cargan la administración y el jefe de seguridad; frena por documento,
   patente o persona del padrón, nunca por nombre solo. La API la mira al registrar un ingreso y al
   pedir la consulta (`refuseIfBlocked` en `src/guard/block-list.ts`), y cada intento frenado se
@@ -396,7 +400,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   frenarle el ingreso 15 minutos insistiendo.
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
-- Que el titular habilite a un conviviente a crear autorizaciones permanentes (hoy solo el titular).
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
   residente comparte el enlace desde su propio WhatsApp.
 - Delivery y servicio anunciados por horas con permanencia máxima propia: hoy se invitan por día.

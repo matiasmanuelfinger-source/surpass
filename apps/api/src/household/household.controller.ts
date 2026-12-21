@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Body,
   BadRequestException,
 } from '@nestjs/common';
@@ -40,6 +41,7 @@ const updateMemberSchema = z
   })
   .strict();
 const MEMBER_FIELDS = { fullName: 'full_name', documentNumber: 'document_number', phone: 'phone', birthDate: 'birth_date' };
+const permanentGrantSchema = z.object({ allowed: z.boolean() }).strict();
 const portalAccessSchema = z.object({ email: z.string().trim().email().max(254) });
 
 const NOT_HEAD = 'Solo el propietario o el inquilino de la UF arma su grupo familiar.';
@@ -62,6 +64,8 @@ interface MemberRow {
   birthDate: string | null;
   kind: 'cohabitant' | 'employee';
   addedBy: string;
+  /** El propietario lo habilitó a crear autorizaciones permanentes. */
+  mayAuthorizePermanent: boolean;
   portal: { state: 'none' | 'pending' | 'active'; userId: string | null };
 }
 
@@ -73,6 +77,7 @@ interface MemberRow {
 const MEMBERS_SELECT = `
   select m.id as "linkId", p.id as "personId", p.full_name as "fullName", p.document_number as "documentNumber",
          p.phone, to_char(p.birth_date, 'YYYY-MM-DD') as "birthDate", m.kind, hp.full_name as "addedBy",
+         m.may_authorize_permanent as "mayAuthorizePermanent",
          json_build_object('state', case when p.user_id is null then 'none'
                                          when u.password_hash is null then 'pending' else 'active' end,
                            'userId', p.user_id) as portal
@@ -189,6 +194,39 @@ export class HouseholdController {
         entity: 'lot',
         entityId: lotId,
         detail: { personId: member.personId, fields },
+      });
+      return this.member(tx, lotId, head, linkId);
+    });
+  }
+
+  /** El propietario habilita (o deja de habilitar) a un familiar a crear autorizaciones permanentes. */
+  @Put(':linkId/permanent-authorizations')
+  async setPermanentGrant(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('lotId', ParseUUIDPipe) lotId: string,
+    @Param('linkId', ParseUUIDPipe) linkId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'household.manage', communityId);
+    const { allowed } = parseBody(permanentGrantSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const head = await this.requireHead(tx, user, lotId);
+      if (head.kind !== 'owner') {
+        throw new ForbiddenException('Las autorizaciones permanentes las habilita el propietario.');
+      }
+      const member = await this.member(tx, lotId, head, linkId);
+      if (member.kind !== 'cohabitant') {
+        throw new ConflictException('Las autorizaciones permanentes se habilitan a la familia, no al personal de la casa.');
+      }
+      await tx.query('update lot_links set may_authorize_permanent = $2 where id = $1', [linkId, allowed]);
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'household.permanent_grant',
+        entity: 'lot',
+        entityId: lotId,
+        detail: { personId: member.personId, allowed },
       });
       return this.member(tx, lotId, head, linkId);
     });

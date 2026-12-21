@@ -227,6 +227,21 @@ test('la titular corrige los datos de alguien de su grupo', async () => {
   await page.getByRole('form', { name: 'Corregir los datos de Clara Propietaria' }).getByRole('button', { name: 'Cancelar' }).click();
 });
 
+test('la titular habilita a su hijo a crear autorizaciones permanentes', async ({ browser }) => {
+  const { page } = pilar;
+  const lucas = () => page.getByRole('list', { name: 'Familia' }).getByRole('listitem').filter({ hasText: LUCAS.name });
+  await lucas().getByRole('button', { name: `Habilitar a ${LUCAS.name} a crear permanentes` }).click();
+  await expect(lucas()).toContainText('Crea permanentes');
+  await shot(page, 'grupo-05-habilita-permanentes');
+
+  const hijo = await session(browser, LUCAS.email, 'Invitaciones');
+  await expect(hijo.page.getByRole('radio', { name: 'Permanente' })).toBeVisible();
+  await hijo.context.close();
+
+  await lucas().getByRole('button', { name: `Quitarle las permanentes a ${LUCAS.name}` }).click();
+  await expect(lucas()).not.toContainText('Crea permanentes');
+});
+
 test('la titular quita a alguien de su grupo', async () => {
   const { page } = pilar;
   const rosa = page.getByRole('list', { name: 'Personal de la casa' }).getByRole('listitem').filter({ hasText: 'Rosa Casera' });

@@ -261,7 +261,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
   // El rondín recorre los puntos de control del barrio y labra actas de lo que ve.
   patrol_guard: ['patrols.walk', 'infractions.report'],
   owner: [...RESIDENT, 'authorizations.create_permanent', 'household.manage'],
-  cohabitant: RESIDENT,
+  // Crea permanentes solo si el propietario lo habilita (la API lo mira en su vínculo).
+  cohabitant: [...RESIDENT, 'authorizations.create_permanent'],
   // El inquilino arma el grupo familiar de la UF mientras dura su contrato.
   tenant: [...RESIDENT, 'household.manage'],
 };

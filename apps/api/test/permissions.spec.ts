@@ -47,7 +47,7 @@ const MATRIX: Record<Action, Role[]> = {
   'movements.view_shift': ['security_chief', 'shift_supervisor', 'guard'],
   'movements.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'invitations.create': ['owner', 'cohabitant', 'tenant'],
-  'authorizations.create_permanent': ['owner'],
+  'authorizations.create_permanent': ['owner', 'cohabitant'],
   'household.manage': ['community_admin', 'community_staff', 'owner', 'tenant'],
   'blocklist.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   'works.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],

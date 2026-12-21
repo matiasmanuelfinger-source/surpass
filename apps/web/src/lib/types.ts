@@ -704,6 +704,8 @@ export interface HouseholdMember {
   birthDate: string | null;
   kind: 'cohabitant' | 'employee';
   addedBy: string;
+  /** El propietario lo habilitó a crear autorizaciones permanentes. */
+  mayAuthorizePermanent: boolean;
   portal: { state: 'none' | 'pending' | 'active'; userId: string | null };
 }
 /** Reglas del barrio con las que el portal arma el formulario de invitación. */

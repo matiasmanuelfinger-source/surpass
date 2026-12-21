@@ -163,12 +163,23 @@ export interface ResidentLink {
   fullName: string;
   /** Vínculo vigente más fuerte con el lote: owner, cohabitant o tenant. */
   kind: string;
+  /** Crea autorizaciones permanentes: es propietario, o un familiar que el propietario habilitó. */
+  mayAuthorizePermanent: boolean;
 }
+
+/**
+ * Si el vínculo `k` crea autorizaciones permanentes: el del propietario, o el de un conviviente
+ * habilitado del grupo de un propietario (el inquilino no las crea, así que tampoco las habilita).
+ */
+export const permanentGrant = (k: string) =>
+  `(${k}.kind = 'owner' or (${k}.may_authorize_permanent and exists (
+     select 1 from lot_links grant_head where grant_head.id = ${k}.household_link_id and grant_head.kind = 'owner')))`;
 
 /** Vínculo de residencia vigente del usuario con la UF, o null si no es residente de esa UF. */
 export async function residentLink(tx: Tx, userId: string, lotId: string): Promise<ResidentLink | null> {
   const { rows } = await tx.query<ResidentLink>(
-    `select p.id as "personId", p.full_name as "fullName", k.kind
+    `select p.id as "personId", p.full_name as "fullName", k.kind,
+            ${permanentGrant('k')} as "mayAuthorizePermanent"
        from persons p join lot_links k on k.person_id = p.id
       where p.user_id = $1 and k.lot_id = $2 and k.kind = any($3::text[]) and ${linkIsCurrent('k')}
       order by ${orderByKind('k')} limit 1`,

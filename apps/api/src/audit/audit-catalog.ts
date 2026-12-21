@@ -156,6 +156,10 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'vehicle.delete': { area: 'registry', label: 'Quitó un vehículo' },
   'pet.update': { area: 'registry', label: 'Corrigió una mascota' },
   'pet.delete': { area: 'registry', label: 'Quitó una mascota' },
+  'household.permanent_grant': {
+    area: 'registry',
+    label: 'Cambió si un familiar puede crear autorizaciones permanentes',
+  },
   'household.member_update': { area: 'registry', label: 'Corrigió los datos de alguien de su grupo familiar' },
   'household.member_add': { area: 'registry', label: 'Sumó a alguien a su grupo familiar desde el portal' },
   'household.member_remove': { area: 'registry', label: 'Quitó a alguien de su grupo familiar desde el portal' },

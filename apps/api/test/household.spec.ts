@@ -517,6 +517,102 @@ describe('grupo familiar de la UF', () => {
     });
   });
 
+  describe('el propietario habilita a un familiar a crear autorizaciones permanentes', () => {
+    let uf: string;
+    let family: Member;
+    let houseStaff: Member;
+    const permanent = () => ({
+      kind: 'permanent',
+      guestName: 'Jardinero ' + unique('p'),
+      category: 'employee',
+      weekdays: [1, 2, 3, 4, 5],
+      timeFrom: '08:00',
+      timeUntil: '17:00',
+    });
+    const invite = (who: string) => api().post(`${base()}/lots/${uf}/authorizations`).set(as(who)).send(permanent());
+    const allow = (who: string, linkId: string, allowed: unknown) =>
+      api().put(`${base()}/lots/${uf}/household/${linkId}/permanent-authorizations`).set(as(who)).send({ allowed });
+    const canPermanent = async (who: string) =>
+      ((await api().get(`${base()}/portal`).set(as(who)).expect(200)).body.lots as {
+        lotId: string;
+        canAuthorizePermanent: boolean;
+      }[]).find((l) => l.lotId === uf)?.canAuthorizePermanent;
+
+    beforeAll(async () => {
+      uf = await newLot(barrioA, unique('UFP'));
+      await resident('ownerP', { lotId: uf, kind: 'owner', fullName: 'Paula Propietaria' });
+      family = await added('ownerP', uf, { fullName: 'Pedro Hijo', kind: 'cohabitant' });
+      houseStaff = await added('ownerP', uf, { fullName: 'Paca Casera', kind: 'employee' });
+      // Pedro tiene su cuenta en el portal, como cuando el titular le dio acceso y la activó.
+      users.familyP = await createUser(db, { role: 'cohabitant', communityId: barrioA });
+      await sql(barrioA, 'update persons set user_id = $2 where id = $1', [family.personId, users.familyP.id]);
+      tokens.familyP = await login(app, users.familyP);
+    });
+
+    test('de entrada, el familiar no crea permanentes', async () => {
+      expect(family).toMatchObject({ mayAuthorizePermanent: false });
+      expect(await canPermanent('familyP')).toBe(false);
+      const res = await invite('familyP').expect(403);
+      expect(res.body.message).toBe(
+        'Solo el titular de la UF, o el familiar que habilite el propietario, crea autorizaciones permanentes.',
+      );
+    });
+
+    test('el propietario lo habilita y desde ahí las crea; queda en la auditoría', async () => {
+      const res = await allow('ownerP', family.linkId, true).expect(200);
+      expect(res.body).toMatchObject({ linkId: family.linkId, mayAuthorizePermanent: true });
+      expect((await membersOf('ownerP', uf)).find((m) => m.linkId === family.linkId)).toMatchObject({
+        mayAuthorizePermanent: true,
+      });
+      expect(await canPermanent('familyP')).toBe(true);
+      await invite('familyP').expect(201);
+      const audit = await auditOf('household.permanent_grant');
+      expect(audit.at(-1)).toMatchObject({
+        actor_user_id: users.ownerP.id,
+        detail: { personId: family.personId, allowed: true },
+      });
+    });
+
+    test('al quitarle el permiso no crea más, y las que ya creó siguen hasta que alguien las anule', async () => {
+      const before = await api().get(`${base()}/lots/${uf}/authorizations`).set(as('ownerP')).expect(200);
+      const mine = before.body.filter((a: { createdByName: string }) => a.createdByName === 'Pedro Hijo');
+      expect(mine).toHaveLength(1);
+      await allow('ownerP', family.linkId, false).expect(200);
+      expect(await canPermanent('familyP')).toBe(false);
+      await invite('familyP').expect(403);
+      const after = await api().get(`${base()}/lots/${uf}/authorizations`).set(as('ownerP')).expect(200);
+      expect(after.body.find((a: { id: string }) => a.id === mine[0].id)).toMatchObject({ revokedAt: null });
+    });
+
+    test('al personal de la casa no se le habilita', async () => {
+      const res = await allow('ownerP', houseStaff.linkId, true).expect(409);
+      expect(res.body.message).toBe('Las autorizaciones permanentes se habilitan a la familia, no al personal de la casa.');
+    });
+
+    test('el inquilino no habilita: él tampoco crea permanentes', async () => {
+      const rented = await newLot(barrioA, unique('UFI'));
+      await resident('tenantP', { lotId: rented, kind: 'tenant', fullName: 'Inés Inquilina' });
+      const kid = await added('tenantP', rented, { fullName: 'Ian Hijo', kind: 'cohabitant' });
+      const res = await api()
+        .put(`${base()}/lots/${rented}/household/${kid.linkId}/permanent-authorizations`)
+        .set(as('tenantP'))
+        .send({ allowed: true })
+        .expect(403);
+      expect(res.body.message).toBe('Las autorizaciones permanentes las habilita el propietario.');
+    });
+
+    test('un conviviente, otra UF o alguien fuera del grupo no lo cambian', async () => {
+      await allow('familyP', family.linkId, true).expect(403);
+      await allow('owner30', family.linkId, true).expect(403);
+      await allow('ownerP', links.cohabA, true).expect(404);
+    });
+
+    test('pide sí o no', async () => {
+      await allow('ownerP', family.linkId, 'si').expect(400);
+      await allow('ownerP', family.linkId, undefined).expect(400);
+    });
+  });
+
   describe('integridad del grupo en la base', () => {
     const insertMember = (lotId: string, headLinkId: string, kind = 'cohabitant') =>
       newPerson(barrioA, 'Integridad ' + unique('p')).then((personId) =>
@@ -538,6 +634,12 @@ describe('grupo familiar de la UF', () => {
     test('en un grupo solo entran convivientes y personal de la casa', async () => {
       await expect(insertMember(uf10, links.ownerA, 'tenant')).rejects.toThrow(/grupo/);
       await expect(insertMember(uf10, links.ownerA, 'employee')).resolves.toBeDefined();
+    });
+
+    test('solo un conviviente puede quedar habilitado para crear permanentes', async () => {
+      await expect(
+        sql(barrioA, 'update lot_links set may_authorize_permanent = true where id = $1', [links.ownerA]),
+      ).rejects.toThrow(/lot_links_permanent_grant_check/);
     });
   });
 });

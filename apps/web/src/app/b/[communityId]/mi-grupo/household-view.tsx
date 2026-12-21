@@ -40,6 +40,7 @@ export function HouseholdView({
   const path = `/communities/${communityId}/lots/${lot.lotId}/household`;
   const removal = useSubmit();
   const access = useSubmit();
+  const permanents = useSubmit();
   const [granting, setGranting] = useState<HouseholdMember | null>(null);
   const [editing, setEditing] = useState<HouseholdMember | null>(null);
   const [link, setLink] = useState<ActivationLink | null>(null);
@@ -73,6 +74,14 @@ export function HouseholdView({
     });
   }
 
+  // Solo el propietario habilita a su familia a crear autorizaciones permanentes.
+  function allowPermanents(member: HouseholdMember, allowed: boolean) {
+    void permanents.run(async () => {
+      await api('PUT', `${path}/${member.linkId}/permanent-authorizations`, { allowed });
+      router.refresh();
+    });
+  }
+
   function remove(member: HouseholdMember) {
     setLink(null);
     setGranting(null);
@@ -94,6 +103,7 @@ export function HouseholdView({
               .join(' · ')}
           </span>
           {state && <span className={`etiqueta ${state.tone}`}>{state.label}</span>}
+          {member.mayAuthorizePermanent && <span className="etiqueta">Crea permanentes</span>}
         </div>
         <div className="acciones">
           <button
@@ -120,6 +130,21 @@ export function HouseholdView({
               }}
             >
               Darle acceso al portal
+            </button>
+          )}
+          {lot.kind === 'owner' && member.kind === 'cohabitant' && (
+            <button
+              type="button"
+              className="boton chico secundario"
+              aria-label={
+                member.mayAuthorizePermanent
+                  ? `Quitarle las permanentes a ${member.fullName}`
+                  : `Habilitar a ${member.fullName} a crear permanentes`
+              }
+              disabled={permanents.pending}
+              onClick={() => allowPermanents(member, !member.mayAuthorizePermanent)}
+            >
+              {member.mayAuthorizePermanent ? 'Quitarle las permanentes' : 'Habilitar permanentes'}
             </button>
           )}
           {member.portal.state === 'pending' && (
@@ -154,6 +179,15 @@ export function HouseholdView({
             {lot.block ? `, ${lot.block}` : ''} que cargaste vos. Entran sin que la guardia te llame.
             {lot.kind === 'tenant' && ' Tu grupo figura mientras dure tu contrato de alquiler.'}
           </p>
+          {lot.kind === 'owner' && (
+            <details className="como-funciona">
+              <summary>Cómo funciona</summary>
+              <p>
+                Con «Habilitar permanentes», alguien de tu familia con acceso al portal puede crear autorizaciones
+                permanentes, como vos. Si se lo quitás, las que ya creó siguen hasta que las anules en Invitaciones.
+              </p>
+            </details>
+          )}
         </div>
       </div>
 
@@ -171,6 +205,7 @@ export function HouseholdView({
 
       <ErrorNote message={removal.error} />
       <ErrorNote message={access.error} />
+      <ErrorNote message={permanents.error} />
 
       {editing && (
         <EditMemberForm

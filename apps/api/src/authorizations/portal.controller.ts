@@ -27,6 +27,7 @@ import {
   CommunityRules,
   LIVE_STATES,
   ResidentLink,
+  permanentGrant,
   communityRules,
   residentLink,
   stateOf,
@@ -124,9 +125,9 @@ export class PortalController {
         [user.id],
       );
       if (!person.rows[0]) return { person: null, lots: [], rules };
-      const lots = await tx.query<{ lotId: string; code: string; block: string | null; kind: string }>(
+      const lots = await tx.query<{ lotId: string; code: string; block: string | null; kind: string; grant: boolean }>(
         `select * from (
-           select distinct on (l.id) l.id as "lotId", l.code, l.block, k.kind
+           select distinct on (l.id) l.id as "lotId", l.code, l.block, k.kind, ${permanentGrant('k')} as "grant"
              from lot_links k join lots l on l.id = k.lot_id
             where k.person_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')}
             order by l.id, ${orderByKind('k')}) mine
@@ -135,9 +136,9 @@ export class PortalController {
       );
       return {
         person: person.rows[0],
-        lots: lots.rows.map((lot) => ({
+        lots: lots.rows.map(({ grant, ...lot }) => ({
           ...lot,
-          canAuthorizePermanent: mayPermanent && lot.kind === 'owner',
+          canAuthorizePermanent: mayPermanent && grant,
           // El grupo familiar lo arma quien es titular hoy: el propietario, o el inquilino si la UF está alquilada.
           canManageHousehold: mayHousehold && (lot.kind === 'owner' || lot.kind === 'tenant'),
         })),
@@ -176,8 +177,10 @@ export class PortalController {
     const input = parseBody(createSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
       const me = await this.requireResident(tx, user, lotId);
-      if (input.kind === 'permanent' && !(mayPermanent && me.kind === 'owner')) {
-        throw new ForbiddenException('Solo el titular de la UF puede crear autorizaciones permanentes.');
+      if (input.kind === 'permanent' && !(mayPermanent && me.mayAuthorizePermanent)) {
+        throw new ForbiddenException(
+          'Solo el titular de la UF, o el familiar que habilite el propietario, crea autorizaciones permanentes.',
+        );
       }
       const rules = await communityRules(tx, communityId);
       const dates = this.datesOf(input, rules);

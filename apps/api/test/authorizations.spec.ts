@@ -534,7 +534,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
     test.each(['cohabA', 'tenantA'])('%s no puede crear una autorización permanente', async (who) => {
       const res = await invite(who, who === 'tenantA' ? lot20 : lot10, permanent());
       expect(res.status).toBe(403);
-      expect(res.body.message).toBe('Solo el titular de la UF puede crear autorizaciones permanentes.');
+      expect(res.body.message).toBe('Solo el titular de la UF, o el familiar que habilite el propietario, crea autorizaciones permanentes.');
     });
 
     test.each([
