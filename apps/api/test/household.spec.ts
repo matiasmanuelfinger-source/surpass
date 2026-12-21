@@ -405,6 +405,118 @@ describe('grupo familiar de la UF', () => {
     });
   });
 
+  describe('la administración arma el grupo de quien cargó sin grupo', () => {
+    const assign = (who: string, linkId: string, headLinkId: string | null, lotId = uf10) =>
+      api().put(`${base()}/lots/${lotId}/residents/${linkId}/household`).set(as(who)).send({ headLinkId });
+    const loose = async (kind = 'cohabitant', lotId = uf10) => {
+      const personId = await newPerson(barrioA, 'Suelto ' + unique('p'));
+      return { personId, linkId: await link(barrioA, lotId, personId, kind) };
+    };
+    const residentOf = async (linkId: string, lotId = uf10) =>
+      ((await api().get(`${base()}/lots/${lotId}`).set(as('adminA')).expect(200)).body.residents as Record<string, unknown>[]).find(
+        (r) => r.linkId === linkId,
+      );
+
+    test('lo suma al grupo de un titular: el titular lo ve y queda auditado', async () => {
+      const { personId, linkId } = await loose();
+      const res = await assign('adminA', linkId, links.ownerA);
+      expect(res.status).toBe(200);
+      expect(await residentOf(linkId)).toMatchObject({ householdLinkId: links.ownerA, householdOf: 'Olga Titular' });
+      expect((await membersOf('ownerA', uf10)).map((m) => m.personId)).toContain(personId);
+      expect((await auditOf('resident.household')).at(-1)).toMatchObject({
+        actor_user_id: users.adminA.id,
+        detail: { personId, headPersonId: persons.ownerA },
+      });
+    });
+
+    test('lo saca del grupo: sigue en la UF, pero el titular ya no lo ve', async () => {
+      const { personId, linkId } = await loose('employee');
+      await assign('adminA', linkId, links.ownerA).expect(200);
+      await assign('adminA', linkId, null).expect(200);
+      expect(await residentOf(linkId)).toMatchObject({ householdLinkId: null, householdOf: null });
+      expect((await membersOf('ownerA', uf10)).map((m) => m.personId)).not.toContain(personId);
+    });
+
+    test('el grupo es de un propietario o un inquilino vigente de la misma UF', async () => {
+      const { linkId } = await loose();
+      for (const head of [links.cohabA, links.owner30]) {
+        const res = await assign('adminA', linkId, head);
+        expect(res.status).toBe(409);
+        expect(res.body.message).toBe('El grupo es de un propietario o un inquilino vigente de esta UF.');
+      }
+    });
+
+    test('al grupo entran solo convivientes y personal de la casa', async () => {
+      const res = await assign('adminA', links.coOwnerA, links.ownerA);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('Al grupo de un titular entran convivientes y personal de la casa.');
+    });
+
+    test('el titular y el vecino no lo hacen desde el padrón', async () => {
+      const { linkId } = await loose();
+      await assign('ownerA', linkId, links.ownerA).expect(403);
+      await assign('adminA', linkId, 'x').expect(400);
+    });
+  });
+
+  describe('el titular corrige los datos de su grupo', () => {
+    const fix = (who: string, linkId: string, body: Record<string, unknown>, lotId = uf10) =>
+      api().patch(`${base()}/lots/${lotId}/household/${linkId}`).set(as(who)).send(body);
+
+    test('corrige el nombre, el teléfono y la fecha de nacimiento, y queda auditado', async () => {
+      const member = await added('ownerA', uf10, { fullName: 'Pepe Mal Escrito', kind: 'cohabitant' });
+      const res = await fix('ownerA', member.linkId, { fullName: 'Pepe Bien Escrito', phone: '11 4000-1234', birthDate: '2010-04-01' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ fullName: 'Pepe Bien Escrito', phone: '11 4000-1234', birthDate: '2010-04-01' });
+      expect((await auditOf('household.member_update')).at(-1)).toMatchObject({
+        actor_user_id: users.ownerA.id,
+        detail: { personId: member.personId, fields: ['fullName', 'phone', 'birthDate'] },
+      });
+      // Lo que no se manda no cambia.
+      expect((await fix('ownerA', member.linkId, { phone: null }).expect(200)).body).toMatchObject({
+        fullName: 'Pepe Bien Escrito',
+        phone: null,
+        birthDate: '2010-04-01',
+      });
+    });
+
+    test('carga el documento si faltaba, pero uno ya cargado lo corrige la administración', async () => {
+      const member = await added('ownerA', uf10, { fullName: 'Sin Documento', kind: 'cohabitant' });
+      const document = dni();
+      expect((await fix('ownerA', member.linkId, { documentNumber: document }).expect(200)).body.documentNumber).toBe(document);
+      const again = await fix('ownerA', member.linkId, { documentNumber: dni() });
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe('El documento ya cargado lo corrige la administración.');
+    });
+
+    test('un documento que ya es de otra persona del barrio no se acepta', async () => {
+      const taken = dni();
+      await added('ownerA', uf10, { fullName: 'Con Documento', documentNumber: taken, kind: 'cohabitant' });
+      const member = await added('ownerA', uf10, { fullName: 'Otro Sin Documento', kind: 'cohabitant' });
+      const res = await fix('ownerA', member.linkId, { documentNumber: taken });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(
+        'Esa persona ya figura en el padrón del barrio. Pedile a la administración que la sume a tu UF.',
+      );
+    });
+
+    test('a quien también figura en otra UF lo corrige la administración', async () => {
+      const member = await added('ownerA', uf10, { fullName: 'Doble UF', kind: 'cohabitant' });
+      await link(barrioA, uf30, member.personId, 'employee');
+      const res = await fix('ownerA', member.linkId, { fullName: 'Doble UF Corregido' });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('Esa persona figura también en otra UF: sus datos los corrige la administración.');
+    });
+
+    test('no corrige a quien no es de su grupo, y el conviviente no corrige a nadie', async () => {
+      const member = await added('ownerA', uf10, { fullName: 'Del Grupo', kind: 'cohabitant' });
+      expect((await fix('ownerA', links.cohabA, { fullName: 'X' })).status).toBe(404);
+      expect((await fix('owner30', member.linkId, { fullName: 'X' }, uf30)).status).toBe(404);
+      expect((await fix('cohabA', member.linkId, { fullName: 'X' })).status).toBe(403);
+      expect((await fix('ownerA', member.linkId, {})).status).toBe(400);
+    });
+  });
+
   describe('integridad del grupo en la base', () => {
     const insertMember = (lotId: string, headLinkId: string, kind = 'cohabitant') =>
       newPerson(barrioA, 'Integridad ' + unique('p')).then((personId) =>

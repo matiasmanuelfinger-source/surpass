@@ -148,6 +148,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'person.photo_upload': { area: 'registry', label: 'Cargó la foto de una persona para los faciales' },
   'person.photo_remove': { area: 'registry', label: 'Quitó la foto de una persona de los faciales' },
   'person.delete': { area: 'registry', label: 'Borró a una persona del padrón' },
+  'resident.household': { area: 'registry', label: 'Cambió el grupo familiar de una persona de la UF' },
   'person.merge': { area: 'registry', label: 'Unió una persona duplicada del padrón' },
   'person.document_upload': { area: 'registry', label: 'Cargó un papel de una persona (antecedentes, licencia o monotributo)' },
   'person.note': { area: 'registry', label: 'Anotó el comportamiento de una persona' },
@@ -155,6 +156,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'vehicle.delete': { area: 'registry', label: 'Quitó un vehículo' },
   'pet.update': { area: 'registry', label: 'Corrigió una mascota' },
   'pet.delete': { area: 'registry', label: 'Quitó una mascota' },
+  'household.member_update': { area: 'registry', label: 'Corrigió los datos de alguien de su grupo familiar' },
   'household.member_add': { area: 'registry', label: 'Sumó a alguien a su grupo familiar desde el portal' },
   'household.member_remove': { area: 'registry', label: 'Quitó a alguien de su grupo familiar desde el portal' },
 

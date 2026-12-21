@@ -246,6 +246,7 @@ describe('padrón de un barrio', () => {
           validFrom: null,
           validUntil: null,
           current: true,
+          householdLinkId: null,
           householdOf: null,
           portal: { eligible: true, state: 'none', userId: null },
         },

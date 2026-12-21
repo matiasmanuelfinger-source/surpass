@@ -190,7 +190,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   arma su grupo desde el portal (`household.manage`). Cada miembro apunta al vínculo de su titular
   (`household_link_id`). Mientras rige un alquiler, el propietario y su grupo no figuran como
   residentes (decisión de Matías). Si un vínculo rige lo dice solo `lot_link_current` en la base,
-  vía `linkIsCurrent`: no repetir la regla de fechas en otro lado.
+  vía `linkIsCurrent`: no repetir la regla de fechas en otro lado. La administración
+  (`registry.manage`) pone en un grupo a un conviviente o personal de la casa cargado por planilla o
+  desde la ficha (`PUT lots/:id/residents/:linkId/household`, el titular tiene que ser propietario
+  o inquilino vigente de esa UF). El titular corrige nombre, teléfono y fecha de nacimiento de su
+  grupo (`PATCH lots/:id/household/:linkId`); el documento solo si faltaba, y no a quien figura
+  también en otra UF (eso lo corrige la administración).
 - Lista de bloqueo: la cargan la administración y el jefe de seguridad; frena por documento,
   patente o persona del padrón, nunca por nombre solo. La API la mira al registrar un ingreso y al
   pedir la consulta (`refuseIfBlocked` en `src/guard/block-list.ts`), y cada intento frenado se
@@ -392,9 +397,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
 - Que el titular habilite a un conviviente a crear autorizaciones permanentes (hoy solo el titular).
-- Grupo familiar: la administración todavía no asigna a un grupo a quien cargó por planilla o desde
-  la ficha (queda sin grupo y no lo afecta el alquiler), y el titular no corrige los datos de su
-  grupo: lo quita y lo vuelve a cargar.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
   residente comparte el enlace desde su propio WhatsApp.
 - Delivery y servicio anunciados por horas con permanencia máxima propia: hoy se invitan por día.

@@ -8,15 +8,18 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Body,
+  BadRequestException,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { ACTIVATION_TTL_HOURS, hashActivationToken, newActivationToken } from '../auth/activation';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
-import { documentNumber, optionalText } from '../common/fields';
+import { blankAsNull, documentNumber, optionalText } from '../common/fields';
+import { isoDate } from '../registry/registry.controller';
 import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { linkIsCurrent, orderByKind, requireLot } from '../guard/guard-data';
@@ -27,6 +30,16 @@ const addMemberSchema = z.object({
   phone: optionalText(40),
   kind: z.enum(['cohabitant', 'employee']),
 });
+// Lo que el titular corrige de alguien de su grupo: solo cambia lo que llega.
+const updateMemberSchema = z
+  .object({
+    fullName: z.string().trim().min(1).max(120).optional(),
+    documentNumber: blankAsNull(documentNumber),
+    phone: optionalText(40),
+    birthDate: blankAsNull(isoDate),
+  })
+  .strict();
+const MEMBER_FIELDS = { fullName: 'full_name', documentNumber: 'document_number', phone: 'phone', birthDate: 'birth_date' };
 const portalAccessSchema = z.object({ email: z.string().trim().email().max(254) });
 
 const NOT_HEAD = 'Solo el propietario o el inquilino de la UF arma su grupo familiar.';
@@ -46,6 +59,7 @@ interface MemberRow {
   fullName: string;
   documentNumber: string | null;
   phone: string | null;
+  birthDate: string | null;
   kind: 'cohabitant' | 'employee';
   addedBy: string;
   portal: { state: 'none' | 'pending' | 'active'; userId: string | null };
@@ -58,7 +72,7 @@ interface MemberRow {
  */
 const MEMBERS_SELECT = `
   select m.id as "linkId", p.id as "personId", p.full_name as "fullName", p.document_number as "documentNumber",
-         p.phone, m.kind, hp.full_name as "addedBy",
+         p.phone, to_char(p.birth_date, 'YYYY-MM-DD') as "birthDate", m.kind, hp.full_name as "addedBy",
          json_build_object('state', case when p.user_id is null then 'none'
                                          when u.password_hash is null then 'pending' else 'active' end,
                            'userId', p.user_id) as portal
@@ -131,6 +145,52 @@ export class HouseholdController {
         detail: { personId: person.rows[0].id, kind: input.kind },
       });
       return this.member(tx, lotId, head, link.rows[0].id);
+    });
+  }
+
+  /**
+   * El titular corrige los datos de alguien de su grupo. El documento lo carga si faltaba; uno ya
+   * cargado, o alguien que figura también en otra UF, lo corrige la administración.
+   */
+  @Patch(':linkId')
+  async update(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('lotId', ParseUUIDPipe) lotId: string,
+    @Param('linkId', ParseUUIDPipe) linkId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'household.manage', communityId);
+    const input = parseBody(updateMemberSchema, body) as Record<string, unknown>;
+    const fields = (Object.keys(MEMBER_FIELDS) as (keyof typeof MEMBER_FIELDS)[]).filter(
+      (field) => typeof body === 'object' && body !== null && field in body,
+    );
+    if (fields.length === 0) throw new BadRequestException('Indicá al menos un dato para cambiar');
+    return this.write(communityId, ALREADY_REGISTERED, async (tx) => {
+      const head = await this.requireHead(tx, user, lotId);
+      const member = await this.member(tx, lotId, head, linkId);
+      const elsewhere = await tx.query('select 1 from lot_links where person_id = $1 and lot_id <> $2', [
+        member.personId,
+        lotId,
+      ]);
+      if (elsewhere.rows[0]) {
+        throw new ConflictException('Esa persona figura también en otra UF: sus datos los corrige la administración.');
+      }
+      if (fields.includes('documentNumber') && member.documentNumber && input.documentNumber !== member.documentNumber) {
+        throw new ConflictException('El documento ya cargado lo corrige la administración.');
+      }
+      const params: unknown[] = [member.personId];
+      const sets = fields.map((f) => `${MEMBER_FIELDS[f]} = $${params.push(input[f] ?? null)}`).join(', ');
+      await tx.query(`update persons set ${sets} where id = $1`, params);
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'household.member_update',
+        entity: 'lot',
+        entityId: lotId,
+        detail: { personId: member.personId, fields },
+      });
+      return this.member(tx, lotId, head, linkId);
     });
   }
 

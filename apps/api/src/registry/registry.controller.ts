@@ -221,6 +221,7 @@ export class RegistryController {
                 -- Grupo familiar al que lo sumó su titular desde el portal.
                 (select hp.full_name from lot_links h join persons hp on hp.id = h.person_id
                   where h.id = k.household_link_id) as "householdOf",
+                k.household_link_id as "householdLinkId",
                 -- Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta.
                 json_build_object(
                   'eligible', k.kind = any($2::text[]) and ${linkIsCurrent('k')},

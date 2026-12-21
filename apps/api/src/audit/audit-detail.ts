@@ -28,6 +28,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   // Referencias que se leen con su nombre.
   lotId: ref('UF', 'lot'),
   personId: ref('Persona', 'person'),
+  headPersonId: ref('Grupo familiar de', 'person'),
   duplicateId: ref('Persona duplicada', 'person'),
   answeredByPersonId: ref('Respondió', 'person'),
   calledByPersonId: ref('Avisó por teléfono', 'person'),

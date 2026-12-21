@@ -99,6 +99,8 @@ export interface Resident {
   current: boolean;
   /** Titular que lo sumó a su grupo familiar desde el portal. */
   householdOf: string | null;
+  /** Vínculo del titular de cuyo grupo forma parte. */
+  householdLinkId: string | null;
   /** Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta. */
   portal: { eligible: boolean; state: 'none' | 'pending' | 'active'; userId: string | null };
 }
@@ -699,6 +701,7 @@ export interface HouseholdMember {
   fullName: string;
   documentNumber: string | null;
   phone: string | null;
+  birthDate: string | null;
   kind: 'cohabitant' | 'employee';
   addedBy: string;
   portal: { state: 'none' | 'pending' | 'active'; userId: string | null };
