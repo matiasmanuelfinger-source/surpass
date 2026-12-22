@@ -31,6 +31,8 @@ import type {
   PaymentMethod,
   PollKind,
   PollWeighting,
+  PollMajority,
+  MajorityBase,
   Role,
 } from './types';
 
@@ -610,6 +612,20 @@ export function voteShare(votes: number, total: number): string {
   const count = `${votes} ${votes === 1 ? 'voto' : 'votos'}`;
   return total === 0 ? count : `${count} (${Math.round((votes / total) * 100)} %)`;
 }
+
+/** Qué hace falta para que una opción gane. */
+export const POLL_MAJORITY_LABEL: Record<PollMajority, string> = {
+  plurality: 'La más votada',
+  absolute: 'Más de la mitad',
+  two_thirds: 'Dos tercios',
+  unanimous: 'Unanimidad (todos)',
+};
+
+/** Sobre qué se cuenta la mayoría. */
+export const MAJORITY_BASE_LABEL: Record<MajorityBase, string> = {
+  votes: 'de los votos emitidos',
+  eligible: 'de todas las UF habilitadas',
+};
 
 export const POLL_WEIGHTING_LABEL: Record<PollWeighting, string> = {
   unit: 'Un voto por UF',

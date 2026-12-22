@@ -1,4 +1,4 @@
-import { optionText, participationText, quorumText } from '../src/lib/polls';
+import { majorityRule, majorityText, optionText, participationText, quorumText } from '../src/lib/polls';
 import type { Poll } from '../src/lib/types';
 
 const poll = (change: Partial<Poll> = {}): Poll => ({
@@ -21,6 +21,9 @@ const poll = (change: Partial<Poll> = {}): Poll => ({
   eligibleShare: null,
   participation: { units: 3, share: null },
   quorumReached: null,
+  majority: 'plurality',
+  majorityBase: 'votes',
+  majorityReached: null,
   winnerOptionId: null,
   ...change,
 });
@@ -52,5 +55,32 @@ describe('cómo se dice el resultado de una votación', () => {
       'No se llegó al quórum: el resultado no vale y no gana ninguna opción.',
     );
     expect(quorumText(poll({ quorumReached: false, status: 'open' }))).toBe('Todavía no se llegó al quórum.');
+  });
+});
+
+describe('la mayoría para ganar', () => {
+  test('sin mayoría especial no se dice nada', () => {
+    expect(majorityRule(poll())).toBeNull();
+    expect(majorityText(poll())).toBeNull();
+  });
+
+  test('la regla en palabras, sobre lo votado o sobre todo lo habilitado', () => {
+    expect(majorityRule(poll({ majority: 'two_thirds' }))).toBe('Dos tercios de los votos emitidos');
+    expect(majorityRule(poll({ majority: 'absolute', majorityBase: 'eligible' }))).toBe(
+      'Más de la mitad de todas las UF habilitadas',
+    );
+    expect(majorityRule(poll({ majority: 'two_thirds', weighting: 'share' }))).toBe(
+      'Dos tercios de los votos emitidos (por coeficiente)',
+    );
+    expect(majorityRule(poll({ majority: 'unanimous' }))).toBe('Unanimidad de los votos emitidos');
+  });
+
+  test('si se juntó o no, como lo dice la API', () => {
+    expect(majorityText(poll({ majority: 'two_thirds', majorityReached: true }))).toBe(
+      'La opción ganadora juntó dos tercios de los votos emitidos.',
+    );
+    expect(majorityText(poll({ majority: 'two_thirds', majorityReached: false }))).toBe(
+      'Ninguna opción juntó dos tercios de los votos emitidos: no gana ninguna.',
+    );
   });
 });

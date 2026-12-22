@@ -1397,6 +1397,9 @@ export interface PollResult {
   weight: number | null;
 }
 /** Una encuesta o votación. Resultado y total llegan nulos mientras está abierta, salvo a la administración. */
+export type PollMajority = 'plurality' | 'absolute' | 'two_thirds' | 'unanimous';
+export type MajorityBase = 'votes' | 'eligible';
+
 export interface Poll {
   id: string;
   title: string;
@@ -1420,6 +1423,11 @@ export interface Poll {
   /** Cuántas UF (o personas) votaron, y cuánto coeficiente. Nulo para el vecino mientras está abierta. */
   participation: { units: number; share: number | null } | null;
   quorumReached: boolean | null;
+  /** Qué hace falta para ganar y sobre qué se cuenta (solo votaciones por UF). */
+  majority: PollMajority;
+  majorityBase: MajorityBase;
+  /** Si la más votada juntó la mayoría pedida, al cerrar. Nulo sin mayoría especial. */
+  majorityReached: boolean | null;
   /** La opción que ganó, que dice la API al cerrar: nula con empate o sin quórum. */
   winnerOptionId: string | null;
   /** Solo para quien vota: si ya votó, y en una votación por UF, cada UF suya. */

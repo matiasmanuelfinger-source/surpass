@@ -4,8 +4,15 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ErrorNote, DayAndHour } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { POLL_KIND_LABEL, POLL_WEIGHTING_LABEL, formatDayTime, parseDecimal } from '@/lib/labels';
-import type { Poll, PollKind, PollWeighting } from '@/lib/types';
+import {
+  MAJORITY_BASE_LABEL,
+  POLL_KIND_LABEL,
+  POLL_MAJORITY_LABEL,
+  POLL_WEIGHTING_LABEL,
+  formatDayTime,
+  parseDecimal,
+} from '@/lib/labels';
+import type { MajorityBase, Poll, PollKind, PollMajority, PollWeighting } from '@/lib/types';
 
 const MAX_OPTIONS = 10;
 /** Una fecha y hora del navegador (AAAA-MM-DDTHH:MM, hora local) a tantos días de hoy. */
@@ -43,7 +50,12 @@ export function PollForm({ communityId }: { communityId: string }) {
         description: String(data.get('description') ?? ''),
         kind,
         ...(kind === 'per_unit'
-          ? { weighting: String(data.get('weighting') ?? 'unit') as PollWeighting, quorumPercent: quorum }
+          ? {
+              weighting: String(data.get('weighting') ?? 'unit') as PollWeighting,
+              quorumPercent: quorum,
+              majority: String(data.get('majority') ?? 'plurality') as PollMajority,
+              majorityBase: String(data.get('majorityBase') ?? 'votes') as MajorityBase,
+            }
           : {}),
         options: options.map((o) => o.trim()),
         closesAt: closes ? new Date(closes).toISOString() : '',
@@ -102,6 +114,32 @@ export function PollForm({ communityId }: { communityId: string }) {
                 Qué parte de las UF (o del coeficiente) tiene que votar para que el resultado valga.
               </small>
             </div>
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-mayoria`}>Mayoría para ganar</label>
+                <select id={`${id}-mayoria`} name="majority" defaultValue="plurality">
+                  {(Object.entries(POLL_MAJORITY_LABEL) as [PollMajority, string][]).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="campo">
+                <label htmlFor={`${id}-sobre`}>Contada sobre</label>
+                <select id={`${id}-sobre`} name="majorityBase" defaultValue="votes">
+                  {(Object.entries(MAJORITY_BASE_LABEL) as [MajorityBase, string][]).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label.replace(/^de /, '')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <small className="apagado">
+              Para cambiar el reglamento o hacer una obra grande se suele pedir dos tercios. Sobre todas las UF
+              habilitadas, las que no votan cuentan en contra.
+            </small>
           </>
         )}
         <fieldset className="votacion-opciones">

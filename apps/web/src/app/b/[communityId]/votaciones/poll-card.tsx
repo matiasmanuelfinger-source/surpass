@@ -5,7 +5,7 @@ import { useId, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { POLL_KIND_LABEL, POLL_WEIGHTING_LABEL, formatDayTime, formatWeight } from '@/lib/labels';
-import { optionText, participationText, quorumText } from '@/lib/polls';
+import { majorityRule, majorityText, optionText, participationText, quorumText } from '@/lib/polls';
 import type { Poll } from '@/lib/types';
 
 /** La pregunta con sus datos y, si se puede ver, el resultado con una barra por opción. */
@@ -37,6 +37,12 @@ export function PollCard({ poll, children }: { poll: Poll; children?: React.Reac
             </dd>
           </div>
         )}
+        {majorityRule(poll) && (
+          <div>
+            <dt>Para ganar</dt>
+            <dd>{majorityRule(poll)}</dd>
+          </div>
+        )}
         <div>
           <dt>{open ? 'Cierra' : 'Cerró'}</dt>
           <dd>{formatDayTime(open ? poll.closesAt : (poll.closedAt ?? poll.closesAt))}</dd>
@@ -65,6 +71,7 @@ function Results({ poll }: { poll: Poll }) {
   const total = byShare ? (poll.participation?.share ?? 0) : (poll.votes ?? 0);
   const leader = poll.winnerOptionId;
   const quorum = quorumText(poll);
+  const majority = majorityText(poll);
   return (
     <section className="votacion-resultado" aria-label="Resultado">
       <p className="apagado">
@@ -74,6 +81,11 @@ function Results({ poll }: { poll: Poll }) {
       {quorum && (
         <p className={poll.quorumReached ? 'apagado' : 'aviso'} role="note">
           {quorum}
+        </p>
+      )}
+      {majority && (
+        <p className={poll.majorityReached ? 'apagado' : 'aviso'} role="note">
+          {majority}
         </p>
       )}
       <ul>

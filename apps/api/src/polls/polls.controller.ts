@@ -29,6 +29,10 @@ import { samePersonAs } from '../registry/person-merge';
 export const POLL_KINDS = ['per_person', 'per_unit'] as const;
 /** Cómo cuenta cada voto de una votación por UF: uno por UF, o el coeficiente de expensas de la UF. */
 export const POLL_WEIGHTINGS = ['unit', 'share'] as const;
+/** Qué hace falta para ganar: la más votada, más de la mitad, dos tercios o todos. */
+export const POLL_MAJORITIES = ['plurality', 'absolute', 'two_thirds', 'unanimous'] as const;
+/** Sobre qué se cuenta la mayoría: lo votado o todo lo habilitado al publicar. */
+export const MAJORITY_BASES = ['votes', 'eligible'] as const;
 /** Una votación dura hasta 90 días. */
 const MAX_DAYS = 90;
 /** Los vecinos ven las votaciones cerradas de los últimos 60 días, con su resultado. */
@@ -60,10 +64,19 @@ const createSchema = z
       .max(100, 'El quórum puede ser hasta el 100 %.')
       .nullable()
       .default(null),
+    majority: z.enum(POLL_MAJORITIES).default('plurality'),
+    majorityBase: z.enum(MAJORITY_BASES).default('votes'),
   })
   .strict()
   .superRefine((poll, ctx) => {
     if (poll.kind === 'per_unit') return;
+    if (poll.majority !== 'plurality' || poll.majorityBase !== 'votes') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['majority'],
+        message: 'Las mayorías especiales son para las votaciones por UF.',
+      });
+    }
     if (poll.weighting === 'share') {
       ctx.addIssue({
         code: 'custom',
@@ -82,6 +95,7 @@ const POLL_SELECT = `
   select p.id, p.title, p.description, p.kind, p.closes_at as "closesAt", p.created_at as "createdAt",
          p.weighting, p.quorum_percent::float8 as "quorumPercent", p.eligible_units as "eligibleUnits",
          p.eligible_share::float8 as "eligibleShare",
+         p.majority, p.majority_base as "majorityBase",
          p.created_by_name as "createdByName",
          case when c.id is not null or p.closes_at <= now() then 'closed' else 'open' end as status,
          case when c.id is not null then c.closed_at when p.closes_at <= now() then p.closes_at end as "closedAt",
@@ -107,6 +121,8 @@ interface PollRow {
   weighting: (typeof POLL_WEIGHTINGS)[number];
   status: 'open' | 'closed';
   quorumPercent: number | null;
+  majority: (typeof POLL_MAJORITIES)[number];
+  majorityBase: (typeof MAJORITY_BASES)[number];
   eligibleUnits: number | null;
   eligibleShare: number | null;
   results: { optionId: string; votes: number; weight: number | null }[] | null;
@@ -127,17 +143,48 @@ export function quorumReached(poll: PollRow): boolean | null {
   return poll.votes * 100 >= poll.quorumPercent * (poll.eligibleUnits ?? 0);
 }
 
+const scoreOf = (poll: PollRow, r: NonNullable<PollRow['results']>[number]) =>
+  poll.weighting === 'share' ? (r.weight ?? 0) : r.votes;
+
+/** La opción más votada, si es una sola y tiene votos. */
+function leaderOf(poll: PollRow): { optionId: string; score: number } | null {
+  const results = poll.results ?? [];
+  const top = Math.max(0, ...results.map((r) => scoreOf(poll, r)));
+  const leaders = results.filter((r) => Math.abs(scoreOf(poll, r) - top) < 1e-9);
+  return top > 0 && leaders.length === 1 ? { optionId: leaders[0].optionId, score: top } : null;
+}
+
+/**
+ * Si la más votada juntó la mayoría especial pedida, al cerrar: sobre lo votado o sobre lo
+ * habilitado (UF o coeficiente). Sin mayoría especial, o mientras está abierta, nulo.
+ */
+export function majorityReached(poll: PollRow): boolean | null {
+  if (poll.majority === 'plurality' || poll.status !== 'closed') return null;
+  const leader = leaderOf(poll);
+  if (!leader) return false;
+  const share = poll.weighting === 'share';
+  const total =
+    poll.majorityBase === 'eligible'
+      ? share
+        ? (poll.eligibleShare ?? 0)
+        : (poll.eligibleUnits ?? 0)
+      : share
+        ? (poll.votedShare ?? 0)
+        : poll.votes;
+  const eps = 1e-9;
+  if (poll.majority === 'absolute') return leader.score * 2 > total + eps;
+  if (poll.majority === 'two_thirds') return leader.score * 3 >= total * 2 - eps;
+  return leader.score >= total - eps;
+}
+
 /**
  * La opción que ganó, al cerrar: la única con más votos (o más coeficiente, si se vota por
- * coeficiente). Con empate, sin votos o sin quórum, ninguna.
+ * coeficiente), con la mayoría especial si se pidió. Con empate, sin votos, sin quórum o sin la
+ * mayoría, ninguna.
  */
 export function winnerOf(poll: PollRow): string | null {
-  if (poll.status !== 'closed' || quorumReached(poll) === false) return null;
-  const score = (r: NonNullable<PollRow['results']>[number]) => (poll.weighting === 'share' ? (r.weight ?? 0) : r.votes);
-  const results = poll.results ?? [];
-  const top = Math.max(0, ...results.map(score));
-  const leaders = results.filter((r) => Math.abs(score(r) - top) < 1e-9);
-  return top > 0 && leaders.length === 1 ? leaders[0].optionId : null;
+  if (poll.status !== 'closed' || quorumReached(poll) === false || majorityReached(poll) === false) return null;
+  return leaderOf(poll)?.optionId ?? null;
 }
 
 /**
@@ -187,8 +234,8 @@ export class PollsController {
       }
       const { rows } = await tx.query<{ id: string }>(
         `insert into polls (community_id, title, description, kind, closes_at, created_by, created_by_name,
-                            weighting, quorum_percent, eligible_units, eligible_share)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+                            weighting, quorum_percent, eligible_units, eligible_share, majority, majority_base)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
         [
           communityId,
           input.title,
@@ -201,6 +248,8 @@ export class PollsController {
           input.quorumPercent,
           eligible?.units ?? null,
           input.weighting === 'share' ? eligible!.share : null,
+          input.majority,
+          input.majorityBase,
         ],
       );
       const pollId = rows[0].id;
@@ -221,6 +270,7 @@ export class PollsController {
           closesAt: input.closesAt,
           weighting: input.weighting,
           ...(input.quorumPercent !== null ? { quorumPercent: input.quorumPercent } : {}),
+          ...(input.majority !== 'plurality' ? { majority: input.majority, majorityBase: input.majorityBase } : {}),
         },
       });
       this.push.notifyAfter(tx, await residentUsers(tx, communityId), {
@@ -452,6 +502,7 @@ async function pollsFor(tx: Tx, user: AuthUser, can: { manage: boolean; vote: bo
       votes: hidden ? null : poll.votes,
       participation: hidden ? null : { units: poll.votes, share: votedShare },
       quorumReached: hidden ? null : quorumReached(poll),
+      majorityReached: hidden ? null : majorityReached(poll),
       winnerOptionId: hidden ? null : winnerOf(poll),
     };
     if (!can.vote) return view;

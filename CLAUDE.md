@@ -364,6 +364,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`quorumReached`, `winnerOptionId`): sin quórum o con empate no gana nadie. El acta
   (`polls/:id/minutes`, `polls.manage`, auditada) sale al cerrar, con las UF que votaron y nunca qué
   votó cada una; el panel la muestra para imprimir en `/votaciones/<id>/acta`.
+  Mayorías especiales (migración 060, solo por UF): para ganar, la más votada puede necesitar más
+  de la mitad, dos tercios o todos (`majority`), sobre los votos emitidos o sobre todo lo habilitado
+  al publicar (`majority_base`, UF o coeficiente); sobre lo habilitado, quien no vota cuenta en
+  contra. Lo dice la API (`majorityReached` en `polls.controller.ts`); sin la mayoría no gana nadie.
 - Expensas: la cuenta de cada UF es `ledger_entries`, de solo agregado; el saldo es la suma (lo
   que se debe suma, lo pagado resta). Un mes se liquida una vez (`fee_periods`); un error se anula
   con un movimiento `reversal` que apunta al original, una sola vez. Liquida y cobra
@@ -480,8 +484,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   seguidos del cuadrante suma sus horas en los dos.
 - Infracciones: fotos solo al labrar el acta (no en el descargo), sin
   reincidencias ni montos de multa fijados por el reglamento del barrio.
-- Votaciones: sin voto
-  ponderado por superficie (sí por coeficiente) y sin mayorías especiales (dos tercios, unanimidad).
+- Votaciones: sin voto ponderado por superficie (sí por coeficiente) y sin la doble exigencia de UF
+  y coeficiente a la vez.
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
   pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que
   Mercado Pago devuelve o contracarga no se descuenta solo: la administración lo anula a mano.

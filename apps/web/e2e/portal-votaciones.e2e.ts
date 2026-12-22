@@ -248,6 +248,36 @@ test('gana la opción con más coeficiente, con quórum, y el acta sale para imp
   await shot(page, '07-acta');
 });
 
+const SPECIAL = '¿Cambiamos el reglamento de convivencia?';
+const special = (page: Page) => page.getByRole('article', { name: SPECIAL });
+
+test('con dos tercios de todas las UF, si no votan las suficientes no gana nadie', async () => {
+  const { page } = ada;
+  await page.goBack();
+  const form = page.getByRole('form', { name: 'Publicar una votación' });
+  await form.getByLabel('Pregunta').fill(SPECIAL);
+  await form.getByLabel('Mayoría para ganar').selectOption({ label: 'Dos tercios' });
+  await form.getByLabel('Contada sobre').selectOption({ label: 'todas las UF habilitadas' });
+  await shot(page, '08-publicar-con-dos-tercios');
+  await form.getByRole('button', { name: 'Publicar la votación' }).click();
+  await expect(form.getByRole('status')).toContainText(`Publicaste «${SPECIAL}»`);
+  await expect(special(page)).toContainText('Dos tercios de todas las UF habilitadas');
+
+  await pia.page.reload();
+  await special(pia.page).getByRole('radio', { name: 'Sí', exact: true }).check();
+  await special(pia.page).getByRole('button', { name: 'Votar' }).click();
+  await expect(special(pia.page).getByRole('status')).toContainText('Votaste por la UF 7.');
+
+  await page.reload();
+  await special(page).getByRole('button', { name: 'Cerrar ahora' }).click();
+  await special(page).getByRole('button', { name: 'Sí, cerrar la votación' }).click();
+  await expect(special(page).getByRole('note')).toHaveText(
+    'Ninguna opción juntó dos tercios de todas las UF habilitadas: no gana ninguna.',
+  );
+  await expect(special(page).getByText('Ganó', { exact: true })).toHaveCount(0);
+  await shot(page, '09-sin-dos-tercios');
+});
+
 test('los vecinos no tienen acta', async () => {
   await pia.page.reload();
   await expect(weighted(pia.page).getByRole('link', { name: 'Acta para imprimir' })).toHaveCount(0);
