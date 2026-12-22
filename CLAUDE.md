@@ -337,7 +337,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`attendance.manage`); la base impide que una persona tenga dos turnos que se pisen. Cómo se
   cumplió no se guarda: sale de los `shifts` que pisan el horario (`attendanceOf` en
   `src/attendance/attendance.ts`, 10 minutos de margen). El rondín toma turno (`patrols.walk`)
-  pero no deja nota de traspaso. Un turno del cuadrante no se edita: se quita.
+  pero no deja nota de traspaso. Un turno del cuadrante no se edita: se quita. Una semana se copia
+  a las siguientes, hasta 8 (`duty-slots/copy-week`): lo que se pisaría con un turno ya cargado, de
+  quien ya no es de la guardia o en un puesto dado de baja se saltea y se devuelve con el motivo.
 - Infracciones: actas contra una UF (`infractions.report`, también la guardia y el rondín), un
   descargo por acta de un residente vigente y una resolución de la administración
   (`infractions.manage`): multa con monto, apercibimiento o anulada. Todo de solo agregado; el
@@ -471,8 +473,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   retirarlo desde el portal.
 - Reservas: no hay cobro ni seña; las reservas del día no van en el paquete del puesto sin conexión.
 - Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
-- Presentismo: sin francos, licencias ni reemplazos; sin cuadrante que se repita por semana (se
-  carga turno por turno) y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
+- Presentismo: sin francos, licencias ni reemplazos, y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
 - Infracciones: fotos solo al labrar el acta (no en el descargo), sin
   reincidencias ni montos de multa fijados por el reglamento del barrio.

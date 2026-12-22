@@ -274,3 +274,19 @@ test('el rondín cierra su turno al irse, y con él su sesión', async () => {
   await expect(row).toHaveCount(1);
   await expect(row).not.toContainText('Sigue de turno');
 });
+
+test('la jefa repite la semana del cuadrante y lo ya cargado no se pisa', async () => {
+  const { page } = jana;
+  const form = page.getByRole('form', { name: 'Repetir una semana' });
+  await form.getByLabel('Semana que empieza el').fill(at(-24 * 60).date);
+  await form.getByLabel('Copiarla a').selectOption({ label: 'la semana siguiente' });
+  await form.getByRole('button', { name: 'Copiar la semana' }).click();
+  await expect(page.getByRole('status')).toContainText('Se cargaron 3 turnos en la semana siguiente.');
+  await shot(page, '05-semana-copiada');
+
+  await form.getByRole('button', { name: 'Copiar la semana' }).click();
+  await expect(page.getByRole('status')).toContainText('Se cargaron 0 turnos en la semana siguiente. 3 no se copiaron');
+  const skipped = form.getByRole('list', { name: 'Turnos que no se copiaron' }).getByRole('listitem');
+  await expect(skipped).toHaveCount(3);
+  await expect(skipped.first()).toContainText('Ya tiene un turno en ese horario.');
+});

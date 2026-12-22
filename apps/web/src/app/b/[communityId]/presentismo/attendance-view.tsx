@@ -8,6 +8,8 @@ import { ROLE_LABEL, attendanceSummary, dayOf, formatDate, formatTime, hoursText
 import type { AttendanceReport, DutyGuard, DutyPost, DutySlot, Role } from '@/lib/types';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
+/** Un turno que no se pudo copiar, con el motivo. */
+type CopySkipped = { guardName: string; date: string; from: string; until: string; reason: string };
 const WEEKDAY = new Intl.DateTimeFormat('es-AR', { weekday: 'long', timeZone: 'UTC' });
 const dayTitle = (day: string) => {
   const name = WEEKDAY.format(new Date(`${day}T12:00:00Z`));
@@ -62,6 +64,28 @@ export function AttendanceView({
       setNotice(
         `Cargaste a ${made.guardName} el ${formatDate(made.date)} de ${made.from} a ${made.until}` +
           (made.guardPostName ? ` en ${made.guardPostName}.` : ', sin puesto.'),
+      );
+      router.refresh();
+    });
+  }
+
+  const copying = useSubmit();
+  const [skipped, setSkipped] = useState<CopySkipped[]>([]);
+  function copyWeek(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void copying.run(async () => {
+      setNotice(null);
+      const weeks = Number(text(data, 'weeks'));
+      const done = await api<{ created: number; skipped: CopySkipped[] }>('POST', `${base}/copy-week`, {
+        from: text(data, 'from'),
+        weeks,
+      });
+      setSkipped(done.skipped);
+      setNotice(
+        `${done.created === 1 ? 'Se cargó 1 turno' : `Se cargaron ${done.created} turnos`} en ${
+          weeks === 1 ? 'la semana siguiente' : `las ${weeks} semanas siguientes`
+        }.` + (done.skipped.length > 0 ? ` ${done.skipped.length === 1 ? 'Uno no se copió' : `${done.skipped.length} no se copiaron`}: mirá abajo por qué.` : ''),
       );
       router.refresh();
     });
@@ -160,6 +184,47 @@ export function AttendanceView({
           </div>
         )}
       </form>
+
+      {guards.length > 0 && (
+        <form className="ficha" aria-labelledby={`${id}-copiar`} onSubmit={copyWeek}>
+          <h2 id={`${id}-copiar`}>Repetir una semana</h2>
+          <p className="ayuda">
+            Copia los turnos de los siete días que empiezan en la fecha elegida a las semanas siguientes, con los mismos
+            días, horas y puestos. Lo que ya esté cargado no se pisa.
+          </p>
+          <div className="ficha-fila">
+            <div className="campo angosto">
+              <label htmlFor={`${id}-semana`}>Semana que empieza el</label>
+              <input id={`${id}-semana`} type="date" name="from" required defaultValue={from} />
+            </div>
+            <div className="campo angosto">
+              <label htmlFor={`${id}-semanas`}>Copiarla a</label>
+              <select id={`${id}-semanas`} name="weeks" defaultValue="1">
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? 'la semana siguiente' : `las ${n} semanas siguientes`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="campo angosto al-pie">
+              <button type="submit" className="boton secundario" disabled={copying.pending}>
+                {copying.pending ? 'Copiando…' : 'Copiar la semana'}
+              </button>
+            </div>
+          </div>
+          <ErrorNote message={copying.error} />
+          {skipped.length > 0 && (
+            <ul className="lista-simple" aria-label="Turnos que no se copiaron">
+              {skipped.map((s, i) => (
+                <li key={i}>
+                  {s.guardName}, {formatDate(s.date)} de {s.from} a {s.until}: {s.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+        </form>
+      )}
 
       <form className="filtros" method="get" aria-label="Elegir el período">
         <div className="campo angosto">

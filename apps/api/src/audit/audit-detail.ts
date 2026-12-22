@@ -93,6 +93,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   code: plain('UF'),
   previousCode: plain('Antes era la UF'),
   created: plain('Nuevos'),
+  weeks: plain('Semanas'),
+  skipped: plain('Salteados'),
   date: plain('Fecha'),
   decision: enumerated('Qué decidió'),
   description: plain('Descripción'),

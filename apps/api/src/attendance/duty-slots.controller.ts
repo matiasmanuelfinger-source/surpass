@@ -42,6 +42,13 @@ const createSchema = z
   .strict()
   .refine((v) => v.from !== v.until, { message: 'Desde y hasta no pueden ser la misma hora.', path: ['until'] });
 
+const copySchema = z
+  .object({
+    from: isoDate,
+    weeks: z.number({ message: 'Elegí cuántas semanas.' }).int().min(1, 'Al menos una semana.').max(8, 'Hasta 8 semanas.'),
+  })
+  .strict();
+
 const rangeSchema = z
   .object({ from: isoDate, to: isoDate })
   .strict()
@@ -181,6 +188,68 @@ export class DutySlotsController {
     });
   }
 
+  /**
+   * Copia los turnos de una semana (siete días desde `from`) a las semanas siguientes, con los
+   * mismos días, horas y puestos. Lo que se pisaría con un turno ya cargado, de alguien que ya no
+   * es de la guardia o en un puesto dado de baja se saltea y se devuelve con el motivo.
+   */
+  @Post('copy-week')
+  @HttpCode(201)
+  async copyWeek(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string, @Body() body: unknown) {
+    await this.access.assert(user, 'attendance.manage', communityId);
+    const { from, weeks } = parseBody(copySchema, body);
+    const { rows: guardRows } = await this.db.query<{ id: string }>(
+      `select distinct ra.user_id as id from role_assignments ra join users u on u.id = ra.user_id
+        where ra.community_id = $1 and ra.role = any($2::text[]) and u.is_active`,
+      [communityId, GUARD_ROLES],
+    );
+    const guards = new Set(guardRows.map((g) => g.id));
+    return this.db.withCommunity(communityId, async (tx) => {
+      const source = await tx.query<SlotRow & { retiredPost: boolean }>(
+        `${SLOT_SELECT.replace('gp.name as "guardPostName",', 'gp.name as "guardPostName", gp.retired_at is not null as "retiredPost",')}
+          where d.cancelled_at is null and ${inDays('d.starts_at')}
+          order by d.starts_at, u.full_name, d.id`,
+        [from, addDays(from, 6)],
+      );
+      let created = 0;
+      const skipped: { guardName: string; date: string; from: string; until: string; reason: string }[] = [];
+      for (let week = 1; week <= weeks; week++) {
+        for (const slot of source.rows) {
+          const date = addDays(slot.date, 7 * week);
+          const skip = (reason: string) =>
+            skipped.push({ guardName: slot.guardName, date, from: slot.from, until: slot.until, reason });
+          if (!guards.has(slot.userId)) {
+            skip('Ya no es de la guardia del barrio.');
+            continue;
+          }
+          if (slot.retiredPost) {
+            skip('El puesto está dado de baja.');
+            continue;
+          }
+          const inserted = await tx.query(
+            `insert into duty_slots (community_id, user_id, guard_post_id, starts_at, ends_at, created_by)
+             values ($1, $2, $3,
+                     (($4::timestamptz at time zone '${TIME_ZONE}') + make_interval(days => $6)) at time zone '${TIME_ZONE}',
+                     (($5::timestamptz at time zone '${TIME_ZONE}') + make_interval(days => $6)) at time zone '${TIME_ZONE}',
+                     $7)
+             on conflict do nothing`,
+            [communityId, slot.userId, slot.guardPostId, slot.startsAt, slot.endsAt, 7 * week, user.id],
+          );
+          if (inserted.rowCount === 1) created++;
+          else skip('Ya tiene un turno en ese horario.');
+        }
+      }
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'duty_slot.copy_week',
+        entity: 'duty_slot',
+        detail: { from, weeks, created, skipped: skipped.length },
+      });
+      return { created, skipped };
+    });
+  }
+
   @Post(':slotId/cancel')
   @HttpCode(201)
   async cancel(
@@ -259,6 +328,13 @@ export class DutySlotsController {
       { type: 'text/csv; charset=utf-8', disposition: `attachment; filename="presentismo_${from}_a_${to}.csv"` },
     );
   }
+}
+
+/** Un día AAAA-MM-DD más tantos días. */
+function addDays(isoDay: string, days: number): string {
+  const d = new Date(`${isoDay}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 const clockFormat = new Intl.DateTimeFormat('es-AR', {
