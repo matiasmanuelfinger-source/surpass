@@ -69,6 +69,7 @@ import { PaymentReportsController } from './fees/payment-reports.controller';
 import { RegistryController } from './registry/registry.controller';
 import { PushController } from './push/push.controller';
 import { PushService } from './push/push.service';
+import { AnnouncementNotices } from './push/announcement-notices';
 import { PushKeys } from './push/web-push';
 
 @Module({})
@@ -153,6 +154,7 @@ export class AppModule implements OnModuleDestroy {
         // La clave con que el servidor firma los avisos al teléfono, también derivada del secreto.
         { provide: PushKeys, useFactory: () => new PushKeys(config.jwtSecret) },
         PushService,
+        AnnouncementNotices,
         MercadoPagoClient,
         UsersRepository,
         AccessService,

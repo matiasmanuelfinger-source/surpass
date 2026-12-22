@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthUser, CurrentSession, CurrentUser } from '../auth/current-user';
 import { Session } from '../auth/tokens';
 import { parseBody } from '../common/http';
 import { Database } from '../db/database';
+import { PUSH_TOPICS } from './push.service';
 import { PushKeys, isP256PublicKey, isPushEndpoint } from './web-push';
 
 const endpointField = z.string().min(1).max(2000);
@@ -12,6 +13,7 @@ const subscriptionSchema = z.object({
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
 });
 const removeSchema = z.object({ endpoint: endpointField });
+const topicsSchema = z.object({ muted: z.array(z.enum(PUSH_TOPICS)).max(PUSH_TOPICS.length) }).strict();
 const BAD_SERVICE = 'Ese servicio de avisos no es válido.';
 const BAD_KEYS = 'Las claves del teléfono no son válidas.';
 
@@ -37,7 +39,32 @@ export class PushController {
       ]);
       subscribed = rows.length > 0;
     }
-    return { publicKey: this.keys.publicKey.toString('base64url'), subscribed };
+    return { publicKey: this.keys.publicKey.toString('base64url'), subscribed, mutedTopics: await this.muted(user.id) };
+  }
+
+  /**
+   * Qué avisos no quiere recibir, en todos sus teléfonos. La consulta de la guardia y las
+   * emergencias no se apagan.
+   */
+  @Put('topics')
+  async setTopics(@CurrentUser() user: AuthUser, @Body() body: unknown) {
+    const { muted } = parseBody(topicsSchema, body);
+    await this.db.transaction(async (tx) => {
+      await tx.query('delete from push_muted_topics where user_id = $1', [user.id]);
+      await tx.query(
+        'insert into push_muted_topics (user_id, topic) select $1, t from unnest($2::text[]) as t on conflict do nothing',
+        [user.id, muted],
+      );
+    });
+    return { mutedTopics: await this.muted(user.id) };
+  }
+
+  private async muted(userId: string): Promise<string[]> {
+    const { rows } = await this.db.query<{ topic: string }>(
+      'select topic from push_muted_topics where user_id = $1 order by topic',
+      [userId],
+    );
+    return rows.map((r) => r.topic);
   }
 
   /**

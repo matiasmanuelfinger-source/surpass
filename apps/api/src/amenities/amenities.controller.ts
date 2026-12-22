@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { residentUsers, shortWhen } from '../push/recipients';
 import {
   BadRequestException,
   Body,
@@ -92,6 +94,7 @@ export class AmenitiesController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Get('amenities')
@@ -379,7 +382,10 @@ export class AmenitiesController {
         entityId: bookingId,
         detail: { bookingId, amenityId: found[0].amenityId, lotId: found[0].lotId, byAdministration: manager },
       });
-      await offerFreedSlot(tx, communityId, found[0].amenityId, user.id);
+      if (manager) {
+        await this.tellBooker(tx, communityId, bookingId, 'Cancelaron tu reserva', `Motivo: ${reason}`);
+      }
+      await this.offerAndTell(tx, communityId, found[0].amenityId, user.id);
       return bookingById(tx, bookingId);
     });
   }
@@ -408,6 +414,7 @@ export class AmenitiesController {
         entityId: bookingId,
         detail: { bookingId, amenityId: booking.amenityId, lotId: booking.lotId },
       });
+      await this.tellBooker(tx, communityId, bookingId, 'Aprobaron tu reserva', 'Ya está confirmada.');
       return bookingById(tx, bookingId);
     });
   }
@@ -443,12 +450,38 @@ export class AmenitiesController {
         entityId: bookingId,
         detail: { bookingId, amenityId: booking.amenityId, lotId: booking.lotId, reason },
       });
-      await offerFreedSlot(tx, communityId, booking.amenityId, user.id);
+      await this.tellBooker(tx, communityId, bookingId, 'Rechazaron tu reserva', `Motivo: ${reason}`);
+      await this.offerAndTell(tx, communityId, booking.amenityId, user.id);
       return bookingById(tx, bookingId);
     });
   }
 
   /** La reserva, con el candado de su espacio, si todavía espera la aprobación. */
+  /** Le avisa a quien reservó, si sigue siendo residente de la UF. */
+  private async tellBooker(tx: Tx, communityId: string, bookingId: string, title: string, detail: string) {
+    const { rows } = await tx.query<{ bookedBy: string; lotId: string; startsAt: Date; amenity: string }>(
+      `select b.booked_by as "bookedBy", b.lot_id as "lotId", b.starts_at as "startsAt", a.name as amenity
+         from amenity_bookings b join amenities a on a.id = b.amenity_id where b.id = $1`,
+      [bookingId],
+    );
+    const b = rows[0];
+    const residents = await residentUsers(tx, communityId, [b.lotId]);
+    this.push.notifyAfter(tx, residents.includes(b.bookedBy) ? [b.bookedBy] : [], {
+      title,
+      body: `${b.amenity}, ${await shortWhen(tx, b.startsAt)}. ${detail}`,
+      url: `/b/${communityId}/reservas`,
+      tag: `reserva-${bookingId}`,
+      topic: 'bookings',
+    });
+  }
+
+  /** Pasa el horario liberado a la lista de espera y avisa a quien le tocó. */
+  private async offerAndTell(tx: Tx, communityId: string, amenityId: string, actorUserId: string) {
+    for (const given of await offerFreedSlot(tx, communityId, amenityId, actorUserId)) {
+      await this.tellBooker(tx, communityId, given, 'Se liberó el horario que esperabas', 'Ya es tu reserva (de la lista de espera).');
+    }
+  }
+
   private async reviewable(tx: Tx, bookingId: string) {
     const { rows: found } = await tx.query<{ amenityId: string }>(
       'select amenity_id as "amenityId" from amenity_bookings where id = $1',

@@ -269,6 +269,7 @@ describe('avisos con el teléfono bloqueado', () => {
           title: 'Consulta de la guardia',
           body: 'Juan Visitante quiere entrar a la UF 10 (Visita). Tocá para responder.',
           url: `/b/${barrio}/inicio`,
+          urgent: true,
           tag: expect.stringMatching(/^consulta-/),
         });
       }
@@ -347,6 +348,7 @@ describe('avisos con el teléfono bloqueado', () => {
         title: 'Emergencia en la UF 11',
         body: 'Médica. Avisó Omar Once.',
         url: `/b/${barrio}/guardia`,
+        urgent: true,
         tag: expect.stringMatching(/^emergencia-/),
       });
       expect(sentTo(libre)).toEqual([]);
@@ -373,6 +375,7 @@ describe('avisos con el teléfono bloqueado', () => {
         title: 'La guardia va en camino',
         body: 'Tomaron tu aviso de emergencia en la UF 11.',
         url: `/b/${barrio}/emergencia`,
+        urgent: true,
         tag: `emergencia-${id}`,
       });
     });

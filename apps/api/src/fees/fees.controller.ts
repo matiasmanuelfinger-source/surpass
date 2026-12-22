@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { dayText, residentUsers } from '../push/recipients';
 import {
   BadRequestException,
   Body,
@@ -109,6 +111,7 @@ export class FeesController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Post('periods')
@@ -161,6 +164,13 @@ export class FeesController {
       const interest = input.lateInterestPercent
         ? await chargeLateInterest(tx, user, periodId, input.period, input.dueDate, input.lateInterestPercent)
         : 0;
+      this.push.notifyAfter(tx, await residentUsers(tx, communityId, ids), {
+        title: `Expensas ${monthText(input.period)}`,
+        body: `Ya está la liquidación del mes. Vence el ${dayText(input.dueDate)}.`,
+        url: `/b/${communityId}/expensas`,
+        tag: `expensas-${periodId}`,
+        topic: 'fees',
+      });
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,

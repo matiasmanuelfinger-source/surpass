@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { residentUsers } from '../push/recipients';
 import {
   Body,
   ConflictException,
@@ -102,6 +104,7 @@ export class ParcelsController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Post()
@@ -134,6 +137,14 @@ export class ParcelsController {
         entity: 'parcel',
         entityId: rows[0].id,
         detail: { parcelId: rows[0].id, lotId: input.lotId, pieces: input.pieces },
+      });
+      const from = input.carrier ? ` de ${input.carrier}` : '';
+      this.push.notifyAfter(tx, await residentUsers(tx, communityId, [input.lotId]), {
+        title: 'Llegó un paquete',
+        body: `${input.pieces > 1 ? `${input.pieces} bultos` : 'Un paquete'}${from} para ${input.recipientName}. Retiralo en la guardia.`,
+        url: `/b/${communityId}/mis-paquetes`,
+        tag: `paquete-${rows[0].id}`,
+        topic: 'parcels',
       });
       const [parcel] = await withContacts(tx, [await parcelById(tx, rows[0].id)]);
       return parcel;

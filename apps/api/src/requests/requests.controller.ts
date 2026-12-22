@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { residentUsers } from '../push/recipients';
 import {
   Body,
   ConflictException,
@@ -27,6 +29,13 @@ import { lock } from '../guard/visit-data';
 
 export const REQUEST_CATEGORIES = ['maintenance', 'security', 'administration', 'neighbors', 'other'] as const;
 export const REQUEST_STATUSES = ['open', 'in_progress', 'resolved', 'rejected'] as const;
+/** Cómo se dice cada estado en el aviso al vecino. */
+const REQUEST_STATUS_TEXT: Record<string, string> = {
+  open: 'reabierto',
+  in_progress: 'en curso',
+  resolved: 'resuelto',
+  rejected: 'rechazado',
+};
 /** Un pedido cerrado ya no admite mensajes: si el problema sigue, se abre uno nuevo. */
 const CLOSED = ['resolved', 'rejected'];
 
@@ -97,6 +106,7 @@ export class RequestsController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Post()
@@ -250,6 +260,22 @@ export class RequestsController {
         entityId: requestId,
         detail: { requestId, status: input.status ?? null },
       });
+      if (fromStaff) {
+        const { rows: about } = await tx.query<{ lotId: string; title: string; createdBy: string }>(
+          'select lot_id as "lotId", title, created_by as "createdBy" from requests where id = $1',
+          [requestId],
+        );
+        const state = input.status ? ` (${REQUEST_STATUS_TEXT[input.status] ?? input.status})` : '';
+        // Solo si quien lo abrió sigue siendo residente de la UF: si no, ya no lo ve.
+        const stillResident = (await residentUsers(tx, communityId, [about[0].lotId])).includes(about[0].createdBy);
+        this.push.notifyAfter(tx, stillResident ? [about[0].createdBy] : [], {
+          title: `Te respondieron${state}`,
+          body: `«${about[0].title}»: ${input.message.length > 120 ? `${input.message.slice(0, 117)}…` : input.message}`,
+          url: `/b/${communityId}/pedidos/${requestId}`,
+          tag: `pedido-${requestId}`,
+          topic: 'requests',
+        });
+      }
       return requestDetail(tx, requestId);
     });
   }

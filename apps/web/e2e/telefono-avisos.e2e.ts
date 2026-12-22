@@ -98,6 +98,19 @@ async function phoneSession(browser: Browser, email: string) {
 }
 
 /** Las suscripciones que la API tiene de esa persona. */
+async function mutedOf(email: string): Promise<string[]> {
+  const pool = new Pool({ connectionString: E2E_OWNER_URL, max: 1 });
+  try {
+    const { rows } = await pool.query(
+      `select m.topic from push_muted_topics m join users u on u.id = m.user_id where u.email = $1 order by m.topic`,
+      [email],
+    );
+    return rows.map((r) => r.topic);
+  } finally {
+    await pool.end();
+  }
+}
+
 async function subscriptionsOf(email: string): Promise<string[]> {
   const pool = new Pool({ connectionString: E2E_OWNER_URL, max: 1 });
   try {
@@ -165,6 +178,22 @@ test('la vecina activa los avisos desde la invitación del inicio', async () => 
   await expect(settings.getByText('Activados')).toBeVisible();
   await expect(settings.getByRole('button', { name: 'Apagar los avisos en este teléfono' })).toBeVisible();
   await shot(page, 'avisos-02-mi-cuenta');
+});
+
+test('la vecina elige qué avisos recibe', async () => {
+  const page = ana.page;
+  const settings = page.getByRole('region', { name: 'Avisos en este teléfono' });
+  const topics = settings.getByRole('group', { name: 'Qué te avisamos' });
+  await expect(topics.getByRole('checkbox')).toHaveCount(7);
+  const announcements = topics.getByRole('checkbox', { name: 'Comunicados' });
+  await expect(announcements).toBeChecked();
+  await announcements.uncheck();
+  await expect.poll(() => mutedOf(ANA.email)).toEqual(['announcements']);
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Avisos en este teléfono' }).getByRole('checkbox', { name: 'Comunicados' })).not.toBeChecked();
+  await shot(page, 'avisos-03-que-te-avisamos');
+  await page.getByRole('region', { name: 'Avisos en este teléfono' }).getByRole('checkbox', { name: 'Comunicados' }).check();
+  await expect.poll(() => mutedOf(ANA.email)).toEqual([]);
 });
 
 test('la vecina apaga los avisos desde Mi cuenta', async () => {

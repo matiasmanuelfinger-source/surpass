@@ -11,7 +11,7 @@ const ORIGIN = 'https://surpass.test';
 
 interface Shown {
   title: string;
-  options: { body: string; tag?: string; data: { url: string }; icon: string; renotify: boolean };
+  options: { body: string; tag?: string; data: { url: string }; icon: string; renotify: boolean; requireInteraction: boolean };
 }
 
 function worker(windows: { url: string }[] = []) {
@@ -74,6 +74,13 @@ describe('lo que muestra el teléfono al llegar un aviso', () => {
         }),
       },
     ]);
+  });
+
+  test('lo urgente queda en pantalla hasta que lo tocan; lo de todos los días se va solo', async () => {
+    const sw = worker();
+    await sw.push({ title: 'Consulta de la guardia', body: '', url: '/', tag: 'a', urgent: true });
+    await sw.push({ title: 'Llegó un paquete', body: '', url: '/', tag: 'b', urgent: false });
+    expect(sw.shown.map((s) => s.options.requireInteraction)).toEqual([true, false]);
   });
 
   test('un aviso que no se puede leer igual se muestra, como de SurPass', async () => {

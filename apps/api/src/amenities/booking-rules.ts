@@ -180,11 +180,17 @@ export async function insertBooking(
  * Después de cancelar o rechazar una reserva: el horario liberado pasa al primero de la lista de
  * espera que entra (sigue siendo residente, el horario no pasó, nada lo pisa y la UF no llegó a su
  * tope). Se recorre toda la lista, porque una reserva larga puede dejar lugar para más de uno. La
- * llama quien ya tiene el candado del espacio.
+ * llama quien ya tiene el candado del espacio. Devuelve las reservas que armó.
  */
-export async function offerFreedSlot(tx: Tx, communityId: string, amenityId: string, actorUserId: string) {
+export async function offerFreedSlot(
+  tx: Tx,
+  communityId: string,
+  amenityId: string,
+  actorUserId: string,
+): Promise<string[]> {
+  const given: string[] = [];
   const amenity = await amenityById(tx, amenityId);
-  if (amenity.retiredAt) return;
+  if (amenity.retiredAt) return given;
   const { rows: waiting } = await tx.query<{
     id: string;
     lotId: string;
@@ -222,5 +228,7 @@ export async function offerFreedSlot(tx: Tx, communityId: string, amenityId: str
       entityId: bookingId,
       detail: { bookingId, waitlistId: entry.id, amenityId, lotId: entry.lotId },
     });
+    given.push(bookingId);
   }
+  return given;
 }

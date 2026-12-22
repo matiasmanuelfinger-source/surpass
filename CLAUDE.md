@@ -198,9 +198,16 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   avisos conocidos (`isPushEndpoint`: Google, Apple, Mozilla, Microsoft), así la API no le habla a
   cualquier dirección. Cada suscripción queda atada a la sesión que la activó: salir o cerrar
   todas las sesiones la apaga. `PushService.notify` cifra (RFC 8291) y manda después de responder,
-  sin esperar; un 404 o 410 borra la suscripción. Hoy avisa: la consulta de la guardia a los
-  residentes de la UF, la emergencia a quien tiene turno abierto en el barrio y «la guardia va en
-  camino» a quien la mandó. El panel los activa desde la invitación de arriba (`PushNudge`, «Más
+  sin esperar; un 404 o 410 borra la suscripción. Urgentes (no se apagan, quedan en pantalla): la
+  consulta de la guardia a los residentes de la UF, la emergencia a quien tiene turno abierto en el
+  barrio y «la guardia va en camino» a quien la mandó. De todos los días (`topic`, cada uno los apaga
+  en Mi cuenta, `push_muted_topics`, migración 057): paquete recibido, respuesta de la
+  administración a un pedido, comunicado (el programado avisa al llegar su hora:
+  `AnnouncementNotices` mira cada minuto y anota en `announcement_notices`), expensas liquidadas,
+  pago informado aceptado o rechazado, reserva aprobada, rechazada o cancelada por la
+  administración, horario de la lista de espera, votación nueva, acta y su resolución. Van a
+  residentes vigentes (`residentUsers` en `src/push/recipients.ts`) y solo después de confirmar la
+  transacción (`notifyAfter`, `afterCommit` de `Database`). El panel los activa desde la invitación de arriba (`PushNudge`, «Más
   tarde» la esconde en ese teléfono) o Mi cuenta (`PushSettings`); lo que se ve al llegar lo arma
   `public/sw.js`. En iPhone solo con el panel agregado a la pantalla de inicio; sin HTTPS no hay.
   Chromium sin ventana dice siempre que los avisos están bloqueados: el e2e simula el permiso y el
@@ -419,14 +426,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
   WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
-- Segunda parte de la entrega 5: app de tiendas para iOS y Android y consulta por WhatsApp. El
-  aviso con el teléfono bloqueado ya está (Web Push, solo con HTTPS); faltan avisos para lo demás
-  (paquetes, pedidos, comunicados, expensas, reservas, votaciones), que hoy se ven al abrir el portal.
+- Segunda parte de la entrega 5: app de tiendas para iOS y Android y consulta por WhatsApp. Los
+  avisos con el teléfono bloqueado ya están (Web Push, solo con HTTPS), sin correo.
 - Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
   HTTPS no hay cámara ni avisos con el teléfono bloqueado. El trabajador del panel (`sw.js`) solo
   muestra avisos: todavía no guarda el panel para abrirlo sin conexión.
-- Comunicados por correo y con aviso en el teléfono (hoy se ven solo con el portal abierto), y
-  adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
+- Comunicados por correo, y adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
 - Auditoría de la plataforma: no muestra el alta de los barrios (vive en la auditoría de cada uno)
   ni filtra por tipo de acción.
 - Límite de intentos por conexión: rige solo en el servidor con Caddy. En la PC de pruebas (sin
@@ -452,20 +457,16 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
-- Paquetería: el aviso al vecino es por WhatsApp desde el puesto (sin aviso en el teléfono), no
-  hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
+- Paquetería: no hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
   retirarlo desde el portal.
-- Reservas: no hay cobro ni seña; la lista de espera no avisa al vecino cuando le llega un horario
-  (lo ve en el portal); las reservas del día no van en el paquete del puesto sin conexión, y no hay aviso al vecino
-  cuando la administración le cancela una (hoy lo ve en el portal).
-- Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje), sin aviso al vecino cuando le contestan (lo ve al abrir
-  el portal), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
+- Reservas: no hay cobro ni seña; las reservas del día no van en el paquete del puesto sin conexión.
+- Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos; sin cuadrante que se repita por semana (se
   carga turno por turno) y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
-- Infracciones: fotos solo al labrar el acta (no en el descargo), sin aviso al vecino (lo ve al abrir el portal), sin
+- Infracciones: fotos solo al labrar el acta (no en el descargo), sin
   reincidencias ni montos de multa fijados por el reglamento del barrio.
-- Votaciones: sin aviso al vecino cuando se publica una (la ve al abrir el portal), sin voto
+- Votaciones: sin voto
   ponderado por superficie (sí por coeficiente) y sin mayorías especiales (dos tercios, unanimidad).
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
   pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que
@@ -474,7 +475,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   consola), sin módulos activados por plan (hoy el plan es solo un precio), sin ajuste automático
   por IPC ni cobro en línea al barrio.
 - Expensas: sin interés diario ni punitorio automático (la mora se aplica al liquidar cada mes),
-  sin aviso al vecino al liquidar ni cuando le aceptan o rechazan un pago informado. Las multas resueltas antes de la migración 027 no se
+  sin aviso por correo. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
 - Toque de queda: no hay hora por UF ni para un visitante que no está en el padrón, y los totales
   no lo cuentan por día.

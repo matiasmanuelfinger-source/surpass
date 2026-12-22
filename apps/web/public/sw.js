@@ -16,7 +16,8 @@ self.addEventListener('push', (event) => {
       body: data.body || '',
       tag: data.tag,
       renotify: Boolean(data.tag),
-      requireInteraction: true,
+      // Lo urgente (una consulta, una emergencia) queda en pantalla hasta que lo tocan.
+      requireInteraction: data.urgent !== false,
       icon: '/iconos/icono-192.png',
       badge: '/iconos/icono-192.png',
       lang: 'es-AR',

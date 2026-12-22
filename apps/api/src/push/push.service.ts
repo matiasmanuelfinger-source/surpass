@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG, AppConfig } from '../config';
-import { Database } from '../db/database';
+import { Database, Tx, afterCommit } from '../db/database';
 import { PushKeys, encryptPush } from './web-push';
 
 export interface PushMessage {
@@ -10,10 +10,21 @@ export interface PushMessage {
   url: string;
   /** Un aviso nuevo con la misma etiqueta reemplaza al anterior en el teléfono. */
   tag: string;
+  /**
+   * De qué se trata, para quien elige qué avisos recibe. Sin tema es un aviso que no se apaga
+   * (la consulta de la guardia y las emergencias): llega con urgencia y vence pronto.
+   */
+  topic?: PushTopic;
 }
 
+/** Los avisos que cada persona puede apagar desde Mi cuenta. */
+export const PUSH_TOPICS = ['parcels', 'requests', 'announcements', 'fees', 'bookings', 'polls', 'infractions'] as const;
+export type PushTopic = (typeof PUSH_TOPICS)[number];
+
 /** Cuánto lo guarda el servicio si el teléfono está apagado: lo que dura una consulta. */
-const TTL_SECONDS = 10 * 60;
+const URGENT_TTL_SECONDS = 10 * 60;
+/** Un aviso de todos los días (un paquete, un comunicado) puede llegar cuando se prenda el teléfono. */
+const TOPIC_TTL_SECONDS = 24 * 60 * 60;
 
 @Injectable()
 export class PushService {
@@ -31,8 +42,14 @@ export class PushService {
    * servicio dice que el teléfono ya no existe, se borra.
    */
   notify(userIds: string[], message: PushMessage): void {
+    userIds = [...new Set(userIds)];
     if (userIds.length === 0) return;
     this.send(userIds, message).catch((err) => this.logger.warn(`No se pudieron mandar avisos: ${String(err)}`));
+  }
+
+  /** Igual que `notify`, pero recién cuando se confirma la transacción: si se deshace, no avisa. */
+  notifyAfter(tx: Tx, userIds: string[], message: PushMessage): void {
+    afterCommit(tx, () => this.notify(userIds, message));
   }
 
   private async send(userIds: string[], message: PushMessage): Promise<void> {
@@ -41,10 +58,13 @@ export class PushService {
          from push_subscriptions s
          join users u on u.id = s.user_id and u.is_active and u.session_version = s.session_version
         where s.user_id = any($1::uuid[])
-          and not exists (select 1 from revoked_sessions r where r.token_id = s.session_id)`,
-      [userIds],
+          and not exists (select 1 from revoked_sessions r where r.token_id = s.session_id)
+          and not exists (select 1 from push_muted_topics m where m.user_id = s.user_id and m.topic = $2)`,
+      [userIds, message.topic ?? null],
     );
-    const plain = Buffer.from(JSON.stringify(message));
+    // Lo urgente queda en pantalla hasta que lo tocan; lo de todos los días se va solo.
+    const { topic, ...shown } = message;
+    const plain = Buffer.from(JSON.stringify({ ...shown, urgent: !topic }));
     const subject = this.config.publicApiUrl ?? 'mailto:soporte@surpass.com.ar';
     const doFetch = this.config.pushFetch ?? fetch;
     await Promise.all(
@@ -56,8 +76,8 @@ export class PushService {
               authorization: this.keys.authorization(s.endpoint, subject),
               'content-encoding': 'aes128gcm',
               'content-type': 'application/octet-stream',
-              ttl: String(TTL_SECONDS),
-              urgency: 'high',
+              ttl: String(message.topic ? TOPIC_TTL_SECONDS : URGENT_TTL_SECONDS),
+              urgency: message.topic ? 'normal' : 'high',
             },
             body: encryptPush(plain, s.p256dh, s.auth),
             signal: AbortSignal.timeout(10_000),

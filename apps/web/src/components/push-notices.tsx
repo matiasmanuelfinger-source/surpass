@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
-import { useSubmit } from '@/lib/client';
+import { api, useSubmit } from '@/lib/client';
 import { type PushSupport, disablePush, enablePush, pushEnabled, pushSupport } from '@/lib/push';
 
 type State = { support: PushSupport; enabled: boolean; denied: boolean } | null;
@@ -27,8 +27,66 @@ const NEEDS_HTTPS = 'Los avisos necesitan una conexión segura (HTTPS). En la PC
 const DENIED =
   'Este teléfono tiene bloqueados los avisos de SurPass. Habilitalos en los ajustes de notificaciones del navegador y volvé a esta pantalla.';
 
-/** Mi cuenta: activar o apagar los avisos en este teléfono. */
-export function PushSettings({ what }: { what: string }) {
+/** Los avisos que cada uno puede apagar, en el orden en que se muestran. */
+export const PUSH_TOPIC_LABEL: [string, string][] = [
+  ['parcels', 'Paquetes que llegan a la guardia'],
+  ['requests', 'Respuestas a tus pedidos y reclamos'],
+  ['announcements', 'Comunicados'],
+  ['fees', 'Expensas y pagos informados'],
+  ['bookings', 'Reservas de espacios comunes'],
+  ['polls', 'Encuestas y votaciones'],
+  ['infractions', 'Actas de infracción de tu UF'],
+];
+
+/** Qué avisos recibe: vale para todos sus teléfonos. */
+function PushTopics() {
+  const [muted, setMuted] = useState<string[] | null>(null);
+  const action = useSubmit();
+  useEffect(() => {
+    void api<{ mutedTopics: string[] }>('GET', '/me/push')
+      .then((r) => setMuted(r.mutedTopics))
+      .catch(() => setMuted([]));
+  }, []);
+  if (muted === null) return null;
+  const toggle = (topic: string, on: boolean) => {
+    const before = muted;
+    const next = on ? muted.filter((t) => t !== topic) : [...muted, topic];
+    // Se marca enseguida; si no se pudo guardar, vuelve como estaba.
+    setMuted(next);
+    void action.run(async () => {
+      try {
+        const r = await api<{ mutedTopics: string[] }>('PUT', '/me/push/topics', { muted: next });
+        setMuted(r.mutedTopics);
+      } catch (err) {
+        setMuted(before);
+        throw err;
+      }
+    });
+  };
+  return (
+    <fieldset className="pila" style={{ margin: 0 }}>
+      <legend>Qué te avisamos</legend>
+      <p className="ayuda" style={{ margin: 0 }}>
+        Las consultas de la guardia y las emergencias llegan siempre.
+      </p>
+      {PUSH_TOPIC_LABEL.map(([topic, label]) => (
+        <label key={topic} className="casilla">
+          <input
+            type="checkbox"
+            checked={!muted.includes(topic)}
+            disabled={action.pending}
+            onChange={(e) => toggle(topic, e.target.checked)}
+          />{' '}
+          {label}
+        </label>
+      ))}
+      <ErrorNote message={action.error} />
+    </fieldset>
+  );
+}
+
+/** Mi cuenta: activar o apagar los avisos en este teléfono y, para los vecinos, elegir cuáles. */
+export function PushSettings({ what, topics = false }: { what: string; topics?: boolean }) {
   const { state, refresh } = useNotices();
   const action = useSubmit();
   const run = (fn: () => Promise<void>) =>
@@ -54,6 +112,7 @@ export function PushSettings({ what }: { what: string }) {
           <p style={{ margin: 0 }}>
             <span className="etiqueta verde">Activados</span> Te avisamos aunque el teléfono esté bloqueado.
           </p>
+          {topics && <PushTopics />}
           <div className="acciones">
             <button type="button" className="boton secundario" disabled={action.pending} onClick={() => run(disablePush)}>
               Apagar los avisos en este teléfono

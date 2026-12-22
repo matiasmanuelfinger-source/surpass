@@ -9,7 +9,8 @@ import { PushSettings } from '@/components/push-notices';
 export const metadata: Metadata = { title: 'Mi cuenta' };
 
 /** Quienes reciben avisos en el teléfono: vecinos y guardia. */
-const PUSH_ROLES = new Set(['owner', 'cohabitant', 'tenant', 'guard', 'shift_supervisor', 'security_chief']);
+const RESIDENT_ROLES = new Set(['owner', 'cohabitant', 'tenant']);
+const PUSH_ROLES = new Set([...RESIDENT_ROLES, 'guard', 'shift_supervisor', 'security_chief']);
 
 /** La cuenta de quien ingresó: sus datos y el cierre de todas sus sesiones. */
 export default async function MyAccountPage() {
@@ -77,7 +78,14 @@ export default async function MyAccountPage() {
           )}
         </section>
         {me.assignments.some((a) => PUSH_ROLES.has(a.role)) && (
-          <PushSettings what="Te avisamos lo que necesita una respuesta tuya aunque tengas el teléfono bloqueado: las consultas de la guardia por tus visitas, cuando la guardia toma tu aviso de emergencia y, si estás de turno en la guardia, las emergencias de los vecinos." />
+          <PushSettings
+            what={
+              me.assignments.some((a) => RESIDENT_ROLES.has(a.role))
+                ? 'Te avisamos aunque tengas el teléfono bloqueado: las consultas de la guardia por tus visitas, tu aviso de emergencia, y lo del barrio que elijas abajo (paquetes, pedidos, comunicados, expensas, reservas, votaciones y actas).'
+                : 'Te avisamos aunque tengas el teléfono bloqueado: si estás de turno en la guardia, las emergencias de los vecinos.'
+            }
+            topics={me.assignments.some((a) => RESIDENT_ROLES.has(a.role))}
+          />
         )}
         <CloseMySessions />
       </div>

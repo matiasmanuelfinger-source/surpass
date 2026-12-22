@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { residentUsers, shortWhen } from '../push/recipients';
 import {
   BadRequestException,
   Body,
@@ -147,6 +149,7 @@ export class PollsController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Post()
@@ -219,6 +222,13 @@ export class PollsController {
           weighting: input.weighting,
           ...(input.quorumPercent !== null ? { quorumPercent: input.quorumPercent } : {}),
         },
+      });
+      this.push.notifyAfter(tx, await residentUsers(tx, communityId), {
+        title: input.kind === 'per_unit' ? 'Nueva votación' : 'Nueva encuesta',
+        body: `«${input.title}». Se puede votar hasta el ${await shortWhen(tx, input.closesAt)}.`,
+        url: `/b/${communityId}/votaciones`,
+        tag: `votacion-${pollId}`,
+        topic: 'polls',
       });
       return (await pollsFor(tx, user, { manage: true, vote: false }, [pollId]))[0];
     });

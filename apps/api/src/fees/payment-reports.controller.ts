@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { moneyText, residentUsers } from '../push/recipients';
 import {
   BadRequestException,
   Body,
@@ -84,6 +86,7 @@ export class PaymentReportsController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Post()
@@ -218,7 +221,21 @@ export class PaymentReportsController {
         entityId: reportId,
         detail: { reportId, entryId, lotId: report.lotId, amount: report.amount },
       });
+      await this.tellReporter(tx, communityId, report.lotId, reportId, 'Aceptaron tu pago informado', `Ya figura en la cuenta de la UF: ${moneyText(report.amount)}.`);
       return reportById(tx, reportId);
+    });
+  }
+
+  /** Avisa a quien informó el pago, si sigue siendo residente de la UF. */
+  private async tellReporter(tx: Tx, communityId: string, lotId: string, reportId: string, title: string, body: string) {
+    const { rows } = await tx.query<{ by: string }>('select reported_by as by from payment_reports where id = $1', [reportId]);
+    const residents = await residentUsers(tx, communityId, [lotId]);
+    this.push.notifyAfter(tx, residents.includes(rows[0].by) ? [rows[0].by] : [], {
+      title,
+      body,
+      url: `/b/${communityId}/expensas`,
+      tag: `pago-informado-${reportId}`,
+      topic: 'fees',
     });
   }
 
@@ -243,6 +260,7 @@ export class PaymentReportsController {
         entityId: reportId,
         detail: { reportId, lotId: report.lotId, amount: report.amount },
       });
+      await this.tellReporter(tx, communityId, report.lotId, reportId, 'Rechazaron tu pago informado', `${moneyText(report.amount)}. Motivo: ${reason}`);
       return reportById(tx, reportId);
     });
   }

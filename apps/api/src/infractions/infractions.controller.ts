@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { lotCode, moneyText, residentUsers } from '../push/recipients';
 import {
   BadRequestException,
   Body,
@@ -32,6 +34,12 @@ import { normalizePlate } from '../registry/normalize';
 
 export const INFRACTION_CATEGORIES = ['noise', 'speeding', 'pets', 'works', 'waste', 'parking', 'other'] as const;
 export const INFRACTION_OUTCOMES = ['fined', 'warning', 'dismissed'] as const;
+/** Lo que dice el aviso al vecino según cómo se resolvió el acta. */
+const OUTCOME_TEXT: Record<(typeof INFRACTION_OUTCOMES)[number], (fine: number | null) => string> = {
+  fined: (fine) => `Multa de ${moneyText(fine ?? 0)}: pasa a la cuenta de expensas de la UF.`,
+  warning: () => 'Apercibimiento, sin multa.',
+  dismissed: () => 'El acta quedó anulada.',
+};
 /** Un acta se labra sobre lo que pasó hace poco: hasta 30 días atrás, y nunca en el futuro. */
 const MAX_AGE_DAYS = 30;
 /** Margen por relojes desparejos entre el teléfono de la guardia y el servidor. */
@@ -108,6 +116,7 @@ export class InfractionsController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Post()
@@ -159,6 +168,13 @@ export class InfractionsController {
         entity: 'infraction',
         entityId: infractionId,
         detail: { infractionId, lotId: input.lotId, category: input.category, photos: photos.length },
+      });
+      this.push.notifyAfter(tx, await residentUsers(tx, communityId, [input.lotId]), {
+        title: `Acta a la UF ${await lotCode(tx, input.lotId)}`,
+        body: 'Labraron un acta de infracción. Podés leerla y hacer tu descargo.',
+        url: `/b/${communityId}/infracciones/${infractionId}`,
+        tag: `acta-${infractionId}`,
+        topic: 'infractions',
       });
       return infractionView(tx, infractionId);
     });
@@ -319,6 +335,16 @@ export class InfractionsController {
         entity: 'infraction',
         entityId: infractionId,
         detail: { infractionId, outcome: input.outcome, fineAmount },
+      });
+      const { rows: about } = await tx.query<{ lotId: string }>('select lot_id as "lotId" from infractions where id = $1', [
+        infractionId,
+      ]);
+      this.push.notifyAfter(tx, await residentUsers(tx, communityId, [about[0].lotId]), {
+        title: `Resolvieron el acta de la UF ${await lotCode(tx, about[0].lotId)}`,
+        body: OUTCOME_TEXT[input.outcome](fineAmount),
+        url: `/b/${communityId}/infracciones/${infractionId}`,
+        tag: `acta-${infractionId}`,
+        topic: 'infractions',
       });
       return infractionView(tx, infractionId);
     });

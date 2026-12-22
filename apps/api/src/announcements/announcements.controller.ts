@@ -1,3 +1,4 @@
+import { AnnouncementNotices } from '../push/announcement-notices';
 import {
   BadRequestException,
   Body,
@@ -98,6 +99,7 @@ export class AnnouncementsController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly notices: AnnouncementNotices,
   ) {}
 
   @Post()
@@ -128,6 +130,8 @@ export class AnnouncementsController {
         entityId: rows[0].id,
         detail: scheduled ? { scheduled, publishAt: input.publishAt } : { scheduled },
       });
+      // Uno programado avisa al publicarse (`AnnouncementNotices`); uno de ahora, enseguida.
+      if (!scheduled) await this.notices.announce(tx, communityId, rows[0].id);
       return findManaged(tx, rows[0].id);
     });
   }
