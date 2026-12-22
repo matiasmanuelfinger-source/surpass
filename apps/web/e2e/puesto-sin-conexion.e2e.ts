@@ -132,6 +132,21 @@ test('sin conexión el guardia busca, anota ingresos y salidas, y no deja entrar
   await expect(toUpload(page).getByRole('listitem')).toHaveCount(3);
 });
 
+test('sin conexión el puesto se vuelve a abrir, con lo anotado todavía por subir', async () => {
+  const { page } = sol;
+  // El trabajador del panel guardó el puesto mientras había conexión.
+  await expect
+    .poll(() => page.evaluate(async () => Boolean(await (await caches.open('surpass-puesto')).match(location.pathname))))
+    .toBe(true);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Garita norte', level: 1 })).toBeVisible();
+  await expect(page.getByText('Sin conexión con el servidor.')).toBeVisible();
+  await expect(toUpload(page).getByRole('listitem')).toHaveCount(3);
+  await search(page, 'rosa');
+  await expect(page.getByRole('button', { name: /Rosa Residente/ }).first()).toBeVisible();
+  await shot(page, '04-puesto-reabierto-sin-conexion');
+});
+
 test('al volver la conexión lo anotado se sube solo y queda en los movimientos', async () => {
   const { page, context } = sol;
   await context.setOffline(false);
@@ -156,4 +171,6 @@ test('al salir del sistema no quedan en la computadora los datos del barrio', as
   await expect(page).toHaveURL(/\/ingresar/);
   const saved = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('surpass:')));
   expect(saved).toEqual([]);
+  // Tampoco la pantalla del puesto guardada para abrirla sin conexión.
+  await expect.poll(() => page.evaluate(() => caches.has('surpass-puesto'))).toBe(false);
 });

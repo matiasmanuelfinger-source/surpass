@@ -268,7 +268,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   anotado a `movements/offline`; la API verifica cada registro y lo que no puede verificar lo
   registra igual con `basis = 'offline'` y una revisión, nunca lo pierde. Reintentar no duplica
   (`offline_client_id`). Las reglas que se comparten con el puesto en línea viven en
-  `src/guard/movement-rules.ts`.
+  `src/guard/movement-rules.ts`. La página del puesto se vuelve a abrir sin conexión (recargar o abrir
+  el ícono): `public/sw.js` guarda la pantalla `/b/<barrio>/guardia` (primero el servidor, sin
+  conexión lo último guardado, nunca una redirección) y los archivos de `/_next/static`; el puesto
+  se lo pide al abrir (`keepGuardPageOffline`). Salir la borra con el resto (`forgetOfflineData`).
+  Solo con HTTPS o en `localhost`.
 - Equipos del acceso: la API decide con cada lectura (`processRead` en `src/devices/device-reads.ts`)
   y la guarda en `device_reads`, de solo agregado. La barrera se abre sola solo con un turno abierto
   en el puesto del equipo, y el movimiento va a nombre de ese guardia. El facial reconoce por DNI.
@@ -436,8 +440,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Segunda parte de la entrega 5: app de tiendas para iOS y Android y consulta por WhatsApp. Los
   avisos con el teléfono bloqueado ya están (Web Push, solo con HTTPS), sin correo.
 - Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
-  HTTPS no hay cámara ni avisos con el teléfono bloqueado. El trabajador del panel (`sw.js`) solo
-  muestra avisos: todavía no guarda el panel para abrirlo sin conexión.
+  HTTPS no hay cámara, ni avisos con el teléfono bloqueado, ni puesto que se abra sin conexión.
 - Comunicados por correo, y adjuntos.
 - Auditoría de la plataforma: no muestra el alta de los barrios (vive en la auditoría de cada uno)
   ni filtra por tipo de acción.
@@ -457,8 +460,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   hace la administración).
 - Política de contenido (CSP) estricta en el panel.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
-- Puesto sin internet: la página no se vuelve a abrir sin conexión (haría falta un service worker,
-  que pide HTTPS o `localhost`); el QR se reconoce sin verificar la firma; las reglas de horario se
+- Puesto sin internet: en la PC de pruebas desde otra computadora (sin HTTPS) la página no se
+  vuelve a abrir sin conexión; el QR se reconoce sin verificar la firma; las reglas de horario se
   miran al subir, y un ingreso en regla puede quedar marcado para revisar.
 - Equipos: falta el agente real del barrio (mini PC) que traduce Hikvision ISAPI, Dahua ITC y
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin

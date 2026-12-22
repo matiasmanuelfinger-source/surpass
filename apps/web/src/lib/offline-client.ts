@@ -46,6 +46,10 @@ export function useOfflinePost(communityId: string, serverLost: boolean) {
   const store = useCallback(() => offlineStore(window.localStorage, communityId), [communityId]);
 
   useEffect(() => {
+    void keepGuardPageOffline();
+  }, []);
+
+  useEffect(() => {
     setPkg(store().loadPackage());
     setQueue(store().loadQueue());
     setBrowserOnline(navigator.onLine);
@@ -143,5 +147,33 @@ export function forgetOfflineData() {
     clearOfflineData(window.localStorage);
   } catch {
     // Sin acceso al almacenamiento no hay nada que borrar.
+  }
+  // La pantalla del puesto guardada para abrir sin internet también se va.
+  void window.caches?.delete(GUARD_CACHE).catch(() => undefined);
+}
+
+/** Donde `public/sw.js` guarda la pantalla del puesto. */
+const GUARD_CACHE = 'surpass-puesto';
+
+/**
+ * Deja el puesto listo para volver a abrirse sin internet: registra el trabajador del panel y le
+ * pasa la pantalla y los archivos que usa. Solo con HTTPS o en la misma computadora (el navegador
+ * no deja otra cosa).
+ */
+export async function keepGuardPageOffline(): Promise<void> {
+  if (!window.isSecureContext || !('serviceWorker' in navigator)) return;
+  try {
+    await navigator.serviceWorker.register('/sw.js');
+    const reg = await navigator.serviceWorker.ready;
+    const assets = [
+      ...performance.getEntriesByType('resource').map((e) => e.name),
+      ...Array.from(document.querySelectorAll<HTMLScriptElement>('script[src]')).map((s) => s.src),
+      ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"], link[rel="preload"]')).map(
+        (l) => l.href,
+      ),
+    ].filter((u) => new URL(u, location.href).pathname.startsWith('/_next/static/'));
+    reg.active?.postMessage({ type: 'guardar-puesto', page: location.pathname, assets: [...new Set(assets)] });
+  } catch {
+    // Sin trabajador el puesto sigue igual; solo no se vuelve a abrir sin conexión.
   }
 }
