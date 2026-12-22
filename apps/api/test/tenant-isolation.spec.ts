@@ -230,6 +230,8 @@ describe('integridad entre barrios', () => {
     'amenity_booking_reviews',
     'amenity_waitlist',
     'announcement_notices',
+    'community_documents',
+    'community_document_withdrawals',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {

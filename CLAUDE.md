@@ -212,6 +212,13 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `public/sw.js`. En iPhone solo con el panel agregado a la pantalla de inicio; sin HTTPS no hay.
   Chromium sin ventana dice siempre que los avisos están bloqueados: el e2e simula el permiso y el
   servicio de avisos, y `test/sw.spec.ts` prueba lo que muestra el teléfono.
+- Documentos del barrio (`/documentos`, `community_documents`, migración 058): reglamento,
+  formularios, actas de asamblea. Los carga la administración y su personal (`documents.manage`), PDF
+  o JPEG de hasta 2 MB en la base, servidos solo por la API con `no-store`. Cada uno es para todos,
+  para los vecinos o para el personal y la guardia; quién es vecino o personal sale de sus acciones
+  (`audiencesOf` en `documents.controller.ts`). No se editan ni se borran: se retiran con motivo
+  (`community_document_withdrawals`) y la administración los sigue viendo. Uno para vecinos les
+  avisa al teléfono (tema de comunicados).
 - En pantallas, mensajes y planillas se dice **UF** (femenino: "la UF", "Ocupada"), nunca "lote".
   En el código sigue siendo `lot`, y las direcciones (`/padron/lotes/`, `?lote=`) no cambian. La
   planilla del padrón acepta la columna «lote» o «uf».
@@ -431,7 +438,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
   HTTPS no hay cámara ni avisos con el teléfono bloqueado. El trabajador del panel (`sw.js`) solo
   muestra avisos: todavía no guarda el panel para abrirlo sin conexión.
-- Comunicados por correo, y adjuntos. Documentos del barrio (reglamento, formularios) para descargar desde el portal.
+- Comunicados por correo, y adjuntos.
 - Auditoría de la plataforma: no muestra el alta de los barrios (vive en la auditoría de cada uno)
   ni filtra por tipo de acción.
 - Límite de intentos por conexión: rige solo en el servidor con Caddy. En la PC de pruebas (sin

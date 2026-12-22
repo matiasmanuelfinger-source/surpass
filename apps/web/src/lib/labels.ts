@@ -374,6 +374,9 @@ export const can = {
   /** Leer la auditoría: completa o solo la de la guardia, según lo que diga la API. */
   audit: (actions: string[]) => actions.includes('audit.view') || actions.includes('audit.view_security'),
   publishAnnouncements: (actions: string[]) => actions.includes('announcements.publish'),
+  /** Documentos del barrio: cargarlos y retirarlos, o leer los suyos. */
+  manageDocuments: (actions: string[]) => actions.includes('documents.manage'),
+  documents: (actions: string[]) => actions.includes('documents.view') || actions.includes('documents.manage'),
   /** Leer los comunicados como vecino. Quien publica los ve en su propia lista, con las lecturas. */
   readAnnouncements: (actions: string[]) =>
     actions.includes('movements.view_own_lot') && !actions.includes('announcements.publish'),
@@ -833,3 +836,18 @@ export const PAPER_LABEL: Record<'background_check' | 'driver_license' | 'monotr
 
 /** CUIT con sus guiones: 20-12345678-9. */
 export const formatTaxId = (taxId: string) => `${taxId.slice(0, 2)}-${taxId.slice(2, 10)}-${taxId.slice(10)}`;
+
+/** Tipos de documento del barrio. */
+export const DOCUMENT_CATEGORY_LABEL: Record<string, string> = {
+  rules: 'Reglamento',
+  form: 'Formulario',
+  meeting_minutes: 'Acta de asamblea',
+  other: 'Otro',
+};
+
+/** Para quién es cada documento del barrio. */
+export const DOCUMENT_AUDIENCE_LABEL: Record<string, string> = {
+  all: 'Para todos',
+  residents: 'Para los vecinos',
+  staff: 'Para el personal y la guardia',
+};

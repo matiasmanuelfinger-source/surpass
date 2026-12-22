@@ -276,6 +276,10 @@ const VALUE_LABEL: Record<string, string> = {
   background_check: 'Certificado de antecedentes',
   driver_license: 'Licencia de conducir',
   monotributo: 'Monotributo',
+  // Documentos del barrio.
+  rules: 'Reglamento',
+  form: 'Formulario',
+  meeting_minutes: 'Acta de asamblea',
   // Tipos de ingreso, vínculos y roles.
   resident: 'Residente',
   visit: 'Visita',

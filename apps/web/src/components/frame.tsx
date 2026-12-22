@@ -60,6 +60,7 @@ function communityLinks(community: Community): NavLink[] {
     },
     can.announcements(a) && { path: 'comunicados', label: 'Comunicados', group: shared },
     can.polls(a) && { path: 'votaciones', label: 'Votaciones', group: shared },
+    can.documents(a) && { path: 'documentos', label: 'Documentos', group: shared },
     can.manageFees(a) && { path: 'expensas', label: 'Expensas', group: 'Vecinos' },
     can.manageAmenities(a) && { path: 'espacios', label: 'Espacios comunes', group: 'Vecinos' },
     can.manageWorks(a) && { path: 'obras', label: 'Obras', group: 'Vecinos' },

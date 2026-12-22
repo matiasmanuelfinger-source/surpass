@@ -54,6 +54,8 @@ export const ACTIONS = [
   'emergencies.respond',
   'emergencies.view_all',
   'announcements.publish',
+  'documents.manage',
+  'documents.view',
   'logbook.write',
   'parcels.receive',
   'parcels.view_all',
@@ -121,6 +123,7 @@ const RESIDENT: Action[] = [
   'fees.view_own_lot',
   'works.view_own_lot',
   'faces.upload_own',
+  'documents.view',
 ];
 const GUARD_DUTY: Action[] = [
   'movements.register',
@@ -129,6 +132,7 @@ const GUARD_DUTY: Action[] = [
   'emergencies.respond',
   'parcels.receive',
   'infractions.report',
+  'documents.view',
 ];
 const SUPERVISION: Action[] = [...GUARD_DUTY, 'patrols.walk', 'movements.correct', 'rejection.override', 'patrols.view_all'];
 
@@ -162,6 +166,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'fees.manage',
     'audit.view',
     'audit.view_security',
+    'documents.manage',
+    'documents.view',
   ],
   // Soporte no tiene acciones propias todavía.
   platform_support: [],
@@ -193,6 +199,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'fees.manage',
     'audit.view',
     'audit.view_security',
+    'documents.manage',
+    'documents.view',
   ],
   community_admin: [
     'patrols.manage',
@@ -223,6 +231,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'emergencies.view_all',
     'audit.view',
     'audit.view_security',
+    'documents.manage',
+    'documents.view',
   ],
   community_staff: [
     'registry.manage',
@@ -238,9 +248,11 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'infractions.view_all',
     'polls.manage',
     'fees.manage',
+    'documents.manage',
+    'documents.view',
   ],
   // La intendencia atiende los pedidos y reclamos de los vecinos.
-  maintenance: ['requests.manage'],
+  maintenance: ['requests.manage', 'documents.view'],
   security_chief: [
     'events.view_all',
     ...SUPERVISION,
@@ -259,7 +271,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
   shift_supervisor: SUPERVISION,
   guard: [...GUARD_DUTY, 'patrols.walk'],
   // El rondín recorre los puntos de control del barrio y labra actas de lo que ve.
-  patrol_guard: ['patrols.walk', 'infractions.report'],
+  patrol_guard: ['patrols.walk', 'infractions.report', 'documents.view'],
   owner: [...RESIDENT, 'authorizations.create_permanent', 'household.manage'],
   // Crea permanentes solo si el propietario lo habilita (la API lo mira en su vínculo).
   cohabitant: [...RESIDENT, 'authorizations.create_permanent'],

@@ -1604,3 +1604,21 @@ export interface PollMinutes {
   votedLots: string[];
   generatedAt: string;
 }
+
+/** Un documento del barrio (reglamento, formulario, acta), sin el archivo. */
+export interface CommunityDocument {
+  id: string;
+  title: string;
+  category: 'rules' | 'form' | 'meeting_minutes' | 'other';
+  audience: 'residents' | 'staff' | 'all';
+  description: string | null;
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  size: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  state: 'active' | 'withdrawn';
+  withdrawnReason: string | null;
+  withdrawnBy: string | null;
+  withdrawnAt: string | null;
+}

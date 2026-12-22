@@ -70,6 +70,7 @@ import { RegistryController } from './registry/registry.controller';
 import { PushController } from './push/push.controller';
 import { PushService } from './push/push.service';
 import { AnnouncementNotices } from './push/announcement-notices';
+import { DocumentsController } from './documents/documents.controller';
 import { PushKeys } from './push/web-push';
 
 @Module({})
@@ -139,6 +140,7 @@ export class AppModule implements OnModuleDestroy {
         PlatformAuditController,
         AccessRulesController,
         PushController,
+    DocumentsController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },

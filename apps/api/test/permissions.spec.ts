@@ -69,6 +69,23 @@ const MATRIX: Record<Action, Role[]> = {
   'emergencies.respond': ['security_chief', 'shift_supervisor', 'guard'],
   'emergencies.view_all': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   'announcements.publish': ['org_admin', 'community_admin', 'community_staff'],
+  // Documentos del barrio (reglamento, formularios, actas): los carga la administración y los lee
+  // cualquiera del barrio; cada documento dice si es para vecinos, para el personal o para todos.
+  'documents.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
+  'documents.view': [
+    'super_admin',
+    'org_admin',
+    'community_admin',
+    'community_staff',
+    'maintenance',
+    'security_chief',
+    'shift_supervisor',
+    'guard',
+    'patrol_guard',
+    'owner',
+    'cohabitant',
+    'tenant',
+  ],
   'logbook.write': ['security_chief', 'shift_supervisor', 'guard'],
   'parcels.receive': ['security_chief', 'shift_supervisor', 'guard'],
   'parcels.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],

@@ -80,6 +80,7 @@ describe('administración de un barrio', () => {
         'movements.register',
         'movements.view_shift',
         'emergencies.respond',
+        'documents.view',
         'logbook.write',
         'parcels.receive',
         'patrols.walk',

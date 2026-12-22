@@ -200,6 +200,8 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'announcement.create': { area: 'announcements', label: 'Publicó o programó un comunicado' },
   'announcement.withdraw': { area: 'announcements', label: 'Retiró un comunicado' },
   'announcement.read': { area: 'announcements', label: 'Leyó un comunicado' },
+  'document.upload': { area: 'announcements', label: 'Cargó un documento del barrio' },
+  'document.withdraw': { area: 'announcements', label: 'Retiró un documento del barrio' },
 
   'gate.create': { area: 'settings', label: 'Agregó un acceso' },
   'guard_post.create': { area: 'settings', label: 'Agregó un puesto de guardia' },
