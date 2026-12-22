@@ -40,7 +40,8 @@ describe('avisos de faltas y rondas sin hacer', () => {
     sent.length = 0;
     await alerts.sweep(at);
     await flush();
-    return sent.filter((s) => s.message.tag?.startsWith('guardia-'));
+    // El barrido recorre todos los barrios; otras pruebas cargan los suyos en paralelo.
+    return sent.filter((s) => s.message.tag?.startsWith('guardia-') && s.message.url?.startsWith(`/b/${barrio}/`));
   };
 
   beforeAll(async () => {
@@ -156,7 +157,9 @@ describe('avisos de faltas y rondas sin hacer', () => {
   });
 
   test('cada barrio avisa a los suyos', async () => {
-    const all = await sweep();
-    for (const s of all) expect(s.userIds).not.toContain(users.chiefOtro.id);
+    await sweep();
+    for (const s of sent.filter((s) => s.message.url?.startsWith(`/b/${barrio}/`))) {
+      expect(s.userIds).not.toContain(users.chiefOtro.id);
+    }
   });
 });
