@@ -332,7 +332,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
-  admite mensajes salvo que la administración lo reabra. Hasta 3 fotos al abrirlo (`request_photos`), como las del acta
+  admite mensajes salvo que la administración lo reabra. Hasta 3 fotos al abrirlo (`request_photos`) y en cada
+  mensaje (`request_update_photos`, migración 065), como las del acta
   (`infraction_photos`) y las del descargo (`infraction_appeal_photos`, migración 064): JPEG de hasta 400 KB, de solo agregado, por `src/common/attached-photos.ts`
   y servidas solo por la API a quien ve el pedido o el acta.
   Un pedido abierto se asigna a quien atiende pedidos en el barrio (administración, su personal o
@@ -492,7 +493,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
 - Paquetería: no hay firma de quien lo retira.
 - Reservas: no hay cobro ni seña; las reservas del día no van en el paquete del puesto sin conexión.
-- Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje) y sin plazos de respuesta por tipo.
+- Pedidos y reclamos: sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente) y sin la doble exigencia de UF

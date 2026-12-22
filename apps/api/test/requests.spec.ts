@@ -323,6 +323,57 @@ describe('pedidos y reclamos', () => {
     });
   });
 
+  describe('fotos en cada mensaje', () => {
+    const photoOfUpdate = (who: string, id: string, updateId: string, position: number) =>
+      api().get(`${base()}/requests/${id}/updates/${updateId}/photos/${position}`).set(as(who)).buffer(true);
+
+    test('el vecino y la administración adjuntan fotos al escribir; las ve quien ve el pedido', async () => {
+      const req = await created('ownerA', uf10);
+      const answer = await update('maintenanceA', req.id, {
+        message: 'Así quedó arreglado',
+        status: 'in_progress',
+        photos: [photoOf(jpeg(6))],
+      });
+      expect(answer.status).toBe(201);
+      const reply = await update('ownerA', req.id, {
+        message: 'Sigue goteando, mirá',
+        photos: [photoOf(jpeg(7)), photoOf(jpeg(8))],
+      });
+      expect(reply.status).toBe(201);
+      const updates = reply.body.updates as { id: string; photos: number }[];
+      expect(updates.map((u) => u.photos)).toEqual([1, 2]);
+      const second = await photoOfUpdate('adminA', req.id, updates[1].id, 2).expect(200);
+      expect(second.headers['cache-control']).toBe('private, no-store');
+      expect(Buffer.compare(second.body, jpeg(8))).toBe(0);
+      expect((await photoOfUpdate('cohabA', req.id, updates[0].id, 1)).status).toBe(200);
+      const audit = (await auditOf('request.update')).filter((a) => a.detail.requestId === req.id);
+      expect(audit.map((a) => a.detail.photos)).toEqual([1, 2]);
+    });
+
+    test('más de 3 fotos no se aceptan y el mensaje no se guarda', async () => {
+      const req = await created('ownerA', uf10);
+      const res = await update('ownerA', req.id, { message: 'Muchas', photos: [1, 2, 3, 4].map((n) => photoOf(jpeg(n))) });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('Hasta 3 fotos por mensaje');
+      expect((await detail('ownerA', req.id)).body.updates).toEqual([]);
+    });
+
+    test('otra UF, otro pedido y la guardia no las ven; no se borran', async () => {
+      const req = await created('ownerA', uf10);
+      const other = await created('ownerA', uf10);
+      const res = await update('ownerA', req.id, { message: 'Con foto', photos: [photoOf(jpeg(9))] });
+      const updateId = res.body.updates[0].id as string;
+      expect((await photoOfUpdate('owner11', req.id, updateId, 1)).status).toBe(404);
+      expect((await photoOfUpdate('guardA', req.id, updateId, 1)).status).toBe(403);
+      expect((await photoOfUpdate('adminA', other.id, updateId, 1)).status).toBe(404);
+      expect((await photoOfUpdate('adminA', req.id, updateId, 2)).status).toBe(404);
+      expect((await photoOfUpdate('adminA', req.id, updateId, 4)).status).toBe(400);
+      await expect(
+        sql(barrioA, 'delete from request_update_photos where update_id = $1', [updateId]),
+      ).rejects.toThrow();
+    });
+  });
+
   describe('asignar a una persona', () => {
     const assign = (who: string, id: string, userId: string | null, barrio = barrioA) =>
       api().put(`${base(barrio)}/requests/${id}/assignment`).set(as(who)).send({ userId });

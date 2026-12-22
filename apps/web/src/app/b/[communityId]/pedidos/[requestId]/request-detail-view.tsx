@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import {
@@ -13,7 +13,7 @@ import {
   requestIsClosed,
 } from '@/lib/labels';
 import type { RequestStatus, ServiceRequestDetail } from '@/lib/types';
-import { PhotoStrip } from '@/components/attached-photos';
+import { PhotoPicker, PhotoStrip } from '@/components/attached-photos';
 
 const STATUSES = Object.keys(REQUEST_STATUS_LABEL) as RequestStatus[];
 
@@ -41,6 +41,8 @@ export function RequestDetailView({
   // Cerrado, la administración solo puede escribir si lo vuelve a abrir.
   const choices = closed ? STATUSES.filter((s) => !requestIsClosed(s)) : STATUSES.filter((s) => s !== detail.status);
 
+  const [photos, setPhotos] = useState<string[]>([]);
+
   function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const element = event.currentTarget;
@@ -50,8 +52,10 @@ export function RequestDetailView({
       await api('POST', `/communities/${communityId}/requests/${detail.id}/updates`, {
         message: String(data.get('message') ?? '').trim(),
         ...(status ? { status } : {}),
+        photos,
       });
       element.reset();
+      setPhotos([]);
       router.refresh();
     });
   }
@@ -126,6 +130,11 @@ export function RequestDetailView({
               <span className="apagado">{formatDayTime(u.createdAt)}</span>
             </p>
             <p className="conversacion-texto">{u.message}</p>
+            <PhotoStrip
+              count={u.photos}
+              base={`/api/backend/communities/${communityId}/requests/${detail.id}/updates/${u.id}/photos`}
+              noun="del mensaje"
+            />
             {u.status && (
               <p className="conversacion-estado">
                 Pasó a{' '}
@@ -165,6 +174,7 @@ export function RequestDetailView({
                 </select>
               </div>
             )}
+            <PhotoPicker photos={photos} onChange={setPhotos} noun="del mensaje" />
             <ErrorNote message={form.error} />
             <div className="acciones">
               <button type="submit" className="boton grande" disabled={form.pending}>

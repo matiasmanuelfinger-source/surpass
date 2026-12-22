@@ -196,6 +196,7 @@ describe('integridad entre barrios', () => {
     'requests',
     'request_updates',
     'request_photos',
+    'request_update_photos',
     'checkpoints',
     'patrol_routes',
     'patrols',

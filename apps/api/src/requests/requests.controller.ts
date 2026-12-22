@@ -64,6 +64,7 @@ const updateSchema = z
   .object({
     message: required(2000, 'Escribí la respuesta.'),
     status: z.enum(REQUEST_STATUSES).optional(),
+    photos: photosField('mensaje'),
   })
   .strict();
 
@@ -287,6 +288,30 @@ export class RequestsController {
     return new StreamableFile(content, { type: 'image/jpeg' });
   }
 
+  /** Una foto de un mensaje del pedido. La ven quienes ven el pedido. */
+  @Get(':requestId/updates/:updateId/photos/:position')
+  @Header('Cache-Control', 'private, no-store')
+  async updatePhoto(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Param('updateId', ParseUUIDPipe) updateId: string,
+    @Param('position', ParseIntPipe) position: number,
+  ): Promise<StreamableFile> {
+    const granted = await this.access.assertAny(user, ['requests.manage', 'requests.create'], communityId);
+    checkPosition(position, 'mensaje');
+    const content = await this.db.withCommunity(communityId, async (tx) => {
+      await requireVisible(tx, user, granted, requestId);
+      const { rows } = await tx.query('select 1 from request_updates where id = $1 and request_id = $2', [
+        updateId,
+        requestId,
+      ]);
+      return rows[0] ? photoAt(tx, 'update', updateId, position) : null;
+    });
+    if (!content) throw new NotFoundException('Ese mensaje no tiene esa foto.');
+    return new StreamableFile(content, { type: 'image/jpeg' });
+  }
+
   @Post(':requestId/updates')
   @HttpCode(201)
   async update(
@@ -297,6 +322,7 @@ export class RequestsController {
   ) {
     const granted = await this.access.assertAny(user, ['requests.manage', 'requests.create'], communityId);
     const input = parseBody(updateSchema, body);
+    const photos = parsePhotos(input.photos);
     return this.db.withCommunity(communityId, async (tx) => {
       const link = await requireVisible(tx, user, granted, requestId);
       const fromStaff = granted.has('requests.manage');
@@ -315,18 +341,19 @@ export class RequestsController {
       if (CLOSED.includes(rows[0].status) && !reopens) {
         throw new ConflictException('El pedido está cerrado: abrí uno nuevo.');
       }
-      await tx.query(
+      const { rows: inserted } = await tx.query<{ id: string }>(
         `insert into request_updates (community_id, request_id, message, status_to, from_staff, author_user, author_name)
-         values ($1, $2, $3, $4, $5, $6, $7)`,
+         values ($1, $2, $3, $4, $5, $6, $7) returning id`,
         [communityId, requestId, input.message, input.status ?? null, fromStaff, user.id, authorName],
       );
+      await insertPhotos(tx, 'update', communityId, inserted[0].id, photos);
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'request.update',
         entity: 'request',
         entityId: requestId,
-        detail: { requestId, status: input.status ?? null },
+        detail: { requestId, status: input.status ?? null, photos: photos.length },
       });
       if (fromStaff) {
         const { rows: about } = await tx.query<{ lotId: string; title: string; createdBy: string }>(
@@ -376,9 +403,9 @@ async function requireVisible(tx: Tx, user: AuthUser, granted: Set<string>, requ
 async function requestDetail(tx: Tx, id: string) {
   const { rows } = await tx.query<RequestView>(`${REQUEST_SELECT} where r.id = $1`, [id]);
   const updates = await tx.query(
-    `select id, message, status_to as status, from_staff as "fromStaff", author_name as "authorName",
-            created_at as "createdAt"
-       from request_updates where request_id = $1 order by created_at, id`,
+    `select u.id, u.message, u.status_to as status, u.from_staff as "fromStaff", u.author_name as "authorName",
+            u.created_at as "createdAt", ${photoCount('update', 'u')} as photos
+       from request_updates u where u.request_id = $1 order by u.created_at, u.id`,
     [id],
   );
   return { ...rows[0], updates: updates.rows };

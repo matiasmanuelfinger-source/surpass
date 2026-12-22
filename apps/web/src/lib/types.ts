@@ -1250,6 +1250,8 @@ export interface RequestUpdate {
   fromStaff: boolean;
   authorName: string;
   createdAt: string;
+  /** Fotos adjuntas al mensaje. */
+  photos: number;
 }
 
 export interface ServiceRequestDetail extends ServiceRequest {

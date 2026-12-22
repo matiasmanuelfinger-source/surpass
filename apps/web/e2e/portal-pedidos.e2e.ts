@@ -75,10 +75,14 @@ const conversation = (page: Page) => page.getByRole('list', { name: 'Conversaci�
 
 const newRequest = (page: Page) => page.getByRole('form', { name: 'Nuevo pedido o reclamo' });
 
-async function reply(page: Page, message: string, status?: string) {
+async function reply(page: Page, message: string, status?: string, withPhoto = false) {
   const form = page.getByRole('form', { name: 'Responder' });
   await form.getByLabel('Mensaje').fill(message);
   if (status) await form.getByLabel('Estado').selectOption({ label: status });
+  if (withPhoto) {
+    await form.getByLabel('Archivo de la foto').setInputFiles({ name: 'arreglo.png', mimeType: 'image/png', buffer: barrier() });
+    await expect(form.getByAltText('Foto 1 del mensaje')).toBeVisible();
+  }
   await form.getByRole('button', { name: 'Enviar' }).click();
   await expect(conversation(page)).toContainText(message);
 }
@@ -190,7 +194,11 @@ test('la administración lo da por resuelto y la vecina ya no escribe ahí', asy
   const { page } = ada;
   await nav(page).getByRole('link', { name: 'Pedidos y reclamos' }).click();
   await page.getByRole('row').filter({ hasText: LEAK }).getByRole('link', { name: LEAK }).click();
-  await reply(page, 'Se cambió la junta del medidor.', 'Resuelto');
+  await reply(page, 'Se cambió la junta del medidor.', 'Resuelto', true);
+  const photo = conversation(page).getByAltText('Foto 1 del mensaje');
+  await expect(photo).toBeVisible();
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByRole('form', { name: 'Responder' }).getByAltText('Foto 1 del mensaje')).toHaveCount(0);
   await expect(page.getByText('Este pedido está cerrado.')).toBeVisible();
   await expect(page.getByRole('form', { name: 'Responder' }).getByLabel('Estado')).toBeVisible();
   await shot(page, '04-pedido-resuelto');
@@ -204,6 +212,7 @@ test('la administración lo da por resuelto y la vecina ya no escribe ahí', asy
   await resident.reload();
   await expect(resident.getByText('Este pedido está cerrado. Si el problema sigue, abrí uno nuevo.')).toBeVisible();
   await expect(resident.getByRole('form', { name: 'Responder' })).toHaveCount(0);
+  await expect(conversation(resident).getByAltText('Foto 1 del mensaje')).toBeVisible();
 });
 
 test('un pedido rechazado lleva su motivo y la vecina lo lee', async () => {
