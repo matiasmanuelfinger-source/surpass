@@ -3,6 +3,7 @@ import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
+import { barrier } from './pictures';
 
 /**
  * Paquetería: el guardia de turno recibe un paquete para una UF y le avisa a la vecina por
@@ -78,8 +79,15 @@ const nav = (page: Page) => page.getByRole('navigation', { name: 'Secciones' });
 const parcelCard = (page: Page, name: string) =>
   page.getByRole('article', { name: new RegExp(`^Paquete para ${name}`) });
 
-async function receive(page: Page, p: { lot: string; to: string; carrier?: string; what?: string; pieces?: string }) {
+async function receive(
+  page: Page,
+  p: { lot: string; to: string; carrier?: string; what?: string; pieces?: string; photo?: boolean },
+) {
   const form = page.getByRole('form', { name: 'Recibir un paquete' });
+  if (p.photo) {
+    await form.getByLabel('Archivo de la foto').setInputFiles({ name: 'caja.png', mimeType: 'image/png', buffer: barrier() });
+    await expect(form.getByAltText('Foto 1 del paquete')).toBeVisible();
+  }
   await form.getByLabel('UF').selectOption({ label: p.lot });
   await form.getByLabel('Para quién').fill(p.to);
   if (p.carrier) await form.getByLabel('Empresa (opcional)').fill(p.carrier);
@@ -129,12 +137,14 @@ test('con el turno abierto recibe dos paquetes y avisa a la vecina por WhatsApp'
     carrier: 'Mercado Libre',
     what: 'Caja mediana',
     pieces: '2',
+    photo: true,
   });
   await receive(page, { lot: '72', to: 'Quique Sin Teléfono' });
 
   const pazCard = parcelCard(page, 'Paz Destinataria');
   await expect(pazCard).toContainText('UF 71 · Mercado Libre · 2 bultos · Caja mediana');
   await expect(pazCard).toContainText('en Garita Norte, por Leo Guardia');
+  await expect(pazCard.getByAltText('Foto 1 del paquete')).toBeVisible();
   const notify = pazCard.getByRole('link', { name: 'Avisarle a Paz Destinataria por WhatsApp' });
   const href = (await notify.getAttribute('href')) ?? '';
   expect(href.startsWith('https://wa.me/5491155557171?text=')).toBe(true);
@@ -158,7 +168,30 @@ test('la vecina ve en el portal el paquete que la espera', async () => {
   await expect(card).toContainText('Mercado Libre · 2 bultos · Caja mediana');
   await expect(card).toContainText('Está en Garita Norte, UF 71.');
   await expect(page.getByText('Quique Sin Teléfono')).toHaveCount(0);
+  // La foto que sacó la guardia se ve y la sirve la API.
+  const photo = card.getByAltText('Foto 1 del paquete');
+  await expect(photo).toBeVisible();
+  expect(await photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await shot(page, '02-mis-paquetes');
+});
+
+test('la vecina autoriza a una amiga a retirarlo y la guardia lo ve', async () => {
+  const { page } = paz;
+  const card = page.getByRole('article', { name: 'Paquete para Paz Destinataria' });
+  await card.getByRole('button', { name: 'Autorizar a alguien a retirarlo' }).click();
+  const form = card.getByRole('form', { name: 'Autorizar a retirar el paquete para Paz Destinataria' });
+  await form.getByLabel('Nombre y apellido de quien lo retira').fill('Rita Vecina');
+  await form.getByLabel('Documento (opcional)').fill('30111222');
+  await form.getByRole('button', { name: 'Autorizar' }).click();
+  await expect(card.getByRole('status')).toContainText('Listo: la guardia le va a entregar el paquete a Rita Vecina.');
+  await expect(card).toContainText('autorizó a Rita Vecina (documento 30111222) a retirarlo.');
+  await expect(card.getByRole('button', { name: 'Autorizar a otra persona' })).toBeVisible();
+  await shot(page, '03-autorizar-a-retirar');
+
+  await leo.page.reload();
+  await expect(parcelCard(leo.page, 'Paz Destinataria')).toContainText(
+    'autorizó a Rita Vecina (documento 30111222) a retirarlo.',
+  );
 });
 
 test('el guardia anota quién lo retira y deja de figurar en la guardia', async () => {
@@ -166,17 +199,17 @@ test('el guardia anota quién lo retira y deja de figurar en la guardia', async 
   const card = parcelCard(page, 'Paz Destinataria');
   await card.getByRole('button', { name: 'Entregar' }).click();
   const form = card.getByRole('form', { name: 'Entregar el paquete para Paz Destinataria' });
-  await form.getByLabel('Quién lo retira').fill('Paz Destinataria');
+  // Viene escrito quién autorizó la vecina.
+  await expect(form.getByLabel('Quién lo retira')).toHaveValue('Rita Vecina');
+  await shot(page, '04-entregar-a-la-autorizada');
   await form.getByRole('button', { name: 'Entregar el paquete' }).click();
-  await expect(page.getByRole('status')).toContainText(
-    'Entregaste el paquete para Paz Destinataria a Paz Destinataria.',
-  );
+  await expect(page.getByRole('status')).toContainText('Entregaste el paquete para Paz Destinataria a Rita Vecina.');
   await expect(parcelCard(page, 'Paz Destinataria')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'En la guardia (1)' })).toBeVisible();
 
   await paz.page.reload();
   await expect(paz.page.getByText('No tenés paquetes en la guardia')).toBeVisible();
-  await expect(paz.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText('lo retiró Paz Destinataria');
+  await expect(paz.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText('lo retiró Rita Vecina');
   await expect(paz.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText('Retirado');
 });
 
@@ -200,7 +233,7 @@ test('la administración ve el historial, sin recibir ni entregar', async () => 
   const rows = page.getByRole('row');
   await expect(rows.filter({ hasText: 'Quique Sin Teléfono' })).toContainText('Devuelto, ');
   await expect(rows.filter({ hasText: 'Quique Sin Teléfono' })).toContainText('Nadie lo retiró en 15 días');
-  await expect(rows.filter({ hasText: 'Paz Destinataria' })).toContainText('Lo retiró Paz Destinataria');
+  await expect(rows.filter({ hasText: 'Paz Destinataria' })).toContainText('Lo retiró Rita Vecina');
   await expect(rows.filter({ hasText: 'Paz Destinataria' })).toContainText('Mercado Libre');
   await shot(page, '03-historial-de-paquetes');
 });

@@ -1145,6 +1145,10 @@ export interface Parcel {
   handedByName?: string | null;
   /** Residentes de la UF con teléfono, para avisarles. Solo para la guardia y la administración. */
   contacts?: { fullName: string; phone: string }[];
+  /** Fotos que sacó la guardia al recibirlo. */
+  photos: number;
+  /** A quién autorizó el vecino a retirarlo (vale la última). */
+  pickupBy: { name: string; document: string | null; authorizedByName: string } | null;
 }
 
 export interface Amenity {

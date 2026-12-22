@@ -306,6 +306,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Paquetería: recibe y entrega la guardia de turno (`parcels.receive`); el paquete sale una sola
   vez de la guardia (`parcel_handoffs` único por paquete) y nada se edita. El aviso al vecino sale
   del WhatsApp del puesto (`parcelMessage`). El vecino ve lo suyo 30 días después de retirarlo.
+  La guardia le saca hasta 3 fotos al recibirlo (`parcel_photos`, migración 059, como las del
+  pedido). Un residente vigente de la UF autoriza a otra persona a retirarlo, con documento
+  opcional (`parcel_pickup_authorizations`, de solo agregado: vale la última, solo mientras espera);
+  la guardia la ve y el campo «Quién lo retira» viene escrito.
 - Reservas de espacios comunes: reserva un residente vigente de la UF; que dos reservas vigentes no
   se pisen lo asegura la base (`amenity_bookings_no_overlap`, extensión `btree_gist`) y la API las
   ordena con un candado por espacio. Una reserva no se mueve: se cancela (la API solo escribe las
@@ -469,8 +473,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
-- Paquetería: no hay foto del paquete ni firma de quien lo retira, y el vecino no puede autorizar a otro a
-  retirarlo desde el portal.
+- Paquetería: no hay firma de quien lo retira.
 - Reservas: no hay cobro ni seña; las reservas del día no van en el paquete del puesto sin conexión.
 - Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos, y sin aviso cuando alguien falta. Un turno real que pisa dos turnos

@@ -232,6 +232,8 @@ describe('integridad entre barrios', () => {
     'announcement_notices',
     'community_documents',
     'community_document_withdrawals',
+    'parcel_photos',
+    'parcel_pickup_authorizations',
   ])(
     'la tabla %s no muestra filas sin barrio en contexto, ni al dueño del esquema',
     async (table) => {

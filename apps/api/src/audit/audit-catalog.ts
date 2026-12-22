@@ -61,6 +61,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'sector_block.hit': { area: 'security', label: 'Un equipo frenó a alguien bloqueado en un sector' },
   'device.open': { area: 'security', label: 'Abrió la barrera a mano desde el puesto' },
   'parcel.receive': { area: 'security', label: 'Recibió un paquete en la guardia' },
+  'parcel.authorize_pickup': { area: 'security', label: 'Autorizó a otra persona a retirar un paquete' },
   'parcel.hand_off': { area: 'security', label: 'Registró la salida de un paquete de la guardia' },
   'amenity.create': { area: 'amenities', label: 'Dio de alta un espacio común' },
   'amenity.update': { area: 'amenities', label: 'Cambió el horario o los límites de un espacio común' },

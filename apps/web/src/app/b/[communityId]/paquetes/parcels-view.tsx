@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
+import { PhotoPicker, PhotoStrip } from '@/components/attached-photos';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { PARCEL_STATE_LABEL, PARCEL_STATE_TAG, formatDayTime, piecesText } from '@/lib/labels';
@@ -52,6 +53,7 @@ export function ParcelsView({
   const form = useSubmit();
   const [notice, setNotice] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [photos, setPhotos] = useState<string[]>([]);
   const onShift = receives && shift !== null;
 
   function receive(event: React.FormEvent<HTMLFormElement>) {
@@ -65,11 +67,13 @@ export function ParcelsView({
         carrier: text(data, 'carrier'),
         description: text(data, 'description'),
         pieces: Number(text(data, 'pieces') || '1'),
+        photos,
       });
       setNotice(
         `Recibiste el paquete para ${parcel.recipientName}, UF ${parcel.lotCode}. Avisale por WhatsApp desde la lista.`,
       );
       setFormKey((k) => k + 1);
+      setPhotos([]);
       router.refresh();
     });
   }
@@ -147,6 +151,7 @@ export function ParcelsView({
                 <input id={`${id}-bultos`} name="pieces" type="number" min={1} max={20} defaultValue={1} required />
               </div>
             </div>
+            <PhotoPicker photos={photos} onChange={setPhotos} noun="del paquete" />
             <ErrorNote message={form.error} />
             <div className="acciones">
               <button type="submit" className="boton grande" disabled={form.pending}>
@@ -169,6 +174,7 @@ export function ParcelsView({
             <ParcelCard
               key={parcel.id}
               parcel={parcel}
+              communityId={communityId}
               base={base}
               communityName={communityName}
               onShift={onShift}
@@ -226,6 +232,7 @@ export function ParcelsView({
 
 function ParcelCard({
   parcel,
+  communityId,
   base,
   communityName,
   onShift,
@@ -233,6 +240,7 @@ function ParcelCard({
   onNotice,
 }: {
   parcel: Parcel;
+  communityId: string;
   base: string;
   communityName: string;
   onShift: boolean;
@@ -275,6 +283,12 @@ function ParcelCard({
           </p>
         </div>
       </div>
+      <PhotoStrip
+        count={parcel.photos}
+        base={`/api/backend/communities/${communityId}/parcels/${parcel.id}/photos`}
+        noun="del paquete"
+      />
+      {parcel.pickupBy && <PickupNote pickup={parcel.pickupBy} />}
 
       {receives && (
         <div className="avisar-whatsapp">
@@ -320,7 +334,14 @@ function ParcelCard({
           {mode === 'deliver' ? (
             <div className="campo">
               <label htmlFor={`${id}-quien`}>Quién lo retira</label>
-              <input id={`${id}-quien`} name="pickedUpBy" maxLength={120} required autoFocus />
+              <input
+                id={`${id}-quien`}
+                name="pickedUpBy"
+                maxLength={120}
+                required
+                autoFocus
+                defaultValue={parcel.pickupBy?.name ?? ''}
+              />
             </div>
           ) : (
             <>
@@ -349,5 +370,15 @@ function ParcelCard({
       )}
       <ErrorNote message={action.error} />
     </article>
+  );
+}
+
+/** A quién autorizó el vecino: la guardia lo ve antes de entregar, con el documento para pedirlo. */
+export function PickupNote({ pickup }: { pickup: NonNullable<Parcel['pickupBy']> }) {
+  return (
+    <p className="aviso nota">
+      {pickup.authorizedByName} autorizó a <strong>{pickup.name}</strong>
+      {pickup.document ? ` (documento ${pickup.document})` : ''} a retirarlo.
+    </p>
   );
 }

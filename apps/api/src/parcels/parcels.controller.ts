@@ -5,17 +5,21 @@ import {
   ConflictException,
   Controller,
   Get,
+  Header,
   HttpCode,
   NotFoundException,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
+import { checkPosition, insertPhotos, parsePhotos, photoAt, photoCount, photosField } from '../common/attached-photos';
 import { optionalText } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
@@ -28,6 +32,14 @@ const receiveSchema = z
     carrier: optionalText(80),
     description: optionalText(200),
     pieces: z.number().int().min(1).max(20).default(1),
+    photos: photosField('paquete'),
+  })
+  .strict();
+
+const pickupSchema = z
+  .object({
+    name: z.string().trim().max(120).default('').refine((v) => v !== '', 'Escribí quién lo va a retirar.'),
+    document: optionalText(20),
   })
   .strict();
 
@@ -55,7 +67,11 @@ const PARCEL_SELECT = `
          p.description, p.pieces, p.received_at as "receivedAt", p.received_by_name as "receivedByName",
          gp.name as "guardPostName",
          coalesce(h.outcome, 'waiting') as state, h.handed_at as "handedAt", h.picked_up_by as "pickedUpBy",
-         h.note as "handNote", h.handed_by_name as "handedByName"
+         h.note as "handNote", h.handed_by_name as "handedByName",
+         ${photoCount('parcel', 'p')} as photos,
+         (select json_build_object('name', a.name, 'document', a.document, 'authorizedByName', a.authorized_by_name)
+            from parcel_pickup_authorizations a where a.parcel_id = p.id
+           order by a.created_at desc, a.id desc limit 1) as "pickupBy"
     from parcels p
     join lots l on l.id = p.lot_id
     join shifts s on s.id = p.shift_id
@@ -112,6 +128,7 @@ export class ParcelsController {
   async receive(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string, @Body() body: unknown) {
     await this.access.assert(user, 'parcels.receive', communityId);
     const input = parseBody(receiveSchema, body);
+    const photos = parsePhotos(input.photos);
     return this.db.withCommunity(communityId, async (tx) => {
       const shift = await requireOpenShift(tx, user.id);
       await requireActiveLot(tx, input.lotId);
@@ -130,13 +147,14 @@ export class ParcelsController {
           user.fullName,
         ],
       );
+      await insertPhotos(tx, 'parcel', communityId, rows[0].id, photos);
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'parcel.receive',
         entity: 'parcel',
         entityId: rows[0].id,
-        detail: { parcelId: rows[0].id, lotId: input.lotId, pieces: input.pieces },
+        detail: { parcelId: rows[0].id, lotId: input.lotId, pieces: input.pieces, photos: photos.length },
       });
       const from = input.carrier ? ` de ${input.carrier}` : '';
       this.push.notifyAfter(tx, await residentUsers(tx, communityId, [input.lotId]), {
@@ -185,6 +203,70 @@ export class ParcelsController {
     });
   }
 
+  /** Una foto del paquete: la ve la guardia, quien ve todos y los residentes vigentes de la UF. */
+  @Get(':parcelId/photos/:position')
+  @Header('Cache-Control', 'private, no-store')
+  async photo(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('parcelId', ParseUUIDPipe) parcelId: string,
+    @Param('position', ParseIntPipe) position: number,
+  ): Promise<StreamableFile> {
+    const granted = await this.access.assertAny(
+      user,
+      ['parcels.receive', 'parcels.view_all', 'parcels.view_own_lot'],
+      communityId,
+    );
+    checkPosition(position, 'paquete');
+    const content = await this.db.withCommunity(communityId, async (tx) => {
+      if (granted.has('parcels.receive') || granted.has('parcels.view_all')) {
+        const found = await tx.query('select id from parcels where id = $1', [parcelId]);
+        if (!found.rows[0]) return null;
+      } else {
+        await requireOwnParcel(tx, user.id, parcelId);
+      }
+      return photoAt(tx, 'parcel', parcelId, position);
+    });
+    if (!content) throw new NotFoundException('Ese paquete no tiene esa foto.');
+    return new StreamableFile(content, { type: 'image/jpeg' });
+  }
+
+  /**
+   * Un residente vigente de la UF dice quién va a retirar el paquete. Vale la última: una nueva
+   * reemplaza a la anterior. Solo mientras el paquete espera en la guardia.
+   */
+  @Post(':parcelId/pickup-authorizations')
+  @HttpCode(201)
+  async authorizePickup(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('parcelId', ParseUUIDPipe) parcelId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'parcels.view_own_lot', communityId);
+    const input = parseBody(pickupSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      await requireOwnParcel(tx, user.id, parcelId);
+      const out = await tx.query('select id from parcel_handoffs where parcel_id = $1', [parcelId]);
+      if (out.rows[0]) throw new ConflictException('Ese paquete ya salió de la guardia.');
+      await tx.query(
+        `insert into parcel_pickup_authorizations (community_id, parcel_id, name, document, authorized_by, authorized_by_name)
+         values ($1, $2, $3, $4, $5, (select coalesce((select full_name from persons where user_id = $5 and merged_into is null limit 1), $6)))`,
+        [communityId, parcelId, input.name, input.document, user.id, user.fullName],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'parcel.authorize_pickup',
+        entity: 'parcel',
+        entityId: parcelId,
+        detail: { parcelId },
+      });
+      const { receivedByName: _r, handedByName: _h, ...rest } = await parcelById(tx, parcelId);
+      return rest;
+    });
+  }
+
   @Post(':parcelId/hand-off')
   @HttpCode(201)
   async handOff(
@@ -219,6 +301,18 @@ export class ParcelsController {
       return parcelById(tx, parcelId);
     });
   }
+}
+
+/** El paquete es de una UF donde la persona es residente vigente; si no, no existe para ella. */
+async function requireOwnParcel(tx: Tx, userId: string, parcelId: string) {
+  const { rows } = await tx.query(
+    `select 1 from parcels p
+      where p.id = $1
+        and p.lot_id in (select k.lot_id from persons r join lot_links k on k.person_id = r.id
+                          where r.user_id = $2 and k.kind = any($3::text[]) and ${linkIsCurrent('k')})`,
+    [parcelId, userId, RESIDENT_KINDS],
+  );
+  if (!rows[0]) throw new NotFoundException('El paquete no existe en este barrio.');
 }
 
 async function parcelById(tx: Tx, id: string): Promise<ParcelView> {

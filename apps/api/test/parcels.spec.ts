@@ -377,4 +377,98 @@ describe('paquetería', () => {
       await api().get(`${base()}/parcels?state=perdido`).set(as('adminA')).expect(400);
     });
   });
+
+  describe('foto del paquete', () => {
+    afterEach(clearWaiting);
+    const jpeg = (mark: number) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, mark, 0xff, 0xd9]);
+    const photoOf = (bytes: Buffer, type = 'image/jpeg') => `data:${type};base64,${bytes.toString('base64')}`;
+    const photoAt = (who: string, id: string, position: number, barrio = barrioA) =>
+      api().get(`${base(barrio)}/parcels/${id}/photos/${position}`).set(as(who)).buffer(true);
+
+    test('la guardia le saca hasta 3 fotos al recibirlo y las ve el vecino de la UF', async () => {
+      const parcel = await received(uf10, 'Olga Titular', 'guardA', { photos: [photoOf(jpeg(1)), photoOf(jpeg(2))] });
+      expect(parcel.photos).toBe(2);
+      const second = await photoAt('guardA', parcel.id, 2).expect(200);
+      expect(second.headers['content-type']).toBe('image/jpeg');
+      expect(second.headers['cache-control']).toBe('private, no-store');
+      expect(Buffer.compare(second.body as Buffer, jpeg(2))).toBe(0);
+      await photoAt('ownerA', parcel.id, 1).expect(200);
+      await photoAt('adminA', parcel.id, 1).expect(200);
+      expect((await mine('ownerA')).find((p) => p.id === parcel.id)?.photos).toBe(2);
+      const [audit] = (await auditOf('parcel.receive')).slice(-1);
+      expect(audit.detail).toMatchObject({ parcelId: parcel.id, photos: 2 });
+    });
+
+    test('el vecino de otra UF no ve la foto, ni otro barrio', async () => {
+      const parcel = await received(uf10, 'Olga Titular', 'guardA', { photos: [photoOf(jpeg(3))] });
+      await photoAt('owner11', parcel.id, 1).expect(404);
+      await photoAt('guardB', parcel.id, 1, barrioB).expect(404);
+      await photoAt('guardA', parcel.id, 2).expect(404);
+      await photoAt('guardA', parcel.id, 4).expect(400);
+    });
+
+    test('sin foto el paquete se recibe igual', async () => {
+      expect((await received(uf11, 'Omar Once')).photos).toBe(0);
+    });
+
+    test('una foto que no es JPEG o más de 3 fotos no se aceptan', async () => {
+      expect((await receive('guardA', { lotId: uf10, recipientName: 'Olga', photos: [photoOf(Buffer.from('hola'), 'image/png')] })).status).toBe(400);
+      const four = [1, 2, 3, 4].map((n) => photoOf(jpeg(n)));
+      expect((await receive('guardA', { lotId: uf10, recipientName: 'Olga', photos: four })).status).toBe(400);
+      expect(await waiting()).toEqual([]);
+    });
+  });
+
+  describe('el vecino autoriza a otro a retirarlo', () => {
+    afterEach(clearWaiting);
+    const authorize = (who: string, id: string, body: Body) =>
+      api().post(`${base()}/parcels/${id}/pickup-authorizations`).set(as(who)).send(body);
+
+    test('un residente de la UF dice quién lo retira y la guardia lo ve con su documento', async () => {
+      const parcel = await received(uf10);
+      const res = await authorize('cohabA', parcel.id, { name: '  Rita Vecina ', document: ' 30.111.222 ' }).expect(201);
+      expect(res.body.pickupBy).toEqual({ name: 'Rita Vecina', document: '30.111.222', authorizedByName: 'Coni Conviviente' });
+      expect((await waiting()).find((p) => p.id === parcel.id)?.pickupBy).toEqual(res.body.pickupBy);
+      expect((await mine('ownerA')).find((p) => p.id === parcel.id)?.pickupBy).toEqual(res.body.pickupBy);
+      const [audit] = (await auditOf('parcel.authorize_pickup')).slice(-1);
+      expect(audit.detail).toEqual({ parcelId: parcel.id });
+      expect(audit.actor_user_id).toBe(users.cohabA.id);
+    });
+
+    test('una autorización nueva reemplaza a la anterior, y el documento es opcional', async () => {
+      const parcel = await received(uf10);
+      await authorize('ownerA', parcel.id, { name: 'Rita Vecina', document: '30111222' }).expect(201);
+      const res = await authorize('ownerA', parcel.id, { name: 'Pepe Primo' }).expect(201);
+      expect(res.body.pickupBy).toEqual({ name: 'Pepe Primo', document: null, authorizedByName: 'Olga Titular' });
+      expect((await waiting()).find((p) => p.id === parcel.id)?.pickupBy).toMatchObject({ name: 'Pepe Primo' });
+    });
+
+    test('sin autorización no hay a quién mostrar', async () => {
+      const parcel = await received(uf11, 'Omar Once');
+      expect((await waiting()).find((p) => p.id === parcel.id)?.pickupBy).toBeNull();
+    });
+
+    test('quien no es residente vigente de esa UF no autoriza', async () => {
+      const parcel = await received(uf10);
+      await authorize('owner11', parcel.id, { name: 'Alguien' }).expect(404);
+      const rented = await received(ufAlquilada, 'Tito Inquilino');
+      await authorize('landlord', rented.id, { name: 'Alguien' }).expect(404);
+      await authorize('tenant', rented.id, { name: 'Amigo del inquilino' }).expect(201);
+      await authorize('guardA', parcel.id, { name: 'Alguien' }).expect(403);
+      await authorize('adminA', parcel.id, { name: 'Alguien' }).expect(403);
+    });
+
+    test('hace falta el nombre', async () => {
+      const parcel = await received(uf10);
+      const res = await authorize('ownerA', parcel.id, { name: '   ' }).expect(400);
+      expect(res.body.errors).toEqual([{ field: 'name', message: 'Escribí quién lo va a retirar.' }]);
+    });
+
+    test('un paquete que ya salió de la guardia no se autoriza', async () => {
+      const parcel = await received(uf10);
+      await handOff('guardA', parcel.id, { outcome: 'picked_up', pickedUpBy: 'Olga Titular' }).expect(201);
+      const res = await authorize('ownerA', parcel.id, { name: 'Rita Vecina' }).expect(409);
+      expect(res.body.message).toBe('Ese paquete ya salió de la guardia.');
+    });
+  });
 });
