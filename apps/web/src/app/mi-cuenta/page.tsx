@@ -14,7 +14,9 @@ const RESIDENT_ROLES = new Set(['owner', 'cohabitant', 'tenant']);
 const RESIDENT_TOPICS = ['parcels', 'requests', 'announcements', 'fees', 'bookings', 'polls', 'infractions'];
 /** Quienes reciben los avisos de faltas al turno y rondas sin hacer. */
 const BOSS_ROLES = new Set(['community_admin', 'security_chief']);
-const PUSH_ROLES = new Set([...RESIDENT_ROLES, ...BOSS_ROLES, 'guard', 'shift_supervisor']);
+/** Quienes reciben los avisos de seguros y ART: manejan obras y el padrón. */
+const OFFICE_ROLES = new Set(['community_admin', 'community_staff']);
+const PUSH_ROLES = new Set([...RESIDENT_ROLES, ...BOSS_ROLES, ...OFFICE_ROLES, 'guard', 'shift_supervisor']);
 
 /** La cuenta de quien ingresó: sus datos y el cierre de todas sus sesiones. */
 export default async function MyAccountPage() {
@@ -86,13 +88,14 @@ export default async function MyAccountPage() {
             what={
               me.assignments.some((a) => RESIDENT_ROLES.has(a.role))
                 ? 'Te avisamos aunque tengas el teléfono bloqueado: las consultas de la guardia por tus visitas, tu aviso de emergencia, y lo del barrio que elijas abajo (paquetes, pedidos, comunicados, expensas, reservas, votaciones y actas).'
-                : me.assignments.some((a) => BOSS_ROLES.has(a.role))
-                  ? 'Te avisamos aunque tengas el teléfono bloqueado: si alguien de la guardia no toma su turno o una ronda programada no se hace, y si estás de turno, las emergencias de los vecinos.'
+                : me.assignments.some((a) => BOSS_ROLES.has(a.role) || OFFICE_ROLES.has(a.role))
+                  ? 'Te avisamos aunque tengas el teléfono bloqueado lo que elijas abajo, y si estás de turno, las emergencias de los vecinos.'
                   : 'Te avisamos aunque tengas el teléfono bloqueado: si estás de turno en la guardia, las emergencias de los vecinos.'
             }
             topics={[
               ...(me.assignments.some((a) => RESIDENT_ROLES.has(a.role)) ? RESIDENT_TOPICS : []),
               ...(me.assignments.some((a) => BOSS_ROLES.has(a.role)) ? ['guard'] : []),
+              ...(me.assignments.some((a) => OFFICE_ROLES.has(a.role)) ? ['insurance'] : []),
             ]}
           />
         )}

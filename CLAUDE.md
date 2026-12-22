@@ -209,7 +209,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   administración, horario de la lista de espera, votación nueva, acta y su resolución; y para la
   administración y el jefe de seguridad (`guard`), alguien del cuadrante que no tomó su turno a los
   10 minutos o una ronda programada que no empezó a los 30 (`StaffAlerts` mira cada minuto y anota
-  en `staff_alerts`, migración 062, para avisar una vez). Los de los vecinos van a
+  en `staff_alerts`, migración 062, para avisar una vez); para la administración y su personal
+  (`insurance`, migración 063), un seguro o ART que entra en los 15 días antes de vencer y otra vez
+  al vencer, de quienes todavía pueden entrar. Los de los vecinos van a
   residentes vigentes (`residentUsers` en `src/push/recipients.ts`) y solo después de confirmar la
   transacción (`notifyAfter`, `afterCommit` de `Database`). El panel los activa desde la invitación de arriba (`PushNudge`, «Más
   tarde» la esconde en ese teléfono) o Mi cuenta (`PushSettings`); lo que se ve al llegar lo arma
@@ -508,7 +510,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Toque de queda: no hay hora por UF ni para un visitante que no está en el padrón, y los totales
   no lo cuentan por día.
 - Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), el aviso de
-  vencimiento se ve solo en el inicio (sin correo ni aviso en el teléfono) y un seguro vencido de
-  alguien del padrón no le frena la entrada.
+  vencimiento no va por correo y un seguro vencido de alguien del padrón no le frena la entrada.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
   se usa el lector del puesto).

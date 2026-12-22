@@ -18,7 +18,7 @@ export interface PushMessage {
 }
 
 /** Los avisos que cada persona puede apagar desde Mi cuenta. */
-export const PUSH_TOPICS = ['parcels', 'requests', 'announcements', 'fees', 'bookings', 'polls', 'infractions', 'guard'] as const;
+export const PUSH_TOPICS = ['parcels', 'requests', 'announcements', 'fees', 'bookings', 'polls', 'infractions', 'guard', 'insurance'] as const;
 export type PushTopic = (typeof PUSH_TOPICS)[number];
 
 /** Cuánto lo guarda el servicio si el teléfono está apagado: lo que dura una consulta. */

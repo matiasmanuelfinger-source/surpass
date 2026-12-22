@@ -83,7 +83,7 @@ export const INSURANCE_NOTICE_DAYS = 15;
  * por empezar, y personas del padrón con un vínculo vigente con una UF activa. Primero los
  * vencidos, cada grupo por fecha.
  */
-const EXPIRING_WORKERS = `
+export const EXPIRING_WORKERS = `
   select 'worker' as kind, k.id, w.id as "workId", null::uuid as "personId", k.full_name as "fullName",
          json_build_array(json_build_object('id', l.id, 'code', l.code)) as lots, w.description as "workDescription", array[]::text[] as "linkKinds",
          k.insurance_until as until
@@ -92,7 +92,7 @@ const EXPIRING_WORKERS = `
     join lots l on l.id = w.lot_id
    where k.removed_at is null and ${workState('w')} in ('active', 'upcoming')
      and k.insurance_until <= ${TODAY} + $1::int`;
-const EXPIRING_PERSONS = `
+export const EXPIRING_PERSONS = `
   select 'person' as kind, p.id, null::uuid as "workId", p.id as "personId", p.full_name as "fullName",
          json_agg(distinct jsonb_build_object('id', l.id, 'code', l.code)) as lots, null as "workDescription",
          array_agg(distinct k.kind order by k.kind) as "linkKinds", s.until

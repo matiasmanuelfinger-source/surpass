@@ -1,8 +1,9 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { Database, Tx } from '../db/database';
-import { TIME_ZONE } from '../guard/guard-data';
+import { TIME_ZONE, TODAY } from '../guard/guard-data';
 import { DayPatrol, ScheduledRoute, slotsOfDay } from '../patrols/patrol-schedule';
 import { TOLERANCE_MINUTES } from '../attendance/attendance';
+import { EXPIRING_PERSONS, EXPIRING_WORKERS, INSURANCE_NOTICE_DAYS } from '../insurance/insurance-documents.controller';
 import { PushService } from './push.service';
 
 /** Cada cuánto se mira. */
@@ -11,6 +12,8 @@ const SWEEP_MS = 60_000;
 const STALE_HOURS = 12;
 /** Quienes reciben estos avisos: arman el cuadrante y las rondas del barrio. */
 const BOSS_ROLES = ['community_admin', 'security_chief'];
+/** Quienes manejan obras y el padrón: reciben los avisos de seguros. */
+const OFFICE_ROLES = ['community_admin', 'community_staff'];
 
 /**
  * Avisos al teléfono de quien manda en la guardia: alguien del cuadrante no tomó su turno a los 10
@@ -46,6 +49,7 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
       await this.db.withCommunity(communityId, async (tx) => {
         await this.absences(tx, communityId, at);
         await this.missedPatrols(tx, communityId, at);
+        await this.insurance(tx, communityId);
       });
     }
   }
@@ -113,6 +117,50 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
     }
   }
 
+  /**
+   * Seguros y ART de quienes todavía pueden entrar: uno avisa al entrar en los 15 días antes de
+   * vencer y otra vez al vencer. Renovado, la fecha nueva vuelve a contar.
+   */
+  private async insurance(tx: Tx, communityId: string) {
+    const { rows } = await tx.query<{
+      kind: string;
+      id: string;
+      fullName: string;
+      lots: { code: string }[];
+      workDescription: string | null;
+      untilDate: string;
+      shown: string;
+      expired: boolean;
+      daysLeft: number;
+    }>(
+      `select e.kind, e.id, e."fullName", e.lots, e."workDescription", to_char(e.until, 'YYYY-MM-DD') as "untilDate",
+              to_char(e.until, 'DD/MM') as shown, e.until < ${TODAY} as expired, (e.until - ${TODAY})::int as "daysLeft"
+         from (${EXPIRING_WORKERS} union all ${EXPIRING_PERSONS}) e
+        order by e.until, e."fullName"`,
+      [INSURANCE_NOTICE_DAYS],
+    );
+    for (const row of rows) {
+      const ref = `${row.kind}:${row.id}:${row.untilDate}:${row.expired ? 'expired' : 'soon'}`;
+      if (!(await this.firstTime(tx, communityId, 'insurance', ref))) continue;
+      const where = [
+        row.workDescription ? `Obra: ${row.workDescription}` : null,
+        row.lots.map((l) => `UF ${l.code}`).join(', ') || null,
+      ]
+        .filter(Boolean)
+        .join(', ');
+      const when = row.expired
+        ? `Venció el ${row.shown}.`
+        : `Vence el ${row.shown} (${row.daysLeft === 0 ? 'hoy' : row.daysLeft === 1 ? 'mañana' : `en ${row.daysLeft} días`}).`;
+      this.push.notifyAfter(tx, await usersWithRoles(tx, communityId, OFFICE_ROLES), {
+        title: `${row.expired ? 'Seguro vencido' : 'Seguro por vencer'}: ${row.fullName}`,
+        body: where ? `${when} ${where}.` : when,
+        url: `/b/${communityId}/inicio`,
+        tag: `guardia-seguro-${ref}`,
+        topic: 'insurance',
+      });
+    }
+  }
+
   /** Anota el aviso; falso si ya se había dado. */
   private async firstTime(tx: Tx, communityId: string, kind: string, ref: string): Promise<boolean> {
     const inserted = await tx.query(
@@ -124,11 +172,13 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
 }
 
 /** La administración y el jefe de seguridad del barrio, con la cuenta activa. */
-async function bossesOf(tx: Tx, communityId: string): Promise<string[]> {
+const bossesOf = (tx: Tx, communityId: string) => usersWithRoles(tx, communityId, BOSS_ROLES);
+
+async function usersWithRoles(tx: Tx, communityId: string, roles: string[]): Promise<string[]> {
   const { rows } = await tx.query<{ id: string }>(
     `select distinct u.id from role_assignments ra join users u on u.id = ra.user_id
       where ra.community_id = $1 and ra.role = any($2::text[]) and u.is_active`,
-    [communityId, BOSS_ROLES],
+    [communityId, roles],
   );
   return rows.map((r) => r.id);
 }

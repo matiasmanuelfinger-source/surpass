@@ -37,6 +37,7 @@ export const PUSH_TOPIC_LABEL: [string, string][] = [
   ['polls', 'Encuestas y votaciones'],
   ['infractions', 'Actas de infracción de tu UF'],
   ['guard', 'Faltas al turno y rondas sin hacer'],
+  ['insurance', 'Seguros y ART vencidos o por vencer'],
 ];
 
 /** Qué avisos recibe: vale para todos sus teléfonos. */

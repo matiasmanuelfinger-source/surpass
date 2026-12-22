@@ -231,7 +231,7 @@ test('la jefa de seguridad recibe los avisos de faltas y rondas, y los puede apa
     // Arriba puede estar también la invitación: el de Mi cuenta es el que explica qué avisa.
     const settings = page
       .getByRole('region', { name: 'Avisos en este teléfono' })
-      .filter({ hasText: 'si alguien de la guardia no toma su turno o una ronda programada no se hace' });
+      .filter({ hasText: 'lo que elijas abajo' });
     await expect(settings).toBeVisible();
     await settings.getByRole('button', { name: 'Activar los avisos en este teléfono' }).click();
     const topics = settings.getByRole('group', { name: 'Qué te avisamos' });

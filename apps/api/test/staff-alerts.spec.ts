@@ -40,7 +40,8 @@ describe('avisos de faltas y rondas sin hacer', () => {
     sent.length = 0;
     await alerts.sweep(at);
     await flush();
-    return sent.filter((s) => s.message.tag?.startsWith('guardia-'));
+    // El barrido recorre todos los barrios; otras pruebas cargan los suyos en paralelo.
+    return sent.filter((s) => s.message.tag?.startsWith('guardia-') && s.message.url?.startsWith(`/b/${barrio}/`));
   };
 
   beforeAll(async () => {
@@ -155,8 +156,61 @@ describe('avisos de faltas y rondas sin hacer', () => {
     });
   });
 
+  describe('seguros y ART', () => {
+    let lot: string;
+    const insured = (s: { message: PushMessage }) => s.message.tag?.startsWith('guardia-seguro');
+
+    beforeAll(async () => {
+      [{ id: lot }] = await sql("insert into lots (community_id, code) values ($1, '5') returning id", [barrio]);
+      const [work] = await sql(
+        `insert into works (community_id, lot_id, description, contractor, valid_from, valid_until, weekdays,
+                            time_from, time_until, created_by, created_by_name)
+         values ($1, $2, 'Pileta', 'Constructora Sur', current_date - 5, current_date + 60, '{1,2,3,4,5,6,7}',
+                 '00:00', '23:59', $3, 'Ada') returning id`,
+        [barrio, lot, users.admin.id],
+      );
+      await sql(
+        `insert into work_workers (community_id, work_id, full_name, document_number, insurance_until, created_by)
+         values ($1, $2, 'Oscar Obrero', '30111222', current_date + 5, $3)`,
+        [barrio, work.id, users.admin.id],
+      );
+      const [person] = await sql("insert into persons (community_id, full_name) values ($1, 'Pepa Proveedora') returning id", [
+        barrio,
+      ]);
+      await sql(`insert into lot_links (community_id, lot_id, person_id, kind) values ($1, $2, $3, 'provider')`, [
+        barrio,
+        lot,
+        person.id,
+      ]);
+      await sql(
+        `insert into insurance_documents (community_id, person_id, valid_until, content_type, content, uploaded_by, uploaded_by_name)
+         values ($1, $2, current_date - 1, 'application/pdf', '\\x25504446', $3, 'Ada')`,
+        [barrio, person.id, users.admin.id],
+      );
+    });
+
+    test('avisa una vez lo vencido y lo que vence en 15 días a la administración y su personal', async () => {
+      const first = (await sweep()).filter(insured);
+      expect(first.map((s) => s.message.title).sort()).toEqual([
+        'Seguro por vencer: Oscar Obrero',
+        'Seguro vencido: Pepa Proveedora',
+      ]);
+      for (const s of first) {
+        expect(s.userIds.sort()).toEqual([users.admin.id, users.staff.id].sort());
+        expect(s.message).toMatchObject({ topic: 'insurance', url: `/b/${barrio}/inicio` });
+      }
+      expect(first.find((s) => s.message.title.includes('Oscar'))?.message.body).toMatch(
+        /^Vence el \d\d\/\d\d \(en 5 días\)\. Obra: Pileta, UF 5\.$/,
+      );
+      expect(first.find((s) => s.message.title.includes('Pepa'))?.message.body).toMatch(/^Venció el \d\d\/\d\d\. UF 5\.$/);
+      expect((await sweep()).filter(insured)).toEqual([]);
+    });
+  });
+
   test('cada barrio avisa a los suyos', async () => {
-    const all = await sweep();
-    for (const s of all) expect(s.userIds).not.toContain(users.chiefOtro.id);
+    await sweep();
+    for (const s of sent.filter((s) => s.message.url?.startsWith(`/b/${barrio}/`))) {
+      expect(s.userIds).not.toContain(users.chiefOtro.id);
+    }
   });
 });
