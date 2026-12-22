@@ -131,6 +131,7 @@ test.describe('con la sesión de la administradora del barrio', () => {
       'Infracciones',
       'Comunicados',
       'Votaciones',
+      'Documentos',
       'Expensas',
       'Espacios comunes',
       'Obras',
