@@ -39,7 +39,12 @@ export default async function InfractionPage({
       </div>
       <InfractionCard communityId={communityId} infraction={infraction}>
         {open && can.decideInfractions(community.actions) && (
-          <DecisionForm communityId={communityId} infractionId={infraction.id} />
+          <DecisionForm
+            communityId={communityId}
+            infractionId={infraction.id}
+            priorCount={infraction.priorCount ?? 0}
+            suggestedFine={infraction.suggestedFine ?? null}
+          />
         )}
       </InfractionCard>
     </>

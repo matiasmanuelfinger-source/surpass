@@ -144,6 +144,17 @@ test('la administradora lee el descargo y aplica una multa', async () => {
   await expect(rows.filter({ hasText: 'Perros ladrando' })).toContainText('Pendiente');
   await shot(page, '03-actas-pendientes');
 
+  // El reglamento fija la multa por ruidos.
+  await page.getByRole('link', { name: 'Multas del reglamento' }).click();
+  const rules = page.getByRole('form', { name: 'Multas del reglamento' });
+  await rules.getByLabel('Ruidos molestos ($)').fill('50.000');
+  await rules.getByRole('button', { name: 'Guardar las multas' }).click();
+  await expect(rules.getByRole('status')).toHaveText('Guardaste las multas del reglamento.');
+  await page.reload();
+  await expect(rules.getByLabel('Ruidos molestos ($)')).toHaveValue('50.000');
+  await shot(page, '03b-multas-del-reglamento');
+  await page.getByRole('link', { name: 'Pendientes' }).click();
+
   await page.getByRole('link', { name: NOISE }).click();
   await expect(page.getByRole('heading', { name: 'Acta de infracción', level: 1 })).toBeVisible();
   const card = acta(page, '7');
@@ -151,11 +162,15 @@ test('la administradora lee el descargo y aplica una multa', async () => {
   await expect(card.getByAltText('Foto 1 del acta')).toBeVisible();
 
   const form = card.getByRole('form', { name: 'Resolver el acta' });
+  await expect(form.getByRole('note')).toHaveText(
+    'Es la primera sanción de esta UF por este tipo de infracción en el último año. ' +
+      'El reglamento sugiere una multa de $ 50.000,00.',
+  );
   await form.getByRole('radio', { name: 'Multa' }).check();
-  await form.getByLabel('Motivo').fill('Reincidencia: es la segunda vez en el mes.');
-  // Con multa, el monto es obligatorio: el formulario no se manda sin él.
+  await form.getByLabel('Motivo').fill('Ruidos después de la una, según el reglamento.');
+  // Con multa, el monto es obligatorio; viene el que sugiere el reglamento.
   await expect(form.getByLabel('Monto en pesos')).toHaveAttribute('required', '');
-  await form.getByLabel('Monto en pesos').fill('50.000');
+  await expect(form.getByLabel('Monto en pesos')).toHaveValue('50.000');
   await form.getByRole('button', { name: 'Guardar la resolución' }).click();
   await expect(card.getByRole('region', { name: 'Resolución' })).toContainText('Se aplicó una multa de $ 50.000,00');
   await expect(card).toContainText('Multa');
@@ -186,6 +201,6 @@ test('la propietaria ve la multa resuelta en su portal', async () => {
   const card = acta(page, '7');
   await expect(card).toContainText('Multa');
   await expect(card.getByRole('region', { name: 'Resolución' })).toContainText('Se aplicó una multa de $ 50.000,00');
-  await expect(card.getByRole('region', { name: 'Resolución' })).toContainText('Reincidencia');
+  await expect(card.getByRole('region', { name: 'Resolución' })).toContainText('según el reglamento');
   await shot(page, '05-multa-en-el-portal');
 });

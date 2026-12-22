@@ -89,6 +89,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'duty_slot.cancel': { area: 'security', label: 'Quitó un turno del cuadrante de la guardia' },
   'duty_slot.copy_week': { area: 'security', label: 'Copió una semana del cuadrante de la guardia' },
   'attendance.download': { area: 'security', label: 'Descargó la planilla de presentismo' },
+  'infraction.fine_schedule': { area: 'infractions', label: 'Cambió el monto de las multas del reglamento' },
   'infraction.report': { area: 'infractions', label: 'Labró un acta de infracción contra una UF' },
   'infraction.appeal': { area: 'infractions', label: 'Mandó el descargo de una infracción' },
   'infraction.decide': { area: 'infractions', label: 'Resolvió una infracción: multa, apercibimiento o anulación' },

@@ -14,6 +14,7 @@ import {
   ParseIntPipe,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   StreamableFile,
 } from '@nestjs/common';
@@ -32,7 +33,17 @@ import { LOT_RETIRED, RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data'
 import { lock } from '../guard/visit-data';
 import { normalizePlate } from '../registry/normalize';
 
-export const INFRACTION_CATEGORIES = ['noise', 'speeding', 'pets', 'works', 'waste', 'parking', 'other'] as const;
+import { INFRACTION_CATEGORIES } from './infraction-categories';
+import {
+  FineSchedule,
+  InfractionCategory,
+  MAX_FINE,
+  PRIOR_COUNT_SQL,
+  fineScheduleOf,
+  suggestedFine,
+  withFineSchedule,
+} from './fine-schedule';
+export { INFRACTION_CATEGORIES };
 export const INFRACTION_OUTCOMES = ['fined', 'warning', 'dismissed'] as const;
 /** Lo que dice el aviso al vecino según cómo se resolvió el acta. */
 const OUTCOME_TEXT: Record<(typeof INFRACTION_OUTCOMES)[number], (fine: number | null) => string> = {
@@ -87,6 +98,16 @@ const decisionSchema = z
 
 const listSchema = z.object({ status: z.enum(['pending', 'all']).default('pending') }).strict();
 
+const amount = z
+  .number()
+  .gt(0, 'La multa tiene que ser más de $ 0.')
+  .max(MAX_FINE, 'La multa es demasiado alta.')
+  .refine((v) => Math.round(v * 100) === v * 100, 'Hasta dos decimales.')
+  .nullable();
+const scheduleSchema = z
+  .object({ amounts: z.object(Object.fromEntries(INFRACTION_CATEGORIES.map((c) => [c, amount.optional()]))).strict() })
+  .strict();
+
 const STATUS = `case
     when d.outcome is not null then d.outcome
     when a.id is not null then 'appealed'
@@ -96,7 +117,7 @@ const STATUS = `case
 const INFRACTION_SELECT = `
   select i.id, i.lot_id as "lotId", l.code as "lotCode", i.category, i.occurred_at as "occurredAt",
          i.place, i.description, i.plate, i.reported_by_name as "reportedByName", i.created_at as "createdAt",
-         ${STATUS} as status, ${photoCount('infraction', 'i')} as photos,
+         ${STATUS} as status, ${photoCount('infraction', 'i')} as photos, ${PRIOR_COUNT_SQL} as "priorCount",
          case when a.id is null then null else json_build_object(
            'authorName', a.author_name, 'text', a.text, 'createdAt', a.created_at) end as appeal,
          case when d.id is null then null else json_build_object(
@@ -176,7 +197,10 @@ export class InfractionsController {
         tag: `acta-${infractionId}`,
         topic: 'infractions',
       });
-      return infractionView(tx, infractionId);
+      const view = await infractionView(tx, infractionId);
+      return (await this.access.has(user, 'infractions.view_all', communityId))
+        ? withSuggestion(await scheduleIn(tx, communityId), [view])[0]
+        : forResident(view);
     });
   }
 
@@ -190,14 +214,14 @@ export class InfractionsController {
     await this.access.assert(user, 'infractions.view_all', communityId);
     const { status } = parseBody(listSchema, query);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query(
+      const { rows } = await tx.query<InfractionRow>(
         status === 'pending'
           ? `select * from (${INFRACTION_SELECT}) x where status in ('pending', 'appealed')
               order by "occurredAt", id limit 500`
           : `select * from (${INFRACTION_SELECT}) x
               order by (status in ('pending', 'appealed')) desc, "occurredAt" desc, id limit 300`,
       );
-      return rows;
+      return withSuggestion(await scheduleIn(tx, communityId), rows);
     });
   }
 
@@ -216,7 +240,7 @@ export class InfractionsController {
   async mine(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assert(user, 'infractions.view_own_lot', communityId);
     return this.db.withCommunity(communityId, async (tx) => {
-      const { rows } = await tx.query(
+      const { rows } = await tx.query<InfractionRow>(
         `${INFRACTION_SELECT}
           where i.lot_id in (select k.lot_id from persons p join lot_links k on k.person_id = p.id
                               where p.user_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')})
@@ -224,7 +248,59 @@ export class InfractionsController {
           limit 100`,
         [user.id, RESIDENT_KINDS],
       );
-      return rows;
+      return rows.map(forResident);
+    });
+  }
+
+  /** El reglamento de multas: cuánto es la de cada tipo. Lo lee quien ve las actas. */
+  @Get('fine-schedule')
+  async fineSchedule(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'infractions.view_all', communityId);
+    return this.db.withCommunity(communityId, async (tx) => ({ amounts: await scheduleIn(tx, communityId) }));
+  }
+
+  /** Cambia los montos que llegan; null borra el de ese tipo. Lo cambia quien resuelve las actas. */
+  @Put('fine-schedule')
+  async saveFineSchedule(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'infractions.manage', communityId);
+    const { amounts } = parseBody(scheduleSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      // Con la fila tomada, dos cambios a la vez no se pisan.
+      const { rows } = await tx.query<{ settings: unknown }>(
+        'select settings from communities where id = $1 for update',
+        [communityId],
+      );
+      const before = fineScheduleOf(rows[0].settings);
+      const after = { ...before } as FineSchedule;
+      for (const category of INFRACTION_CATEGORIES) {
+        const sent = (amounts as Record<string, number | null | undefined>)[category];
+        if (sent !== undefined) after[category] = sent;
+      }
+      const changed = Object.fromEntries(
+        INFRACTION_CATEGORIES.filter((c) => before[c] !== after[c]).map((c) => [
+          `fine_${c}`,
+          { from: before[c], to: after[c] },
+        ]),
+      );
+      await tx.query('update communities set settings = $2 where id = $1', [
+        communityId,
+        JSON.stringify(withFineSchedule(rows[0].settings, after)),
+      ]);
+      if (Object.keys(changed).length > 0) {
+        await writeAudit(tx, {
+          actorUserId: user.id,
+          communityId,
+          action: 'infraction.fine_schedule',
+          entity: 'community',
+          entityId: communityId,
+          detail: { changed },
+        });
+      }
+      return { amounts: after };
     });
   }
 
@@ -241,9 +317,13 @@ export class InfractionsController {
     );
     return this.db.withCommunity(communityId, async (tx) => {
       await requireVisible(tx, user, granted, infractionId);
-      return infractionView(tx, infractionId);
+      const view = await infractionView(tx, infractionId);
+      return granted.has('infractions.view_all')
+        ? withSuggestion(await scheduleIn(tx, communityId), [view])[0]
+        : forResident(view);
     });
   }
+
 
   /** Una foto del acta. La ven quienes ven el acta: la administración y la UF que la recibe. */
   @Get(':infractionId/photos/:position')
@@ -301,7 +381,7 @@ export class InfractionsController {
         entityId: infractionId,
         detail: { infractionId },
       });
-      return infractionView(tx, infractionId);
+      return forResident(await infractionView(tx, infractionId));
     });
   }
 
@@ -346,7 +426,7 @@ export class InfractionsController {
         tag: `acta-${infractionId}`,
         topic: 'infractions',
       });
-      return infractionView(tx, infractionId);
+      return withSuggestion(await scheduleIn(tx, communityId), [await infractionView(tx, infractionId)])[0];
     });
   }
 }
@@ -373,7 +453,25 @@ async function stateOf(tx: Tx, infractionId: string) {
   return rows[0];
 }
 
-async function infractionView(tx: Tx, id: string) {
-  const { rows } = await tx.query(`${INFRACTION_SELECT} where i.id = $1`, [id]);
+async function scheduleIn(tx: Tx, communityId: string) {
+  const { rows } = await tx.query<{ settings: unknown }>('select settings from communities where id = $1', [communityId]);
+  return fineScheduleOf(rows[0]?.settings);
+}
+
+type InfractionRow = Record<string, unknown> & { category: InfractionCategory; priorCount: number };
+
+/** Para la administración: la multa que sugiere el reglamento, según la reincidencia. */
+function withSuggestion(schedule: FineSchedule, rows: InfractionRow[]) {
+  return rows.map((row) => ({ ...row, suggestedFine: suggestedFine(schedule, row.category, row.priorCount) }));
+}
+
+/** El vecino ve su acta sin la cuenta de reincidencia ni la multa sugerida. */
+function forResident(row: InfractionRow) {
+  const { priorCount: _p, suggestedFine: _s, ...rest } = row as InfractionRow & { suggestedFine?: unknown };
+  return rest;
+}
+
+async function infractionView(tx: Tx, id: string): Promise<InfractionRow> {
+  const { rows } = await tx.query<InfractionRow>(`${INFRACTION_SELECT} where i.id = $1`, [id]);
   return rows[0];
 }

@@ -353,6 +353,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`infractions.manage`): multa con monto, apercibimiento o anulada. Todo de solo agregado; el
   estado sale de si hay resolución y descargo. La multa pasa sola a la cuenta de la UF
   (`chargeFine` en `src/fees/ledger.ts`, en la misma transacción que la resolución).
+  Reglamento de multas: monto por tipo en `communities.settings.fineSchedule`
+  (`src/infractions/fine-schedule.ts`, lo cambia `infractions.manage`). Cada acta trae la
+  reincidencia (`priorCount`: multas y apercibimientos de la misma UF por el mismo tipo en el año
+  anterior) y la multa sugerida (monto × vez); el vecino no ve ninguna de las dos. La sugerencia no
+  se impone: la administración escribe el monto.
 - Encuestas y votaciones: publica la administración (`polls.manage`), vota un residente vigente
   (`polls.vote`): una vez por persona en una encuesta (`per_person`) o una vez por UF en una
   votación (`per_unit`, con `residentLink`). Quién votó (`poll_participations`) y qué
@@ -485,8 +490,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje) y sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos, y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
-- Infracciones: fotos solo al labrar el acta (no en el descargo), sin
-  reincidencias ni montos de multa fijados por el reglamento del barrio.
+- Infracciones: fotos solo al labrar el acta (no en el descargo).
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente) y sin la doble exigencia de UF
   y coeficiente a la vez.
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras

@@ -1381,6 +1381,10 @@ export interface Infraction {
   createdAt: string;
   status: InfractionStatus;
   photos: number;
+  /** Solo para quien ve todas las actas: sanciones de la UF por lo mismo en el año anterior. */
+  priorCount?: number;
+  /** La multa que sugiere el reglamento por la vez que es; nula si el tipo no tiene monto. */
+  suggestedFine?: number | null;
   appeal: { authorName: string; text: string; createdAt: string } | null;
   decision: {
     outcome: 'fined' | 'warning' | 'dismissed';
