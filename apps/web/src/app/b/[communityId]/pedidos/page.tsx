@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { REQUEST_CATEGORY_LABEL, REQUEST_STATUS_LABEL, REQUEST_STATUS_TAG, can, formatDayTime } from '@/lib/labels';
 import type { Portal, ServiceRequest } from '@/lib/types';
-import { apiGet, getCommunity } from '@/server/api';
+import { apiGet, getCommunity, getMe } from '@/server/api';
 import { ResidentRequestsView } from './resident-requests-view';
 
 export const metadata: Metadata = { title: 'Pedidos y reclamos' };
@@ -24,9 +24,13 @@ export default async function RequestsPage({
   const community = await getCommunity(communityId);
   const base = `/communities/${communityId}`;
   if (can.manageRequests(community.actions)) {
-    const all = estado === 'todos';
-    const requests = await apiGet<ServiceRequest[]>(`${base}/requests?status=${all ? 'all' : 'pending'}`);
-    return <Inbox communityId={communityId} requests={requests} all={all} />;
+    const view: InboxView = estado === 'todos' ? 'all' : estado === 'mios' ? 'mine' : 'pending';
+    const [requests, me] = await Promise.all([
+      apiGet<ServiceRequest[]>(`${base}/requests?status=${view === 'all' ? 'all' : 'pending'}`),
+      getMe(),
+    ]);
+    const shown = view === 'mine' ? requests.filter((r) => r.assignedTo?.userId === me.id) : requests;
+    return <Inbox communityId={communityId} requests={shown} view={view} />;
   }
   if (!can.createRequests(community.actions)) notFound();
   const [portal, mine] = await Promise.all([
@@ -42,7 +46,15 @@ export default async function RequestsPage({
   );
 }
 
-function Inbox({ communityId, requests, all }: { communityId: string; requests: ServiceRequest[]; all: boolean }) {
+type InboxView = 'pending' | 'mine' | 'all';
+
+const EMPTY: Record<InboxView, [string, string]> = {
+  pending: ['No hay pedidos pendientes', 'Todo lo que escribieron los vecinos está resuelto o rechazado.'],
+  mine: ['No tenés pedidos asignados', 'Cuando te asignen uno pendiente, aparece acá.'],
+  all: ['Todavía no hay pedidos', 'Cuando un vecino escriba desde el portal, su pedido aparece acá.'],
+};
+
+function Inbox({ communityId, requests, view }: { communityId: string; requests: ServiceRequest[]; view: InboxView }) {
   return (
     <>
       <div className="encabezado">
@@ -53,20 +65,21 @@ function Inbox({ communityId, requests, all }: { communityId: string; requests: 
       </div>
 
       <nav className="pestanas" aria-label="Qué pedidos ver">
-        <Link href="?" aria-current={all ? undefined : 'page'}>
+        <Link href="?" aria-current={view === 'pending' ? 'page' : undefined}>
           Pendientes
         </Link>
-        <Link href="?estado=todos" aria-current={all ? 'page' : undefined}>
+        <Link href="?estado=mios" aria-current={view === 'mine' ? 'page' : undefined}>
+          Asignados a mí
+        </Link>
+        <Link href="?estado=todos" aria-current={view === 'all' ? 'page' : undefined}>
           Todos
         </Link>
       </nav>
 
       {requests.length === 0 ? (
         <div className="vacio">
-          <strong>{all ? 'Todavía no hay pedidos' : 'No hay pedidos pendientes'}</strong>
-          {all
-            ? 'Cuando un vecino escriba desde el portal, su pedido aparece acá.'
-            : 'Todo lo que escribieron los vecinos está resuelto o rechazado.'}
+          <strong>{EMPTY[view][0]}</strong>
+          {EMPTY[view][1]}
         </div>
       ) : (
         <div className="tabla-caja">
@@ -79,6 +92,7 @@ function Inbox({ communityId, requests, all }: { communityId: string; requests: 
                 <th>Asunto</th>
                 <th>Quién</th>
                 <th>Estado</th>
+                <th>Lo atiende</th>
                 <th>Último movimiento</th>
               </tr>
             </thead>
@@ -95,6 +109,7 @@ function Inbox({ communityId, requests, all }: { communityId: string; requests: 
                   <td>
                     <span className={`etiqueta ${REQUEST_STATUS_TAG[r.status]}`}>{REQUEST_STATUS_LABEL[r.status]}</span>
                   </td>
+                  <td>{r.assignedTo?.fullName ?? <span className="apagado">Sin asignar</span>}</td>
                   <td>{r.updatesCount === 0 ? 'Sin respuesta' : formatDayTime(r.lastActivityAt)}</td>
                 </tr>
               ))}

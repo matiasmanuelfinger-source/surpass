@@ -356,6 +356,10 @@ tbody tr.clic:hover {
 .campo.angosto {
   flex: 0 1 9rem;
 }
+/* Para un nombre de persona: ni todo el ancho ni tan angosto que se corte. */
+.campo.mediano {
+  flex: 0 1 18rem;
+}
 .campo > span,
 .campo > label {
   font-size: 0.875rem;

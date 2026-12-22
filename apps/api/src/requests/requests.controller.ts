@@ -13,7 +13,9 @@ import {
   ParseIntPipe,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
+  BadRequestException,
   StreamableFile,
 } from '@nestjs/common';
 import { z } from 'zod';
@@ -65,6 +67,11 @@ const updateSchema = z
   })
   .strict();
 
+const assignSchema = z.object({ userId: z.string().uuid().nullable() }).strict();
+
+/** Los roles del barrio que atienden pedidos: a ellos se les puede asignar uno. */
+const ASSIGNABLE_ROLES = ['community_admin', 'community_staff', 'maintenance'];
+
 const listSchema = z.object({ status: z.enum(['pending', 'all']).default('pending') }).strict();
 
 const STATUS_OF = (alias: string) => `coalesce(
@@ -79,7 +86,11 @@ const REQUEST_SELECT = `
          ${STATUS_OF('r')} as status, ${photoCount('request', 'r')} as photos,
          (select count(*)::int from request_updates u where u.request_id = r.id) as "updatesCount",
          coalesce((select max(u.created_at) from request_updates u where u.request_id = r.id), r.created_at)
-           as "lastActivityAt"
+           as "lastActivityAt",
+         (select case when a.assignee_id is null then null
+                      else json_build_object('userId', a.assignee_id, 'fullName', a.assignee_name) end
+            from request_assignments a where a.request_id = r.id
+           order by a.created_at desc, a.id desc limit 1) as "assignedTo"
     from requests r join lots l on l.id = r.lot_id`;
 
 interface RequestView {
@@ -95,6 +106,7 @@ interface RequestView {
   photos: number;
   updatesCount: number;
   lastActivityAt: string;
+  assignedTo: { userId: string; fullName: string } | null;
 }
 
 /**
@@ -184,6 +196,62 @@ export class RequestsController {
         [user.id, RESIDENT_KINDS],
       );
       return rows;
+    });
+  }
+
+  /** Quiénes atienden pedidos en el barrio, para elegir a quién asignarle uno. */
+  @Get('assignees')
+  async assignees(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'requests.manage', communityId);
+    const rows = await assignableIn(this.db, communityId);
+    return rows.sort((a, b) => a.fullName.localeCompare(b.fullName, 'es'));
+  }
+
+  /** Asigna el pedido a una persona que atiende pedidos, o lo deja sin asignar. Vale lo último. */
+  @Put(':requestId/assignment')
+  async assign(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'requests.manage', communityId);
+    const { userId } = parseBody(assignSchema, body);
+    const assignee = userId ? (await assignableIn(this.db, communityId)).find((p) => p.id === userId) : null;
+    if (userId && !assignee) throw new BadRequestException('Esa persona no atiende pedidos en este barrio.');
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<{ status: string }>(
+        `select ${STATUS_OF('r')} as status from requests r where r.id = $1`,
+        [requestId],
+      );
+      if (!rows[0]) throw new NotFoundException('El pedido no existe en este barrio.');
+      if (CLOSED.includes(rows[0].status)) {
+        throw new ConflictException('El pedido está cerrado: reabrilo para asignarlo.');
+      }
+      await tx.query(
+        `insert into request_assignments (community_id, request_id, assignee_id, assignee_name, assigned_by, assigned_by_name)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [communityId, requestId, assignee?.id ?? null, assignee?.fullName ?? null, user.id, user.fullName],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'request.assign',
+        entity: 'request',
+        entityId: requestId,
+        detail: assignee ? { requestId, assignedUserId: assignee.id } : { requestId },
+      });
+      const view = await requestDetail(tx, requestId);
+      if (assignee && assignee.id !== user.id) {
+        this.push.notifyAfter(tx, [assignee.id], {
+          title: 'Te asignaron un pedido',
+          body: `UF ${view.lotCode}: «${view.title}».`,
+          url: `/b/${communityId}/pedidos/${requestId}`,
+          tag: `pedido-${requestId}`,
+          topic: 'requests',
+        });
+      }
+      return view;
     });
   }
 
@@ -279,6 +347,18 @@ export class RequestsController {
       return requestDetail(tx, requestId);
     });
   }
+}
+
+/** Las cuentas activas con un rol del barrio que atiende pedidos. */
+async function assignableIn(db: Database, communityId: string) {
+  const { rows } = await db.query<{ id: string; fullName: string; role: string }>(
+    `select distinct on (u.id) u.id, u.full_name as "fullName", ra.role
+       from role_assignments ra join users u on u.id = ra.user_id
+      where ra.community_id = $1 and ra.role = any($2::text[]) and u.is_active
+      order by u.id, array_position($2::text[], ra.role::text)`,
+    [communityId, ASSIGNABLE_ROLES],
+  );
+  return rows;
 }
 
 /** Quien atiende pedidos ve todos; un vecino, solo los de las UF donde es residente vigente. */

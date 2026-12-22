@@ -114,6 +114,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'fees.online_settings': { area: 'fees', label: 'Cambió cómo cobra el barrio en línea' },
   'fee.checkout': { area: 'fees', label: 'Empezó un pago de expensas en línea' },
   'fee.online_payment': { area: 'fees', label: 'Entró un pago de expensas en línea' },
+  'request.assign': { area: 'requests', label: 'Cambió a quién se le asigna un pedido' },
   'request.create': { area: 'requests', label: 'Abrió un pedido o reclamo' },
   'request.update': { area: 'requests', label: 'Respondió o cambió el estado de un pedido' },
   'vehicle_tag.add': { area: 'registry', label: 'Asignó un TAG a un vehículo' },

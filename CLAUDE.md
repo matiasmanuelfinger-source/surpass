@@ -329,6 +329,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   admite mensajes salvo que la administración lo reabra. Hasta 3 fotos al abrirlo (`request_photos`), como las del acta
   (`infraction_photos`): JPEG de hasta 400 KB, de solo agregado, por `src/common/attached-photos.ts`
   y servidas solo por la API a quien ve el pedido o el acta.
+  Un pedido abierto se asigna a quien atiende pedidos en el barrio (administración, su personal o
+  intendencia; `request_assignments`, migración 061, de solo agregado: vale la última, nula lo deja
+  sin asignar). Le llega un aviso al teléfono y lo ve en «Asignados a mí».
 - Rondas: puntos de control y recorridos los arman la administración y el jefe de seguridad
   (`patrols.manage`). El código de un punto sale de `CheckpointCodes` (HMAC con clave derivada de
   `JWT_SECRET`, más la versión del punto) y no se guarda. Una ronda por persona a la vez; guarda
@@ -479,7 +482,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
 - Paquetería: no hay firma de quien lo retira.
 - Reservas: no hay cobro ni seña; las reservas del día no van en el paquete del puesto sin conexión.
-- Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje), sin asignar un pedido a una persona y sin plazos de respuesta por tipo.
+- Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje) y sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos, y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
 - Infracciones: fotos solo al labrar el acta (no en el descargo), sin

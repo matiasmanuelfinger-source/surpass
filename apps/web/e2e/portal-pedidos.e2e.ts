@@ -160,6 +160,32 @@ test('la vecina ve la respuesta y contesta, sin poder cambiar el estado', async 
   await shot(page, '03-conversacion-de-la-vecina');
 });
 
+test('la administración le asigna un pedido a la intendencia y él lo ve en los suyos', async () => {
+  const { page } = ada;
+  await nav(page).getByRole('link', { name: 'Pedidos y reclamos' }).click();
+  await expect(page.getByRole('row').filter({ hasText: NOISE })).toContainText('Sin asignar');
+  await page.getByRole('row').filter({ hasText: NOISE }).getByRole('link', { name: NOISE }).click();
+  const form = page.getByRole('form', { name: 'Asignar el pedido' });
+  await form.getByLabel('Lo atiende').selectOption({ label: IVAN.name });
+  await form.getByRole('button', { name: 'Asignar' }).click();
+  await expect(form.getByLabel('Lo atiende')).toHaveValue(/.+/);
+  await shot(page, '05-asignar-pedido');
+
+  const intendente = ivan.page;
+  await nav(intendente).getByRole('link', { name: 'Pedidos y reclamos' }).click();
+  await intendente.getByRole('link', { name: 'Asignados a mí' }).click();
+  const mine = intendente.getByRole('row').filter({ hasText: NOISE });
+  await expect(mine).toContainText(IVAN.name);
+  await expect(intendente.getByRole('row').filter({ hasText: LEAK })).toHaveCount(0);
+  await shot(intendente, '06-asignados-a-mi');
+
+  await pia.page.getByRole('link', { name: 'Volver a los pedidos' }).click();
+  await pia.page.getByRole('article', { name: `Pedido ${NOISE}` }).getByRole('link', { name: NOISE }).click();
+  await expect(pia.page.getByText(`Lo atiende ${IVAN.name}.`)).toBeVisible();
+  await pia.page.getByRole('link', { name: 'Volver a los pedidos' }).click();
+  await pia.page.getByRole('article', { name: `Pedido ${LEAK}` }).getByRole('link', { name: LEAK }).click();
+});
+
 test('la administración lo da por resuelto y la vecina ya no escribe ahí', async () => {
   const { page } = ada;
   await nav(page).getByRole('link', { name: 'Pedidos y reclamos' }).click();

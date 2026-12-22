@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { can } from '@/lib/labels';
 import type { ServiceRequestDetail } from '@/lib/types';
+import type { Assignee } from './request-detail-view';
 import { apiGet, getCommunity } from '@/server/api';
 import { RequestDetailView } from './request-detail-view';
 
@@ -12,6 +13,10 @@ export default async function RequestPage({ params }: { params: Promise<{ commun
   const { communityId, requestId } = await params;
   const community = await getCommunity(communityId);
   if (!can.requests(community.actions)) notFound();
-  const detail = await apiGet<ServiceRequestDetail>(`/communities/${communityId}/requests/${requestId}`);
-  return <RequestDetailView communityId={communityId} detail={detail} staff={can.manageRequests(community.actions)} />;
+  const staff = can.manageRequests(community.actions);
+  const [detail, assignees] = await Promise.all([
+    apiGet<ServiceRequestDetail>(`/communities/${communityId}/requests/${requestId}`),
+    staff ? apiGet<Assignee[]>(`/communities/${communityId}/requests/assignees`) : Promise.resolve([]),
+  ]);
+  return <RequestDetailView communityId={communityId} detail={detail} staff={staff} assignees={assignees} />;
 }

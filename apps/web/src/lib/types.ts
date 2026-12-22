@@ -1235,6 +1235,8 @@ export interface ServiceRequest {
   photos: number;
   updatesCount: number;
   lastActivityAt: string;
+  /** A quién se le asignó, si a alguien (vale la última asignación). */
+  assignedTo: { userId: string; fullName: string } | null;
 }
 
 export interface RequestUpdate {

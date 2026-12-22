@@ -17,20 +17,26 @@ import { PhotoStrip } from '@/components/attached-photos';
 
 const STATUSES = Object.keys(REQUEST_STATUS_LABEL) as RequestStatus[];
 
+/** Quien atiende pedidos en el barrio. */
+export type Assignee = { id: string; fullName: string; role: string };
+
 /** Un pedido con su conversación y, mientras se pueda, el lugar para responder. */
 export function RequestDetailView({
   communityId,
   detail,
   staff,
+  assignees,
 }: {
   communityId: string;
   detail: ServiceRequestDetail;
+  assignees: Assignee[];
   /** Atiende pedidos: puede cambiar el estado. */
   staff: boolean;
 }) {
   const id = useId();
   const router = useRouter();
   const form = useSubmit();
+  const assigning = useSubmit();
   const closed = requestIsClosed(detail.status);
   // Cerrado, la administración solo puede escribir si lo vuelve a abrir.
   const choices = closed ? STATUSES.filter((s) => !requestIsClosed(s)) : STATUSES.filter((s) => s !== detail.status);
@@ -50,6 +56,15 @@ export function RequestDetailView({
     });
   }
 
+  function assign(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const userId = String(new FormData(event.currentTarget).get('userId') ?? '');
+    void assigning.run(async () => {
+      await api('PUT', `/communities/${communityId}/requests/${detail.id}/assignment`, { userId: userId || null });
+      router.refresh();
+    });
+  }
+
   return (
     <>
       <Link className="miga" href={`/b/${communityId}/pedidos`}>
@@ -65,6 +80,30 @@ export function RequestDetailView({
         </div>
         <span className={`etiqueta ${REQUEST_STATUS_TAG[detail.status]}`}>{REQUEST_STATUS_LABEL[detail.status]}</span>
       </div>
+
+      {staff && !closed ? (
+        <form className="filtros" aria-label="Asignar el pedido" onSubmit={assign}>
+          <div className="campo mediano">
+            <label htmlFor={`${id}-atiende`}>Lo atiende</label>
+            <select id={`${id}-atiende`} name="userId" defaultValue={detail.assignedTo?.userId ?? ''} key={detail.assignedTo?.userId ?? ''}>
+              <option value="">Sin asignar</option>
+              {assignees.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.fullName}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="campo angosto al-pie">
+            <button type="submit" className="boton chico secundario" disabled={assigning.pending}>
+              {assigning.pending ? 'Guardando…' : 'Asignar'}
+            </button>
+          </div>
+          <ErrorNote message={assigning.error} />
+        </form>
+      ) : (
+        detail.assignedTo && <p className="apagado">Lo atiende {detail.assignedTo.fullName}.</p>
+      )}
 
       <ol className="conversacion" aria-label="Conversación">
         <li>
