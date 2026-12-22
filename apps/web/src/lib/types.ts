@@ -991,7 +991,10 @@ export interface AuditList {
   areas: { id: string; label: string }[];
 }
 /** La auditoría de la plataforma: lo que se hizo sin barrio. No se separa por área. */
-export type PlatformAuditList = Omit<AuditList, 'areas'>;
+export type PlatformAuditList = Omit<AuditList, 'areas'> & {
+  /** Las acciones que hay en la auditoría de la plataforma, para filtrar. */
+  actions: { id: string; label: string }[];
+};
 
 export type AccessRuleKey =
   | 'consultationTimeoutSeconds'

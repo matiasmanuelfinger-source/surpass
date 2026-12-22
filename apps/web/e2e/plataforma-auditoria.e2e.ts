@@ -105,6 +105,15 @@ test('el cambio de precio de un plan queda anotado con el monto, y se filtra por
   await filters.getByRole('button', { name: 'Ver' }).click();
   await expect(rows(page).filter({ hasText: 'Creó una organización' }).filter({ hasText: EMPRESA })).toHaveCount(1);
   await shot(page, '02-auditoria-precio');
+
+  // Por tipo de acción: solo los cambios de precio.
+  await filters.getByLabel('Qué se hizo').selectOption({ label: 'Cambió el precio de un plan de SurPass' });
+  await filters.getByRole('button', { name: 'Ver' }).click();
+  await expect(page).toHaveURL(/accion=/);
+  await expect(rows(page).filter({ hasText: 'Cambió el precio de un plan de SurPass' }).first()).toBeVisible();
+  await expect(rows(page).filter({ hasText: 'Creó una organización' })).toHaveCount(0);
+  await expect(filters.getByLabel('Qué se hizo')).toHaveValue('billing.plan_price');
+  await shot(page, '03-auditoria-por-accion');
 });
 
 test('un período al revés no busca y dice por qué', async () => {

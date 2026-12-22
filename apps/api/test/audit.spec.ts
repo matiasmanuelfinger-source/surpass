@@ -439,6 +439,26 @@ describe('registro de auditoría', () => {
       expect(actions(await platform('superAdmin', { ...MAY, actor: 'gabi' }))).toEqual(['account.sessions_closed']);
     });
 
+    test('filtra por tipo de acción y trae las acciones que hay para elegir', async () => {
+      const res = await platform('superAdmin', { ...MAY, action: 'organization.create' });
+      expect(actions(res)).toEqual(['organization.create']);
+      const choices = res.body.actions as { id: string; label: string }[];
+      expect(choices).toEqual(
+        expect.arrayContaining([
+          { id: 'organization.create', label: 'Creó una organización' },
+          { id: 'account.sessions_closed', label: expect.any(String) },
+        ]),
+      );
+      // Solo acciones de la plataforma: lo de un barrio no se ofrece.
+      expect(choices.map((c) => c.id)).not.toContain('lot.create');
+      const labels = choices.map((c) => c.label);
+      expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'es')));
+    });
+
+    test('una acción que no existe se rechaza', async () => {
+      expect((await platform('superAdmin', { ...MAY, action: 'algo.raro' })).status).toBe(400);
+    });
+
     test.each(['adminA', 'chiefA', 'guardA', 'ownerA'])('%s no la ve', async (who) => {
       expect((await platform(who, MAY)).status).toBe(403);
     });
