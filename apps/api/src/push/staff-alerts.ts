@@ -1,0 +1,134 @@
+import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
+import { Database, Tx } from '../db/database';
+import { TIME_ZONE } from '../guard/guard-data';
+import { DayPatrol, ScheduledRoute, slotsOfDay } from '../patrols/patrol-schedule';
+import { TOLERANCE_MINUTES } from '../attendance/attendance';
+import { PushService } from './push.service';
+
+/** Cada cuánto se mira. */
+const SWEEP_MS = 60_000;
+/** Lo que pasó hace más que esto ya no avisa (la API estuvo apagada). */
+const STALE_HOURS = 12;
+/** Quienes reciben estos avisos: arman el cuadrante y las rondas del barrio. */
+const BOSS_ROLES = ['community_admin', 'security_chief'];
+
+/**
+ * Avisos al teléfono de quien manda en la guardia: alguien del cuadrante no tomó su turno a los 10
+ * minutos de la hora, o una ronda programada no empezó a los 30 minutos. La API mira cada minuto;
+ * `staff_alerts` anota lo avisado, así nada avisa dos veces.
+ */
+@Injectable()
+export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdown {
+  private readonly logger = new Logger('Avisos de la guardia');
+  private timer: NodeJS.Timeout | null = null;
+
+  constructor(
+    private readonly db: Database,
+    private readonly push: PushService,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    if (process.env.NODE_ENV === 'test') return;
+    this.timer = setInterval(() => {
+      this.sweep().catch((err) => this.logger.warn(`No se pudo revisar la guardia: ${String(err)}`));
+    }, SWEEP_MS);
+    this.timer.unref();
+  }
+
+  onApplicationShutdown(): void {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  /** Revisa barrio por barrio. `at` es la hora que se toma como ahora (las pruebas la fijan). */
+  async sweep(at: Date = new Date()): Promise<void> {
+    const { rows: communities } = await this.db.query<{ id: string }>('select id from communities');
+    for (const { id: communityId } of communities) {
+      await this.db.withCommunity(communityId, async (tx) => {
+        await this.absences(tx, communityId, at);
+        await this.missedPatrols(tx, communityId, at);
+      });
+    }
+  }
+
+  private async absences(tx: Tx, communityId: string, at: Date) {
+    const { rows } = await tx.query<{ id: string; fullName: string; time: string; post: string | null }>(
+      `select d.id, u.full_name as "fullName", to_char(d.starts_at at time zone '${TIME_ZONE}', 'HH24:MI') as time,
+              gp.name as post
+         from duty_slots d
+         join users u on u.id = d.user_id
+         left join guard_posts gp on gp.id = d.guard_post_id
+        where d.cancelled_at is null
+          and d.starts_at <= $1::timestamptz - make_interval(mins => ${TOLERANCE_MINUTES})
+          and d.starts_at > $1::timestamptz - make_interval(hours => ${STALE_HOURS})
+          and not exists (select 1 from shifts s
+                           where s.user_id = d.user_id and s.started_at < d.ends_at
+                             and coalesce(s.ended_at, $1::timestamptz) > d.starts_at)
+        order by d.starts_at`,
+      [at],
+    );
+    for (const slot of rows) {
+      if (!(await this.firstTime(tx, communityId, 'absence', slot.id))) continue;
+      this.push.notifyAfter(tx, await bossesOf(tx, communityId), {
+        title: `${slot.fullName} no tomó su turno`,
+        body: `Tenía que entrar a las ${slot.time}${slot.post ? ` en ${slot.post}` : ''}.`,
+        url: `/b/${communityId}/presentismo`,
+        tag: `guardia-falta-${slot.id}`,
+        topic: 'guard',
+      });
+    }
+  }
+
+  private async missedPatrols(tx: Tx, communityId: string, at: Date) {
+    const { rows: day } = await tx.query<{ date: string; weekday: number }>(
+      `select to_char(($1::timestamptz at time zone '${TIME_ZONE}')::date, 'YYYY-MM-DD') as date,
+              extract(isodow from ($1::timestamptz at time zone '${TIME_ZONE}')::date)::int as weekday`,
+      [at],
+    );
+    const { rows: routes } = await tx.query<ScheduledRoute>(
+      `select id, name, weekdays::int[] as weekdays,
+              array(select to_char(t, 'HH24:MI') from unnest(times) t order by t) as times
+         from patrol_routes where retired_at is null and cardinality(times) > 0`,
+    );
+    if (routes.length === 0) return;
+    const { rows: patrols } = await tx.query<DayPatrol>(
+      `select p.id, p.route_id as "routeId", p.guard_name as "guardName", p.started_at as "startedAt",
+              e.ended_at as "endedAt"
+         from patrols p left join patrol_ends e on e.patrol_id = p.id
+        where p.started_at >= ($1::date::timestamp - interval '15 minutes') at time zone '${TIME_ZONE}'`,
+      [day[0].date],
+    );
+    const staleBefore = at.getTime() - STALE_HOURS * 3_600_000;
+    for (const slot of slotsOfDay(routes, patrols, day[0], at)) {
+      if (slot.state !== 'missed') continue;
+      if (new Date(`${day[0].date}T${slot.time}:00-03:00`).getTime() < staleBefore) continue;
+      const ref = `${slot.routeId}:${day[0].date}:${slot.time}`;
+      if (!(await this.firstTime(tx, communityId, 'missed_patrol', ref))) continue;
+      this.push.notifyAfter(tx, await bossesOf(tx, communityId), {
+        title: `Ronda sin hacer: ${slot.routeName}`,
+        body: `La de las ${slot.time} no empezó.`,
+        url: `/b/${communityId}/rondas`,
+        tag: `guardia-ronda-${ref}`,
+        topic: 'guard',
+      });
+    }
+  }
+
+  /** Anota el aviso; falso si ya se había dado. */
+  private async firstTime(tx: Tx, communityId: string, kind: string, ref: string): Promise<boolean> {
+    const inserted = await tx.query(
+      `insert into staff_alerts (community_id, kind, ref) values ($1, $2, $3) on conflict do nothing`,
+      [communityId, kind, ref],
+    );
+    return inserted.rowCount === 1;
+  }
+}
+
+/** La administración y el jefe de seguridad del barrio, con la cuenta activa. */
+async function bossesOf(tx: Tx, communityId: string): Promise<string[]> {
+  const { rows } = await tx.query<{ id: string }>(
+    `select distinct u.id from role_assignments ra join users u on u.id = ra.user_id
+      where ra.community_id = $1 and ra.role = any($2::text[]) and u.is_active`,
+    [communityId, BOSS_ROLES],
+  );
+  return rows.map((r) => r.id);
+}

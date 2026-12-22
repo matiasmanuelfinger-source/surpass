@@ -1,0 +1,162 @@
+import { INestApplication } from '@nestjs/common';
+import { Database } from '../src/db/database';
+import { PushMessage, PushService } from '../src/push/push.service';
+import { StaffAlerts } from '../src/push/staff-alerts';
+import { TestUser, appDatabase, createCommunity, createGate, createTestApp, createUser } from './helpers';
+
+/**
+ * Avisos al teléfono de quien manda en la guardia: alguien del cuadrante no tomó su turno (a los 10
+ * minutos de la hora) o una ronda programada no se hizo (a los 30 minutos). La API mira cada
+ * minuto, avisa una sola vez cada cosa y solo a la administración y al jefe de seguridad del barrio.
+ */
+describe('avisos de faltas y rondas sin hacer', () => {
+  let app: INestApplication;
+  let db: Database;
+  let alerts: StaffAlerts;
+  let barrio: string;
+  let otro: string;
+  let postId: string;
+  const users: Record<string, TestUser> = {};
+  const sent: { userIds: string[]; message: PushMessage }[] = [];
+
+  const sql = <R extends Record<string, unknown> = { id: string }>(text: string, params: unknown[] = [], b = barrio) =>
+    db.withCommunity(b, async (tx) => (await tx.query<R>(text, params)).rows);
+  const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
+  const slot = (who: string, startsMinutesAgo: number, hours = 8) =>
+    sql(
+      `insert into duty_slots (community_id, user_id, guard_post_id, starts_at, ends_at, created_by)
+       values ($1, $2, $3, $4, $5, $6) returning id`,
+      [
+        barrio,
+        users[who].id,
+        postId,
+        minutesAgo(startsMinutesAgo),
+        new Date(minutesAgo(startsMinutesAgo).getTime() + hours * 3_600_000),
+        users.chief.id,
+      ],
+    );
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const sweep = async (at?: Date) => {
+    sent.length = 0;
+    await alerts.sweep(at);
+    await flush();
+    return sent.filter((s) => s.message.tag?.startsWith('guardia-'));
+  };
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    db = appDatabase();
+    alerts = app.get(StaffAlerts);
+    const push = app.get(PushService);
+    jest.spyOn(push, 'notify').mockImplementation((userIds: string[], message: PushMessage) => {
+      sent.push({ userIds, message });
+    });
+    barrio = await createCommunity(db, { name: 'Barrio de la Guardia' });
+    otro = await createCommunity(db);
+    Object.assign(users, {
+      admin: await createUser(db, { role: 'community_admin', communityId: barrio }),
+      chief: await createUser(db, { role: 'security_chief', communityId: barrio }),
+      staff: await createUser(db, { role: 'community_staff', communityId: barrio }),
+      supervisor: await createUser(db, { role: 'shift_supervisor', communityId: barrio }),
+      gael: await createUser(db, { role: 'guard', communityId: barrio }),
+      nora: await createUser(db, { role: 'guard', communityId: barrio }),
+      tito: await createUser(db, { role: 'guard', communityId: barrio }),
+      chiefOtro: await createUser(db, { role: 'security_chief', communityId: otro }),
+    });
+    await db.query('update users set full_name = $2 where id = $1', [users.gael.id, 'Gael Guardia']);
+    const gate = await createGate(db, barrio, 'Acceso principal');
+    [{ id: postId }] = await sql('insert into guard_posts (community_id, gate_id, name) values ($1, $2, $3) returning id', [
+      barrio,
+      gate,
+      'Garita 1',
+    ]);
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await db.close();
+  });
+
+  describe('faltas', () => {
+    test('a los 10 minutos sin tomar el turno, avisa a la administración y al jefe, una sola vez', async () => {
+      await slot('gael', 15);
+      const first = await sweep();
+      expect(first).toHaveLength(1);
+      expect(first[0].userIds.sort()).toEqual([users.admin.id, users.chief.id].sort());
+      expect(first[0].message).toMatchObject({
+        title: 'Gael Guardia no tomó su turno',
+        url: `/b/${barrio}/presentismo`,
+        topic: 'guard',
+      });
+      expect(first[0].message.body).toMatch(/^Tenía que entrar a las \d\d:\d\d en Garita 1\.$/);
+      expect(await sweep()).toEqual([]);
+    });
+
+    test('quien tomó el turno, aunque tarde, no cuenta como falta', async () => {
+      await slot('nora', 40);
+      await sql(
+        'insert into shifts (community_id, guard_post_id, user_id, started_at) values ($1, $2, $3, $4)',
+        [barrio, postId, users.nora.id, minutesAgo(20)],
+      );
+      expect(await sweep()).toEqual([]);
+    });
+
+    test('antes de los 10 minutos, un turno quitado o uno viejo no avisan', async () => {
+      await slot('tito', 5);
+      expect(await sweep()).toEqual([]);
+      const [later] = await sql(
+        `insert into duty_slots (community_id, user_id, guard_post_id, starts_at, ends_at, created_by, cancelled_at, cancelled_by)
+         values ($1, $2, $3, $4, $5, $6, now(), $6) returning id`,
+        [barrio, users.tito.id, postId, minutesAgo(-600), minutesAgo(-900), users.chief.id],
+      );
+      expect(later.id).toBeTruthy();
+      const [old] = await sql(
+        `insert into duty_slots (community_id, user_id, guard_post_id, starts_at, ends_at, created_by)
+         values ($1, $2, $3, $4, $5, $6) returning id`,
+        [barrio, users.tito.id, postId, minutesAgo(60 * 30), minutesAgo(60 * 25), users.chief.id],
+      );
+      expect(old.id).toBeTruthy();
+      expect(await sweep()).toEqual([]);
+    });
+  });
+
+  describe('rondas', () => {
+    let routeId: string;
+    /** Las 23:00 de hoy en Argentina: las 12:00 ya pasaron y las 22:50 todavía están en ventana. */
+    const lateTonight = () => {
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+      return new Date(`${day}T23:00:00-03:00`);
+    };
+
+    beforeAll(async () => {
+      const [checkpoint] = await sql("insert into checkpoints (community_id, name) values ($1, 'Portón') returning id", [
+        barrio,
+      ]);
+      [{ id: routeId }] = await sql(
+        `insert into patrol_routes (community_id, name, checkpoint_ids, max_minutes, times)
+         values ($1, 'Perímetro', $2, 60, '{12:00,22:50}') returning id`,
+        [barrio, [checkpoint.id]],
+      );
+    });
+
+    test('a los 30 minutos sin ronda, avisa una vez a quien arma las rondas', async () => {
+      const at = lateTonight();
+      const first = (await sweep(at)).filter((s) => s.message.title.startsWith('Ronda'));
+      expect(first).toHaveLength(1);
+      expect(first[0].userIds.sort()).toEqual([users.admin.id, users.chief.id].sort());
+      expect(first[0].message).toMatchObject({
+        title: 'Ronda sin hacer: Perímetro',
+        body: 'La de las 12:00 no empezó.',
+        url: `/b/${barrio}/rondas`,
+        topic: 'guard',
+      });
+      expect((await sweep(at)).filter((s) => s.message.title.startsWith('Ronda'))).toEqual([]);
+      expect(routeId).toBeTruthy();
+    });
+  });
+
+  test('cada barrio avisa a los suyos', async () => {
+    const all = await sweep();
+    for (const s of all) expect(s.userIds).not.toContain(users.chiefOtro.id);
+  });
+});

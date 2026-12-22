@@ -21,6 +21,7 @@ test.describe.configure({ mode: 'serial' });
 const PASSWORD = 'una clave larga de prueba';
 const ANA = { name: 'Ana Avisos', email: 'ana.telefono@example.com' };
 const GINO = { name: 'Gino Avisos', email: 'gino.telefono@example.com' };
+const JUANA = { name: 'Juana Jefa', email: 'juana.telefono@example.com' };
 const SHOTS = process.env.E2E_SCREENSHOTS;
 const PHONE = { width: 390, height: 844 };
 
@@ -148,6 +149,8 @@ async function seed(api: APIRequestContext) {
   await activate(base, access.userId);
   const member = await post(`${base}/members`, { email: GINO.email, fullName: GINO.name, role: 'guard' });
   await activate(base, member.userId);
+  const chief = await post(`${base}/members`, { email: JUANA.email, fullName: JUANA.name, role: 'security_chief' });
+  await activate(base, chief.userId);
 }
 
 test.beforeAll(async ({ browser }) => {
@@ -217,5 +220,28 @@ test('«Más tarde» esconde la invitación en ese teléfono; el guardia la ve p
     await expect(nudge).toBeHidden();
   } finally {
     await gino.context.close();
+  }
+});
+
+test('la jefa de seguridad recibe los avisos de faltas y rondas, y los puede apagar', async ({ browser }) => {
+  const juana = await phoneSession(browser, JUANA.email);
+  try {
+    const page = juana.page;
+    await page.goto('/mi-cuenta');
+    // Arriba puede estar también la invitación: el de Mi cuenta es el que explica qué avisa.
+    const settings = page
+      .getByRole('region', { name: 'Avisos en este teléfono' })
+      .filter({ hasText: 'si alguien de la guardia no toma su turno o una ronda programada no se hace' });
+    await expect(settings).toBeVisible();
+    await settings.getByRole('button', { name: 'Activar los avisos en este teléfono' }).click();
+    const topics = settings.getByRole('group', { name: 'Qué te avisamos' });
+    await expect(topics.getByRole('checkbox')).toHaveCount(1);
+    const guard = topics.getByRole('checkbox', { name: 'Faltas al turno y rondas sin hacer' });
+    await expect(guard).toBeChecked();
+    await shot(page, 'avisos-04-jefa');
+    await guard.uncheck();
+    await expect.poll(() => mutedOf(JUANA.email)).toEqual(['guard']);
+  } finally {
+    await juana.context.close();
   }
 });

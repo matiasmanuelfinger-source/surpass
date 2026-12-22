@@ -36,10 +36,11 @@ export const PUSH_TOPIC_LABEL: [string, string][] = [
   ['bookings', 'Reservas de espacios comunes'],
   ['polls', 'Encuestas y votaciones'],
   ['infractions', 'Actas de infracción de tu UF'],
+  ['guard', 'Faltas al turno y rondas sin hacer'],
 ];
 
 /** Qué avisos recibe: vale para todos sus teléfonos. */
-function PushTopics() {
+function PushTopics({ shown }: { shown: string[] }) {
   const [muted, setMuted] = useState<string[] | null>(null);
   const action = useSubmit();
   useEffect(() => {
@@ -69,7 +70,7 @@ function PushTopics() {
       <p className="ayuda" style={{ margin: 0 }}>
         Las consultas de la guardia y las emergencias llegan siempre.
       </p>
-      {PUSH_TOPIC_LABEL.map(([topic, label]) => (
+      {PUSH_TOPIC_LABEL.filter(([topic]) => shown.includes(topic)).map(([topic, label]) => (
         <label key={topic} className="casilla">
           <input
             type="checkbox"
@@ -86,7 +87,7 @@ function PushTopics() {
 }
 
 /** Mi cuenta: activar o apagar los avisos en este teléfono y, para los vecinos, elegir cuáles. */
-export function PushSettings({ what, topics = false }: { what: string; topics?: boolean }) {
+export function PushSettings({ what, topics = [] }: { what: string; topics?: string[] }) {
   const { state, refresh } = useNotices();
   const action = useSubmit();
   const run = (fn: () => Promise<void>) =>
@@ -112,7 +113,7 @@ export function PushSettings({ what, topics = false }: { what: string; topics?: 
           <p style={{ margin: 0 }}>
             <span className="etiqueta verde">Activados</span> Te avisamos aunque el teléfono esté bloqueado.
           </p>
-          {topics && <PushTopics />}
+          {topics.length > 0 && <PushTopics shown={topics} />}
           <div className="acciones">
             <button type="button" className="boton secundario" disabled={action.pending} onClick={() => run(disablePush)}>
               Apagar los avisos en este teléfono

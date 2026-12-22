@@ -206,7 +206,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   administración a un pedido, comunicado (el programado avisa al llegar su hora:
   `AnnouncementNotices` mira cada minuto y anota en `announcement_notices`), expensas liquidadas,
   pago informado aceptado o rechazado, reserva aprobada, rechazada o cancelada por la
-  administración, horario de la lista de espera, votación nueva, acta y su resolución. Van a
+  administración, horario de la lista de espera, votación nueva, acta y su resolución; y para la
+  administración y el jefe de seguridad (`guard`), alguien del cuadrante que no tomó su turno a los
+  10 minutos o una ronda programada que no empezó a los 30 (`StaffAlerts` mira cada minuto y anota
+  en `staff_alerts`, migración 062, para avisar una vez). Los de los vecinos van a
   residentes vigentes (`residentUsers` en `src/push/recipients.ts`) y solo después de confirmar la
   transacción (`notifyAfter`, `afterCommit` de `Database`). El panel los activa desde la invitación de arriba (`PushNudge`, «Más
   tarde» la esconde en ese teléfono) o Mi cuenta (`PushSettings`); lo que se ve al llegar lo arma
@@ -488,7 +491,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Paquetería: no hay firma de quien lo retira.
 - Reservas: no hay cobro ni seña; las reservas del día no van en el paquete del puesto sin conexión.
 - Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje) y sin plazos de respuesta por tipo.
-- Presentismo: sin francos, licencias ni reemplazos, y sin aviso cuando alguien falta. Un turno real que pisa dos turnos
+- Presentismo: sin francos, licencias ni reemplazos. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
 - Infracciones: fotos solo al labrar el acta (no en el descargo).
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente) y sin la doble exigencia de UF
@@ -508,5 +511,4 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   vencimiento se ve solo en el inicio (sin correo ni aviso en el teléfono) y un seguro vencido de
   alguien del padrón no le frena la entrada.
 - Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
-  se usa el lector del puesto) y la ronda que no se hizo se ve en el panel, sin aviso en el
-  teléfono.
+  se usa el lector del puesto).

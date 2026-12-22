@@ -70,6 +70,7 @@ import { RegistryController } from './registry/registry.controller';
 import { PushController } from './push/push.controller';
 import { PushService } from './push/push.service';
 import { AnnouncementNotices } from './push/announcement-notices';
+import { StaffAlerts } from './push/staff-alerts';
 import { DocumentsController } from './documents/documents.controller';
 import { PushKeys } from './push/web-push';
 
@@ -157,6 +158,7 @@ export class AppModule implements OnModuleDestroy {
         { provide: PushKeys, useFactory: () => new PushKeys(config.jwtSecret) },
         PushService,
         AnnouncementNotices,
+        StaffAlerts,
         MercadoPagoClient,
         UsersRepository,
         AccessService,
