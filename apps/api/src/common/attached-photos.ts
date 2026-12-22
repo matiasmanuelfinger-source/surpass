@@ -3,13 +3,15 @@ import { z } from 'zod';
 import { Tx } from '../db/database';
 import { parsePhoto } from '../guard/photo';
 
-/** Fotos que se adjuntan a un pedido, a un acta o a un paquete. La base repite el tope. */
+/** Fotos que se adjuntan a un pedido, a un acta, a un descargo o a un paquete. La base repite el tope. */
 export const MAX_ATTACHED_PHOTOS = 3;
 
 /** Dónde se guardan las fotos de cada cosa. Nombres fijos: nunca salen de lo que manda el usuario. */
 const TABLES = {
   request: { table: 'request_photos', column: 'request_id' },
   infraction: { table: 'infraction_photos', column: 'infraction_id' },
+  // El descargo es uno por acta: sus fotos van por el acta.
+  appeal: { table: 'infraction_appeal_photos', column: 'infraction_id' },
   parcel: { table: 'parcel_photos', column: 'parcel_id' },
 } as const;
 export type PhotoOwner = keyof typeof TABLES;

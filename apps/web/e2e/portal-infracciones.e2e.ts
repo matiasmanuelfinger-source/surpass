@@ -129,6 +129,10 @@ test('la propietaria ve el acta de su UF y manda su descargo', async () => {
   await expect(acta(page, '8')).toHaveCount(0);
 
   await card.getByLabel('Tu descargo').fill('Fue el cumpleaños de mi hija, ya bajamos la música a la una.');
+  await card
+    .getByLabel('Archivo de la foto')
+    .setInputFiles({ name: 'descargo.png', mimeType: 'image/png', buffer: barrier() });
+  await expect(card.getByAltText('Foto 1 del descargo')).toBeVisible();
   await card.getByRole('button', { name: 'Mandar el descargo' }).click();
   await expect(card.getByRole('status')).toContainText('Mandaste tu descargo');
   await expect(card).toContainText('Con descargo');
@@ -158,7 +162,10 @@ test('la administradora lee el descargo y aplica una multa', async () => {
   await page.getByRole('link', { name: NOISE }).click();
   await expect(page.getByRole('heading', { name: 'Acta de infracción', level: 1 })).toBeVisible();
   const card = acta(page, '7');
-  await expect(card.getByRole('region', { name: 'Descargo de la UF' })).toContainText('cumpleaños de mi hija');
+  const appeal = card.getByRole('region', { name: 'Descargo de la UF' });
+  await expect(appeal).toContainText('cumpleaños de mi hija');
+  await expect(appeal.getByAltText('Foto 1 del descargo')).toBeVisible();
+  expect(await appeal.getByAltText('Foto 1 del descargo').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await expect(card.getByAltText('Foto 1 del acta')).toBeVisible();
 
   const form = card.getByRole('form', { name: 'Resolver el acta' });

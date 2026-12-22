@@ -206,6 +206,7 @@ describe('integridad entre barrios', () => {
     'infraction_appeals',
     'infraction_decisions',
     'infraction_photos',
+    'infraction_appeal_photos',
     'polls',
     'poll_options',
     'poll_participations',

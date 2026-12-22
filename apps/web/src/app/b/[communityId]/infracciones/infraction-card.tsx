@@ -65,6 +65,11 @@ export function InfractionCard({
           <h3>Descargo de {i.appeal.authorName}</h3>
           <p className="apagado">{formatDayTime(i.appeal.createdAt)}</p>
           <p className="acta-texto">{i.appeal.text}</p>
+          <PhotoStrip
+            count={i.appealPhotos}
+            base={`/api/backend/communities/${communityId}/infractions/${i.id}/appeal-photos`}
+            noun="del descargo"
+          />
         </section>
       )}
 

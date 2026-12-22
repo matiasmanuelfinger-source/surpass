@@ -408,4 +408,59 @@ describe('infracciones', () => {
       await expect(sql(barrioA, 'delete from infraction_photos where infraction_id = $1', [acta.id])).rejects.toThrow();
     });
   });
+  describe('fotos del descargo', () => {
+    const appealPhoto = (who: string, id: string, position: number, barrio = barrioA) =>
+      api().get(`${base(barrio)}/infractions/${id}/appeal-photos/${position}`).set(as(who)).buffer(true);
+
+    test('el vecino adjunta fotos a su descargo; la administración y su UF las ven', async () => {
+      const acta = await report();
+      expect(acta.appealPhotos).toBe(0);
+      const res = await post('ownerA', `infractions/${acta.id}/appeal`, {
+        text: 'Estaba el auto de la visita',
+        photos: [photoOf(jpeg(6)), photoOf(jpeg(7))],
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.appealPhotos).toBe(2);
+      const second = await appealPhoto('adminA', acta.id, 2).expect(200);
+      expect(second.headers['content-type']).toBe('image/jpeg');
+      expect(second.headers['cache-control']).toBe('private, no-store');
+      expect(Buffer.compare(second.body, jpeg(7))).toBe(0);
+      expect((await appealPhoto('cohabA', acta.id, 1)).status).toBe(200);
+      const staffView = await api().get(`${base(barrioA)}/infractions/${acta.id}`).set(as('adminA')).expect(200);
+      expect(staffView.body.appealPhotos).toBe(2);
+      const audit = (await auditOf('infraction.appeal')).find((a) => a.detail.infractionId === acta.id);
+      expect(audit?.detail).toMatchObject({ photos: 2 });
+    });
+
+    test('más de 3 fotos o una foto mala no dejan mandar el descargo', async () => {
+      const acta = await report();
+      const many = await post('ownerA', `infractions/${acta.id}/appeal`, {
+        text: 'Muchas fotos',
+        photos: [1, 2, 3, 4].map((n) => photoOf(jpeg(n))),
+      });
+      expect(many.status).toBe(400);
+      expect(JSON.stringify(many.body)).toContain('Hasta 3 fotos por descargo');
+      const bad = await post('ownerA', `infractions/${acta.id}/appeal`, {
+        text: 'Foto rota',
+        photos: [photoOf(Buffer.from('no es una foto'), 'image/png')],
+      });
+      expect(bad.status).toBe(400);
+      expect((await api().get(`${base(barrioA)}/infractions/${acta.id}`).set(as('adminA'))).body.appeal).toBeNull();
+    });
+
+    test('otra UF, la guardia y otro barrio no las ven; no se borran', async () => {
+      const acta = await report();
+      await post('ownerA', `infractions/${acta.id}/appeal`, { text: 'Con foto', photos: [photoOf(jpeg(8))] }).expect(
+        201,
+      );
+      expect((await appealPhoto('owner11', acta.id, 1)).status).toBe(404);
+      expect((await appealPhoto('guardA', acta.id, 1)).status).toBe(403);
+      expect((await appealPhoto('adminB', acta.id, 1)).status).toBe(403);
+      expect((await appealPhoto('adminA', acta.id, 2)).status).toBe(404);
+      expect((await appealPhoto('adminA', acta.id, 4)).status).toBe(400);
+      await expect(
+        sql(barrioA, 'delete from infraction_appeal_photos where infraction_id = $1', [acta.id]),
+      ).rejects.toThrow();
+    });
+  });
 });

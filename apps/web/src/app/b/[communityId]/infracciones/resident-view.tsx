@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
+import { PhotoPicker } from '@/components/attached-photos';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import type { Infraction } from '@/lib/types';
@@ -58,12 +59,16 @@ function AppealForm({
   const id = useId();
   const router = useRouter();
   const form = useSubmit();
+  const [photos, setPhotos] = useState<string[]>([]);
 
   function send(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const textValue = String(new FormData(event.currentTarget).get('text') ?? '').trim();
     void form.run(async () => {
-      await api('POST', `/communities/${communityId}/infractions/${infraction.id}/appeal`, { text: textValue });
+      await api('POST', `/communities/${communityId}/infractions/${infraction.id}/appeal`, {
+        text: textValue,
+        photos,
+      });
       onSent();
       router.refresh();
     });
@@ -76,6 +81,7 @@ function AppealForm({
         <label htmlFor={`${id}-texto`}>Tu descargo</label>
         <textarea id={`${id}-texto`} name="text" required maxLength={2000} rows={3} />
       </div>
+      <PhotoPicker photos={photos} onChange={setPhotos} noun="del descargo" />
       <ErrorNote message={form.error} />
       <div className="acciones">
         <button type="submit" className="boton" disabled={form.pending}>

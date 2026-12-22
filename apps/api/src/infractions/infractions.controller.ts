@@ -77,7 +77,9 @@ const reportSchema = z
   })
   .strict();
 
-const appealSchema = z.object({ text: required(2000, 'Escribí tu descargo.') }).strict();
+const appealSchema = z
+  .object({ text: required(2000, 'Escribí tu descargo.'), photos: photosField('descargo') })
+  .strict();
 
 const decisionSchema = z
   .object({
@@ -117,7 +119,8 @@ const STATUS = `case
 const INFRACTION_SELECT = `
   select i.id, i.lot_id as "lotId", l.code as "lotCode", i.category, i.occurred_at as "occurredAt",
          i.place, i.description, i.plate, i.reported_by_name as "reportedByName", i.created_at as "createdAt",
-         ${STATUS} as status, ${photoCount('infraction', 'i')} as photos, ${PRIOR_COUNT_SQL} as "priorCount",
+         ${STATUS} as status, ${photoCount('infraction', 'i')} as photos,
+         ${photoCount('appeal', 'i')} as "appealPhotos", ${PRIOR_COUNT_SQL} as "priorCount",
          case when a.id is null then null else json_build_object(
            'authorName', a.author_name, 'text', a.text, 'createdAt', a.created_at) end as appeal,
          case when d.id is null then null else json_build_object(
@@ -348,6 +351,29 @@ export class InfractionsController {
     return new StreamableFile(content, { type: 'image/jpeg' });
   }
 
+  /** Una foto del descargo. La ven quienes ven el acta. */
+  @Get(':infractionId/appeal-photos/:position')
+  @Header('Cache-Control', 'private, no-store')
+  async appealPhoto(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('infractionId', ParseUUIDPipe) infractionId: string,
+    @Param('position', ParseIntPipe) position: number,
+  ): Promise<StreamableFile> {
+    const granted = await this.access.assertAny(
+      user,
+      ['infractions.view_all', 'infractions.view_own_lot'],
+      communityId,
+    );
+    checkPosition(position, 'descargo');
+    const content = await this.db.withCommunity(communityId, async (tx) => {
+      await requireVisible(tx, user, granted, infractionId);
+      return photoAt(tx, 'appeal', infractionId, position);
+    });
+    if (!content) throw new NotFoundException('Ese descargo no tiene esa foto.');
+    return new StreamableFile(content, { type: 'image/jpeg' });
+  }
+
   /** El descargo de la UF: lo manda un residente vigente, una sola vez y antes de que se resuelva. */
   @Post(':infractionId/appeal')
   @HttpCode(201)
@@ -358,7 +384,8 @@ export class InfractionsController {
     @Body() body: unknown,
   ) {
     const granted = await this.access.assertAny(user, ['infractions.view_own_lot'], communityId);
-    const { text } = parseBody(appealSchema, body);
+    const { text, photos: sentPhotos } = parseBody(appealSchema, body);
+    const photos = parsePhotos(sentPhotos);
     return this.db.withCommunity(communityId, async (tx) => {
       const link = await requireVisible(tx, user, granted, infractionId);
       if (!link) throw new NotFoundException('Esa infracción no existe en este barrio.');
@@ -373,13 +400,14 @@ export class InfractionsController {
          values ($1, $2, $3, $4, $5)`,
         [communityId, infractionId, text, user.id, link.fullName],
       );
+      await insertPhotos(tx, 'appeal', communityId, infractionId, photos);
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'infraction.appeal',
         entity: 'infraction',
         entityId: infractionId,
-        detail: { infractionId },
+        detail: { infractionId, photos: photos.length },
       });
       return forResident(await infractionView(tx, infractionId));
     });

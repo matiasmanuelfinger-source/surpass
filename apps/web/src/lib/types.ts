@@ -1381,6 +1381,8 @@ export interface Infraction {
   createdAt: string;
   status: InfractionStatus;
   photos: number;
+  /** Fotos del descargo de la UF. */
+  appealPhotos: number;
   /** Solo para quien ve todas las actas: sanciones de la UF por lo mismo en el año anterior. */
   priorCount?: number;
   /** La multa que sugiere el reglamento por la vez que es; nula si el tipo no tiene monto. */

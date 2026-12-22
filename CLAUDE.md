@@ -333,7 +333,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
   admite mensajes salvo que la administración lo reabra. Hasta 3 fotos al abrirlo (`request_photos`), como las del acta
-  (`infraction_photos`): JPEG de hasta 400 KB, de solo agregado, por `src/common/attached-photos.ts`
+  (`infraction_photos`) y las del descargo (`infraction_appeal_photos`, migración 064): JPEG de hasta 400 KB, de solo agregado, por `src/common/attached-photos.ts`
   y servidas solo por la API a quien ve el pedido o el acta.
   Un pedido abierto se asigna a quien atiende pedidos en el barrio (administración, su personal o
   intendencia; `request_assignments`, migración 061, de solo agregado: vale la última, nula lo deja
@@ -495,7 +495,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Pedidos y reclamos: fotos solo al abrir el pedido (no en cada mensaje) y sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
-- Infracciones: fotos solo al labrar el acta (no en el descargo).
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente) y sin la doble exigencia de UF
   y coeficiente a la vez.
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
