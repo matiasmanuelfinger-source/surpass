@@ -1,4 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { createPrivateKey, hkdfSync, randomUUID, sign } from 'node:crypto';
 import { Pool } from 'pg';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL, E2E_OWNER_URL } from '../playwright.config';
@@ -23,6 +24,34 @@ const SOL = { name: 'Sol Guardia', email: 'sol.sinconexion@example.com' };
 const TIME_ZONE = 'America/Argentina/Buenos_Aires';
 
 let sol: { context: BrowserContext; page: Page };
+let communityId = '';
+
+/** Un QR firmado como los de SurPass, con la clave que la API deriva de su secreto de pruebas. */
+function signedQr(credentialId: string, community: string, secret = 'secreto-solo-para-pruebas-de-punta-a-punta') {
+  const seedKey = Buffer.from(hkdfSync('sha256', secret, Buffer.alloc(0), 'surpass/qr-ed25519/v1', 32));
+  const key = createPrivateKey({
+    key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), seedKey]),
+    format: 'der',
+    type: 'pkcs8',
+  });
+  const hex = (id: string) => Buffer.from(id.replace(/-/g, ''), 'hex');
+  const body = Buffer.concat([hex(credentialId), hex(community), Buffer.alloc(4)]);
+  const bytes = Buffer.concat([body, sign(null, Buffer.concat([Buffer.from('SP1'), body]), key)]);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (const byte of bytes) {
+    value = ((value << 8) | byte) & 0xfff;
+    bits += 8;
+    while (bits >= 5) {
+      out += alphabet[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out += alphabet[(value << (5 - bits)) & 31];
+  return `SP1${out}`;
+}
 
 async function seed(api: APIRequestContext) {
   const token = await apiToken(api, SUPER_ADMIN);
@@ -32,7 +61,7 @@ async function seed(api: APIRequestContext) {
     expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
     return res.json();
   };
-  const communityId = (await post('/communities', { name: 'Los Talas sin Señal' })).id;
+  communityId = (await post('/communities', { name: 'Los Talas sin Señal' })).id;
   const base = `/communities/${communityId}`;
   const gate = await post(`${base}/gates`, { name: 'Acceso norte' });
   await post(`${base}/gates/${gate.id}/posts`, { name: 'Garita norte' });
@@ -128,6 +157,16 @@ test('sin conexión el guardia busca, anota ingresos y salidas, y no deja entrar
   await expect(page.getByRole('article', { name: 'Mario Malo tiene prohibido el ingreso' })).toContainText(
     'Amenazó al guardia',
   );
+
+  // Sin conexión también se verifica la firma del QR: uno armado a mano no pasa.
+  const forged = signedQr(randomUUID(), communityId, 'otra clave cualquiera');
+  await search(page, forged);
+  await expect(page.getByRole('alert').filter({ hasText: 'Ese código no es una invitación de SurPass o está dañado.' })).toBeVisible();
+  await search(page, signedQr(randomUUID(), randomUUID()));
+  await expect(page.getByRole('alert').filter({ hasText: 'Ese código es de una invitación para otro barrio.' })).toBeVisible();
+  // Uno firmado de verdad pero que no está en los datos bajados: auténtico, sin invitación a la vista.
+  await search(page, signedQr(randomUUID(), communityId));
+  await expect(page.getByRole('alert').filter({ hasText: 'Ese QR no figura en los datos bajados.' })).toBeVisible();
 
   // Una visita que no figura: se llama a la UF y se anota quién atendió.
   await search(page, 'Pepe Visita');

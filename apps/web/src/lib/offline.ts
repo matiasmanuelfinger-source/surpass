@@ -22,6 +22,10 @@ export interface OfflineAuthorization extends LookupAuthorization {
 
 export interface OfflinePackage {
   generatedAt: string;
+  /** Faltan en un paquete guardado antes de que el puesto verificara la firma del QR. */
+  communityId?: string;
+  /** Clave pública Ed25519 de los QR (base64url): con ella se verifica la firma sin conexión. */
+  qrPublicKey?: string;
   lots: { lotId: string; code: string }[];
   persons: OfflinePerson[];
   vehicles: { plate: string; personId: string; lotId: string | null }[];
@@ -137,9 +141,8 @@ export function parseDniScan(text: string): DniScan | null {
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 /**
- * Credencial de un QR de SurPass (SP1 + base32), como lo arma la API en `CredentialCodes`. El
- * puesto no puede verificar la firma: la credencial solo lleva a su invitación, y lo que se
- * registre con ella la API lo verifica al subirlo.
+ * Credencial de un QR de SurPass (SP1 + base32), como lo arma la API en `CredentialCodes`. Solo
+ * lee la credencial: si el QR es auténtico lo dice `checkQr`.
  */
 export function qrCredentialId(text: string): string | null {
   const clean = text.trim().toUpperCase();
@@ -161,12 +164,72 @@ export function qrCredentialId(text: string): string | null {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+function fromBase32(text: string): Uint8Array<ArrayBuffer> | null {
+  const bytes: number[] = [];
+  let bits = 0;
+  let value = 0;
+  for (const char of text) {
+    const digit = BASE32.indexOf(char);
+    if (digit < 0) return null;
+    value = ((value << 5) | digit) & 0xfff;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return new Uint8Array(bytes);
+}
+
+const toUuid = (bytes: Uint8Array) => {
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+
+const fromBase64Url = (text: string) =>
+  Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+/**
+ * ¿Lo firmó SurPass para este barrio? Verifica la firma Ed25519 con la clave pública del paquete,
+ * sin conexión. `unchecked` si no se puede verificar: un paquete bajado antes de que llevara la
+ * clave, o un navegador sin Ed25519. En ese caso el QR se toma como antes y la API lo verifica al
+ * subirlo.
+ */
+export async function checkQr(
+  text: string,
+  publicKey: string | undefined,
+  communityId: string | undefined,
+): Promise<'ok' | 'invalid' | 'other_community' | 'unchecked'> {
+  if (!publicKey || !communityId) return 'unchecked';
+  const clean = text.trim().toUpperCase();
+  const bytes = /^SP1[A-Z2-7]{40,}$/.test(clean) ? fromBase32(clean.slice(3)) : null;
+  // 16 de la credencial, 16 del barrio, 4 del vencimiento y 64 de la firma.
+  if (!bytes || bytes.length !== 100) return 'invalid';
+  let key: CryptoKey;
+  try {
+    key = await crypto.subtle.importKey('raw', fromBase64Url(publicKey), { name: 'Ed25519' }, false, ['verify']);
+  } catch {
+    return 'unchecked';
+  }
+  const signed = new Uint8Array(3 + 36);
+  signed.set(new TextEncoder().encode('SP1'));
+  signed.set(bytes.subarray(0, 36), 3);
+  let valid: boolean;
+  try {
+    valid = await crypto.subtle.verify({ name: 'Ed25519' }, key, bytes.slice(36), signed);
+  } catch {
+    return 'unchecked';
+  }
+  if (!valid) return 'invalid';
+  return toUuid(bytes.subarray(16, 32)) === communityId ? 'ok' : 'other_community';
+}
+
 // ---- Búsqueda ----
 
 export interface OfflineSearch {
   scan: DniScan | null;
   /** `unknown`: tiene forma de QR de SurPass pero no es de ninguna invitación de los datos bajados. */
-  qr: 'ok' | 'unknown' | null;
+  qr: 'ok' | 'unknown' | 'invalid' | 'other_community' | null;
   persons: OfflinePerson[];
   authorizations: OfflineAuthorization[];
   workers: LookupWorker[];

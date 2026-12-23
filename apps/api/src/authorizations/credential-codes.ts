@@ -104,6 +104,11 @@ export class CredentialCodes {
     return /^SP1[A-Z2-7]{40,}$/.test(text.trim().toUpperCase());
   }
 
+  /** Clave pública del QR (Ed25519, 32 bytes en base64url, como la `x` de un JWK): con ella el puesto verifica sin conexión. */
+  qrPublicKey(): string {
+    return this.publicKey.export({ format: 'jwk' }).x as string;
+  }
+
   qrText(payload: QrPayload): string {
     const body = Buffer.alloc(PAYLOAD_BYTES);
     uuidToBytes(payload.credentialId).copy(body, 0);
