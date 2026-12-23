@@ -630,6 +630,7 @@ export const MAJORITY_BASE_LABEL: Record<MajorityBase, string> = {
 export const POLL_WEIGHTING_LABEL: Record<PollWeighting, string> = {
   unit: 'Un voto por UF',
   share: 'Por coeficiente de expensas de la UF',
+  both: 'Por UF y por coeficiente a la vez (doble exigencia)',
 };
 
 /** Un coeficiente como se escribe acá: hasta dos decimales, con coma. */

@@ -378,6 +378,7 @@ const VALUE_LABEL: Record<string, string> = {
   per_unit: 'Votación (una vez por UF)',
   unit: 'Un voto por UF',
   share: 'Por coeficiente de la UF',
+  both: 'Por UF y por coeficiente a la vez',
   plurality: 'La más votada',
   absolute: 'Más de la mitad',
   two_thirds: 'Dos tercios',

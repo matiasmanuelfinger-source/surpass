@@ -278,6 +278,43 @@ test('con dos tercios de todas las UF, si no votan las suficientes no gana nadie
   await shot(page, '09-sin-dos-tercios');
 });
 
+const DOUBLE = '¿Hacemos la cancha de pádel?';
+const double = (page: Page) => page.getByRole('article', { name: DOUBLE });
+
+test('con doble exigencia, si por UF y por coeficiente no gana la misma, no gana nadie', async () => {
+  const { page } = ada;
+  await page.reload();
+  const form = page.getByRole('form', { name: 'Publicar una votación' });
+  await form.getByLabel('Pregunta').fill(DOUBLE);
+  await form.getByRole('radio', { name: 'Por UF y por coeficiente a la vez (doble exigencia)' }).check();
+  await form.getByRole('button', { name: 'Publicar la votación' }).click();
+  await expect(form.getByRole('status')).toContainText(`Publicaste «${DOUBLE}»`);
+  await expect(double(page)).toContainText('Por UF y por coeficiente a la vez (doble exigencia)');
+
+  for (const [who, option] of [
+    [pia, 'Sí'],
+    [omar, 'No'],
+  ] as const) {
+    await who.page.reload();
+    const poll = double(who.page);
+    await expect(poll).toContainText('se cuenta por UF y por coeficiente de expensas');
+    await poll.getByRole('radio', { name: option, exact: true }).check();
+    await poll.getByRole('button', { name: 'Votar' }).click();
+    await expect(poll.getByRole('status')).toContainText('Votaste por la UF');
+  }
+
+  // Por coeficiente gana «Sí» (60 a 15), pero por UF empatan 1 a 1.
+  await page.reload();
+  await double(page).getByRole('button', { name: 'Cerrar ahora' }).click();
+  await double(page).getByRole('button', { name: 'Sí, cerrar la votación' }).click();
+  await expect(double(page).getByRole('note')).toHaveText('Por UF y por coeficiente no ganó la misma opción: no gana ninguna.');
+  await expect(double(page).getByRole('listitem').filter({ hasText: 'Sí' })).toContainText(
+    '1 voto (50 %) · 60 de coeficiente (80 %)',
+  );
+  await expect(double(page).getByText('Ganó', { exact: true })).toHaveCount(0);
+  await shot(page, '10-doble-exigencia');
+});
+
 test('los vecinos no tienen acta', async () => {
   await pia.page.reload();
   await expect(weighted(pia.page).getByRole('link', { name: 'Acta para imprimir' })).toHaveCount(0);

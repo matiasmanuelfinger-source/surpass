@@ -1,4 +1,4 @@
-import { majorityRule, majorityText, optionText, participationText, quorumText } from '../src/lib/polls';
+import { countsText, majorityRule, majorityText, optionText, participationText, quorumText } from '../src/lib/polls';
 import type { Poll } from '../src/lib/types';
 
 const poll = (change: Partial<Poll> = {}): Poll => ({
@@ -25,6 +25,7 @@ const poll = (change: Partial<Poll> = {}): Poll => ({
   majorityBase: 'votes',
   majorityReached: null,
   winnerOptionId: null,
+  countsAgree: null,
   ...change,
 });
 
@@ -82,5 +83,29 @@ describe('la mayoría para ganar', () => {
     expect(majorityText(poll({ majority: 'two_thirds', majorityReached: false }))).toBe(
       'Ninguna opción juntó dos tercios de los votos emitidos: no gana ninguna.',
     );
+  });
+});
+
+describe('doble exigencia: por UF y por coeficiente a la vez', () => {
+  const both = (change: Partial<Poll> = {}) =>
+    poll({ weighting: 'both', eligibleUnits: 3, eligibleShare: 90, participation: { units: 3, share: 90 }, ...change });
+
+  test('dice las dos cuentas de cada opción', () => {
+    expect(participationText(both())).toBe('Votaron 3 UF de 3 habilitadas, 90 de 90 de coeficiente');
+    expect(optionText(both(), 2, 75)).toBe('2 votos (67 %) · 75 de coeficiente (83 %)');
+  });
+
+  test('la mayoría se pide de las dos maneras', () => {
+    expect(majorityRule(both({ majority: 'two_thirds' }))).toBe(
+      'Dos tercios de los votos emitidos (por UF y por coeficiente)',
+    );
+  });
+
+  test('si por UF ganó una y por coeficiente otra, lo dice', () => {
+    expect(countsText(both({ countsAgree: false }))).toBe(
+      'Por UF y por coeficiente no ganó la misma opción: no gana ninguna.',
+    );
+    expect(countsText(both({ countsAgree: true }))).toBeNull();
+    expect(countsText(poll())).toBeNull();
   });
 });

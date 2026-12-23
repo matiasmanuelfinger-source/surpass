@@ -1409,7 +1409,7 @@ export interface Infraction {
 
 export type PollKind = 'per_person' | 'per_unit';
 /** Cómo cuenta cada voto de una votación por UF: uno por UF, o el coeficiente de expensas de la UF. */
-export type PollWeighting = 'unit' | 'share';
+export type PollWeighting = 'unit' | 'share' | 'both';
 export interface PollResult {
   optionId: string;
   label: string;
@@ -1449,6 +1449,8 @@ export interface Poll {
   majorityBase: MajorityBase;
   /** Si la más votada juntó la mayoría pedida, al cerrar. Nulo sin mayoría especial. */
   majorityReached: boolean | null;
+  /** Con doble exigencia y cerrada: si por UF y por coeficiente ganó la misma opción. */
+  countsAgree: boolean | null;
   /** La opción que ganó, que dice la API al cerrar: nula con empate o sin quórum. */
   winnerOptionId: string | null;
   /** Solo para quien vota: si ya votó, y en una votación por UF, cada UF suya. */

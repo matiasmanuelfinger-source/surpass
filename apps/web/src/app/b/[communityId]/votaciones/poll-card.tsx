@@ -5,7 +5,7 @@ import { useId, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { POLL_KIND_LABEL, POLL_WEIGHTING_LABEL, formatDayTime, formatWeight } from '@/lib/labels';
-import { majorityRule, majorityText, optionText, participationText, quorumText } from '@/lib/polls';
+import { countsText, majorityRule, majorityText, optionText, participationText, quorumText } from '@/lib/polls';
 import type { Poll } from '@/lib/types';
 
 /** La pregunta con sus datos y, si se puede ver, el resultado con una barra por opción. */
@@ -22,10 +22,10 @@ export function PollCard({ poll, children }: { poll: Poll; children?: React.Reac
           <dt>Cómo se vota</dt>
           <dd>{POLL_KIND_LABEL[poll.kind]}</dd>
         </div>
-        {poll.weighting === 'share' && (
+        {poll.weighting !== 'unit' && (
           <div>
             <dt>Cada voto cuenta</dt>
-            <dd>{POLL_WEIGHTING_LABEL.share}</dd>
+            <dd>{POLL_WEIGHTING_LABEL[poll.weighting]}</dd>
           </div>
         )}
         {poll.quorumPercent !== null && (
@@ -33,7 +33,11 @@ export function PollCard({ poll, children }: { poll: Poll; children?: React.Reac
             <dt>Quórum</dt>
             <dd>
               {formatWeight(poll.quorumPercent)} %{' '}
-              {poll.weighting === 'share' ? 'del coeficiente' : `de las ${poll.eligibleUnits ?? 0} UF habilitadas`}
+              {poll.weighting === 'share'
+                ? 'del coeficiente'
+                : poll.weighting === 'both'
+                  ? `de las ${poll.eligibleUnits ?? 0} UF habilitadas y del coeficiente`
+                  : `de las ${poll.eligibleUnits ?? 0} UF habilitadas`}
             </dd>
           </div>
         )}
@@ -72,6 +76,7 @@ function Results({ poll }: { poll: Poll }) {
   const leader = poll.winnerOptionId;
   const quorum = quorumText(poll);
   const majority = majorityText(poll);
+  const counts = countsText(poll);
   return (
     <section className="votacion-resultado" aria-label="Resultado">
       <p className="apagado">
@@ -86,6 +91,11 @@ function Results({ poll }: { poll: Poll }) {
       {majority && (
         <p className={poll.majorityReached ? 'apagado' : 'aviso'} role="note">
           {majority}
+        </p>
+      )}
+      {counts && (
+        <p className="aviso" role="note">
+          {counts}
         </p>
       )}
       <ul>
@@ -187,7 +197,11 @@ export function VoteForm({ communityId, poll }: { communityId: string; poll: Pol
                 <input type="hidden" name="lotId" value={pending[0].lotId} />
                 <p className="apagado">
                   Votás por la UF {pending[0].code}
-                  {poll.weighting === 'share' ? ': tu voto cuenta el coeficiente de expensas de la UF.' : ': vale un voto por UF.'}
+                  {poll.weighting === 'share'
+                    ? ': tu voto cuenta el coeficiente de expensas de la UF.'
+                    : poll.weighting === 'both'
+                      ? ': se cuenta por UF y por coeficiente de expensas, y para ganar hay que ganar de las dos maneras.'
+                      : ': vale un voto por UF.'}
                 </p>
               </>
             )

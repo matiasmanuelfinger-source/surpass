@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PrintButton } from '@/components/print-button';
 import { POLL_KIND_LABEL, POLL_WEIGHTING_LABEL, can, formatDayTime, formatWeight } from '@/lib/labels';
-import { majorityRule, majorityText, optionText, participationText, quorumText } from '@/lib/polls';
+import { countsText, majorityRule, majorityText, optionText, participationText, quorumText } from '@/lib/polls';
 import type { PollMinutes } from '@/lib/types';
 import { apiGet, getCommunity } from '@/server/api';
 
@@ -82,7 +82,7 @@ export default async function PollMinutesPage({
               <dt>UF habilitadas al publicar</dt>
               <dd>
                 {poll.eligibleUnits}
-                {poll.weighting === 'share' && poll.eligibleShare !== null
+                {poll.weighting !== 'unit' && poll.eligibleShare !== null
                   ? `, con ${formatWeight(poll.eligibleShare)} de coeficiente`
                   : ''}
               </dd>
@@ -103,6 +103,7 @@ export default async function PollMinutesPage({
           <p>{participationText(poll)}.</p>
           {quorum && <p>{quorum}</p>}
           {majorityText(poll) && <p>{majorityText(poll)}</p>}
+          {countsText(poll) && <p>{countsText(poll)}</p>}
           <table className="tabla">
             <thead>
               <tr>
@@ -123,7 +124,7 @@ export default async function PollMinutesPage({
             <strong>
               {winner
                 ? `Ganó «${winner.label}».`
-                : poll.quorumReached === false || poll.majorityReached === false
+                : poll.quorumReached === false || poll.majorityReached === false || poll.countsAgree === false
                   ? 'No gana ninguna opción.'
                   : 'No gana ninguna opción: hubo empate o no votó nadie.'}
             </strong>

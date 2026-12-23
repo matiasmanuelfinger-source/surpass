@@ -10,7 +10,7 @@ export function participationText(poll: Poll): string {
   const who = poll.kind === 'per_unit' ? 'UF' : total === 1 ? 'residente' : 'residentes';
   let text = `${total === 1 ? 'Votó' : 'Votaron'} ${total} ${who}`;
   if (poll.kind === 'per_unit' && poll.eligibleUnits !== null) text += ` de ${poll.eligibleUnits} habilitadas`;
-  if (poll.weighting === 'share' && poll.eligibleShare !== null) {
+  if (poll.weighting !== 'unit' && poll.eligibleShare !== null) {
     text += `, ${formatWeight(poll.participation?.share ?? 0)} de ${formatWeight(poll.eligibleShare)} de coeficiente`;
   }
   return text;
@@ -27,6 +27,9 @@ export function quorumText(poll: Poll): string | null {
 
 /** Cómo le fue a una opción: votos, y coeficiente si se vota por coeficiente. */
 export function optionText(poll: Poll, votes: number, weight: number | null): string {
+  if (poll.weighting === 'both') {
+    return `${voteShare(votes, poll.votes ?? 0)} · ${shareOfVotes(weight ?? 0, poll.participation?.share ?? 0)}`;
+  }
   if (poll.weighting === 'share') {
     return `${votes} ${votes === 1 ? 'voto' : 'votos'} · ${shareOfVotes(weight ?? 0, poll.participation?.share ?? 0)}`;
   }
@@ -40,8 +43,13 @@ export function majorityRule(poll: Poll): string | null {
     return poll.majorityBase === 'eligible' ? 'Unanimidad de todas las UF habilitadas' : 'Unanimidad de los votos emitidos';
   }
   return `${POLL_MAJORITY_LABEL[poll.majority]} ${MAJORITY_BASE_LABEL[poll.majorityBase]}${
-    poll.weighting === 'share' ? ' (por coeficiente)' : ''
+    poll.weighting === 'share' ? ' (por coeficiente)' : poll.weighting === 'both' ? ' (por UF y por coeficiente)' : ''
   }`;
+}
+
+/** Con doble exigencia, si no ganó la misma opción por UF y por coeficiente (o hubo empate en una). Nulo en otro caso. */
+export function countsText(poll: Poll): string | null {
+  return poll.countsAgree === false ? 'Por UF y por coeficiente no ganó la misma opción: no gana ninguna.' : null;
 }
 
 /** Si la más votada juntó la mayoría pedida, en palabras. Nulo sin mayoría especial o abierta. */
