@@ -32,6 +32,7 @@ import {
   BOOKING_SELECT,
   amenityById,
   bookingById,
+  lateCancel,
   local,
   myLots,
   insertBooking,
@@ -61,6 +62,18 @@ const settings = {
     .refine((v) => Math.round(v * 100) === v * 100, 'El precio va con hasta dos decimales.')
     .nullable()
     .default(null),
+  // Hasta cuántas horas antes el vecino cancela sin cargo; después, el cargo queda. Solo con precio.
+  freeCancelHours: z
+    .number({ message: 'Escribí las horas como un número.' })
+    .int('Escribí horas enteras.')
+    .min(1, 'Tiene que ser al menos 1 hora.')
+    .max(168, 'Puede ser hasta 168 horas (una semana).')
+    .nullable()
+    .default(null),
+};
+const cancelNeedsPrice = {
+  check: (v: { price: number | null; freeCancelHours: number | null }) => v.freeCancelHours === null || v.price !== null,
+  params: { message: 'El plazo para cancelar sin cargo va con un precio.', path: ['freeCancelHours'] },
 };
 const opensBeforeClosing = {
   check: (v: { opensAt: string; closesAt: string }) => v.closesAt > v.opensAt,
@@ -70,8 +83,13 @@ const opensBeforeClosing = {
 const createSchema = z
   .object({ name: z.string().trim().min(1, 'Escribí el nombre del espacio.').max(80), ...settings })
   .strict()
-  .refine(opensBeforeClosing.check, opensBeforeClosing.params);
-const updateSchema = z.object(settings).strict().refine(opensBeforeClosing.check, opensBeforeClosing.params);
+  .refine(opensBeforeClosing.check, opensBeforeClosing.params)
+  .refine(cancelNeedsPrice.check, cancelNeedsPrice.params);
+const updateSchema = z
+  .object(settings)
+  .strict()
+  .refine(opensBeforeClosing.check, opensBeforeClosing.params)
+  .refine(cancelNeedsPrice.check, cancelNeedsPrice.params);
 
 const bookSchema = z
   .object({
@@ -131,8 +149,8 @@ export class AmenitiesController {
       this.db.withCommunity(communityId, async (tx) => {
         const { rows } = await tx.query<{ id: string }>(
           `insert into amenities (community_id, name, description, opens_at, closes_at, max_hours, advance_days,
-                                  max_upcoming_per_lot, created_by, requires_approval, price)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+                                  max_upcoming_per_lot, created_by, requires_approval, price, free_cancel_hours)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) returning id`,
           [
             communityId,
             input.name,
@@ -145,6 +163,7 @@ export class AmenitiesController {
             user.id,
             input.requiresApproval,
             input.price,
+            input.freeCancelHours,
           ],
         );
         await this.audit(tx, user, communityId, 'amenity.create', rows[0].id, { name: input.name });
@@ -167,7 +186,8 @@ export class AmenitiesController {
       await requireAmenity(tx, amenityId);
       await tx.query(
         `update amenities set description = $2, opens_at = $3, closes_at = $4, max_hours = $5, advance_days = $6,
-                max_upcoming_per_lot = $7, requires_approval = $8, price = $9 where id = $1`,
+                max_upcoming_per_lot = $7, requires_approval = $8, price = $9,
+                free_cancel_hours = $10 where id = $1`,
         [
           amenityId,
           input.description,
@@ -178,6 +198,7 @@ export class AmenitiesController {
           input.maxUpcomingPerLot,
           input.requiresApproval,
           input.price,
+          input.freeCancelHours,
         ],
       );
       await this.audit(tx, user, communityId, 'amenity.update', amenityId, { ...input });
@@ -351,8 +372,8 @@ export class AmenitiesController {
       );
       if (!found[0]) throw new NotFoundException('La reserva no existe en este barrio.');
       await lock(tx, `amenity:${found[0].amenityId}`);
-      const { rows } = await tx.query<{ cancelled: boolean; started: boolean; eventTitle: string | null }>(
-        `select cancelled_at is not null as cancelled, starts_at <= now() as started,
+      const { rows } = await tx.query<{ cancelled: boolean; started: boolean; late: boolean; eventTitle: string | null }>(
+        `select cancelled_at is not null as cancelled, starts_at <= now() as started, ${lateCancel('b')} as late,
                 (select e.title from events e where e.booking_id = b.id and e.cancelled_at is null) as "eventTitle"
            from amenity_bookings b where id = $1 for update`,
         [bookingId],
@@ -385,15 +406,17 @@ export class AmenitiesController {
           where id = $1`,
         [bookingId, user.id, byName, reason],
       );
+      // El vecino que cancela pasado el plazo sin cargo paga igual; la administración siempre lo anula.
+      const keptCharge = !manager && rows[0].late;
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'booking.cancel',
         entity: 'amenity_booking',
         entityId: bookingId,
-        detail: { bookingId, amenityId: found[0].amenityId, lotId: found[0].lotId, byAdministration: manager },
+        detail: { bookingId, amenityId: found[0].amenityId, lotId: found[0].lotId, byAdministration: manager, keptCharge },
       });
-      await refundBooking(
+      if (!keptCharge) await refundBooking(
         tx,
         user.id,
         communityId,

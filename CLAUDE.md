@@ -343,7 +343,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   al quedar confirmada (al reservar, al aprobarla o al pasarle el horario de la lista de espera),
   `chargeBooking` (`src/fees/ledger.ts`) lo anota en la cuenta de la UF (`kind = 'booking'`, uno por
   reserva). Cancelarla o rechazarla lo anula con un `reversal` (`refundBooking`); desde Expensas no
-  se anula a mano.
+  se anula a mano. Un espacio con precio puede fijar hasta cuántas horas antes se cancela sin cargo
+  (`free_cancel_hours`, migración 074, la reserva lo copia): si quien reservó la cancela después, el
+  cargo queda (`lateCancel` en `booking-rules.ts`, `keptCharge` en la auditoría); si la cancela la
+  administración, se anula igual. Aunque el horario pase a la lista de espera, el cargo queda.
 - Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
@@ -524,7 +527,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
-- Reservas: el precio va a las expensas; no hay seña ni cobro aparte, ni cargo por cancelar tarde.
+- Reservas: el precio va a las expensas; no hay seña ni cobro aparte. El cargo por cancelar tarde es
+  el precio entero (no hay porcentaje).
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente).
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
   pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que

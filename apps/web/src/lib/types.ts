@@ -1183,6 +1183,8 @@ export interface Amenity {
   retiredAt: string | null;
   /** Precio por reserva, que pasa a las expensas de la UF. Nulo si es sin cargo. */
   price: number | null;
+  /** Hasta cuántas horas antes el vecino cancela sin cargo. Nulo: el cargo siempre se anula. */
+  freeCancelHours: number | null;
 }
 
 export type BookingState = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
@@ -1213,6 +1215,11 @@ export interface Booking {
   reviewedByName: string | null;
   /** Precio del momento en que se reservó, si el espacio tiene cargo. */
   price: number | null;
+  /** Plazo del momento para cancelar sin cargo, y hasta cuándo corre. */
+  freeCancelHours: number | null;
+  freeCancelUntil: string | null;
+  /** Cancelarla ahora (o cuando se canceló) deja el cargo en las expensas. */
+  lateCancel: boolean;
 }
 
 /** Anotación en la lista de espera de un horario ocupado. */

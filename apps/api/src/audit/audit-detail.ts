@@ -98,6 +98,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   bookings: plain('Reservas'),
   brand: enumerated('Marca'),
   byAdministration: plain('Lo hizo la administración'),
+  keptCharge: plain('Canceló tarde: el cargo quedó'),
+  freeCancelHours: plain('Horas para cancelar sin cargo'),
   category: enumerated('Tipo'),
   changed: { label: 'Qué cambió', as: 'fields' },
   closesAt: plain('Cierra'),
