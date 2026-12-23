@@ -618,6 +618,20 @@ async function withAttendance(tx: Tx, slots: SlotRow[]): Promise<SlotView[]> {
   const to = new Date(Math.max(...slots.map((s) => s.endsAt.getTime())));
   const userIds = [...new Set(slots.map((s) => s.userId))];
   const shifts = await shiftsFor(tx, userIds, from, to);
+  // Los demás turnos previstos de esas personas que esos turnos reales pueden pisar, aunque queden
+  // fuera de lo pedido, para no contar dos veces las horas de un turno que cubre dos seguidos.
+  const reach = shifts.reduce(
+    (r, s) => ({
+      from: Math.min(r.from, s.startedAt.getTime()),
+      to: Math.max(r.to, (s.endedAt ?? now).getTime()),
+    }),
+    { from: from.getTime(), to: to.getTime() },
+  );
+  const { rows: planned } = await tx.query<{ id: string; userId: string; startsAt: Date; endsAt: Date }>(
+    `select id, user_id as "userId", starts_at as "startsAt", ends_at as "endsAt" from duty_slots
+      where user_id = any($1::uuid[]) and cancelled_at is null and starts_at < $3 and ends_at > $2`,
+    [userIds, new Date(reach.from), new Date(reach.to)],
+  );
   const days = slots.map((s) => s.date).sort();
   const { rows: leaves } = await tx.query<{ id: string; userId: string; kind: LeaveKind; fromDate: string; toDate: string }>(
     `select id, user_id as "userId", kind, to_char(from_date, 'YYYY-MM-DD') as "fromDate",
@@ -631,6 +645,7 @@ async function withAttendance(tx: Tx, slots: SlotRow[]): Promise<SlotView[]> {
       slot,
       shifts.filter((s) => s.userId === slot.userId),
       now,
+      planned.filter((o) => o.userId === slot.userId && o.id !== slot.id),
     );
     const away = leaves.find((l) => l.userId === slot.userId && l.fromDate <= slot.date && slot.date <= l.toDate);
     return {

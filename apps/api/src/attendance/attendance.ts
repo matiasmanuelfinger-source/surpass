@@ -33,10 +33,35 @@ export function overlaps(slot: PlannedSlot, shift: WorkedShift, now: Date): bool
 }
 
 /**
+ * Los minutos de un turno real que le tocan a este turno previsto. Si el mismo turno real pisa
+ * también otro turno previsto de la persona, se parte donde se tocan: lo de antes del turno es del
+ * anterior y lo de después del siguiente es del siguiente, así nada se cuenta dos veces. Un hueco
+ * entre los dos va al primero, como quedarse de más.
+ */
+function minutesFor(slot: PlannedSlot, shift: WorkedShift, others: PlannedSlot[], now: Date): number {
+  let from = shift.startedAt.getTime();
+  let until = (shift.endedAt ?? now).getTime();
+  const touched = others.filter((o) => overlaps(o, shift, now));
+  if (touched.some((o) => o.endsAt.getTime() <= slot.startsAt.getTime())) from = Math.max(from, slot.startsAt.getTime());
+  const next = touched
+    .filter((o) => o.startsAt.getTime() >= slot.endsAt.getTime())
+    .reduce<number | null>((min, o) => (min === null ? o.startsAt.getTime() : Math.min(min, o.startsAt.getTime())), null);
+  if (next !== null) until = Math.min(until, next);
+  return Math.max(0, Math.round((until - from) / MINUTE));
+}
+
+/**
  * Cómo se cumplió un turno previsto, con los turnos reales de esa persona que lo pisan: llegó con
  * el primero y se fue con el último. Sin ninguno, falta; salvo que todavía no haya empezado.
+ * `others` son los demás turnos previstos de la persona, para no contar dos veces las horas de un
+ * turno real que cubre dos seguidos.
  */
-export function attendanceOf(slot: PlannedSlot, shifts: WorkedShift[], now: Date): SlotAttendance {
+export function attendanceOf(
+  slot: PlannedSlot,
+  shifts: WorkedShift[],
+  now: Date,
+  others: PlannedSlot[] = [],
+): SlotAttendance {
   const mine = shifts
     .filter((s) => overlaps(slot, s, now))
     .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
@@ -58,10 +83,7 @@ export function attendanceOf(slot: PlannedSlot, shifts: WorkedShift[], now: Date
   const leftAt = onDuty ? null : new Date(Math.max(...mine.map((s) => (s.endedAt as Date).getTime())));
   const lateBy = Math.round((arrivedAt.getTime() - slot.startsAt.getTime()) / MINUTE);
   const late = lateBy > TOLERANCE_MINUTES;
-  const workedMinutes = mine.reduce(
-    (sum, s) => sum + Math.round(((s.endedAt ?? now).getTime() - s.startedAt.getTime()) / MINUTE),
-    0,
-  );
+  const workedMinutes = mine.reduce((sum, s) => sum + minutesFor(slot, s, others, now), 0);
   return {
     status: 'present',
     late,

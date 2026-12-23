@@ -371,7 +371,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Presentismo: el cuadrante (`duty_slots`) lo arman la administración y el jefe de seguridad
   (`attendance.manage`); la base impide que una persona tenga dos turnos que se pisen. Cómo se
   cumplió no se guarda: sale de los `shifts` que pisan el horario (`attendanceOf` en
-  `src/attendance/attendance.ts`, 10 minutos de margen). El rondín toma turno (`patrols.walk`)
+  `src/attendance/attendance.ts`, 10 minutos de margen). Un turno real que cubre dos turnos del
+  cuadrante se parte donde se tocan (`minutesFor`): un hueco entre los dos va al primero. El rondín toma turno (`patrols.walk`)
   pero no deja nota de traspaso. Un turno del cuadrante no se edita: se quita. Una semana se copia
   a las siguientes, hasta 8 (`duty-slots/copy-week`): lo que se pisaría con un turno ya cargado, de
   quien ya no es de la guardia, en un puesto dado de baja o en un día de franco se saltea y se
@@ -521,7 +522,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
 - Reservas: el precio va a las expensas; no hay seña ni cobro aparte, ni cargo por cancelar tarde.
-- Presentismo: un turno real que pisa dos turnos seguidos del cuadrante suma sus horas en los dos.
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente).
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
   pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que
