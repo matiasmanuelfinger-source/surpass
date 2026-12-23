@@ -10,7 +10,7 @@ export const AMENITY_SELECT = `
   select a.id, a.name, a.description, to_char(a.opens_at, 'HH24:MI') as "opensAt",
          to_char(a.closes_at, 'HH24:MI') as "closesAt", a.max_hours as "maxHours", a.advance_days as "advanceDays",
          a.max_upcoming_per_lot as "maxUpcomingPerLot", a.requires_approval as "requiresApproval",
-         a.retired_at as "retiredAt", a.price::float8 as price
+         a.retired_at as "retiredAt", a.price::float8 as price, a.free_cancel_hours as "freeCancelHours"
     from amenities a`;
 
 export const local = (column: string, format: string) => `to_char(${column} at time zone '${TIME_ZONE}', '${format}')`;
@@ -29,6 +29,13 @@ export const bookingState = (b: string, r: string) => `case
 export const bookingConfirmed = (b: string) => `(${b}.cancelled_at is null and (not ${b}.needs_approval or exists (
     select 1 from amenity_booking_reviews cr where cr.booking_id = ${b}.id and cr.decision = 'approved')))`;
 
+/**
+ * Si cancelarla ahora deja el cargo: la reserva tiene precio y plazo, y ya se pasó del plazo para
+ * cancelar sin cargo. Una cancelada dice si se canceló tarde (con la hora en que se canceló).
+ */
+export const lateCancel = (b: string) => `(${b}.price is not null and ${b}.free_cancel_hours is not null
+    and coalesce(${b}.cancelled_at, now()) > ${b}.starts_at - make_interval(hours => ${b}.free_cancel_hours))`;
+
 export const BOOKING_SELECT = `
   select b.id, b.amenity_id as "amenityId", a.name as "amenityName", b.lot_id as "lotId", l.code as "lotCode",
          ${local('b.starts_at', 'YYYY-MM-DD')} as date, ${local('b.starts_at', 'HH24:MI')} as "from",
@@ -36,6 +43,9 @@ export const BOOKING_SELECT = `
          b.booked_by_name as "bookedByName", b.created_at as "createdAt", b.cancelled_at as "cancelledAt",
          b.cancelled_by_name as "cancelledByName", b.cancel_reason as "cancelReason",
          b.needs_approval as "needsApproval", ${bookingState('b', 'r')} as state, b.price::float8 as price,
+         b.free_cancel_hours as "freeCancelHours",
+         b.starts_at - make_interval(hours => b.free_cancel_hours) as "freeCancelUntil",
+         ${lateCancel('b')} as "lateCancel",
          r.reason as "reviewReason", r.reviewed_by_name as "reviewedByName",
          (select e.title from events e where e.booking_id = b.id and e.cancelled_at is null) as "eventTitle"
     from amenity_bookings b
@@ -60,6 +70,8 @@ export interface AmenityRow {
   retiredAt: string | null;
   /** Precio por reserva que pasa a las expensas de la UF, o nulo si es sin cargo. */
   price: number | null;
+  /** Hasta cuántas horas antes se cancela sin cargo, o nulo si el cargo siempre se anula. */
+  freeCancelHours: number | null;
 }
 
 export interface SlotInput {
@@ -156,8 +168,9 @@ export async function insertBooking(
   const { rows } = await tx
     .query<{ id: string }>(
       `insert into amenity_bookings (community_id, amenity_id, lot_id, starts_at, ends_at, note, booked_by,
-                                     booked_by_person_id, booked_by_name, needs_approval, price)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, (select price from amenities where id = $2)) returning id`,
+                                     booked_by_person_id, booked_by_name, needs_approval, price, free_cancel_hours)
+       select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, a.price, a.free_cancel_hours from amenities a where a.id = $2
+       returning id`,
       [
         communityId,
         amenity.id,

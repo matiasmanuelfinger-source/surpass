@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { dayOf, formatDate, formatMoney, freeSlots, halfHourSlots } from '@/lib/labels';
+import { dayOf, formatDate, formatDayTime, formatMoney, freeSlots, halfHourSlots } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type { Amenity, AmenityDay, Booking, WaitlistEntry } from '@/lib/types';
 
@@ -146,7 +146,11 @@ export function BookingsView({
               {amenity.price !== null &&
                 ` Cuesta ${formatMoney(amenity.price)}, que se carga a las expensas de la UF${
                   amenity.requiresApproval ? ' cuando la aprueban' : ''
-                }; si la cancelás, se anula.`}
+                }; ${
+                  amenity.freeCancelHours === null
+                    ? 'si la cancelás, se anula'
+                    : `si la cancelás hasta ${amenity.freeCancelHours} ${amenity.freeCancelHours === 1 ? 'hora' : 'horas'} antes, se anula; después, queda`
+                }.`}
             </p>
           )}
 
@@ -348,6 +352,13 @@ function MyBooking({ booking, base, onDone }: { booking: Booking; base: string; 
         {booking.note && `. ${booking.note}`}
         {booking.price !== null && `. ${formatMoney(booking.price)} a las expensas`}
       </p>
+      {booking.price !== null && booking.freeCancelUntil && (
+        <p className={booking.lateCancel ? 'aviso nota' : 'apagado'}>
+          {booking.lateCancel
+            ? 'Ya pasó el plazo para cancelar sin cargo: si la cancelás, el cargo queda en las expensas.'
+            : `Se cancela sin cargo hasta el ${formatDayTime(booking.freeCancelUntil)}.`}
+        </p>
+      )}
       {booking.eventTitle ? (
         <p>
           Evento: {booking.eventTitle}. Para cancelar la reserva, cancelá primero el evento en Eventos.

@@ -84,6 +84,22 @@ function SettingsFields({ prefix, amenity }: { prefix: string; amenity?: Amenity
         />
         <small id={`${prefix}-precio-ayuda`}>Se carga a las expensas de la UF cuando la reserva queda confirmada.</small>
       </div>
+      <div className="campo angosto">
+        <label htmlFor={`${prefix}-plazo`}>Cancelar sin cargo hasta (horas antes)</label>
+        <input
+          id={`${prefix}-plazo`}
+          name="freeCancelHours"
+          type="number"
+          min={1}
+          max={168}
+          placeholder="Siempre"
+          defaultValue={amenity?.freeCancelHours ?? ''}
+          aria-describedby={`${prefix}-plazo-ayuda`}
+        />
+        <small id={`${prefix}-plazo-ayuda`}>
+          Solo con precio. Si el vecino cancela más tarde, el cargo queda; si cancela la administración, se anula.
+        </small>
+      </div>
       <label className="casilla">
         <input type="checkbox" name="requiresApproval" defaultChecked={amenity?.requiresApproval ?? false} /> Cada
         reserva la aprueba la administración
@@ -101,6 +117,7 @@ const settingsOf = (data: FormData) => ({
   maxUpcomingPerLot: number(data, 'maxUpcomingPerLot'),
   requiresApproval: data.get('requiresApproval') === 'on',
   price: parseMoney(text(data, 'price')),
+  freeCancelHours: text(data, 'freeCancelHours') ? number(data, 'freeCancelHours') : null,
 });
 
 export function AmenitiesView({
@@ -301,6 +318,8 @@ function AmenityCard({ amenity, base, onNotice }: { amenity: Amenity; base: stri
             de anticipación y {amenity.maxUpcomingPerLot} por venir por UF.
             {amenity.requiresApproval && ' Cada reserva la aprueba la administración.'}
             {amenity.price !== null && ` Cada reserva cuesta ${formatMoney(amenity.price)}.`}
+            {amenity.freeCancelHours !== null &&
+              ` Se cancela sin cargo hasta ${amenity.freeCancelHours} ${amenity.freeCancelHours === 1 ? 'hora' : 'horas'} antes.`}
           </p>
         </div>
         {amenity.retiredAt && <span className="etiqueta">Dado de baja</span>}

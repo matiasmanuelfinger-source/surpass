@@ -223,4 +223,69 @@ describe('reservas con cargo a las expensas', () => {
     expect(res.status).toBe(409);
     expect(res.body.message).toBe('El cargo de una reserva se anula cancelando la reserva.');
   });
+
+  describe('cancelar tarde', () => {
+    let parrilla: string;
+    const tomorrow = () => addDays(localToday(), 1);
+    beforeAll(async () => {
+      const res = await api()
+        .post(`${base()}/amenities`)
+        .set(as('adminA'))
+        .send({ name: 'Parrilla ' + unique('p'), opensAt: '09:00', closesAt: '23:00', maxUpcomingPerLot: 10, price: 6000, freeCancelHours: 72 });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ price: 6000, freeCancelHours: 72 });
+      parrilla = res.body.id;
+    });
+
+    test('la reserva copia el plazo y dice hasta cuándo se cancela sin cargo', async () => {
+      const date = addDays(localToday(), 6);
+      const b = (await booked('ownerA', parrilla, uf10, date, '12:00', '14:00')) as Booking & Body;
+      expect(b.freeCancelHours).toBe(72);
+      expect(new Date(b.freeCancelUntil as string).getTime()).toBe(new Date(b.startsAt as string).getTime() - 72 * 3600_000);
+      expect(b.lateCancel).toBe(false);
+      // Con tiempo: el cargo se anula como siempre.
+      await cancel('ownerA', b.id).expect(201);
+      expect((await charges(b.id)).map((c) => c.kind)).toEqual(['booking', 'reversal']);
+    });
+
+    test('el vecino que cancela dentro del plazo paga igual: el cargo queda y se audita', async () => {
+      const b = (await booked('owner11', parrilla, uf11, tomorrow(), '18:00', '20:00')) as Booking & Body;
+      expect(b.lateCancel).toBe(true);
+      const res = await cancel('owner11', b.id).expect(201);
+      expect(res.body).toMatchObject({ state: 'cancelled', lateCancel: true });
+      expect((await charges(b.id)).map((c) => c.kind)).toEqual(['booking']);
+      const [audit] = (await auditOf('booking.cancel')).filter((a) => a.detail.bookingId === b.id);
+      expect(audit.detail).toMatchObject({ keptCharge: true });
+    });
+
+    test('si cancela la administración, el cargo se anula aunque sea tarde', async () => {
+      const b = await booked('owner12', parrilla, uf12, tomorrow(), '20:00', '22:00');
+      await cancel('adminA', b.id, { reason: 'Corte de luz' }).expect(201);
+      expect((await charges(b.id)).map((c) => c.kind)).toEqual(['booking', 'reversal']);
+      const [audit] = (await auditOf('booking.cancel')).filter((a) => a.detail.bookingId === b.id);
+      expect(audit.detail).toMatchObject({ keptCharge: false });
+    });
+
+    test('cambiar el plazo después no toca las reservas hechas; sin precio no hay plazo', async () => {
+      const b = (await booked('ownerA', parrilla, uf10, tomorrow(), '09:00', '11:00')) as Booking & Body;
+      await api()
+        .post(`${base()}/amenities/${parrilla}`)
+        .set(as('adminA'))
+        .send({ opensAt: '09:00', closesAt: '23:00', maxUpcomingPerLot: 10, price: 6000, freeCancelHours: null })
+        .expect(201);
+      const seen = (await mine('ownerA')).find((x) => x.id === b.id) as Booking & Body;
+      expect(seen).toMatchObject({ freeCancelHours: 72, lateCancel: true });
+      const bad = await api()
+        .post(`${base()}/amenities`)
+        .set(as('adminA'))
+        .send({ name: 'Cancha ' + unique('c'), opensAt: '09:00', closesAt: '20:00', freeCancelHours: 24 });
+      expect(bad.status).toBe(400);
+      expect(bad.body.errors[0]).toMatchObject({ field: 'freeCancelHours', message: 'El plazo para cancelar sin cargo va con un precio.' });
+      const tooLong = await api()
+        .post(`${base()}/amenities`)
+        .set(as('adminA'))
+        .send({ name: 'Cancha ' + unique('c'), opensAt: '09:00', closesAt: '20:00', price: 10, freeCancelHours: 1000 });
+      expect(tooLong.status).toBe(400);
+    });
+  });
 });

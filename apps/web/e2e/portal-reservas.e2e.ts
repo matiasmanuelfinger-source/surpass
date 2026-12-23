@@ -303,3 +303,39 @@ test('un espacio con precio carga la reserva a las expensas de la UF, y cancelar
   await expect(account).toContainText('Anulación: Reserva: Quincho');
   await expect(account).toContainText('Al día');
 });
+
+test('con plazo para cancelar sin cargo, el vecino que cancela tarde paga igual la reserva', async () => {
+  const { page } = ada;
+  await nav(page).getByRole('link', { name: 'Espacios comunes' }).click();
+  await openNew(page, 'Dar de alta un espacio');
+  const form = page.getByRole('form', { name: 'Dar de alta un espacio' });
+  await form.getByLabel('Nombre').fill('Parrilla');
+  await form.getByLabel('Abre').fill('10:00');
+  await form.getByLabel('Cierra').fill('22:00');
+  await form.getByLabel('Precio por reserva (opcional)').fill('6.000');
+  await form.getByLabel('Cancelar sin cargo hasta (horas antes)').fill('168');
+  await form.getByRole('button', { name: 'Dar de alta el espacio' }).click();
+  await expect(page.getByRole('article', { name: 'Espacio Parrilla' })).toContainText(
+    'Cada reserva cuesta $ 6.000,00. Se cancela sin cargo hasta 168 horas antes.',
+  );
+
+  await nav(rosa.page).getByRole('link', { name: 'Reservas' }).click();
+  await rosa.page.getByRole('form', { name: 'Reservar' }).getByLabel('Espacio').selectOption({ label: 'Parrilla' });
+  await expect(
+    rosa.page.getByText('si la cancelás hasta 168 horas antes, se anula; después, queda.', { exact: false }),
+  ).toBeVisible();
+  await reserve(rosa.page, '16:00', '18:00');
+  await expect(rosa.page.getByRole('status')).toContainText('Reservaste Parrilla');
+  const booking = rosa.page.getByRole('article', { name: /^Reserva de Parrilla/ });
+  await expect(booking).toContainText('Ya pasó el plazo para cancelar sin cargo: si la cancelás, el cargo queda en las expensas.');
+  await shot(rosa.page, '07-reserva-cancelar-tarde');
+  await booking.getByRole('button', { name: 'Cancelar' }).click();
+  await booking.getByRole('button', { name: 'Cancelar la reserva' }).click();
+  await expect(rosa.page.getByRole('status')).toContainText('Cancelaste la reserva de Parrilla');
+
+  await nav(rosa.page).getByRole('link', { name: 'Expensas' }).click();
+  const account = rosa.page.getByRole('article', { name: 'Cuenta de la UF 81' });
+  await expect(account).toContainText('Reserva: Parrilla');
+  await expect(account).not.toContainText('Anulación: Reserva: Parrilla');
+  await expect(account).toContainText('Debe $ 6.000,00');
+});
