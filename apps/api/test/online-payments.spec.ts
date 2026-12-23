@@ -390,6 +390,38 @@ describe('cobro de expensas en línea', () => {
       await put('adminA', 'fees/online', { provider: 'simulator' }, barrioS).expect(200);
     });
 
+    test('si Mercado Pago devuelve el pago o hay un contracargo, el pago se anula solo, una vez', async () => {
+      for (const [status, reason] of [
+        ['refunded', 'Mercado Pago devolvió el pago.'],
+        ['charged_back', 'Mercado Pago informó un contracargo.'],
+      ] as const) {
+        await owe(uf11, 3000);
+        const before = await balanceOf(uf11);
+        const { intentId, amount } = (await checkout('owner11', uf11).expect(201)).body;
+        const paymentId = mpPayment(intentId, amount);
+        await notify(paymentId).expect(200);
+        expect(await balanceOf(uf11)).toBe(before - amount);
+        payments.get(paymentId)!.status = status;
+        await notify(paymentId).expect(200);
+        await notify(paymentId).expect(200);
+        expect(await balanceOf(uf11)).toBe(before);
+        const entries = (await get('adminA', `fees/lots/${uf11}`).expect(200)).body.entries as Record<string, unknown>[];
+        const reversal = entries.find((e) => e.kind === 'reversal' && e.reason === reason);
+        expect(reversal).toMatchObject({ amount, concept: 'Anulación: Pago en línea' });
+        const audits = (await auditOf(barrioA, 'fee.reverse')).filter((a) => a.detail.reason === reason);
+        expect(audits).toHaveLength(1);
+        expect(audits[0].detail).toMatchObject({ lotId: uf11, amount: -amount, paymentId });
+      }
+    });
+
+    test('un aviso de devolución de un pago que nunca entró no anota nada', async () => {
+      const before = await balanceOf(uf11);
+      const { intentId, amount } = (await checkout('owner11', uf11).expect(201)).body;
+      const paymentId = mpPayment(intentId, amount, 'refunded');
+      await notify(paymentId).expect(200);
+      expect(await balanceOf(uf11)).toBe(before);
+    });
+
     test('solo paga un residente de la UF, y solo si hay saldo', async () => {
       await checkout('owner11', uf10).expect(404);
       await checkout('adminA', uf10).expect(403);

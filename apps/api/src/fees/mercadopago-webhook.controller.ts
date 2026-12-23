@@ -12,7 +12,7 @@ import {
 import { Public } from '../auth/current-user';
 import { Database } from '../db/database';
 import { MercadoPagoClient, validSignature } from './mercadopago';
-import { creditIntent, intentOf } from './online-credit';
+import { creditIntent, intentOf, reverseOnlinePayment } from './online-credit';
 import { settingsOf } from './online-payments.controller';
 import { PaymentSecrets } from './payment-secrets';
 
@@ -25,6 +25,12 @@ const INVALID = 'Aviso sin firma válida';
  * Pago con el token del barrio y anota en la cuenta de la UF solo un pago aprobado, de este barrio
  * y por el monto exacto, una sola vez.
  */
+/** Lo que dice Mercado Pago de un pago que ya no vale, y el motivo con que se anula. */
+const UNDONE: Record<string, string> = {
+  refunded: 'Mercado Pago devolvió el pago.',
+  charged_back: 'Mercado Pago informó un contracargo.',
+};
+
 @Controller('public/payments/mercadopago')
 export class MercadoPagoWebhookController {
   constructor(
@@ -63,7 +69,14 @@ export class MercadoPagoWebhookController {
 
     const payment = await this.mercadoPago.payment(credentials.accessToken, dataId);
     const reference = payment?.externalReference;
-    if (!payment || payment.status !== 'approved' || !reference || !UUID.test(reference)) return { received: true };
+    if (!payment || !reference || !UUID.test(reference)) return { received: true };
+    const undone = UNDONE[payment.status];
+    if (undone) {
+      // Devuelto o contracargado: si el pago había entrado, se anula solo, una vez.
+      await this.db.withCommunity(communityId, (tx) => reverseOnlinePayment(tx, communityId, payment.id, undone));
+      return { received: true };
+    }
+    if (payment.status !== 'approved') return { received: true };
     if (payment.currency && payment.currency !== 'ARS') return { received: true };
 
     await this.db.withCommunity(communityId, async (tx) => {
