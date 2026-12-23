@@ -3120,6 +3120,13 @@ code.clave {
   min-width: 0;
   font-size: 0.875rem;
 }
+.lista-seguros li > .seguro-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
 button.enlace {
   padding: 0;
   margin-top: 0.25rem;

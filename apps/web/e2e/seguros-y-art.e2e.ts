@@ -260,3 +260,24 @@ test('la guardia no recibe ese aviso', async () => {
   const res = await luis.page.request.get(`/api/backend/communities/${communityId}/insurance/expiring`);
   expect(res.status()).toBe(403);
 });
+
+test('un seguro cargado por error se retira con motivo: queda a la vista y el obrero vuelve al que queda', async () => {
+  const { page } = nora;
+  await nav(page).getByRole('link', { name: 'Obras' }).click();
+  const row = page.getByRole('table', { name: 'Personal de la obra de la UF 61' }).getByRole('row').filter({ hasText: '30.666.333' });
+  await row.getByRole('button', { name: 'Seguros y ART de Hernán Albañil' }).click();
+  const files = page.getByRole('region', { name: 'Seguros y ART de Hernán Albañil' });
+  const wrong = files.getByRole('listitem').filter({ hasText: shown(dayInAr(200)) });
+  await wrong.getByRole('button', { name: 'Retirar' }).click();
+  const form = files.getByRole('form', { name: `Retirar el seguro que vence el ${shown(dayInAr(200))}` });
+  await form.getByLabel('Por qué lo retirás').fill('Era la póliza de otra obra');
+  await form.getByRole('button', { name: 'Retirar el archivo' }).click();
+  await expect(files.getByRole('status')).toHaveText(`Retiraste el seguro que vencía el ${shown(dayInAr(200))}: ya no cuenta.`);
+  await expect(wrong).toContainText('Retirado');
+  await expect(wrong).toContainText('Lo retiró Nora Administradora');
+  await expect(wrong).toContainText('Era la póliza de otra obra');
+  await expect(wrong.getByRole('button', { name: 'Retirar' })).toHaveCount(0);
+  // El seguro del obrero vuelve al único que queda, que está vencido.
+  await expect(row).toContainText(shown(dayInAr(-60)));
+  await shot(page, '05-seguro-retirado');
+});

@@ -470,7 +470,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   base, de solo agregado, vencidos y vigentes), de un obrero (`works.manage`) o de un empleado o
   proveedor del padrón (`registry.manage`). Se sirven solo por la API con `Cache-Control: private,
   no-store`. Uno que vence después renueva `work_workers.insurance_until`; al del padrón el puesto
-  lo muestra pero no lo frena. Los vencidos y los que vencen en 15 días (`insurance/expiring`, de quienes todavía
+  lo muestra pero no lo frena. Uno cargado por error se retira con motivo
+  (`insurance_document_withdrawals`, migración 075, de solo agregado): queda guardado y a la vista
+  de quien carga seguros, pero no cuenta para vencimientos ni avisos y la guardia no lo ve. Si daba el
+  seguro del obrero, vuelve al mejor que queda o, sin otro, queda vencido desde ayer. Los vencidos y los que vencen en 15 días (`insurance/expiring`, de quienes todavía
   pueden entrar) se avisan en el inicio de quien maneja obras o el padrón.
 - Ficha de terceros (empleados y proveedores del padrón, como en OpenKey): tarea de una lista fija
   (`TRADES` en `src/registry/trades.ts`, nombres en `TRADE_LABEL` del panel), empresa y CUIT en
@@ -540,7 +543,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   sin aviso por correo. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
 - Toque de queda: no hay hora propia para un visitante que no está en el padrón.
-- Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), el aviso de
+- Seguros y ART: un archivo cargado por error se retira pero no se borra, el aviso de
   vencimiento no va por correo y un seguro vencido de alguien del padrón no le frena la entrada.
 - Lectura del QR con la cámara: solo donde el navegador trae lector de códigos (Chrome en Android,
   Safari reciente) y con HTTPS; en Chrome de computadora y en Firefox se escribe o se usa el lector.
