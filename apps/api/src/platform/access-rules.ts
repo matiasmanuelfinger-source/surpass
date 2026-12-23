@@ -136,7 +136,7 @@ export function withCurfewRules(settings: unknown, curfew: CurfewRules): Setting
 /**
  * Cuándo empieza el toque de queda de quien entra: la hora propia de la persona del padrón; si no
  * tiene, la de la UF a la que va; si tampoco, la de su tipo de visita. Un residente no tiene.
- * `enteredAt` nulo es "ahora".
+ * `enteredAt` nulo es "ahora". Un invitado a un evento no la tiene antes de que el evento termine.
  */
 export async function curfewAt(
   tx: Tx,
@@ -145,6 +145,7 @@ export async function curfewAt(
   personId: string | null,
   lotId: string | null,
   enteredAt: string | null = null,
+  eventGuestId: string | null = null,
 ): Promise<Date | null> {
   if (category === 'resident') return null;
   const { rows } = await tx.query<{ settings: unknown; own: string | null; unit: string | null }>(
@@ -156,9 +157,11 @@ export async function curfewAt(
   const start =
     rows[0]?.own ?? rows[0]?.unit ?? curfewRulesOf(rows[0]?.settings)[category as CurfewCategory] ?? null;
   if (!start) return null;
-  const at = await tx.query<{ at: Date }>('select curfew_start(coalesce($1::timestamptz, now()), $2::time) as at', [
-    enteredAt,
-    start,
-  ]);
+  // Un invitado a un evento puede quedarse hasta que el evento termina, aunque sea más tarde.
+  const at = await tx.query<{ at: Date }>(
+    `select greatest(curfew_start(coalesce($1::timestamptz, now()), $2::time),
+                     (select e.ends_at from event_guests g join events e on e.id = g.event_id where g.id = $3)) as at`,
+    [enteredAt, start, eventGuestId],
+  );
   return at.rows[0].at;
 }
