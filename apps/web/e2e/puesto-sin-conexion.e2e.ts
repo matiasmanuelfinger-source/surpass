@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { Pool } from 'pg';
 import { SUPER_ADMIN } from './global-setup';
-import { E2E_API_URL } from '../playwright.config';
+import { E2E_API_URL, E2E_OWNER_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
 
 /**
@@ -46,6 +47,24 @@ async function seed(api: APIRequestContext) {
   const member = await post(`${base}/members`, { email: SOL.email, fullName: SOL.name, role: 'guard' });
   const link = await post(`${base}/members/${member.userId}/activation-link`, {});
   await post('/auth/activate', { token: link.token, password: PASSWORD });
+
+  // Una reserva del SUM en una hora, cargada en la base: la API solo deja reservar en el portal.
+  const sum = await post(`${base}/amenities`, { name: 'SUM', opensAt: '00:00', closesAt: '23:30' });
+  const lots = (await (await api.get(`${base}/lots`, { headers })).json()) as { id: string; code: string }[];
+  const [rosa] = await (await api.get(`${base}/persons?search=24666111`, { headers })).json();
+  const pool = new Pool({ connectionString: E2E_OWNER_URL, max: 1 });
+  try {
+    await pool.query("select set_config('app.community_id', $1, false)", [communityId]);
+    await pool.query(
+      `insert into amenity_bookings (community_id, amenity_id, lot_id, starts_at, ends_at, note, booked_by,
+                                     booked_by_person_id, booked_by_name)
+       values ($1, $2, $3, now() + interval '1 hour', now() + interval '3 hours', 'Cumpleaños', $4, $5,
+               'Rosa Residente')`,
+      [communityId, sum.id, lots.find((l) => l.code === '51')!.id, member.userId, rosa.id],
+    );
+  } finally {
+    await pool.end();
+  }
 }
 
 async function session(browser: Browser, email: string) {
@@ -124,6 +143,8 @@ test('sin conexión el guardia busca, anota ingresos y salidas, y no deja entrar
 
   const insideNow = page.getByRole('region', { name: /Adentro ahora/ });
   await expect(insideNow).toContainText('Pepe Visita');
+  // Las reservas bajadas siguen a la vista sin conexión.
+  await expect(page.getByRole('listitem', { name: 'Reserva de SUM, UF 51' })).toContainText('Por empezar');
   await expect(toUpload(page).getByRole('listitem')).toHaveCount(2);
   await shot(page, '01-puesto-sin-conexion');
 

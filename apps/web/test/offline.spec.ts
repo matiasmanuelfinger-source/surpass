@@ -7,6 +7,7 @@ import {
   insideNow,
   newClientId,
   offlineStore,
+  bookingsAt,
   parseDniScan,
   qrCredentialId,
   searchOffline,
@@ -428,5 +429,40 @@ describe('subir lo anotado', () => {
     const ids = new Set(Array.from({ length: 50 }, newClientId));
     expect(ids.size).toBe(50);
     for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  });
+
+  describe('reservas sin conexión', () => {
+    const booking = (id: string, startsAt: string, endsAt: string) => ({
+      id,
+      amenityName: 'SUM',
+      lotCode: '40',
+      from: '',
+      until: '',
+      startsAt,
+      endsAt,
+      bookedByName: 'Olga Cuarenta',
+      note: null,
+      state: 'upcoming' as const,
+    });
+
+    test('muestra las que siguen, con el estado a la hora del puesto', () => {
+      const p = {
+        ...pkg(),
+        bookings: [
+          booking('terminada', '2026-12-18T13:00:00Z', '2026-12-18T14:00:00Z'),
+          booking('en-uso', '2026-12-18T14:30:00Z', '2026-12-18T16:00:00Z'),
+          booking('despues', '2026-12-18T18:00:00Z', '2026-12-18T19:00:00Z'),
+        ],
+      };
+      const now = new Date('2026-12-18T15:00:00Z');
+      expect(bookingsAt(p, now).map((b) => [b.id, b.state])).toEqual([
+        ['en-uso', 'in_use'],
+        ['despues', 'upcoming'],
+      ]);
+    });
+
+    test('un paquete guardado antes de las reservas no tiene ninguna', () => {
+      expect(bookingsAt(pkg(), new Date())).toEqual([]);
+    });
   });
 });

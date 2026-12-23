@@ -86,6 +86,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   balance: money('Saldo que pasó'),
   basis: enumerated('Por qué entró'),
   blocks: plain('Bloqueos'),
+  bookings: plain('Reservas'),
   brand: enumerated('Marca'),
   byAdministration: plain('Lo hizo la administración'),
   category: enumerated('Tipo'),

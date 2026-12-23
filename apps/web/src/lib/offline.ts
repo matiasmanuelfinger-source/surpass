@@ -1,4 +1,4 @@
-import type { GuardBlock, InsideEntry, LinkKind, LookupAuthorization, LookupEventGuest, LookupWorker } from './types';
+import type { GuardBlock, GuardBooking, InsideEntry, LinkKind, LookupAuthorization, LookupEventGuest, LookupWorker } from './types';
 
 /**
  * Puesto sin internet. Con el turno abierto, el puesto guarda en la computadora los datos que
@@ -30,6 +30,8 @@ export interface OfflinePackage {
   eventGuests: LookupEventGuest[];
   blocks: (GuardBlock & { personId: string | null })[];
   inside: InsideEntry[];
+  /** Reservas confirmadas de acá a 24 horas. Falta en un paquete guardado antes de que existiera. */
+  bookings?: GuardBooking[];
 }
 
 export type OfflineBasis = 'registry' | 'authorization' | 'work' | 'event' | 'phone';
@@ -296,6 +298,16 @@ export function insideNow(pkg: OfflinePackage, queue: OfflineRecord[]): OfflineI
       entryClientId: r.clientId,
     }));
   return [...before, ...noted];
+}
+
+/** Las reservas que siguen a esta hora, con su estado: sin conexión no hay quién lo calcule en la API. */
+export function bookingsAt(pkg: OfflinePackage, now: Date): GuardBooking[] {
+  return (pkg.bookings ?? [])
+    .map((b): GuardBooking => ({
+      ...b,
+      state: now < new Date(b.startsAt) ? 'upcoming' : now < new Date(b.endsAt) ? 'in_use' : 'ended',
+    }))
+    .filter((b) => b.state !== 'ended');
 }
 
 // ---- Lo guardado en la computadora ----

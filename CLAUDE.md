@@ -274,7 +274,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   anotado a `movements/offline`; la API verifica cada registro y lo que no puede verificar lo
   registra igual con `basis = 'offline'` y una revisión, nunca lo pierde. Reintentar no duplica
   (`offline_client_id`). Las reglas que se comparten con el puesto en línea viven en
-  `src/guard/movement-rules.ts`. La página del puesto se vuelve a abrir sin conexión (recargar o abrir
+  `src/guard/movement-rules.ts`. El paquete lleva también las reservas confirmadas de las próximas 24 horas
+  (`bookingsAt` en el panel les pone el estado sin conexión). La página del puesto se vuelve a abrir sin conexión (recargar o abrir
   el ícono): `public/sw.js` guarda la pantalla `/b/<barrio>/guardia` (primero el servidor, sin
   conexión lo último guardado, nunca una redirección) y los archivos de `/_next/static`; el puesto
   se lo pide al abrir (`keepGuardPageOffline`). Salir la borra con el resto (`forgetOfflineData`).
@@ -492,7 +493,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
 - Paquetería: no hay firma de quien lo retira.
-- Reservas: no hay cobro ni seña; las reservas del día no van en el paquete del puesto sin conexión.
+- Reservas: no hay cobro ni seña.
 - Pedidos y reclamos: sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos. Un turno real que pisa dos turnos
   seguidos del cuadrante suma sus horas en los dos.
