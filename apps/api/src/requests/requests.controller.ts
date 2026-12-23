@@ -29,8 +29,16 @@ import { Database, Tx } from '../db/database';
 import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
 import { lock } from '../guard/visit-data';
 
-export const REQUEST_CATEGORIES = ['maintenance', 'security', 'administration', 'neighbors', 'other'] as const;
-export const REQUEST_STATUSES = ['open', 'in_progress', 'resolved', 'rejected'] as const;
+import { REQUEST_CATEGORIES, REQUEST_STATUSES } from './request-categories';
+import {
+  ANSWERED_AT_SQL,
+  DUE_AT_SQL,
+  MAX_DEADLINE_HOURS,
+  ResponseDeadlines,
+  responseDeadlinesOf,
+  withResponseDeadlines,
+} from './response-deadlines';
+export { REQUEST_CATEGORIES, REQUEST_STATUSES };
 /** Cómo se dice cada estado en el aviso al vecino. */
 const REQUEST_STATUS_TEXT: Record<string, string> = {
   open: 'reabierto',
@@ -70,6 +78,16 @@ const updateSchema = z
 
 const assignSchema = z.object({ userId: z.string().uuid().nullable() }).strict();
 
+const hours = z
+  .number()
+  .int('El plazo va en horas enteras.')
+  .min(1, 'El plazo es de al menos 1 hora.')
+  .max(MAX_DEADLINE_HOURS, 'El plazo es de hasta 30 días (720 horas).')
+  .nullable();
+const deadlinesSchema = z
+  .object({ hours: z.object(Object.fromEntries(REQUEST_CATEGORIES.map((c) => [c, hours.optional()]))).strict() })
+  .strict();
+
 /** Los roles del barrio que atienden pedidos: a ellos se les puede asignar uno. */
 const ASSIGNABLE_ROLES = ['community_admin', 'community_staff', 'maintenance'];
 
@@ -91,8 +109,17 @@ const REQUEST_SELECT = `
          (select case when a.assignee_id is null then null
                       else json_build_object('userId', a.assignee_id, 'fullName', a.assignee_name) end
             from request_assignments a where a.request_id = r.id
-           order by a.created_at desc, a.id desc limit 1) as "assignedTo"
+           order by a.created_at desc, a.id desc limit 1) as "assignedTo",
+         ${DUE_AT_SQL} as "dueAt", ${ANSWERED_AT_SQL} as "answeredAt",
+         coalesce(${STATUS_OF('r')} in ('open', 'in_progress') and ${ANSWERED_AT_SQL} is null
+                  and now() > ${DUE_AT_SQL}, false) as overdue
     from requests r join lots l on l.id = r.lot_id`;
+
+/** El vecino no ve el plazo de respuesta: es para ordenar el trabajo de quien atiende. */
+function forResident<T extends { dueAt: unknown; answeredAt: unknown; overdue: unknown }>(view: T) {
+  const { dueAt: _d, answeredAt: _a, overdue: _o, ...rest } = view;
+  return rest;
+}
 
 interface RequestView {
   id: string;
@@ -108,6 +135,9 @@ interface RequestView {
   updatesCount: number;
   lastActivityAt: string;
   assignedTo: { userId: string; fullName: string } | null;
+  dueAt: string | null;
+  answeredAt: string | null;
+  overdue: boolean;
 }
 
 /**
@@ -158,7 +188,7 @@ export class RequestsController {
         entityId: rows[0].id,
         detail: { requestId: rows[0].id, lotId: input.lotId, category: input.category, photos: photos.length },
       });
-      return requestDetail(tx, rows[0].id);
+      return forResident(await requestDetail(tx, rows[0].id));
     });
   }
 
@@ -196,7 +226,64 @@ export class RequestsController {
           limit 100`,
         [user.id, RESIDENT_KINDS],
       );
-      return rows;
+      return rows.map(forResident);
+    });
+  }
+
+  /** Los plazos de respuesta por tipo. Los lee quien atiende pedidos. */
+  @Get('response-deadlines')
+  async deadlines(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'requests.manage', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<{ settings: unknown }>('select settings from communities where id = $1', [
+        communityId,
+      ]);
+      return { hours: responseDeadlinesOf(rows[0]?.settings) };
+    });
+  }
+
+  /** Los cambia la administración: es una regla del barrio. Lo que no se manda queda como estaba. */
+  @Put('response-deadlines')
+  async saveDeadlines(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'community.configure', communityId);
+    const { hours: sent } = parseBody(deadlinesSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      // Con la fila tomada, dos cambios a la vez no se pisan.
+      const { rows } = await tx.query<{ settings: unknown }>(
+        'select settings from communities where id = $1 for update',
+        [communityId],
+      );
+      const before = responseDeadlinesOf(rows[0].settings);
+      const after = { ...before } as ResponseDeadlines;
+      for (const category of REQUEST_CATEGORIES) {
+        const value = (sent as Record<string, number | null | undefined>)[category];
+        if (value !== undefined) after[category] = value;
+      }
+      const changed = Object.fromEntries(
+        REQUEST_CATEGORIES.filter((c) => before[c] !== after[c]).map((c) => [
+          `deadline_${c}`,
+          { from: before[c], to: after[c] },
+        ]),
+      );
+      await tx.query('update communities set settings = $2 where id = $1', [
+        communityId,
+        JSON.stringify(withResponseDeadlines(rows[0].settings, after)),
+      ]);
+      if (Object.keys(changed).length > 0) {
+        await writeAudit(tx, {
+          actorUserId: user.id,
+          communityId,
+          action: 'request.deadlines',
+          entity: 'community',
+          entityId: communityId,
+          detail: { changed },
+        });
+      }
+      return { hours: after };
     });
   }
 
@@ -265,7 +352,8 @@ export class RequestsController {
     const granted = await this.access.assertAny(user, ['requests.manage', 'requests.create'], communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       await requireVisible(tx, user, granted, requestId);
-      return requestDetail(tx, requestId);
+      const view = await requestDetail(tx, requestId);
+      return granted.has('requests.manage') ? view : forResident(view);
     });
   }
 
@@ -371,7 +459,8 @@ export class RequestsController {
           topic: 'requests',
         });
       }
-      return requestDetail(tx, requestId);
+      const view = await requestDetail(tx, requestId);
+      return fromStaff ? view : forResident(view);
     });
   }
 }

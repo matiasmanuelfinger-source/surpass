@@ -1244,6 +1244,10 @@ export interface ServiceRequest {
   lastActivityAt: string;
   /** A quién se le asignó, si a alguien (vale la última asignación). */
   assignedTo: { userId: string; fullName: string } | null;
+  /** Solo para quien atiende: hasta cuándo contestar, cuándo se contestó y si se pasó. */
+  dueAt?: string | null;
+  answeredAt?: string | null;
+  overdue?: boolean;
 }
 
 export interface RequestUpdate {

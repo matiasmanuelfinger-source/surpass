@@ -3,6 +3,7 @@ import { Database, Tx } from '../db/database';
 import { TIME_ZONE, TODAY } from '../guard/guard-data';
 import { DayPatrol, ScheduledRoute, slotsOfDay } from '../patrols/patrol-schedule';
 import { TOLERANCE_MINUTES } from '../attendance/attendance';
+import { ANSWERED_AT_SQL, DUE_AT_SQL } from '../requests/response-deadlines';
 import { EXPIRING_PERSONS, EXPIRING_WORKERS, INSURANCE_NOTICE_DAYS } from '../insurance/insurance-documents.controller';
 import { PushService } from './push.service';
 
@@ -12,6 +13,8 @@ const SWEEP_MS = 60_000;
 const STALE_HOURS = 12;
 /** Quienes reciben estos avisos: arman el cuadrante y las rondas del barrio. */
 const BOSS_ROLES = ['community_admin', 'security_chief'];
+/** Quienes atienden pedidos: reciben el aviso de uno atrasado que nadie tiene asignado. */
+const REQUEST_ROLES = ['community_admin', 'community_staff', 'maintenance'];
 /** Quienes manejan obras y el padrón: reciben los avisos de seguros. */
 const OFFICE_ROLES = ['community_admin', 'community_staff'];
 
@@ -50,6 +53,7 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
         await this.absences(tx, communityId, at);
         await this.missedPatrols(tx, communityId, at);
         await this.insurance(tx, communityId);
+        await this.overdueRequests(tx, communityId);
       });
     }
   }
@@ -157,6 +161,35 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
         url: `/b/${communityId}/inicio`,
         tag: `guardia-seguro-${ref}`,
         topic: 'insurance',
+      });
+    }
+  }
+
+  /**
+   * Pedidos abiertos sin respuesta de quien los atiende, pasado el plazo de su tipo: avisa una vez a
+   * quien lo tiene asignado o, sin asignar, a quienes atienden pedidos en el barrio.
+   */
+  private async overdueRequests(tx: Tx, communityId: string) {
+    const { rows } = await tx.query<{ id: string; title: string; lotCode: string; assignee: string | null }>(
+      `select r.id, r.title, l.code as "lotCode",
+              (select a.assignee_id from request_assignments a where a.request_id = r.id
+                order by a.created_at desc, a.id desc limit 1) as assignee
+         from requests r join lots l on l.id = r.lot_id
+        where now() > ${DUE_AT_SQL} and ${ANSWERED_AT_SQL} is null
+          and coalesce((select u.status_to from request_updates u
+                         where u.request_id = r.id and u.status_to is not null
+                         order by u.created_at desc, u.id desc limit 1), 'open') in ('open', 'in_progress')
+        order by r.created_at`,
+    );
+    for (const row of rows) {
+      if (!(await this.firstTime(tx, communityId, 'request_overdue', row.id))) continue;
+      const to = row.assignee ? [row.assignee] : await usersWithRoles(tx, communityId, REQUEST_ROLES);
+      this.push.notifyAfter(tx, to, {
+        title: `Pedido sin responder: UF ${row.lotCode}`,
+        body: `«${row.title}» pasó el plazo de respuesta.`,
+        url: `/b/${communityId}/pedidos/${row.id}`,
+        tag: `guardia-pedido-${row.id}`,
+        topic: 'requests',
       });
     }
   }

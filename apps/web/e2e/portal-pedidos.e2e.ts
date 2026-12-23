@@ -128,6 +128,23 @@ test('la vecina abre un pedido desde el portal y lo ve abierto', async () => {
   await expect(page.getByRole('article', { name: `Pedido ${NOISE}` })).toBeVisible();
 });
 
+test('la administración fija los plazos de respuesta por tipo', async () => {
+  const { page } = ada;
+  await nav(page).getByRole('link', { name: 'Pedidos y reclamos' }).click();
+  await page.getByRole('link', { name: 'Plazos de respuesta' }).click();
+  const form = page.getByRole('form', { name: 'Plazos de respuesta' });
+  await form.getByLabel('Mantenimiento (horas)').fill('48');
+  await form.getByLabel('Seguridad (horas)').fill('2');
+  await form.getByRole('button', { name: 'Guardar los plazos' }).click();
+  await expect(form.getByRole('status')).toHaveText('Guardaste los plazos de respuesta.');
+  await page.reload();
+  await expect(form.getByLabel('Mantenimiento (horas)')).toHaveValue('48');
+  await shot(page, '01b-plazos-de-respuesta');
+  await form.getByLabel('Seguridad (horas)').fill('1,5');
+  await form.getByRole('button', { name: 'Guardar los plazos' }).click();
+  await expect(form.getByRole('alert')).toContainText('horas enteras');
+});
+
 test('la intendencia entra directo a la bandeja, lo toma y contesta', async ({ browser }) => {
   ivan = await session(browser, IVAN.email);
   const { page } = ivan;
@@ -140,6 +157,8 @@ test('la intendencia entra directo a la bandeja, lo toma y contesta', async ({ b
   await row.getByRole('link', { name: LEAK }).click();
   await expect(page.getByRole('heading', { name: LEAK, level: 1 })).toBeVisible();
   await expect(page.getByText('Sale agua de la tapa del medidor desde anoche.')).toBeVisible();
+  // Es de mantenimiento: hay 48 horas para contestar.
+  await expect(page.getByRole('note').filter({ hasText: 'Hay que contestar antes del' })).toBeVisible();
   // La foto que mandó la vecina se ve en la conversación y se abre desde la API.
   const photo = conversation(page).getByAltText('Foto 1 del pedido');
   await expect(photo).toBeVisible();
@@ -148,6 +167,7 @@ test('la intendencia entra directo a la bandeja, lo toma y contesta', async ({ b
   await expect(page.getByText('En curso', { exact: true }).first()).toBeVisible();
   await expect(conversation(page)).toContainText('Iván Intendente');
   await expect(conversation(page)).toContainText('Pasó a En curso');
+  await expect(page.getByText('Hay que contestar antes del')).toHaveCount(0);
 });
 
 test('la vecina ve la respuesta y contesta, sin poder cambiar el estado', async () => {

@@ -81,6 +81,13 @@ export function RequestDetailView({
             {REQUEST_CATEGORY_LABEL[detail.category]}, UF {detail.lotCode}. Lo escribió {detail.createdByName} el{' '}
             {formatDayTime(detail.createdAt)}.
           </p>
+          {staff && detail.dueAt && !detail.answeredAt && !closed && (
+            <p className={detail.overdue ? 'aviso error' : 'apagado'} role="note">
+              {detail.overdue
+                ? `Pasó el plazo de respuesta: había que contestar antes del ${formatDayTime(detail.dueAt)}.`
+                : `Hay que contestar antes del ${formatDayTime(detail.dueAt)}.`}
+            </p>
+          )}
         </div>
         <span className={`etiqueta ${REQUEST_STATUS_TAG[detail.status]}`}>{REQUEST_STATUS_LABEL[detail.status]}</span>
       </div>
