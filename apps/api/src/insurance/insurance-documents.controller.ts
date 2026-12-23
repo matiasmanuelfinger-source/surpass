@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   Get,
@@ -14,8 +15,9 @@ import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
+import { Action } from '../authz/permissions';
 import { optionalText } from '../common/fields';
-import { parseBody } from '../common/http';
+import { parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { TODAY, linkIsCurrent } from '../guard/guard-data';
 import { READ, WRITE } from '../registry/registry.controller';
@@ -69,8 +71,21 @@ const DOCUMENT_SELECT = `
   select d.id, d.insurer, d.policy_number as "policyNumber", to_char(d.valid_until, 'YYYY-MM-DD') as "validUntil",
          d.file_name as "fileName", d.content_type as "contentType", octet_length(d.content) as size,
          d.uploaded_by_name as "uploadedBy", d.uploaded_at as "uploadedAt",
-         case when d.valid_until < ${TODAY} then 'expired' else 'valid' end as state
-    from insurance_documents d`;
+         case when x.document_id is not null then 'withdrawn'
+              when d.valid_until < ${TODAY} then 'expired' else 'valid' end as state,
+         case when x.document_id is null then null
+              else json_build_object('reason', x.reason, 'byName', x.withdrawn_by_name, 'at', x.withdrawn_at) end
+           as withdrawal
+    from insurance_documents d
+    left join insurance_document_withdrawals x on x.document_id = d.id`;
+
+/** Que el seguro no se haya retirado por error: solo esos cuentan para vencimientos y avisos. */
+const NOT_WITHDRAWN = (doc: string) =>
+  `not exists (select 1 from insurance_document_withdrawals x where x.document_id = ${doc}.id)`;
+
+const withdrawSchema = z
+  .object({ reason: z.string({ message: 'Escribí por qué lo retirás.' }).trim().min(1, 'Escribí por qué lo retirás.').max(300) })
+  .strict();
 const ORDER = 'order by d.valid_until desc, d.uploaded_at desc, d.id';
 
 type Subject = { workerId: string } | { personId: string };
@@ -97,8 +112,8 @@ export const EXPIRING_PERSONS = `
          json_agg(distinct jsonb_build_object('id', l.id, 'code', l.code)) as lots, null as "workDescription",
          array_agg(distinct k.kind order by k.kind) as "linkKinds", s.until
     from persons p
-    join (select ${effectivePerson('person_id')} as person_id, max(valid_until) as until from insurance_documents
-           where person_id is not null group by 1) s on s.person_id = p.id
+    join (select ${effectivePerson('d.person_id')} as person_id, max(d.valid_until) as until from insurance_documents d
+           where d.person_id is not null and ${NOT_WITHDRAWN('d')} group by 1) s on s.person_id = p.id
     join lot_links k on k.person_id = p.id and ${linkIsCurrent('k')}
     join lots l on l.id = k.lot_id and l.retired_at is null
    where s.until <= ${TODAY} + $1::int
@@ -203,7 +218,12 @@ export class InsuranceDocumentsController {
     await this.access.assertAny(user, READ, communityId);
     return this.db.withCommunity(communityId, async (tx) => {
       await requirePerson(tx, personId);
-      const { rows } = await tx.query(`${DOCUMENT_SELECT} where ${samePersonAs('d.person_id', '$1::uuid')} ${ORDER}`, [personId]);
+      // La guardia ve los vigentes y los vencidos; los retirados, solo quien carga los seguros.
+      const hidden = (await this.access.has(user, WRITE, communityId)) ? '' : 'and x.document_id is null';
+      const { rows } = await tx.query(
+        `${DOCUMENT_SELECT} where ${samePersonAs('d.person_id', '$1::uuid')} ${hidden} ${ORDER}`,
+        [personId],
+      );
       return rows;
     });
   }
@@ -223,19 +243,101 @@ export class InsuranceDocumentsController {
         content_type: string;
         file_name: string | null;
         of_worker: boolean;
+
+        withdrawn: boolean;
       }>(
-        `select content, content_type, file_name, work_worker_id is not null as of_worker
-           from insurance_documents where id = $1`,
+        `select content, content_type, file_name, work_worker_id is not null as of_worker,
+                not ${NOT_WITHDRAWN('d')} as withdrawn
+           from insurance_documents d where id = $1`,
         [documentId],
       );
       return rows[0];
     });
     if (!doc) throw new NotFoundException('Ese archivo no existe.');
-    await this.access.assertAny(user, doc.of_worker ? ['works.manage'] : READ, communityId);
+    // Uno retirado lo abre solo quien carga esos seguros (para ver qué se había cargado).
+    const allowed: Action[] = doc.of_worker ? ['works.manage'] : doc.withdrawn ? [WRITE] : READ;
+    const may = await Promise.all(allowed.map((action) => this.access.has(user, action, communityId)));
+    if (doc.withdrawn && !may.some(Boolean)) {
+      throw new NotFoundException('Ese archivo no existe.');
+    }
+    await this.access.assertAny(user, allowed, communityId);
     const fallback = doc.content_type === 'application/pdf' ? 'seguro.pdf' : 'seguro.jpg';
     return new StreamableFile(doc.content, {
       type: doc.content_type,
       disposition: `inline; filename="${attachmentName(doc.file_name, fallback)}"`,
+    });
+  }
+
+  /**
+   * Retira un archivo cargado por error, con motivo. No se borra: figura retirado y deja de contar.
+   * Si era el que daba el seguro del obrero, el seguro vuelve al que queda cargado; sin otro, queda
+   * vencido desde ayer hasta que se cargue el bueno (la barrera no lo deja pasar con un dato dudoso).
+   */
+  @Post('insurance-documents/:documentId/withdraw')
+  async withdraw(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('documentId', ParseUUIDPipe) documentId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assertAny(user, ['works.manage', WRITE], communityId);
+    const { reason } = parseBody(withdrawSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<{
+        workerId: string | null;
+        personId: string | null;
+        workId: string | null;
+        validUntil: string;
+        withdrawn: boolean;
+      }>(
+        `select d.work_worker_id as "workerId", d.person_id as "personId", k.work_id as "workId",
+                to_char(d.valid_until, 'YYYY-MM-DD') as "validUntil", not ${NOT_WITHDRAWN('d')} as withdrawn
+           from insurance_documents d left join work_workers k on k.id = d.work_worker_id
+          where d.id = $1`,
+        [documentId],
+      );
+      const doc = rows[0];
+      if (!doc) throw new NotFoundException('Ese archivo no existe.');
+      await this.access.assert(user, doc.workerId ? 'works.manage' : WRITE, communityId);
+      if (doc.workerId) await tx.query('select 1 from work_workers where id = $1 for update', [doc.workerId]);
+      await tx
+        .query(
+          `insert into insurance_document_withdrawals (document_id, community_id, reason, withdrawn_by, withdrawn_by_name)
+           values ($1, $2, $3, $4, $5)`,
+          [documentId, communityId, reason, user.id, user.fullName],
+        )
+        .catch((err: unknown) => {
+          if (pgErrorCode(err) === '23505') throw new ConflictException('Ese archivo ya estaba retirado.');
+          throw err;
+        });
+      if (doc.workerId) {
+        // Solo si este archivo era el que daba el seguro: vuelve al mejor de los que quedan.
+        await tx.query(
+          `update work_workers k
+              set insurance_until = coalesce(
+                    (select max(d.valid_until) from insurance_documents d
+                      where d.work_worker_id = k.id and ${NOT_WITHDRAWN('d')}),
+                    ${TODAY} - 1)
+            where k.id = $1 and k.insurance_until = $2::date
+              and not exists (select 1 from insurance_documents d
+                               where d.work_worker_id = k.id and ${NOT_WITHDRAWN('d')} and d.valid_until >= $2::date)`,
+          [doc.workerId, doc.validUntil],
+        );
+      }
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'insurance.withdraw',
+        entity: doc.workerId ? 'work_worker' : 'person',
+        entityId: (doc.workerId ?? doc.personId)!,
+        detail: {
+          documentId,
+          ...(doc.workerId ? { workerId: doc.workerId } : { personId: doc.personId }),
+          validUntil: doc.validUntil,
+          reason,
+        },
+      });
+      return documentById(tx, documentId);
     });
   }
 
@@ -297,4 +399,5 @@ async function documentById(tx: Tx, id: string) {
 
 /** Hasta cuándo tiene seguro una persona del padrón, según lo cargado. Sin nada cargado, nulo. */
 export const PERSON_INSURANCE_UNTIL = (person: string) =>
-  `(select to_char(max(d.valid_until), 'YYYY-MM-DD') from insurance_documents d where ${samePersonAs('d.person_id', person)})`;
+  `(select to_char(max(d.valid_until), 'YYYY-MM-DD') from insurance_documents d
+     where ${samePersonAs('d.person_id', person)} and ${NOT_WITHDRAWN('d')})`;

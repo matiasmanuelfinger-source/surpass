@@ -1612,7 +1612,9 @@ export interface InsuranceDocument {
   size: number;
   uploadedBy: string;
   uploadedAt: string;
-  state: 'valid' | 'expired';
+  /** Retirado: se cargó por error, no cuenta para el vencimiento. */
+  state: 'valid' | 'expired' | 'withdrawn';
+  withdrawal: { reason: string; byName: string; at: string } | null;
 }
 
 // ---- Sectores del barrio ----
