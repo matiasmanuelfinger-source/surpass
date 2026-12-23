@@ -143,6 +143,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Reportes: movimientos, rechazos, permanencias excedidas, toque de queda y totales, en pestañas de `/reportes`.
   El período y su validación viven en `src/reports/period.ts`. Los frenados por la lista de
   bloqueo salen de la auditoría (`block.hit`); el resto, de las tablas del puesto.
+- Política de contenido estricta (`src/proxy.ts`, `src/server/csp.ts`): cada página sale con un
+  número de un solo uso y solo corren los scripts del panel que lo llevan (`'strict-dynamic'`); nada
+  de otros sitios, sin manejadores en atributos. Los estilos en línea se permiten. No fuerza HTTPS
+  (la PC de pruebas anda sin certificado). Toda página se arma al pedirla (`dynamic` en el layout).
+  `e2e/seguridad-politica-de-contenido.e2e.ts` mete un script en el HTML y verifica que no corre.
 - El BFF rechaza también las lecturas que el navegador marca como pedidas desde otro sitio
   (`Sec-Fetch-Site`) y responde `no-store` salvo que la API diga otra cosa.
 - Los mensajes que zod arma solo salen en castellano (`z.config` en `src/common/http.ts`). Los
@@ -521,7 +526,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
   hace la administración).
-- Política de contenido (CSP) estricta en el panel.
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
 - Puesto sin internet: en la PC de pruebas desde otra computadora (sin HTTPS) la página no se
   vuelve a abrir sin conexión; el QR se reconoce sin verificar la firma; las reglas de horario se
