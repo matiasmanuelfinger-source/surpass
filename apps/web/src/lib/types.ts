@@ -958,6 +958,7 @@ export interface DayCounts {
   rejections: number;
   blocked: number;
   overstays: number;
+  curfew: number;
 }
 
 export interface TotalsReport {

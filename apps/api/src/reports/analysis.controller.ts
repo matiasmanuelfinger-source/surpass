@@ -192,6 +192,7 @@ interface DayTotals {
   rejections: number;
   blocked: number;
   overstays: number;
+  curfew: number;
 }
 
 const REJECTIONS_HEADER = ['Fecha', 'Hora', 'Motivo', 'Nombre', 'Documento', 'UF', 'Detalle', 'Guardia', 'Puesto'];
@@ -234,7 +235,7 @@ const overstayLine = (row: OverstayRow) => [
   row.guardPostName,
 ];
 
-const TOTALS_HEADER = ['Día', 'Ingresos', 'Egresos', 'Rechazos', 'Frenados por bloqueo', 'Permanencias excedidas'];
+const TOTALS_HEADER = ['Día', 'Ingresos', 'Egresos', 'Rechazos', 'Frenados por bloqueo', 'Permanencias excedidas', 'Pasaron el toque de queda'];
 
 /**
  * Reportes para quien ve todo el barrio, además del de movimientos: rechazos, permanencias
@@ -381,6 +382,7 @@ export class AnalysisReportsController {
       t.rejections,
       t.blocked,
       t.overstays,
+      t.curfew,
     ];
     const lines = [...days.map((d) => line(csvDay(d.day), d)), line('Total', total)];
     return this.file('totales', period, toCsv(TOTALS_HEADER, lines));
@@ -417,13 +419,15 @@ export class AnalysisReportsController {
        blocked as (
          select ${localDay('a.at')} as day from audit_log a
           where a.action = 'block.hit' and ${inPeriod('a.at', '$1', '$2')}),
-       overstays as (select ${localDay('o."enteredAt"')} as day from (${OVERSTAYS}) o)
+       overstays as (select ${localDay('o."enteredAt"')} as day from (${OVERSTAYS}) o),
+       curfew as (select ${localDay('c."enteredAt"')} as day from (${CURFEW}) c)
        select to_char(d.day, 'YYYY-MM-DD') as day,
               (select count(*) from movs where movs.day = d.day and direction = 'entry')::int as entries,
               (select count(*) from movs where movs.day = d.day and direction = 'exit')::int as exits,
               (select count(*) from rejected r where r.day = d.day)::int as rejections,
               (select count(*) from blocked b where b.day = d.day)::int as blocked,
-              (select count(*) from overstays o where o.day = d.day)::int as overstays
+              (select count(*) from overstays o where o.day = d.day)::int as overstays,
+              (select count(*) from curfew c where c.day = d.day)::int as curfew
          from (select g::date as day from generate_series($1::date, $2::date, interval '1 day') g) d
         order by d.day`,
       params,
@@ -450,6 +454,7 @@ export class AnalysisReportsController {
       rejections: sum('rejections'),
       blocked: sum('blocked'),
       overstays: sum('overstays'),
+      curfew: sum('curfew'),
     };
     return { days, posts, categories, total };
   }

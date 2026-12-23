@@ -457,7 +457,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   hasta las 6 (`curfew_start` en la base). Queda fija al entrar en `movements.curfew_at` (online, sin
   conexión y equipos); "Adentro ahora" calcula si ya pasó con el reloj de la base. El puesto
   pita una vez por persona que lo pasa (`beep` en `lib/beep.ts`) y Reportes tiene la pestaña «Toque
-  de queda» (`reports/curfew`, con planilla) con quien salió tarde o sigue adentro.
+  de queda» (`reports/curfew`, con planilla) con quien salió tarde o sigue adentro; los totales
+  lo cuentan por día de ingreso.
 - Seguros y ART: cada uno con su archivo en `insurance_documents` (PDF o JPEG de hasta 2 MB en la
   base, de solo agregado, vencidos y vigentes), de un obrero (`works.manage`) o de un empleado o
   proveedor del padrón (`registry.manage`). Se sirven solo por la API con `Cache-Control: private,
@@ -531,8 +532,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Expensas: sin interés diario ni punitorio automático (la mora se aplica al liquidar cada mes),
   sin aviso por correo. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
-- Toque de queda: no hay hora propia para un visitante que no está en el padrón, y los totales
-  no lo cuentan por día.
+- Toque de queda: no hay hora propia para un visitante que no está en el padrón.
 - Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), el aviso de
   vencimiento no va por correo y un seguro vencido de alguien del padrón no le frena la entrada.
 - Lectura del QR con la cámara: solo donde el navegador trae lector de códigos (Chrome en Android,

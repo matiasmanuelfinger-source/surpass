@@ -194,6 +194,30 @@ describe('reporte del toque de queda', () => {
     expect((await get('adminB', APRIL, barrioB)).body).toEqual({ curfew: [], total: 0 });
   });
 
+  test('los totales cuentan por día de ingreso a quien pasó el toque de queda', async () => {
+    const res = await api()
+      .get(`/communities/${barrioA}/reports/totals`)
+      .query({ from: '2021-04-05', to: '2021-04-08' })
+      .set(as('adminA'))
+      .expect(200);
+    expect(res.body.days.map((d: { day: string; curfew: number }) => [d.day, d.curfew])).toEqual([
+      ['2021-04-05', 1],
+      ['2021-04-06', 0],
+      ['2021-04-07', 1],
+      ['2021-04-08', 0],
+    ]);
+    expect(res.body.total.curfew).toBe(2);
+    const csv = await api()
+      .get(`/communities/${barrioA}/reports/totals/export`)
+      .query({ from: '2021-04-05', to: '2021-04-05' })
+      .set(as('adminA'))
+      .buffer(true)
+      .expect(200);
+    const lines = csv.text.replace(/^\uFEFF/, '').trimEnd().split('\r\n');
+    expect(lines[0]).toBe('Día;Ingresos;Egresos;Rechazos;Frenados por bloqueo;Permanencias excedidas;Pasaron el toque de queda');
+    expect(lines[1]).toMatch(/^05\/04\/2021;.*;1$/);
+  });
+
   test('rechaza un período al revés', async () => {
     const res = await get('adminA', { from: '2021-04-10', to: '2021-04-01' }).expect(400);
     expect(res.body.errors).toEqual([{ field: 'to', message: 'El período está al revés' }]);

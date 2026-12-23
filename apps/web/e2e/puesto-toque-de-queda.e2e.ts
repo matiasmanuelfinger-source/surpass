@@ -270,4 +270,9 @@ test('la administración ve en Reportes quién pasó el toque de queda y baja la
     page.getByRole('link', { name: 'Descargar planilla' }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/^toque-de-queda_\d{4}-\d{2}-\d{2}_a_\d{4}-\d{2}-\d{2}\.csv$/);
+
+  // En los totales figura en el día en que entró.
+  await page.getByRole('navigation', { name: 'Reportes' }).getByRole('link', { name: 'Totales' }).click();
+  const summary = page.getByLabel('Totales del período');
+  await expect(summary.locator('div').filter({ hasText: 'Pasaron el toque de queda' }).getByRole('definition')).toHaveText('1');
 });
