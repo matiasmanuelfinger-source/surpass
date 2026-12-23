@@ -398,7 +398,11 @@ export class OfflineController {
 
     const maxStay = await stayLimit(tx, communityId, category);
     // El toque de queda se cuenta desde la hora en que entró, no desde que se subió.
-    const curfew = await curfewAt(tx, communityId, category, who.personId, lot.id, r.occurredAt, ids.eventGuestId);
+    const curfew = await curfewAt(tx, communityId, category, who.personId, lot.id, {
+      enteredAt: r.occurredAt,
+      eventGuestId: ids.eventGuestId,
+      authorizationId: ids.authorizationId,
+    });
     const { rows } = await tx.query<{ id: string }>(
       `with fresh as (select gen_random_uuid() as id)
        insert into movements (id, origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,

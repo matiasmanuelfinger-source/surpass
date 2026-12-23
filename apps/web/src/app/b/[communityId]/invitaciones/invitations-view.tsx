@@ -226,6 +226,7 @@ function Summary({ authorization: a }: { authorization: Authorization }) {
         )}
         {!a.guestReady && a.channel === 'portal' && LIVE.includes(a.state) && <span className="apagado">Falta que complete sus datos</span>}
       </span>
+      {a.revokeReason && <span className="apagado">La anuló la administración: {a.revokeReason}</span>}
       <span className="apagado">
         {a.channel === 'guard_phone'
           ? `La cargó la guardia porque ${a.createdByName} avisó por teléfono`

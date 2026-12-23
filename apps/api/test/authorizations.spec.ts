@@ -437,6 +437,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
         channel: 'portal',
         createdAt: expect.any(String),
         revokedAt: null,
+        revokeReason: null,
         state: 'valid',
         uses: 0,
         lastEntryAt: null,

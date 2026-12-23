@@ -462,6 +462,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   invitación de un día (`channel = 'guard_companion'`, `companion_of` apunta a la de origen) y su
   propio ingreso. Sin llamar, hasta los acompañantes que declaró quien invitó; para más, un
   residente vigente de la UF los autoriza y la invitación va a su nombre.
+- Invitaciones del barrio (`/invitaciones-del-barrio`, `GET authorizations`, migración 076): las de
+  todas las UF para quien tiene `invitations.view_all` (administración, su personal, jefe de
+  seguridad); sin búsqueda, las que todavía sirven, y con `estado=todas` también anuladas y vencidas.
+  Con `invitations.manage` (administración y jefe de seguridad) se anula una con motivo
+  (`revoke_reason`, el vecino lo ve) y se le pone hora propia de toque de queda
+  (`authorizations.curfew_time`), que manda sobre la de la persona, la UF y el tipo.
 - Toque de queda: hora por tipo de visita en `communities.settings.curfew` (vía
   `src/platform/access-rules.ts`, de fábrica ninguna), hora de una UF para sus visitas
   (`lots.curfew_time`, migración 066, manda sobre la del tipo) y hora propia de una persona del padrón
@@ -546,7 +552,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Expensas: sin interés diario ni punitorio automático (la mora se aplica al liquidar cada mes),
   sin aviso por correo. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
-- Toque de queda: no hay hora propia para un visitante que no está en el padrón.
 - Seguros y ART: un archivo cargado por error se retira pero no se borra, el aviso de
   vencimiento no va por correo y un seguro vencido de alguien del padrón no le frena la entrada.
 - Lectura del QR con la cámara: solo donde el navegador trae lector de códigos (Chrome en Android,

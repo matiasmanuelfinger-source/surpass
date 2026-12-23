@@ -53,6 +53,11 @@ const MATRIX: Record<Action, Role[]> = {
   'works.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
   'works.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'events.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],
+  // Las invitaciones y autorizaciones de todo el barrio: las ve la administración, su personal y el
+  // jefe de seguridad; las anula con motivo y les pone hora propia de toque de queda la
+  // administración y el jefe de seguridad.
+  'invitations.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],
+  'invitations.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   // Dar de alta y configurar equipos es tarea de soporte (decisión de Matías). La administración
   // los ve y asigna los TAG, que es del día a día.
   'devices.manage': ['super_admin'],

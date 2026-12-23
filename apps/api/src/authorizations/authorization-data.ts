@@ -41,6 +41,11 @@ export interface AuthorizationRow {
   companionOf: { authorizationId: string; guestName: string } | null;
   createdAt: Date;
   revokedAt: Date | null;
+  /** Motivo, cuando la anuló la administración o el jefe de seguridad, y quién la anuló. */
+  revokeReason: string | null;
+  revokedByName: string | null;
+  /** Hora propia de toque de queda que le puso la administración. */
+  curfewTime: string | null;
   /** Quien la creó sigue siendo residente vigente de la UF. */
   hostCurrent: boolean;
   /** Ingresos vigentes que ya permitió. Un ingreso anulado por el supervisor no cuenta. */
@@ -74,6 +79,8 @@ export const AUTHORIZATION_SELECT = `
          a.channel, (select json_build_object('authorizationId', o.id, 'guestName', o.guest_name)
                        from authorizations o where o.id = a.companion_of) as "companionOf",
          a.created_at as "createdAt", a.revoked_at as "revokedAt", ${hostIsCurrent('a')} as "hostCurrent",
+         a.revoke_reason as "revokeReason", (select u.full_name from users u where u.id = a.revoked_by_user_id) as "revokedByName",
+         to_char(a.curfew_time, 'HH24:MI') as "curfewTime",
          (select count(*)::int from movements m
            where m.authorization_id = a.id and m.direction = 'entry' and ${isEffective('m')}) as uses,
          (select max(m.occurred_at) from movements m

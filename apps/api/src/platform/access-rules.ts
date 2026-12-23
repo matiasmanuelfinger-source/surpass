@@ -134,7 +134,8 @@ export function withCurfewRules(settings: unknown, curfew: CurfewRules): Setting
 }
 
 /**
- * Cuándo empieza el toque de queda de quien entra: la hora propia de la persona del padrón; si no
+ * Cuándo empieza el toque de queda de quien entra: la hora propia de su invitación, que fija la
+ * administración; si no tiene, la hora propia de la persona del padrón; si no
  * tiene, la de la UF a la que va; si tampoco, la de su tipo de visita. Un residente no tiene.
  * `enteredAt` nulo es "ahora". Un invitado a un evento no la tiene antes de que el evento termine.
  */
@@ -144,18 +145,23 @@ export async function curfewAt(
   category: string,
   personId: string | null,
   lotId: string | null,
-  enteredAt: string | null = null,
-  eventGuestId: string | null = null,
+  visit: { enteredAt?: string | null; eventGuestId?: string | null; authorizationId?: string | null } = {},
 ): Promise<Date | null> {
   if (category === 'resident') return null;
-  const { rows } = await tx.query<{ settings: unknown; own: string | null; unit: string | null }>(
-    `select settings, (select to_char(curfew_time, 'HH24:MI') from persons where id = $2) as own,
+  const { enteredAt = null, eventGuestId = null, authorizationId = null } = visit;
+  const { rows } = await tx.query<{ settings: unknown; invitation: string | null; own: string | null; unit: string | null }>(
+    `select settings, (select to_char(curfew_time, 'HH24:MI') from authorizations where id = $4) as invitation,
+            (select to_char(curfew_time, 'HH24:MI') from persons where id = $2) as own,
             (select to_char(curfew_time, 'HH24:MI') from lots where id = $3) as unit
        from communities where id = $1`,
-    [communityId, personId, lotId],
+    [communityId, personId, lotId, authorizationId],
   );
   const start =
-    rows[0]?.own ?? rows[0]?.unit ?? curfewRulesOf(rows[0]?.settings)[category as CurfewCategory] ?? null;
+    rows[0]?.invitation ??
+    rows[0]?.own ??
+    rows[0]?.unit ??
+    curfewRulesOf(rows[0]?.settings)[category as CurfewCategory] ??
+    null;
   if (!start) return null;
   // Un invitado a un evento puede quedarse hasta que el evento termina, aunque sea más tarde.
   const at = await tx.query<{ at: Date }>(

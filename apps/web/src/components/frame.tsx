@@ -46,6 +46,7 @@ function communityLinks(community: Community): NavLink[] {
     can.logbook(a) && { path: 'novedades', label: 'Libro de novedades', group: 'Seguridad' },
     can.parcels(a) && { path: 'paquetes', label: 'Paquetes', group: 'Seguridad' },
     can.allEvents(a) && { path: 'eventos-del-barrio', label: 'Eventos del barrio', group: 'Seguridad' },
+    can.allInvitations(a) && { path: 'invitaciones-del-barrio', label: 'Invitaciones del barrio', group: 'Seguridad' },
     can.patrols(a) && { path: 'rondas', label: 'Rondas', group: 'Seguridad' },
     can.attendance(a) && { path: 'presentismo', label: 'Presentismo', group: 'Seguridad' },
     can.manageBlocks(a) && { path: 'bloqueos', label: 'Bloqueos', group: 'Seguridad' },

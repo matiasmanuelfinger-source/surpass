@@ -197,6 +197,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
 
   'authorization.create': { area: 'invitations', label: 'Creó una invitación' },
   'authorization.revoke': { area: 'invitations', label: 'Anuló una invitación' },
+  'authorization.curfew': { area: 'invitations', label: 'Le puso hora propia de toque de queda a una invitación' },
   'authorization.phone_create': {
     area: 'invitations',
     label: 'La guardia cargó una invitación porque el vecino avisó por teléfono',
