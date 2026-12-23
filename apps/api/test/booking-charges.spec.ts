@@ -1,0 +1,226 @@
+import { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import { addDays, localToday } from '../src/authorizations/validity';
+import { Database } from '../src/db/database';
+import { TestUser, appDatabase, createCommunity, createTestApp, createUser, login, unique } from './helpers';
+
+type Body = Record<string, unknown>;
+interface Booking {
+  id: string;
+  lotId: string;
+  state: 'pending' | 'confirmed' | 'rejected' | 'cancelled';
+  needsApproval: boolean;
+  reviewReason: string | null;
+  note: string | null;
+  from: string;
+  until: string;
+}
+
+/**
+ * Reservas con cargo: un espacio puede tener un precio por reserva, que pasa solo a la cuenta de
+ * expensas de la UF cuando la reserva queda confirmada (al reservar, o al aprobarla si pide
+ * aprobación). Si después se cancela o se rechaza, el cargo se anula con un movimiento que apunta
+ * al original. La reserva guarda el precio del momento.
+ */
+describe('reservas con cargo a las expensas', () => {
+  let app: INestApplication;
+  let db: Database;
+  let barrioA: string;
+  let uf10: string;
+  let uf11: string;
+  let uf12: string;
+  let salon: string;
+  let quincho: string;
+  const users: Record<string, TestUser> = {};
+  const tokens: Record<string, string> = {};
+  let dayOffset = 3;
+  const nextDay = () => addDays(localToday(), dayOffset++);
+
+  const api = () => request(app.getHttpServer());
+  const as = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
+  const base = () => `/communities/${barrioA}`;
+  const sql = <R extends Record<string, unknown> = { id: string }>(text: string, params: unknown[] = []) =>
+    db.withCommunity(barrioA, async (tx) => (await tx.query<R>(text, params)).rows);
+  const newLot = async (code: string) =>
+    (await sql('insert into lots (community_id, code) values ($1, $2) returning id', [barrioA, code]))[0].id;
+  const resident = async (who: string, fullName: string, lotId: string) => {
+    users[who] = await createUser(db, { role: 'owner', communityId: barrioA });
+    const [person] = await sql('insert into persons (community_id, full_name, user_id) values ($1, $2, $3) returning id', [
+      barrioA,
+      fullName,
+      users[who].id,
+    ]);
+    await sql(`insert into lot_links (community_id, lot_id, person_id, kind) values ($1, $2, $3, 'owner')`, [
+      barrioA,
+      lotId,
+      person.id,
+    ]);
+    tokens[who] = await login(app, users[who]);
+  };
+  const book = (who: string, amenityId: string, lotId: string, date: string, from = '10:00', until = '12:00') =>
+    api().post(`${base()}/amenities/${amenityId}/bookings`).set(as(who)).send({ lotId, date, from, until });
+  const booked = async (who: string, amenityId: string, lotId: string, date: string, from = '10:00', until = '12:00') => {
+    const res = await book(who, amenityId, lotId, date, from, until);
+    expect(res.status).toBe(201);
+    return res.body as Booking;
+  };
+  const approve = (who: string, id: string) => api().post(`${base()}/bookings/${id}/approve`).set(as(who)).send({});
+  const reject = (who: string, id: string, body: Body) =>
+    api().post(`${base()}/bookings/${id}/reject`).set(as(who)).send(body);
+  const cancel = (who: string, id: string, body: Body = {}) =>
+    api().post(`${base()}/bookings/${id}/cancel`).set(as(who)).send(body);
+  const mine = async (who: string) =>
+    (await api().get(`${base()}/bookings/mine`).set(as(who)).expect(200)).body as Booking[];
+  const join = (who: string, amenityId: string, lotId: string, date: string, from = '10:00', until = '12:00') =>
+    api().post(`${base()}/amenities/${amenityId}/waitlist`).set(as(who)).send({ lotId, date, from, until });
+  const myWaits = async (who: string) =>
+    (await api().get(`${base()}/waitlist/mine`).set(as(who)).expect(200)).body as {
+      id: string;
+      state: 'waiting' | 'booked' | 'left';
+      bookingId: string | null;
+      position: number | null;
+    }[];
+  const name = async (amenityId: string) =>
+    (await sql<{ name: string }>('select name from amenities where id = $1', [amenityId]))[0].name;
+  const auditOf = (action: string) =>
+    sql<{ detail: Record<string, unknown> }>(
+      'select detail from audit_log where community_id = $1 and action = $2 order by id',
+      [barrioA, action],
+    );
+
+  beforeAll(async () => {
+    app = await createTestApp();
+    db = appDatabase();
+    barrioA = await createCommunity(db, { name: 'Barrio de las Reservas Pagas' });
+    uf10 = await newLot('10');
+    uf11 = await newLot('11');
+    uf12 = await newLot('12');
+    users.adminA = await createUser(db, { role: 'community_admin', communityId: barrioA });
+    users.guardA = await createUser(db, { role: 'guard', communityId: barrioA });
+    tokens.adminA = await login(app, users.adminA);
+    tokens.guardA = await login(app, users.guardA);
+    await resident('ownerA', 'Ana Diez', uf10);
+    await resident('owner11', 'Beto Once', uf11);
+    await resident('owner12', 'Carla Doce', uf12);
+    const create = async (body: Body) => {
+      const res = await api().post(`${base()}/amenities`).set(as('adminA')).send(body);
+      expect(res.status).toBe(201);
+      return res.body as { id: string; requiresApproval: boolean };
+    };
+    const s = await create({ name: 'Salón ' + unique('s'), opensAt: '09:00', closesAt: '23:00', requiresApproval: true, maxUpcomingPerLot: 10, price: 15000 });
+    salon = s.id;
+    const q = await create({ name: 'Quincho ' + unique('q'), opensAt: '09:00', closesAt: '23:00', maxUpcomingPerLot: 10, price: 8500.5 });
+    expect(q).toMatchObject({ price: 8500.5 });
+    quincho = q.id;
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await db.close();
+  });
+
+  const charges = (bookingId: string) =>
+    sql<{ kind: string; amount: string; concept: string; reverses_id: string | null; reason: string | null }>(
+      `select e.kind, e.amount, e.concept, e.reverses_id, e.reason from ledger_entries e
+        where e.booking_id = $1 or e.reverses_id in (select id from ledger_entries where booking_id = $1)
+        order by e.created_at, e.kind`,
+      [bookingId],
+    );
+  const balance = async (lotId: string) =>
+    (await api().get(`${base()}/fees/lots/${lotId}`).set(as('adminA')).expect(200)).body.balance as number;
+
+  test('una reserva confirmada carga el precio a la cuenta de la UF, con el día y el horario', async () => {
+    const before = await balance(uf10);
+    const date = nextDay();
+    const b = await booked('ownerA', quincho, uf10, date, '20:00', '23:00');
+    expect(b).toMatchObject({ state: 'confirmed', price: 8500.5 });
+    const [charge] = await charges(b.id);
+    expect(charge).toMatchObject({ kind: 'booking', amount: '8500.50' });
+    expect(charge.concept).toBe(`Reserva: ${(await name(quincho))}, ${date.split('-').reverse().join('/')} de 20:00 a 23:00`);
+    expect(await balance(uf10)).toBeCloseTo(before + 8500.5);
+    const [audit] = (await auditOf('fee.booking')).filter((a) => a.detail.bookingId === b.id);
+    expect(audit.detail).toMatchObject({ lotId: uf10, amount: 8500.5 });
+  });
+
+  test('cancelarla anula el cargo, una sola vez', async () => {
+    const before = await balance(uf11);
+    const b = await booked('owner11', quincho, uf11, nextDay());
+    await cancel('owner11', b.id).expect(201);
+    const list = await charges(b.id);
+    expect(list.map((c) => c.kind)).toEqual(['booking', 'reversal']);
+    expect(Number(list[1].amount)).toBe(-8500.5);
+    expect(list[1].reason).toBe('Se canceló la reserva.');
+    expect(await balance(uf11)).toBeCloseTo(before);
+  });
+
+  test('si pide aprobación, se carga al aprobarla; rechazada no se carga nada', async () => {
+    const pending = await booked('ownerA', salon, uf10, nextDay());
+    expect(pending.state).toBe('pending');
+    expect(await charges(pending.id)).toEqual([]);
+    await approve('adminA', pending.id).expect(201);
+    expect((await charges(pending.id)).map((c) => [c.kind, c.amount])).toEqual([['booking', '15000.00']]);
+
+    const other = await booked('owner12', salon, uf12, nextDay());
+    await reject('adminA', other.id, { reason: 'Hay mantenimiento' }).expect(201);
+    expect(await charges(other.id)).toEqual([]);
+
+    // Aprobada y después cancelada por la administración: el cargo se anula con su motivo.
+    await cancel('adminA', pending.id, { reason: 'Se inundó el salón' }).expect(201);
+    const after = await charges(pending.id);
+    expect(after.map((c) => c.kind)).toEqual(['booking', 'reversal']);
+    expect(after[1].reason).toBe('Se canceló la reserva: Se inundó el salón');
+  });
+
+  test('la reserva guarda el precio del momento: cambiarlo después no la toca', async () => {
+    const b = await booked('owner12', quincho, uf12, nextDay());
+    await api()
+      .post(`${base()}/amenities/${quincho}`)
+      .set(as('adminA'))
+      .send({ opensAt: '09:00', closesAt: '23:00', maxUpcomingPerLot: 10, price: 9999 })
+      .expect(201);
+    const seen = (await mine('owner12')).find((x) => x.id === b.id) as Booking & { price: number };
+    expect(seen.price).toBe(8500.5);
+    await api()
+      .post(`${base()}/amenities/${quincho}`)
+      .set(as('adminA'))
+      .send({ opensAt: '09:00', closesAt: '23:00', maxUpcomingPerLot: 10, price: 8500.5 })
+      .expect(201);
+  });
+
+  test('el horario que pasa de la lista de espera también se carga', async () => {
+    const date = nextDay();
+    const first = await booked('ownerA', quincho, uf10, date);
+    await join('owner11', quincho, uf11, date).expect(201);
+    await cancel('ownerA', first.id).expect(201);
+    const [wait] = (await myWaits('owner11')).filter((w) => w.state === 'booked');
+    expect((await charges(wait.bookingId!)).map((c) => c.kind)).toEqual(['booking']);
+  });
+
+  test('un espacio sin precio no carga nada, y el precio no puede ser negativo', async () => {
+    const res = await api()
+      .post(`${base()}/amenities`)
+      .set(as('adminA'))
+      .send({ name: 'Plaza ' + unique('p'), opensAt: '09:00', closesAt: '20:00' })
+      .expect(201);
+    expect(res.body.price).toBeNull();
+    const b = await booked('owner12', res.body.id, uf12, nextDay());
+    expect(b).toMatchObject({ price: null });
+    expect(await charges(b.id)).toEqual([]);
+    const bad = await api()
+      .post(`${base()}/amenities`)
+      .set(as('adminA'))
+      .send({ name: 'Cancha ' + unique('c'), opensAt: '09:00', closesAt: '20:00', price: -5 });
+    expect(bad.status).toBe(400);
+  });
+
+  test('el cargo de una reserva no se anula a mano desde Expensas: se cancela la reserva', async () => {
+    const b = await booked('ownerA', quincho, uf10, nextDay());
+    const [{ id }] = await sql('select id from ledger_entries where booking_id = $1', [b.id]);
+    const res = await api()
+      .post(`${base()}/fees/entries/${id}/reverse`)
+      .set(as('adminA'))
+      .send({ reason: 'Me equivoqué' });
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe('El cargo de una reserva se anula cancelando la reserva.');
+  });
+});

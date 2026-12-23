@@ -148,6 +148,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   plan: enumerated('Plan'),
   plate: plain('Patente'),
   pricePerUnit: money('Precio por UF'),
+  price: money('Precio por reserva'),
   provider: enumerated('Medio de pago'),
   quorumPercent: plain('Quórum (%)'),
   reason: plain('Motivo'),

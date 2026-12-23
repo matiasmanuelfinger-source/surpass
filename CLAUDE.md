@@ -336,6 +336,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`amenity_waitlist`): un residente se anota solo a un horario ocupado; al cancelarse o rechazarse
   una reserva, `offerFreedSlot` le da el horario al primero de la lista que entra (residente, sin
   pisarse y bajo el tope de la UF), con la nota «De la lista de espera».
+  Precio por reserva (`amenities.price`, migración 072): la reserva copia el precio del momento y,
+  al quedar confirmada (al reservar, al aprobarla o al pasarle el horario de la lista de espera),
+  `chargeBooking` (`src/fees/ledger.ts`) lo anota en la cuenta de la UF (`kind = 'booking'`, uno por
+  reserva). Cancelarla o rechazarla lo anula con un `reversal` (`refundBooking`); desde Expensas no
+  se anula a mano.
 - Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
@@ -514,7 +519,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
-- Reservas: no hay cobro ni seña.
+- Reservas: el precio va a las expensas; no hay seña ni cobro aparte, ni cargo por cancelar tarde.
 - Presentismo: un turno real que pisa dos turnos seguidos del cuadrante suma sus horas en los dos.
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente).
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras

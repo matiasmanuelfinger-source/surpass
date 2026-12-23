@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ErrorNote, HourInput, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { formatDate } from '@/lib/labels';
+import { formatDate, formatMoney, parseMoney } from '@/lib/labels';
 import type { Amenity, Booking, WaitlistEntry } from '@/lib/types';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
@@ -72,6 +72,18 @@ function SettingsFields({ prefix, amenity }: { prefix: string; amenity?: Amenity
           />
         </div>
       </div>
+      <div className="campo angosto">
+        <label htmlFor={`${prefix}-precio`}>Precio por reserva (opcional)</label>
+        <input
+          id={`${prefix}-precio`}
+          name="price"
+          inputMode="decimal"
+          placeholder="Sin cargo"
+          defaultValue={amenity?.price ? formatMoney(amenity.price).replace('$ ', '') : ''}
+          aria-describedby={`${prefix}-precio-ayuda`}
+        />
+        <small id={`${prefix}-precio-ayuda`}>Se carga a las expensas de la UF cuando la reserva queda confirmada.</small>
+      </div>
       <label className="casilla">
         <input type="checkbox" name="requiresApproval" defaultChecked={amenity?.requiresApproval ?? false} /> Cada
         reserva la aprueba la administración
@@ -88,6 +100,7 @@ const settingsOf = (data: FormData) => ({
   advanceDays: number(data, 'advanceDays'),
   maxUpcomingPerLot: number(data, 'maxUpcomingPerLot'),
   requiresApproval: data.get('requiresApproval') === 'on',
+  price: parseMoney(text(data, 'price')),
 });
 
 export function AmenitiesView({
@@ -287,6 +300,7 @@ function AmenityCard({ amenity, base, onNotice }: { amenity: Amenity; base: stri
             {amenity.maxHours} {amenity.maxHours === 1 ? 'hora' : 'horas'} por reserva, con {amenity.advanceDays} días
             de anticipación y {amenity.maxUpcomingPerLot} por venir por UF.
             {amenity.requiresApproval && ' Cada reserva la aprueba la administración.'}
+            {amenity.price !== null && ` Cada reserva cuesta ${formatMoney(amenity.price)}.`}
           </p>
         </div>
         {amenity.retiredAt && <span className="etiqueta">Dado de baja</span>}

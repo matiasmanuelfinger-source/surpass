@@ -1,5 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
-import { fromHome } from './menu';
+import { fromHome, openNew } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -267,4 +267,39 @@ test('con aprobación previa, la reserva espera a la administración y el horari
   await expect(rosa.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText(
     'Rechazada por Ada Administradora: Ese día se pinta el salón',
   );
+});
+
+test('un espacio con precio carga la reserva a las expensas de la UF, y cancelarla la anula', async () => {
+  const { page } = ada;
+  await nav(page).getByRole('link', { name: 'Espacios comunes' }).click();
+  await openNew(page, 'Dar de alta un espacio');
+  const form = page.getByRole('form', { name: 'Dar de alta un espacio' });
+  await form.getByLabel('Nombre').fill('Quincho');
+  await form.getByLabel('Abre').fill('10:00');
+  await form.getByLabel('Cierra').fill('22:00');
+  await form.getByLabel('Precio por reserva (opcional)').fill('12.500');
+  await form.getByRole('button', { name: 'Dar de alta el espacio' }).click();
+  await expect(page.getByRole('article', { name: 'Espacio Quincho' })).toContainText('Cada reserva cuesta $ 12.500,00.');
+
+  await rosa.page.reload();
+  await rosa.page.getByRole('form', { name: 'Reservar' }).getByLabel('Espacio').selectOption({ label: 'Quincho' });
+  await expect(rosa.page.getByText('Cuesta $ 12.500,00, que se carga a las expensas de la UF; si la cancelás, se anula.')).toBeVisible();
+  await reserve(rosa.page, '12:00', '14:00');
+  await expect(rosa.page.getByRole('status')).toContainText('Reservaste Quincho');
+  const booking = rosa.page.getByRole('article', { name: /^Reserva de Quincho/ });
+  await expect(booking).toContainText('$ 12.500,00 a las expensas');
+  await shot(rosa.page, '06-reserva-con-precio');
+
+  await nav(rosa.page).getByRole('link', { name: 'Expensas' }).click();
+  const account = rosa.page.getByRole('article', { name: 'Cuenta de la UF 81' });
+  await expect(account).toContainText('Reserva: Quincho');
+  await expect(account).toContainText('Debe $ 12.500,00');
+
+  await nav(rosa.page).getByRole('link', { name: 'Reservas' }).click();
+  await booking.getByRole('button', { name: 'Cancelar' }).click();
+  await booking.getByRole('button', { name: 'Cancelar la reserva' }).click();
+  await expect(rosa.page.getByRole('status')).toContainText('Cancelaste la reserva de Quincho');
+  await nav(rosa.page).getByRole('link', { name: 'Expensas' }).click();
+  await expect(account).toContainText('Anulación: Reserva: Quincho');
+  await expect(account).toContainText('Al día');
 });

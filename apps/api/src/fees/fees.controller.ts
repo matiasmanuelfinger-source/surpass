@@ -94,7 +94,7 @@ const ENTRY_SELECT = `
   select e.id, e.lot_id as "lotId", e.kind, e.amount::float8 as amount, e.concept,
          to_char(e.due_date, 'YYYY-MM-DD') as "dueDate", e.method, e.reference,
          to_char(e.paid_on, 'YYYY-MM-DD') as "paidOn", e.reverses_id as reverses, e.reason,
-         e.infraction_id as "infractionId", e.created_by_name as "createdByName", e.created_at as "createdAt",
+         e.infraction_id as "infractionId", e.booking_id as "bookingId", e.created_by_name as "createdByName", e.created_at as "createdAt",
          r.id as "reversedBy"
     from ledger_entries e
     left join ledger_entries r on r.reverses_id = e.id`;
@@ -332,6 +332,9 @@ export class FeesController {
       if (original.kind === 'reversal') {
         throw new ConflictException('Una anulación no se anula: cargá el movimiento de nuevo.');
       }
+      if (original.kind === 'booking') {
+        throw new ConflictException('El cargo de una reserva se anula cancelando la reserva.');
+      }
       if (original.reversedBy) throw new ConflictException('Ese movimiento ya está anulado.');
       const { rows } = await tx.query<{ id: string }>(
         `insert into ledger_entries (community_id, lot_id, kind, amount, concept, reverses_id, reason, created_by, created_by_name)
@@ -392,7 +395,7 @@ export class FeesController {
 interface EntryRow {
   id: string;
   lotId: string;
-  kind: 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer';
+  kind: 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking';
   amount: number;
   concept: string;
   reversedBy: string | null;

@@ -1172,6 +1172,8 @@ export interface Amenity {
   /** Cada reserva espera que la administración la apruebe. */
   requiresApproval: boolean;
   retiredAt: string | null;
+  /** Precio por reserva, que pasa a las expensas de la UF. Nulo si es sin cargo. */
+  price: number | null;
 }
 
 export type BookingState = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
@@ -1200,6 +1202,8 @@ export interface Booking {
   /** Motivo del rechazo, si la administración la rechazó. */
   reviewReason: string | null;
   reviewedByName: string | null;
+  /** Precio del momento en que se reservó, si el espacio tiene cargo. */
+  price: number | null;
 }
 
 /** Anotación en la lista de espera de un horario ocupado. */
@@ -1479,7 +1483,7 @@ export interface Poll {
   myLots?: { lotId: string; code: string; voted: boolean }[] | null;
 }
 
-export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer';
+export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking';
 export type PaymentMethod = 'transfer' | 'cash' | 'check' | 'other' | 'mercadopago';
 /** Cómo cobra el barrio en línea: su cuenta de Mercado Pago o, para probar, el cobro simulado. */
 export type OnlineProvider = 'mercadopago' | 'simulator';

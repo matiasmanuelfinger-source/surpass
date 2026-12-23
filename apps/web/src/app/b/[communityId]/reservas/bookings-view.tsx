@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { dayOf, formatDate, freeSlots, halfHourSlots } from '@/lib/labels';
+import { dayOf, formatDate, formatMoney, freeSlots, halfHourSlots } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 import type { Amenity, AmenityDay, Booking, WaitlistEntry } from '@/lib/types';
 
@@ -143,6 +143,10 @@ export function BookingsView({
               Abre de {amenity.opensAt} a {amenity.closesAt}. Hasta {amenity.maxHours}{' '}
               {amenity.maxHours === 1 ? 'hora' : 'horas'} por reserva, con hasta {amenity.advanceDays} días de
               anticipación.{amenity.requiresApproval && ' Cada reserva la aprueba la administración.'}
+              {amenity.price !== null &&
+                ` Cuesta ${formatMoney(amenity.price)}, que se carga a las expensas de la UF${
+                  amenity.requiresApproval ? ' cuando la aprueban' : ''
+                }; si la cancelás, se anula.`}
             </p>
           )}
 
@@ -342,6 +346,7 @@ function MyBooking({ booking, base, onDone }: { booking: Booking; base: string; 
       <p className="apagado">
         UF {booking.lotCode}, la hizo {booking.bookedByName}
         {booking.note && `. ${booking.note}`}
+        {booking.price !== null && `. ${formatMoney(booking.price)} a las expensas`}
       </p>
       {booking.eventTitle ? (
         <p>

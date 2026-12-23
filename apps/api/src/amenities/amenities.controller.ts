@@ -24,6 +24,7 @@ import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { TIME_ZONE } from '../guard/guard-data';
 import { lock } from '../guard/visit-data';
+import { chargeBooking, refundBooking } from '../fees/ledger';
 import { isoDate } from '../registry/registry.controller';
 import {
   AMENITY_SELECT,
@@ -52,6 +53,14 @@ const settings = {
   maxUpcomingPerLot: z.number().int().min(1).max(10).default(2),
   // Cada reserva espera que la administración la apruebe.
   requiresApproval: z.boolean().default(false),
+  // Precio por reserva: pasa a la cuenta de expensas de la UF cuando la reserva queda confirmada.
+  price: z
+    .number({ message: 'Escribí el precio como un número.' })
+    .positive('El precio tiene que ser mayor que cero.')
+    .max(10_000_000, 'Ese precio es demasiado alto.')
+    .refine((v) => Math.round(v * 100) === v * 100, 'El precio va con hasta dos decimales.')
+    .nullable()
+    .default(null),
 };
 const opensBeforeClosing = {
   check: (v: { opensAt: string; closesAt: string }) => v.closesAt > v.opensAt,
@@ -122,8 +131,8 @@ export class AmenitiesController {
       this.db.withCommunity(communityId, async (tx) => {
         const { rows } = await tx.query<{ id: string }>(
           `insert into amenities (community_id, name, description, opens_at, closes_at, max_hours, advance_days,
-                                  max_upcoming_per_lot, created_by, requires_approval)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+                                  max_upcoming_per_lot, created_by, requires_approval, price)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
           [
             communityId,
             input.name,
@@ -135,6 +144,7 @@ export class AmenitiesController {
             input.maxUpcomingPerLot,
             user.id,
             input.requiresApproval,
+            input.price,
           ],
         );
         await this.audit(tx, user, communityId, 'amenity.create', rows[0].id, { name: input.name });
@@ -157,7 +167,7 @@ export class AmenitiesController {
       await requireAmenity(tx, amenityId);
       await tx.query(
         `update amenities set description = $2, opens_at = $3, closes_at = $4, max_hours = $5, advance_days = $6,
-                max_upcoming_per_lot = $7, requires_approval = $8 where id = $1`,
+                max_upcoming_per_lot = $7, requires_approval = $8, price = $9 where id = $1`,
         [
           amenityId,
           input.description,
@@ -167,6 +177,7 @@ export class AmenitiesController {
           input.advanceDays,
           input.maxUpcomingPerLot,
           input.requiresApproval,
+          input.price,
         ],
       );
       await this.audit(tx, user, communityId, 'amenity.update', amenityId, { ...input });
@@ -382,6 +393,13 @@ export class AmenitiesController {
         entityId: bookingId,
         detail: { bookingId, amenityId: found[0].amenityId, lotId: found[0].lotId, byAdministration: manager },
       });
+      await refundBooking(
+        tx,
+        user.id,
+        communityId,
+        bookingId,
+        manager ? `Se canceló la reserva: ${reason}` : 'Se canceló la reserva.',
+      );
       if (manager) {
         await this.tellBooker(tx, communityId, bookingId, 'Cancelaron tu reserva', `Motivo: ${reason}`);
       }
@@ -414,6 +432,7 @@ export class AmenitiesController {
         entityId: bookingId,
         detail: { bookingId, amenityId: booking.amenityId, lotId: booking.lotId },
       });
+      await chargeBooking(tx, user.id, communityId, bookingId);
       await this.tellBooker(tx, communityId, bookingId, 'Aprobaron tu reserva', 'Ya está confirmada.');
       return bookingById(tx, bookingId);
     });

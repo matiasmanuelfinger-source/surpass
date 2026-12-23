@@ -105,6 +105,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'fee.reverse': { area: 'fees', label: 'Anuló un movimiento de la cuenta de una UF' },
   'fee.shares': { area: 'fees', label: 'Cargó el coeficiente de expensas de las UF' },
   'fee.fine': { area: 'fees', label: 'Pasó una multa a la cuenta de la UF' },
+  'fee.booking': { area: 'fees', label: 'Pasó el precio de una reserva a la cuenta de la UF' },
   'fee.payment_report': { area: 'fees', label: 'Informó un pago de expensas con comprobante' },
   'fee.payment_report_accept': { area: 'fees', label: 'Aceptó un pago informado y lo anotó en la cuenta' },
   'fee.payment_report_reject': { area: 'fees', label: 'Rechazó un pago informado' },

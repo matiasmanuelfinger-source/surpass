@@ -2,6 +2,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 import { writeAudit } from '../audit/audit';
 import { ResidentLink, residentLink } from '../authorizations/authorization-data';
 import { pgErrorCode } from '../common/http';
+import { chargeBooking } from '../fees/ledger';
 import { Tx } from '../db/database';
 import { RESIDENT_KINDS, TIME_ZONE, linkIsCurrent } from '../guard/guard-data';
 
@@ -9,7 +10,7 @@ export const AMENITY_SELECT = `
   select a.id, a.name, a.description, to_char(a.opens_at, 'HH24:MI') as "opensAt",
          to_char(a.closes_at, 'HH24:MI') as "closesAt", a.max_hours as "maxHours", a.advance_days as "advanceDays",
          a.max_upcoming_per_lot as "maxUpcomingPerLot", a.requires_approval as "requiresApproval",
-         a.retired_at as "retiredAt"
+         a.retired_at as "retiredAt", a.price::float8 as price
     from amenities a`;
 
 export const local = (column: string, format: string) => `to_char(${column} at time zone '${TIME_ZONE}', '${format}')`;
@@ -34,7 +35,7 @@ export const BOOKING_SELECT = `
          ${local('b.ends_at', 'HH24:MI')} as until, b.starts_at as "startsAt", b.ends_at as "endsAt", b.note,
          b.booked_by_name as "bookedByName", b.created_at as "createdAt", b.cancelled_at as "cancelledAt",
          b.cancelled_by_name as "cancelledByName", b.cancel_reason as "cancelReason",
-         b.needs_approval as "needsApproval", ${bookingState('b', 'r')} as state,
+         b.needs_approval as "needsApproval", ${bookingState('b', 'r')} as state, b.price::float8 as price,
          r.reason as "reviewReason", r.reviewed_by_name as "reviewedByName",
          (select e.title from events e where e.booking_id = b.id and e.cancelled_at is null) as "eventTitle"
     from amenity_bookings b
@@ -57,6 +58,8 @@ export interface AmenityRow {
   maxUpcomingPerLot: number;
   requiresApproval: boolean;
   retiredAt: string | null;
+  /** Precio por reserva que pasa a las expensas de la UF, o nulo si es sin cargo. */
+  price: number | null;
 }
 
 export interface SlotInput {
@@ -153,8 +156,8 @@ export async function insertBooking(
   const { rows } = await tx
     .query<{ id: string }>(
       `insert into amenity_bookings (community_id, amenity_id, lot_id, starts_at, ends_at, note, booked_by,
-                                     booked_by_person_id, booked_by_name, needs_approval)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
+                                     booked_by_person_id, booked_by_name, needs_approval, price)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, (select price from amenities where id = $2)) returning id`,
       [
         communityId,
         amenity.id,
@@ -173,6 +176,8 @@ export async function insertBooking(
       if (pgErrorCode(err) === PG_EXCLUSION_VIOLATION) throw new ConflictException('Ese horario ya está reservado.');
       throw err;
     });
+  // Confirmada desde ya (el espacio no pide aprobación): el precio pasa a la cuenta de la UF.
+  if (!amenity.requiresApproval) await chargeBooking(tx, userId, communityId, rows[0].id);
   return rows[0].id;
 }
 
