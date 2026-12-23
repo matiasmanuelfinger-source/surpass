@@ -2807,6 +2807,24 @@ code.clave {
 .pagar-en-linea {
   margin: 0.25rem 0 1rem;
 }
+.pagar-botones,
+.pagar-una-parte-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.pagar-una-parte {
+  margin-top: 0.75rem;
+}
+.pagar-una-parte .campo {
+  flex: 0 1 12rem;
+  margin: 0;
+}
+.pagar-una-parte small {
+  display: block;
+  margin-top: 0.375rem;
+}
 .cobro-en-linea .opciones label:has(input:disabled) {
   color: var(--gris);
   border-style: dashed;

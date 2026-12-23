@@ -417,6 +417,32 @@ describe('cobro de expensas en línea', () => {
       expect(again.body.message).toBe('Ese pago ya entró.');
     });
 
+    test('el vecino puede pagar una parte del saldo: entra eso y le queda el resto', async () => {
+      await owe(ufS, 10000, barrioS);
+      const before = await balanceOf(ufS, barrioS);
+      const res = await post('ownerS', 'fees/checkout', { lotId: ufS, returnTo: 'http://panel.local:3001', amount: 2500.5 }, barrioS);
+      expect(res.status).toBe(201);
+      expect(res.body.amount).toBe(2500.5);
+      await post('ownerS', `fees/checkout/${res.body.intentId}/simulate`, {}, barrioS).expect(201);
+      expect(await balanceOf(ufS, barrioS)).toBeCloseTo(before - 2500.5);
+      expect((await auditOf(barrioS, 'fee.checkout')).at(-1)?.detail).toMatchObject({ amount: 2500.5, partial: true });
+    });
+
+    test('no se paga más que el saldo, ni cero, ni con más de dos decimales', async () => {
+      const balance = await balanceOf(ufS, barrioS);
+      const pay = (amount: unknown) =>
+        post('ownerS', 'fees/checkout', { lotId: ufS, returnTo: 'http://panel.local:3001', amount }, barrioS);
+      const tooMuch = await pay(balance + 1);
+      expect(tooMuch.status).toBe(409);
+      expect(tooMuch.body.message).toBe(
+        `No podés pagar más que el saldo de tu UF ($ ${balance.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`,
+      );
+      for (const bad of [0, -5, 10.555, 'mil']) expect((await pay(bad)).status).toBe(400);
+      // Sin monto, paga el saldo completo, como siempre.
+      const full = await post('ownerS', 'fees/checkout', { lotId: ufS, returnTo: 'http://panel.local:3001' }, barrioS);
+      expect(full.body.amount).toBe(balance);
+    });
+
     test('en un barrio que cobra con Mercado Pago el pago no se simula', async () => {
       await owe(uf11, 100);
       const { intentId } = (await checkout('owner11', uf11).expect(201)).body;
