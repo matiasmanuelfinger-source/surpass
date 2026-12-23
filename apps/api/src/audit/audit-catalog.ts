@@ -188,6 +188,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'account.activate': { area: 'users', label: 'Activó su cuenta' },
   'member.password_reset_link': { area: 'users', label: 'Generó un enlace para cambiar una contraseña' },
   'account.password_reset': { area: 'users', label: 'Cambió su contraseña con un enlace' },
+  'account.password_help': { area: 'users', label: 'Pidió desde el ingreso cambiar su contraseña' },
   'member.sessions_closed': { area: 'users', label: 'Cerró todas las sesiones de una persona' },
   'account.sessions_closed': { area: 'users', label: 'Cerró todas sus sesiones' },
   'account.second_factor_enabled': { area: 'users', label: 'Activó el doble factor' },

@@ -183,6 +183,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Contraseña olvidada: el administrador genera un enlace de un solo uso (24 h, `purpose =
   'password_reset'`), nunca para su propia cuenta. Usarlo sube `users.session_version`, que va en
   el token (`sv`), y cierra todas las sesiones de la persona. Un token sin `sv` vale como versión 0.
+  La persona lo pide sola desde el ingreso («Olvidé mi contraseña», `auth/password-help`, sin
+  sesión): la respuesta es la misma exista o no la cuenta, y la administración de cada barrio donde
+  tiene un rol lo ve en Usuarios (`passwordHelpAt`, `password_help_requests`, migración 077, de solo
+  agregado). El pedido sigue abierto 72 horas o hasta que se le genera el enlace; repetirlo en 15
+  minutos no suma otro.
 - Cerrar sesiones: la administración cierra todas las de una persona (mismos límites que el enlace
   de contraseña) y cada uno las suyas desde Mi cuenta, subiendo `session_version`. Cerrar el turno
   cierra la sesión con la que se cerró (`revokeSessionIn`, misma transacción); el teléfono sigue.
@@ -522,7 +527,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
-  WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
+  WhatsApp de quien los genera). La persona ya avisa sola desde el ingreso, pero el enlace lo
+  genera la administración.
 - Segunda parte de la entrega 5: app de tiendas para iOS y Android y consulta por WhatsApp. Los
   avisos con el teléfono bloqueado ya están (Web Push, solo con HTTPS), sin correo.
 - Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin

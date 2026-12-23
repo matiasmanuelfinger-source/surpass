@@ -193,6 +193,8 @@ export interface Member {
   role: Role;
   activated: boolean;
   secondFactor: boolean;
+  /** Pidió desde el ingreso cambiar la contraseña y todavía no se le generó el enlace. */
+  passwordHelpAt: string | null;
 }
 export interface Gate {
   id: string;

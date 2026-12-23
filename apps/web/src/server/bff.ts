@@ -252,6 +252,12 @@ export async function handleResetPassword(req: Request, config: BffConfig): Prom
   return result instanceof Response ? result : json(result.status, result.body);
 }
 
+/** «Olvidé mi contraseña» desde el ingreso: le avisa a la administración. Nunca lleva la sesión. */
+export async function handlePasswordHelp(req: Request, config: BffConfig): Promise<Response> {
+  const result = await forwardPublic(req, '/auth/password-help', config);
+  return result instanceof Response ? result : json(result.status, result.body);
+}
+
 /**
  * Datos que completa un invitado desde su enlace, sin cuenta. Va a la ruta pública de esa
  * invitación y nunca lleva la sesión de quien tenga el panel abierto en ese navegador.

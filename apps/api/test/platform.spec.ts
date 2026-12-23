@@ -225,6 +225,7 @@ describe('API de plataforma', () => {
         role: 'community_staff',
         activated: false,
         secondFactor: false,
+        passwordHelpAt: null,
       });
     });
 
