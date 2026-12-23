@@ -326,6 +326,8 @@ export const can = {
   /** Cargar su propia foto para los faciales desde el portal. */
   ownFacePhoto: (actions: string[]) => actions.includes('faces.upload_own'),
   allEvents: (actions: string[]) => actions.includes('events.view_all'),
+  allInvitations: (actions: string[]) => actions.includes('invitations.view_all'),
+  manageInvitations: (actions: string[]) => actions.includes('invitations.manage'),
   /** Dar de alta los espacios comunes y ver todas las reservas. */
   manageAmenities: (actions: string[]) => actions.includes('amenities.manage'),
   /** Reservar un espacio común desde el portal. */

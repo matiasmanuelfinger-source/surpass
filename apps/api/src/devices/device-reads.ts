@@ -372,7 +372,9 @@ export async function processRead(
     if (open) await insertExit(tx, communityId, open, shift, shift.userId, 'regularization');
   }
   const maxStay = await stayLimit(tx, communityId, match.category);
-  const curfew = await curfewAt(tx, communityId, match.category, match.who.personId, match.lotId);
+  const curfew = await curfewAt(tx, communityId, match.category, match.who.personId, match.lotId, {
+    authorizationId: match.authorizationId,
+  });
   const { rows } = await tx.query<{ id: string }>(
     `with fresh as (select gen_random_uuid() as id)
      insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,

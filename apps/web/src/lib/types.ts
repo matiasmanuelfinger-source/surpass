@@ -633,12 +633,34 @@ export interface Authorization extends AuthorizationTerms {
   channel: AuthorizationChannel;
   createdAt: string;
   revokedAt: string | null;
+  /** Motivo, si la anuló la administración o el jefe de seguridad. */
+  revokeReason: string | null;
   uses: number;
   lastEntryAt: string | null;
   insideSince: string | null;
   /** Parte final del enlace que se le comparte al invitado. */
   link: string;
   canRevoke: boolean;
+}
+
+/** Autorización de cualquier UF, como la ve la administración en Invitaciones del barrio. */
+export interface CommunityAuthorization extends AuthorizationTerms {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  guestDocument: string | null;
+  createdByName: string;
+  channel: AuthorizationChannel;
+  createdAt: string;
+  revokedAt: string | null;
+  revokedByName: string | null;
+  revokeReason: string | null;
+  /** Hora propia de toque de queda que le puso la administración. */
+  curfewTime: string | null;
+  hostCurrent: boolean;
+  uses: number;
+  lastEntryAt: string | null;
+  insideSince: string | null;
 }
 
 /** Autorización como la ve la guardia al buscar. */
