@@ -99,6 +99,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   brand: enumerated('Marca'),
   byAdministration: plain('Lo hizo la administración'),
   keptCharge: plain('Canceló tarde: el cargo quedó'),
+  partial: plain('Pagó una parte del saldo'),
   freeCancelHours: plain('Horas para cancelar sin cargo'),
   category: enumerated('Tipo'),
   changed: { label: 'Qué cambió', as: 'fields' },
