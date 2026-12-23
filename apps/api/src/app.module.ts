@@ -14,6 +14,7 @@ import { AnnouncementsController } from './announcements/announcements.controlle
 import { AuditController, PlatformAuditController } from './audit/audit.controller';
 import { LogbookController } from './logbook/logbook.controller';
 import { AccessRulesController } from './platform/access-rules.controller';
+import { CommunityPermissionsController } from './platform/community-permissions.controller';
 import { AnalysisReportsController } from './reports/analysis.controller';
 import { ReportsController } from './reports/reports.controller';
 import { ConsultationRequestsController } from './consultations/consultation-requests.controller';
@@ -142,6 +143,7 @@ export class AppModule implements OnModuleDestroy {
         AuditController,
         PlatformAuditController,
         AccessRulesController,
+        CommunityPermissionsController,
         PushController,
     DocumentsController,
       ],

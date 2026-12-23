@@ -1728,3 +1728,9 @@ export interface CommunityDocument {
   withdrawnBy: string | null;
   withdrawnAt: string | null;
 }
+
+/** Lo que un rol del personal o de la guardia puede hacer en el barrio, acción por acción. */
+export interface PermissionsView {
+  roles: { role: Role; actions: { action: string; factory: boolean; allowed: boolean }[] }[];
+  labels: Record<string, string>;
+}

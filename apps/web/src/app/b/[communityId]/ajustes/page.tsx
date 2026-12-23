@@ -21,6 +21,11 @@ export default async function SettingsPage({ params }: { params: Promise<{ commu
       title: 'Reglas de acceso',
       text: 'Tiempos de la consulta, márgenes de las invitaciones, permanencias, eventos y toque de queda.',
     },
+    {
+      href: `${base}/permisos`,
+      title: 'Permisos del personal y la guardia',
+      text: 'Qué puede hacer cada rol en este barrio: sacarle algo de fábrica o darle algo más de su grupo.',
+    },
     { href: `${base}/marca`, title: 'Marca del barrio', text: 'Logo, colores del menú y pantalla de ingreso propia.' },
     {
       href: `${base}/accesos`,

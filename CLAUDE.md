@@ -326,6 +326,14 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ingreso propia, en **Marca del barrio** (`community.configure`). Los colores pisan `--negro` y
   `--dorado` solo en el lateral y en la portada; la API exige contraste (`src/platform/brand.ts`)
   para que el texto claro se lea encima. Sin marca, el barrio usa la de SurPass.
+- Permisos del barrio (`/permisos`, `communities/:id/permissions`, `community.configure`): la
+  administración ajusta solo los roles del personal (administrativo, intendencia) y de la guardia
+  (jefe, supervisor, guardia, rondín): les saca una acción de fábrica o les da una que tenga otro
+  rol de su mismo grupo (`ADJUSTABLE_GROUPS`, `adjustableActions` en `src/authz/permissions.ts`).
+  Nunca lo protegido (`PROTECTED_ACTIONS`: configurar, usuarios, equipos, auditoría, plataforma) ni
+  los roles de administración y de vecinos. Se guarda en `communities.settings.permissions` y se lee
+  solo con `adjustmentsOf`; `can()` lo aplica a los roles de barrio. Un registro de auditoría por rol
+  que cambió, con cómo quedó.
 - Ajustes del barrio (`/ajustes`): nombre, tipo, dirección y teléfono de la guardia
   (`communities/:id/profile`), más los enlaces a cada pantalla de configuración. El invitado ve
   la dirección y el teléfono de la guardia.
@@ -547,7 +555,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
   hace la administración).
-- Permisos ajustables por barrio (hoy rige la matriz de fábrica).
+- Permisos ajustados: los avisos al teléfono y las listas por rol («quién atiende pedidos», a quién se
+  asigna) siguen mirando el rol, no los permisos ajustados del barrio.
 - Puesto sin internet: en la PC de pruebas desde otra computadora (sin HTTPS) la página no se
   vuelve a abrir sin conexión; las reglas de horario se
   miran al subir, y un ingreso en regla puede quedar marcado para revisar.
