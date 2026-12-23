@@ -157,6 +157,23 @@ test('a la empleada de una UF le pone una hora propia, que se ve en la ficha de 
   ).toHaveCount(0);
 });
 
+test('a una UF le pone una hora propia para sus visitas, y se la quita', async () => {
+  const { page } = lidia;
+  await page.goto(`/b/${communityId}/padron/lotes/${uf51}`);
+  const form = page.getByRole('form', { name: 'Datos de la UF' });
+  await form.getByLabel('Toque de queda de sus visitas').fill('21:30');
+  await form.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(form.getByRole('status')).toHaveText('Cambios guardados');
+  await expect(page.getByText('Toque de queda de sus visitas 21:30')).toBeVisible();
+  await shot(page, '02b-hora-de-la-uf');
+  await page.reload();
+  await expect(form.getByLabel('Toque de queda de sus visitas')).toHaveValue('21:30');
+  await form.getByLabel('Toque de queda de sus visitas').fill('');
+  await form.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(form.getByRole('status')).toHaveText('Cambios guardados');
+  await expect(page.getByText('Toque de queda de sus visitas 21:30')).toHaveCount(0);
+});
+
 test('la guardia ve la hora antes de registrar el ingreso de la empleada', async () => {
   const { page } = pedro;
   await nav(page).getByRole('link', { name: 'Puesto de guardia' }).click();

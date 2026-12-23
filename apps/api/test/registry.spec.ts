@@ -61,6 +61,7 @@ describe('padrón de un barrio', () => {
         block: 'Manzana 4',
         status: 'occupied',
         notes: null,
+        curfewTime: null,
         retiredAt: null,
         retiredReason: null,
         mergedInto: null,

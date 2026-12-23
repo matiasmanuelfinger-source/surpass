@@ -134,23 +134,27 @@ export function withCurfewRules(settings: unknown, curfew: CurfewRules): Setting
 }
 
 /**
- * Cuándo empieza el toque de queda de quien entra: la hora propia de la persona del padrón y, si
- * no tiene, la de su tipo de visita. Un residente no tiene. `enteredAt` nulo es "ahora".
+ * Cuándo empieza el toque de queda de quien entra: la hora propia de la persona del padrón; si no
+ * tiene, la de la UF a la que va; si tampoco, la de su tipo de visita. Un residente no tiene.
+ * `enteredAt` nulo es "ahora".
  */
 export async function curfewAt(
   tx: Tx,
   communityId: string,
   category: string,
   personId: string | null,
+  lotId: string | null,
   enteredAt: string | null = null,
 ): Promise<Date | null> {
   if (category === 'resident') return null;
-  const { rows } = await tx.query<{ settings: unknown; own: string | null }>(
-    `select settings, (select to_char(curfew_time, 'HH24:MI') from persons where id = $2) as own
+  const { rows } = await tx.query<{ settings: unknown; own: string | null; unit: string | null }>(
+    `select settings, (select to_char(curfew_time, 'HH24:MI') from persons where id = $2) as own,
+            (select to_char(curfew_time, 'HH24:MI') from lots where id = $3) as unit
        from communities where id = $1`,
-    [communityId, personId],
+    [communityId, personId, lotId],
   );
-  const start = rows[0]?.own ?? curfewRulesOf(rows[0]?.settings)[category as CurfewCategory] ?? null;
+  const start =
+    rows[0]?.own ?? rows[0]?.unit ?? curfewRulesOf(rows[0]?.settings)[category as CurfewCategory] ?? null;
   if (!start) return null;
   const at = await tx.query<{ at: Date }>('select curfew_start(coalesce($1::timestamptz, now()), $2::time) as at', [
     enteredAt,

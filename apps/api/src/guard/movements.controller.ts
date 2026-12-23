@@ -361,7 +361,7 @@ export class MovementsController {
     }
 
     const maxStay = await stayLimit(tx, communityId, category);
-    const curfew = await curfewAt(tx, communityId, category, who.personId);
+    const curfew = await curfewAt(tx, communityId, category, who.personId, lot.id);
     const { rows } = await tx.query<{ id: string }>(
       `with fresh as (select gen_random_uuid() as id)
        insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,

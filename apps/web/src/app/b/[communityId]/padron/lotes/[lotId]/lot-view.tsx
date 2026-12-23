@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { FacePhoto } from '@/components/face-photo';
 import { InsuranceDocuments } from '@/components/insurance-documents';
 import { BehaviorNotes, PersonPapers } from '@/components/third-party-file';
-import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
+import { ConfirmButton, CopyableLink, ErrorNote, HourInput } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
 import { KIND_LABEL, STATUS_LABEL, TRADES, TRADE_LABEL, formatDate, formatDayTime, formatTaxId } from '@/lib/labels';
 import type { LinkKind, LotDetail, Person, Pet, Resident, Vehicle } from '@/lib/types';
@@ -153,6 +153,7 @@ export function LotView({
             {[lot.block, lotState(lot)].filter(Boolean).join(', ')}
             {lot.notes ? `. ${lot.notes}` : ''}
           </p>
+          {lot.curfewTime && <span className="etiqueta dorada">Toque de queda de sus visitas {lot.curfewTime}</span>}
         </div>
       </div>
 
@@ -661,8 +662,15 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
       block: text(data, 'block'),
       status: String(data.get('status')),
       notes: text(data, 'notes'),
+      curfewTime: text(data, 'curfewTime'),
     };
-    const before = { code: lot.code, block: lot.block ?? '', status: lot.status, notes: lot.notes ?? '' };
+    const before = {
+      code: lot.code,
+      block: lot.block ?? '',
+      status: lot.status,
+      notes: lot.notes ?? '',
+      curfewTime: lot.curfewTime ?? '',
+    };
     const changes = Object.fromEntries(
       (Object.keys(now) as (keyof typeof now)[]).filter((key) => now[key] !== before[key]).map((key) => [key, now[key]]),
     );
@@ -695,6 +703,11 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
       <label className="campo">
         <span>Notas</span>
         <input name="notes" defaultValue={lot.notes ?? ''} maxLength={500} />
+      </label>
+      <label className="campo angosto">
+        <span>Toque de queda de sus visitas</span>
+        <HourInput name="curfewTime" defaultValue={lot.curfewTime ?? ''} aria-describedby="toque-de-la-uf" />
+        <small id="toque-de-la-uf">Vacío: rige la del barrio. Nunca para quienes viven en la UF.</small>
       </label>
       <button className="boton secundario" disabled={pending}>
         {pending ? 'Guardando…' : 'Guardar cambios'}

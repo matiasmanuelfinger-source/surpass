@@ -423,8 +423,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   propio ingreso. Sin llamar, hasta los acompañantes que declaró quien invitó; para más, un
   residente vigente de la UF los autoriza y la invitación va a su nombre.
 - Toque de queda: hora por tipo de visita en `communities.settings.curfew` (vía
-  `src/platform/access-rules.ts`, de fábrica ninguna) y hora propia de una persona del padrón
-  (`persons.curfew_time`), que manda. Nunca para residentes. Empieza entre 12:00 y 05:00 y corre
+  `src/platform/access-rules.ts`, de fábrica ninguna), hora de una UF para sus visitas
+  (`lots.curfew_time`, migración 066, manda sobre la del tipo) y hora propia de una persona del padrón
+  (`persons.curfew_time`), que manda sobre todas (`curfewAt`). Nunca para residentes. Empieza entre 12:00 y 05:00 y corre
   hasta las 6 (`curfew_start` en la base). Queda fija al entrar en `movements.curfew_at` (online, sin
   conexión y equipos); "Adentro ahora" calcula si ya pasó con el reloj de la base. El puesto
   pita una vez por persona que lo pasa (`beep` en `lib/beep.ts`) y Reportes tiene la pestaña «Toque
@@ -508,7 +509,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Expensas: sin interés diario ni punitorio automático (la mora se aplica al liquidar cada mes),
   sin aviso por correo. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
-- Toque de queda: no hay hora por UF ni para un visitante que no está en el padrón, y los totales
+- Toque de queda: no hay hora propia para un visitante que no está en el padrón, y los totales
   no lo cuentan por día.
 - Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), el aviso de
   vencimiento no va por correo y un seguro vencido de alguien del padrón no le frena la entrada.

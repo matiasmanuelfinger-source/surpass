@@ -71,6 +71,8 @@ export interface Lot {
   block: string | null;
   status: LotStatus;
   notes: string | null;
+  /** Hora propia de toque de queda para las visitas de la UF (HH:MM), si tiene. */
+  curfewTime: string | null;
   /** Null mientras la UF está en uso. Dada de baja no se le carga nada nuevo. */
   retiredAt: string | null;
   retiredReason: string | null;

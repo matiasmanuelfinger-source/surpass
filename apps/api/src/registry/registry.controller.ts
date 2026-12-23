@@ -1,3 +1,4 @@
+import { curfewTime } from '../platform/access-rules';
 import {
   BadRequestException,
   Body,
@@ -44,6 +45,7 @@ const updateLotSchema = z
     block: optionalText(40),
     status: lotStatus,
     notes: optionalText(500),
+    curfewTime,
   })
   .partial();
 
@@ -109,10 +111,11 @@ interface LotRow {
   retiredReason: string | null;
   mergedInto: string | null;
   mergedIntoCode: string | null;
+  curfewTime: string | null;
 }
-const LOT_COLUMNS = `id, code, block, status, notes, retired_at as "retiredAt", retired_reason as "retiredReason",
+const LOT_COLUMNS = `id, code, block, status, notes, to_char(curfew_time, 'HH24:MI') as "curfewTime", retired_at as "retiredAt", retired_reason as "retiredReason",
   merged_into as "mergedInto", (select m.code from lots m where m.id = lots.merged_into) as "mergedIntoCode"`;
-const LOT_FIELDS = ['code', 'block', 'status', 'notes'] as const;
+const LOT_FIELDS = ['code', 'block', 'status', 'notes', 'curfewTime'] as const;
 
 export const PERSON_COLUMNS =
   "id, full_name, document_number, to_char(birth_date, 'YYYY-MM-DD') as birth_date, phone, email, to_char(curfew_time, 'HH24:MI') as curfew_time, trade, company, tax_id";
@@ -189,7 +192,7 @@ export class RegistryController {
     return this.db.withCommunity(communityId, async (tx) => {
       // El titular de hoy: el inquilino si la UF está alquilada, si no el propietario.
       const { rows } = await tx.query<LotRow & { resident_count: number; holder: unknown }>(
-        `select l.id, l.code, l.block, l.status, l.notes, l.retired_at as "retiredAt", l.retired_reason as "retiredReason",
+        `select l.id, l.code, l.block, l.status, l.notes, to_char(l.curfew_time, 'HH24:MI') as "curfewTime", l.retired_at as "retiredAt", l.retired_reason as "retiredReason",
                 l.merged_into as "mergedInto", (select m.code from lots m where m.id = l.merged_into) as "mergedIntoCode",
                 (select count(*)::int from lot_links k where k.lot_id = l.id) as resident_count,
                 (select json_build_object('fullName', p.full_name, 'phone', p.phone)
@@ -261,8 +264,9 @@ export class RegistryController {
       const next = { ...current };
       for (const field of changed) Object.assign(next, { [field]: input[field] ?? null });
       const { rows } = await tx.query<LotRow>(
-        `update lots set code = $2, block = $3, status = $4, notes = $5 where id = $1 returning ${LOT_COLUMNS}`,
-        [lotId, next.code, next.block, next.status, next.notes],
+        `update lots set code = $2, block = $3, status = $4, notes = $5, curfew_time = $6::time
+          where id = $1 returning ${LOT_COLUMNS}`,
+        [lotId, next.code, next.block, next.status, next.notes, next.curfewTime],
       );
       await writeAudit(tx, {
         actorUserId: user.id,
