@@ -261,6 +261,35 @@ test('la guardia no recibe ese aviso', async () => {
   expect(res.status()).toBe(403);
 });
 
+test('si el barrio pide seguro al día, la guardia ve que el proveedor vencido no puede entrar', async () => {
+  const { page } = nora;
+  await page.goto(`/b/${communityId}/reglas`);
+  const rule = page.getByLabel('Empleados y proveedores del padrón sin seguro o ART al día no entran');
+  await expect(rule).not.toBeChecked();
+  await rule.check();
+  await page.getByRole('button', { name: 'Guardar reglas' }).click();
+  await expect(page.getByRole('status')).toContainText('Reglas guardadas.');
+  await page.reload();
+  await expect(rule).toBeChecked();
+
+  const guard = luis.page;
+  await guard.getByLabel('Quién entra o sale').fill('julio');
+  await guard.getByLabel('Quién entra o sale').press('Enter');
+  const card = guard.getByRole('article').filter({ hasText: 'Julio Jardinero' });
+  await expect(card).toContainText(`Seguro o ART vencido el ${shown(dayInAr(-3))}: el barrio no lo deja entrar`);
+  await shot(guard, '06-seguro-vencido-no-entra');
+  // Y la API no lo deja entrar aunque se intente igual.
+  const julio = (await (
+    await guard.request.get(`/api/backend/communities/${communityId}/persons?search=29666222`)
+  ).json()) as { id: string }[];
+  const tried = await guard.request.post(`/api/backend/communities/${communityId}/movements/entries`, {
+    data: { personId: julio[0]?.id, lotId: uf61 },
+    headers: { Origin: new URL(guard.url()).origin },
+  });
+  expect(tried.status()).toBe(409);
+  expect(await tried.json()).toMatchObject({ code: 'insurance_required' });
+});
+
 test('un seguro cargado por error se retira con motivo: queda a la vista y el obrero vuelve al que queda', async () => {
   const { page } = nora;
   await nav(page).getByRole('link', { name: 'Obras' }).click();
