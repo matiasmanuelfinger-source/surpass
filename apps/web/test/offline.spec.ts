@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
 import {
   OfflinePackage,
   OfflineRecord,
@@ -10,6 +11,7 @@ import {
   bookingsAt,
   parseDniScan,
   qrCredentialId,
+  checkQr,
   searchOffline,
   toSyncRecord,
 } from '../src/lib/offline';
@@ -27,6 +29,10 @@ function qrText(credentialId: string, communityId: string): string {
     Buffer.alloc(4),
     Buffer.alloc(64, 7),
   ]);
+  return encodeQr(bytes);
+}
+
+function encodeQr(bytes: Buffer): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let bits = 0;
   let value = 0;
@@ -260,6 +266,39 @@ describe('QR de una invitación sin conexión', () => {
     const found = searchOffline(pkg(), qrText('00000000-0000-4000-8000-000000000000', COMMUNITY));
     expect(found.qr).toBe('unknown');
     expect(found.authorizations).toEqual([]);
+  });
+
+  describe('firma del QR', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const publicX = publicKey.export({ format: 'jwk' }).x as string;
+    const signedQr = (communityId: string, key = privateKey) => {
+      const hex = (id: string) => id.replace(/-/g, '');
+      const body = Buffer.concat([Buffer.from(hex(CREDENTIAL), 'hex'), Buffer.from(hex(communityId), 'hex'), Buffer.alloc(4)]);
+      const signature = sign(null, Buffer.concat([Buffer.from('SP1'), body]), key);
+      return encodeQr(Buffer.concat([body, signature]));
+    };
+
+    test('un QR firmado por SurPass para este barrio es auténtico', async () => {
+      expect(await checkQr(signedQr(COMMUNITY), publicX, COMMUNITY)).toBe('ok');
+      expect(await checkQr(` ${signedQr(COMMUNITY).toLowerCase()} `, publicX, COMMUNITY)).toBe('ok');
+    });
+
+    test('un QR armado a mano o con otra clave no vale', async () => {
+      expect(await checkQr(qrText(CREDENTIAL, COMMUNITY), publicX, COMMUNITY)).toBe('invalid');
+      const other = generateKeyPairSync('ed25519').privateKey;
+      expect(await checkQr(signedQr(COMMUNITY, other), publicX, COMMUNITY)).toBe('invalid');
+      const text = signedQr(COMMUNITY);
+      const tampered = text.slice(0, 10) + (text[10] === 'A' ? 'B' : 'A') + text.slice(11);
+      expect(await checkQr(tampered, publicX, COMMUNITY)).toBe('invalid');
+    });
+
+    test('un QR auténtico de otro barrio se avisa', async () => {
+      expect(await checkQr(signedQr('99999999-2222-4333-8444-555555555555'), publicX, COMMUNITY)).toBe('other_community');
+    });
+
+    test('sin la clave en el paquete (bajado antes) no se puede verificar', async () => {
+      expect(await checkQr(signedQr(COMMUNITY), undefined, COMMUNITY)).toBe('unchecked');
+    });
   });
 
   test('una patente o una UF que empiezan con SP1 no son un QR', () => {

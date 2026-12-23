@@ -284,7 +284,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Puesto sin internet: con el turno abierto el puesto guarda el paquete del puesto en
   `localStorage` y, sin conexión, busca y anota ahí (`src/lib/offline.ts`). Al volver sube lo
   anotado a `movements/offline`; la API verifica cada registro y lo que no puede verificar lo
-  registra igual con `basis = 'offline'` y una revisión, nunca lo pierde. Reintentar no duplica
+  registra igual con `basis = 'offline'` y una revisión, nunca lo pierde. El paquete lleva la clave
+  pública del QR (`qrPublicKey`): sin conexión el puesto verifica la firma Ed25519 y el barrio con
+  WebCrypto (`checkQr`); un paquete viejo o un navegador sin Ed25519 lo toman sin verificar. Reintentar no duplica
   (`offline_client_id`). Las reglas que se comparten con el puesto en línea viven en
   `src/guard/movement-rules.ts`. El paquete lleva también las reservas confirmadas de las próximas 24 horas
   (`bookingsAt` en el panel les pone el estado sin conexión). La página del puesto se vuelve a abrir sin conexión (recargar o abrir
@@ -537,7 +539,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   hace la administración).
 - Permisos ajustables por barrio (hoy rige la matriz de fábrica).
 - Puesto sin internet: en la PC de pruebas desde otra computadora (sin HTTPS) la página no se
-  vuelve a abrir sin conexión; el QR se reconoce sin verificar la firma; las reglas de horario se
+  vuelve a abrir sin conexión; las reglas de horario se
   miran al subir, y un ingreso en regla puede quedar marcado para revisar.
 - Equipos: falta el agente real del barrio (mini PC) que traduce Hikvision ISAPI, Dahua ITC y
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin

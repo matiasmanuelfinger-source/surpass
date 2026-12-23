@@ -1,3 +1,4 @@
+import { CredentialCodes } from '../authorizations/credential-codes';
 import { bookingConfirmed } from '../amenities/booking-rules';
 import { GUARD_BOOKING_SELECT } from '../amenities/guard-bookings.controller';
 import { Body, Controller, Get, Header, HttpException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
@@ -150,6 +151,7 @@ export class OfflineController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly codes: CredentialCodes,
   ) {}
 
   @Get('guard/offline-package')
@@ -186,8 +188,8 @@ export class OfflineController {
       const live = candidates.rows
         .map((row) => toGuardView(row, stateOf(row, rules)))
         .filter((a) => a.state === 'valid' || a.state === 'upcoming' || a.state === 'out_of_schedule');
-      // Sin conexión, el QR se reconoce por su credencial. La firma no se puede verificar en el
-      // puesto: lo registrado con un QR se verifica igual que una invitación al subirlo.
+      // Sin conexión, el QR se reconoce por su credencial y el puesto verifica la firma con la clave
+      // pública que va en el paquete. Lo registrado con un QR se verifica igual al subirlo.
       const credentials = await tx.query<{ id: string; authorizationId: string }>(
         'select id, authorization_id as "authorizationId" from credentials where authorization_id = any($1::uuid[]) order by created_at',
         [live.map((a) => a.authorizationId)],
@@ -214,6 +216,8 @@ export class OfflineController {
       );
       const body = {
         generatedAt: new Date().toISOString(),
+        communityId,
+        qrPublicKey: this.codes.qrPublicKey(),
         lots: lots.rows,
         persons: persons.rows,
         vehicles: vehicles.rows,
