@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AuthUser } from '../auth/current-user';
 import { Database } from '../db/database';
-import { Action, Target, can } from './permissions';
+import { Action, Target, adjustmentsOf, can } from './permissions';
 
 @Injectable()
 export class AccessService {
@@ -9,12 +9,13 @@ export class AccessService {
 
   /** Barrio de destino con su organización. 404 si no existe. */
   async target(communityId: string): Promise<Target> {
-    const { rows } = await this.db.query<{ organization_id: string | null }>(
-      'select organization_id from communities where id = $1',
+    const { rows } = await this.db.query<{ organization_id: string | null; permissions: unknown }>(
+      "select organization_id, settings->'permissions' as permissions from communities where id = $1",
       [communityId],
     );
     if (!rows[0]) throw new NotFoundException('El barrio no existe');
-    return { communityId, organizationId: rows[0].organization_id };
+    // Lo que el barrio ajustó a su personal y su guardia rige desde este pedido.
+    return { communityId, organizationId: rows[0].organization_id, adjustments: adjustmentsOf(rows[0].permissions) };
   }
 
   assertPlatform(user: AuthUser, action: Action): void {

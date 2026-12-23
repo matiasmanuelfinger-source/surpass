@@ -1,3 +1,5 @@
+import { ACTION_LABEL } from '../authz/action-labels';
+import { Action } from '../authz/permissions';
 import { Tx } from '../db/database';
 import { TIME_ZONE } from '../guard/guard-data';
 
@@ -9,7 +11,7 @@ interface KeySpec {
   ref?: Ref;
   /** Valores de una lista cerrada, que se dicen con `VALUE_LABEL`. */
   enumerated?: boolean;
-  as?: 'money' | 'fields' | 'filters' | 'report' | 'month';
+  as?: 'money' | 'fields' | 'filters' | 'report' | 'month' | 'actions';
   /** Resumen de una planilla del padrón: cuántos eran nuevos y cuántos ya estaban. */
   tally?: 'f' | 'm';
 }
@@ -162,6 +164,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   reviewFlags: enumerated('Para revisar'),
   role: enumerated('Rol'),
   roles: enumerated('Roles'),
+  granted: { label: 'Le da además', as: 'actions' },
+  revoked: { label: 'Le saca', as: 'actions' },
   rows: plain('Filas'),
   setupFee: money('Puesta en marcha'),
   simulated: plain('Simulado'),
@@ -506,6 +510,11 @@ function factOf(key: string, value: unknown, names: Names): Fact | null {
   if (spec?.ref) {
     const name = typeof value === 'string' ? names[spec.ref]?.get(value) : undefined;
     return name ? { label, value: name } : null;
+  }
+  if (spec?.as === 'actions' && Array.isArray(value)) {
+    // Una lista vacía también se dice: quedó como de fábrica.
+    const actions = value.map((a) => ACTION_LABEL[a as Action] ?? String(a));
+    return { label, value: actions.length > 0 ? actions.join(', ') : 'Nada' };
   }
   if (Array.isArray(value)) {
     const items = value
