@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { PhotoPicker, PhotoStrip } from '@/components/attached-photos';
+import { SignaturePad } from '@/components/signature-pad';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { PARCEL_STATE_LABEL, PARCEL_STATE_TAG, formatDayTime, piecesText } from '@/lib/labels';
@@ -218,7 +219,17 @@ export function ParcelsView({
                         {PARCEL_STATE_LABEL[parcel.state]}
                       </span>
                     </td>
-                    <td>{exitText(parcel)}</td>
+                    <td>
+                      {exitText(parcel)}
+                      {parcel.signed && (
+                        <>
+                          {' '}
+                          <a href={`/api/backend/communities/${communityId}/parcels/${parcel.id}/signature`} target="_blank" rel="noreferrer">
+                            Ver la firma
+                          </a>
+                        </>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -251,6 +262,7 @@ function ParcelCard({
   const router = useRouter();
   const action = useSubmit();
   const [mode, setMode] = useState<'none' | 'deliver' | 'other'>('none');
+  const [signature, setSignature] = useState<string | null>(null);
   const contacts = parcel.contacts ?? [];
 
   function handOff(event: React.FormEvent<HTMLFormElement>) {
@@ -258,13 +270,13 @@ function ParcelCard({
     const data = new FormData(event.currentTarget);
     const body =
       mode === 'deliver'
-        ? { outcome: 'picked_up', pickedUpBy: text(data, 'pickedUpBy') }
+        ? { outcome: 'picked_up', pickedUpBy: text(data, 'pickedUpBy'), ...(signature ? { signature } : {}) }
         : { outcome: text(data, 'outcome'), note: text(data, 'note') };
     void action.run(async () => {
       await api('POST', `${base}/${parcel.id}/hand-off`, body);
       onNotice(
         mode === 'deliver'
-          ? `Entregaste el paquete para ${parcel.recipientName} a ${body.pickedUpBy}.`
+          ? `Entregaste el paquete para ${parcel.recipientName} a ${text(data, 'pickedUpBy')}.`
           : `El paquete para ${parcel.recipientName} salió de la guardia.`,
       );
       router.refresh();
@@ -332,17 +344,20 @@ function ParcelCard({
           onSubmit={handOff}
         >
           {mode === 'deliver' ? (
-            <div className="campo">
-              <label htmlFor={`${id}-quien`}>Quién lo retira</label>
-              <input
-                id={`${id}-quien`}
-                name="pickedUpBy"
-                maxLength={120}
-                required
-                autoFocus
-                defaultValue={parcel.pickupBy?.name ?? ''}
-              />
-            </div>
+            <>
+              <div className="campo">
+                <label htmlFor={`${id}-quien`}>Quién lo retira</label>
+                <input
+                  id={`${id}-quien`}
+                  name="pickedUpBy"
+                  maxLength={120}
+                  required
+                  autoFocus
+                  defaultValue={parcel.pickupBy?.name ?? ''}
+                />
+              </div>
+              <SignaturePad label="Firma de quien lo retira (opcional)" onChange={setSignature} />
+            </>
           ) : (
             <>
               <div className="campo angosto">

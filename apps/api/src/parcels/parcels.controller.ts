@@ -1,6 +1,7 @@
 import { PushService } from '../push/push.service';
 import { residentUsers } from '../push/recipients';
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -24,6 +25,7 @@ import { optionalText } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { RESIDENT_KINDS, linkIsCurrent, orderByKind, requireActiveLot, requireLot, requireOpenShift } from '../guard/guard-data';
+import { parsePhotoUpTo } from '../guard/photo';
 
 const receiveSchema = z
   .object({
@@ -53,7 +55,14 @@ const required = (max: number, message: string) =>
     .refine((v) => v !== '', message);
 
 const handOffSchema = z.discriminatedUnion('outcome', [
-  z.object({ outcome: z.literal('picked_up'), pickedUpBy: required(120, 'Escribí quién lo retira.') }).strict(),
+  z
+    .object({
+      outcome: z.literal('picked_up'),
+      pickedUpBy: required(120, 'Escribí quién lo retira.'),
+      // La firma de quien lo retira, dibujada en la pantalla del puesto: JPEG como data URL.
+      signature: z.string().max(150_000).optional(),
+    })
+    .strict(),
   z.object({ outcome: z.enum(['returned', 'mistake']), note: required(300, 'Escribí el motivo.') }).strict(),
 ]);
 
@@ -69,6 +78,7 @@ const PARCEL_SELECT = `
          coalesce(h.outcome, 'waiting') as state, h.handed_at as "handedAt", h.picked_up_by as "pickedUpBy",
          h.note as "handNote", h.handed_by_name as "handedByName",
          ${photoCount('parcel', 'p')} as photos,
+         exists (select 1 from parcel_handoff_signatures sg where sg.parcel_id = p.id) as signed,
          (select json_build_object('name', a.name, 'document', a.document, 'authorizedByName', a.authorized_by_name)
             from parcel_pickup_authorizations a where a.parcel_id = p.id
            order by a.created_at desc, a.id desc limit 1) as "pickupBy"
@@ -231,6 +241,33 @@ export class ParcelsController {
     return new StreamableFile(content, { type: 'image/jpeg' });
   }
 
+  /** La firma de quien lo retiró: la ven los mismos que ven las fotos del paquete. */
+  @Get(':parcelId/signature')
+  @Header('Cache-Control', 'private, no-store')
+  async signature(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('parcelId', ParseUUIDPipe) parcelId: string,
+  ): Promise<StreamableFile> {
+    const granted = await this.access.assertAny(
+      user,
+      ['parcels.receive', 'parcels.view_all', 'parcels.view_own_lot'],
+      communityId,
+    );
+    const content = await this.db.withCommunity(communityId, async (tx) => {
+      if (!granted.has('parcels.receive') && !granted.has('parcels.view_all')) {
+        await requireOwnParcel(tx, user.id, parcelId);
+      }
+      const { rows } = await tx.query<{ content: Buffer }>(
+        'select content from parcel_handoff_signatures where parcel_id = $1',
+        [parcelId],
+      );
+      return rows[0]?.content ?? null;
+    });
+    if (!content) throw new NotFoundException('Ese paquete no tiene firma.');
+    return new StreamableFile(content, { type: 'image/jpeg' });
+  }
+
   /**
    * Un residente vigente de la UF dice quién va a retirar el paquete. Vale la última: una nueva
    * reemplaza a la anterior. Solo mientras el paquete espera en la guardia.
@@ -277,6 +314,7 @@ export class ParcelsController {
   ) {
     await this.access.assert(user, 'parcels.receive', communityId);
     const input = parseBody(handOffSchema, body);
+    const signature = input.outcome === 'picked_up' && input.signature ? parseSignature(input.signature) : null;
     return this.db.withCommunity(communityId, async (tx) => {
       const found = await tx.query('select id from parcels where id = $1', [parcelId]);
       if (!found.rows[0]) throw new NotFoundException('El paquete no existe en este barrio.');
@@ -290,16 +328,34 @@ export class ParcelsController {
         [communityId, parcelId, input.outcome, pickedUpBy, note, shift.id, user.id, user.fullName],
       );
       if (!inserted.rows[0]) throw new ConflictException('Ese paquete ya salió de la guardia.');
+      if (signature) {
+        await tx.query('insert into parcel_handoff_signatures (community_id, parcel_id, content) values ($1, $2, $3)', [
+          communityId,
+          parcelId,
+          signature,
+        ]);
+      }
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'parcel.hand_off',
         entity: 'parcel',
         entityId: parcelId,
-        detail: { parcelId, outcome: input.outcome },
+        detail: { parcelId, outcome: input.outcome, signed: signature !== null },
       });
       return parcelById(tx, parcelId);
     });
+  }
+}
+
+/** Tope de la firma: es un trazo sobre fondo blanco, pesa poco. La base repite el límite. */
+const MAX_SIGNATURE_BYTES = 100_000;
+
+function parseSignature(dataUrl: string): Buffer {
+  try {
+    return parsePhotoUpTo(dataUrl, MAX_SIGNATURE_BYTES);
+  } catch {
+    throw new BadRequestException('La firma tiene que ser una imagen JPEG.');
   }
 }
 

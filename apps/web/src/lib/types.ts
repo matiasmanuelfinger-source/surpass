@@ -1152,6 +1152,8 @@ export interface Parcel {
   contacts?: { fullName: string; phone: string }[];
   /** Fotos que sacó la guardia al recibirlo. */
   photos: number;
+  /** Si quien lo retiró firmó en el puesto. */
+  signed: boolean;
   /** A quién autorizó el vecino a retirarlo (vale la última). */
   pickupBy: { name: string; document: string | null; authorizedByName: string } | null;
 }

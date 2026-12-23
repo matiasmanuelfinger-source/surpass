@@ -72,6 +72,14 @@ export default async function OwnParcelsPage({ params }: { params: Promise<{ com
                     {parcel.handedAt && `, salió el ${formatDayTime(parcel.handedAt)}`}
                     {parcel.pickedUpBy && `: lo retiró ${parcel.pickedUpBy}`}
                     {parcel.state !== 'picked_up' && parcel.handNote && `: ${parcel.handNote}`}
+                    {parcel.signed && (
+                      <>
+                        {' · '}
+                        <a href={`/api/backend/communities/${communityId}/parcels/${parcel.id}/signature`} target="_blank" rel="noreferrer">
+                          Ver la firma
+                        </a>
+                      </>
+                    )}
                   </span>
                 </div>
                 <span className={`etiqueta ${PARCEL_STATE_TAG[parcel.state]}`}>{PARCEL_STATE_LABEL[parcel.state]}</span>

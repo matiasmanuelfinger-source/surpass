@@ -235,6 +235,7 @@ describe('integridad entre barrios', () => {
     'community_documents',
     'community_document_withdrawals',
     'parcel_photos',
+    'parcel_handoff_signatures',
     'parcel_pickup_authorizations',
     'request_assignments',
     'staff_alerts',

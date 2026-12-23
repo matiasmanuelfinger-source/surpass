@@ -3574,3 +3574,18 @@ button.enlace {
     box-shadow: none;
   }
 }
+
+/* Firma de quien retira un paquete: el trazo no tiene que mover la página en el teléfono. */
+.firma canvas {
+  width: 100%;
+  max-width: 30rem;
+  aspect-ratio: 3 / 1;
+  background: #fff;
+  border: 1px solid var(--linea);
+  border-radius: 6px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.firma .boton {
+  align-self: flex-start;
+}

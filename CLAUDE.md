@@ -316,7 +316,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   La guardia le saca hasta 3 fotos al recibirlo (`parcel_photos`, migración 059, como las del
   pedido). Un residente vigente de la UF autoriza a otra persona a retirarlo, con documento
   opcional (`parcel_pickup_authorizations`, de solo agregado: vale la última, solo mientras espera);
-  la guardia la ve y el campo «Quién lo retira» viene escrito.
+  la guardia la ve y el campo «Quién lo retira» viene escrito. Quien lo retira puede firmar en la pantalla
+  del puesto (`SignaturePad`): JPEG de hasta 100 KB en `parcel_handoff_signatures` (migración 067, una
+  por paquete, de solo agregado), que ven los mismos que ven las fotos.
 - Reservas de espacios comunes: reserva un residente vigente de la UF; que dos reservas vigentes no
   se pisen lo asegura la base (`amenity_bookings_no_overlap`, extensión `btree_gist`) y la API las
   ordena con un candado por espacio. Una reserva no se mueve: se cancela (la API solo escribe las
@@ -493,7 +495,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
-- Paquetería: no hay firma de quien lo retira.
 - Reservas: no hay cobro ni seña.
 - Pedidos y reclamos: sin plazos de respuesta por tipo.
 - Presentismo: sin francos, licencias ni reemplazos. Un turno real que pisa dos turnos

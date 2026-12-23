@@ -471,4 +471,70 @@ describe('paquetería', () => {
       expect(res.body.message).toBe('Ese paquete ya salió de la guardia.');
     });
   });
+
+  describe('firma de quien lo retira', () => {
+    afterEach(clearWaiting);
+    const jpeg = (mark: number) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, mark, 0xff, 0xd9]);
+    const dataUrl = (bytes: Buffer, type = 'image/jpeg') => `data:${type};base64,${bytes.toString('base64')}`;
+    const signatureOf = (who: string, id: string, barrio = barrioA) =>
+      api().get(`${base(barrio)}/parcels/${id}/signature`).set(as(who)).buffer(true);
+
+    test('la guardia guarda la firma al entregarlo; la ven la guardia, quien ve todos y la UF', async () => {
+      const parcel = await received(uf10);
+      const res = await handOff('guardA', parcel.id, {
+        outcome: 'picked_up',
+        pickedUpBy: 'Olga Titular',
+        signature: dataUrl(jpeg(9)),
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.signed).toBe(true);
+      const read = await signatureOf('guardA', parcel.id).expect(200);
+      expect(read.headers['content-type']).toBe('image/jpeg');
+      expect(read.headers['cache-control']).toBe('private, no-store');
+      expect(Buffer.compare(read.body as Buffer, jpeg(9))).toBe(0);
+      await signatureOf('adminA', parcel.id).expect(200);
+      await signatureOf('ownerA', parcel.id).expect(200);
+      expect((await mine('ownerA')).find((p) => p.id === parcel.id)?.signed).toBe(true);
+      const [audit] = (await auditOf('parcel.hand_off')).slice(-1);
+      expect(audit.detail).toMatchObject({ parcelId: parcel.id, signed: true });
+    });
+
+    test('sin firma se entrega igual, y no hay firma para ver', async () => {
+      const parcel = await received(uf10);
+      const res = await handOff('guardA', parcel.id, { outcome: 'picked_up', pickedUpBy: 'Olga Titular' });
+      expect(res.body.signed).toBe(false);
+      await signatureOf('guardA', parcel.id).expect(404);
+    });
+
+    test('una firma que no es JPEG no se acepta y el paquete sigue en la guardia', async () => {
+      const parcel = await received(uf10);
+      const res = await handOff('guardA', parcel.id, {
+        outcome: 'picked_up',
+        pickedUpBy: 'Olga Titular',
+        signature: dataUrl(Buffer.from('hola'), 'image/png'),
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('La firma tiene que ser una imagen JPEG.');
+      expect((await waiting()).map((p) => p.id)).toContain(parcel.id);
+    });
+
+    test('una devolución no lleva firma', async () => {
+      const parcel = await received(uf10);
+      await handOff('guardA', parcel.id, { outcome: 'returned', note: 'No es de acá', signature: dataUrl(jpeg(1)) }).expect(
+        400,
+      );
+    });
+
+    test('otra UF y otro barrio no la ven; no se borra', async () => {
+      const parcel = await received(uf10);
+      await handOff('guardA', parcel.id, { outcome: 'picked_up', pickedUpBy: 'Olga', signature: dataUrl(jpeg(2)) }).expect(
+        201,
+      );
+      await signatureOf('owner11', parcel.id).expect(404);
+      await signatureOf('guardB', parcel.id, barrioB).expect(404);
+      await expect(
+        sql(barrioA, 'delete from parcel_handoff_signatures where parcel_id = $1', [parcel.id]),
+      ).rejects.toThrow();
+    });
+  });
 });

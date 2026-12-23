@@ -201,6 +201,17 @@ test('el guardia anota quién lo retira y deja de figurar en la guardia', async 
   const form = card.getByRole('form', { name: 'Entregar el paquete para Paz Destinataria' });
   // Viene escrito quién autorizó la vecina.
   await expect(form.getByLabel('Quién lo retira')).toHaveValue('Rita Vecina');
+  // Rita firma en la pantalla del puesto.
+  const pad = form.getByRole('img', { name: 'Espacio para firmar' });
+  const box = (await pad.boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) {
+    await page.mouse.move(box.x + 20 + i * 25, box.y + box.height / 2 + (i % 2 ? -20 : 20));
+  }
+  await page.mouse.up();
+  await expect(form.getByRole('img', { name: 'Firma dibujada' })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Borrar la firma' })).toBeVisible();
   await shot(page, '04-entregar-a-la-autorizada');
   await form.getByRole('button', { name: 'Entregar el paquete' }).click();
   await expect(page.getByRole('status')).toContainText('Entregaste el paquete para Paz Destinataria a Rita Vecina.');
@@ -211,6 +222,12 @@ test('el guardia anota quién lo retira y deja de figurar en la guardia', async 
   await expect(paz.page.getByText('No tenés paquetes en la guardia')).toBeVisible();
   await expect(paz.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText('lo retiró Rita Vecina');
   await expect(paz.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText('Retirado');
+  // La vecina ve la firma de quien lo retiró.
+  const signature = paz.page.getByRole('region', { name: 'Últimos 30 días' }).getByRole('link', { name: 'Ver la firma' });
+  const href = await signature.getAttribute('href');
+  const res = await paz.page.request.get(href!);
+  expect(res.status()).toBe(200);
+  expect(res.headers()['content-type']).toBe('image/jpeg');
 });
 
 test('un paquete se devuelve al remitente con motivo', async () => {
@@ -234,6 +251,8 @@ test('la administración ve el historial, sin recibir ni entregar', async () => 
   await expect(rows.filter({ hasText: 'Quique Sin Teléfono' })).toContainText('Devuelto, ');
   await expect(rows.filter({ hasText: 'Quique Sin Teléfono' })).toContainText('Nadie lo retiró en 15 días');
   await expect(rows.filter({ hasText: 'Paz Destinataria' })).toContainText('Lo retiró Rita Vecina');
+  await expect(rows.filter({ hasText: 'Paz Destinataria' }).getByRole('link', { name: 'Ver la firma' })).toBeVisible();
+  await expect(rows.filter({ hasText: 'Quique Sin Teléfono' }).getByRole('link', { name: 'Ver la firma' })).toHaveCount(0);
   await expect(rows.filter({ hasText: 'Paz Destinataria' })).toContainText('Mercado Libre');
   await shot(page, '03-historial-de-paquetes');
 });

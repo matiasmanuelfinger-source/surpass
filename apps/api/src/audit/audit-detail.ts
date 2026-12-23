@@ -151,6 +151,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   rows: plain('Filas'),
   setupFee: money('Puesta en marcha'),
   simulated: plain('Simulado'),
+  signed: plain('Con firma'),
   status: enumerated('Estado'),
   tagNumber: plain('Número de TAG'),
   to: plain('Hasta'),
