@@ -157,6 +157,8 @@ describe('avisos de faltas y rondas sin hacer', () => {
   });
 
   describe('seguros y ART', () => {
+    // El día en hora de Argentina, como lo cuenta la API: entre las 21 y las 24 no es el de UTC.
+    const TODAY = "(now() at time zone 'America/Argentina/Buenos_Aires')::date";
     let lot: string;
     const insured = (s: { message: PushMessage }) => s.message.tag?.startsWith('guardia-seguro');
 
@@ -165,13 +167,13 @@ describe('avisos de faltas y rondas sin hacer', () => {
       const [work] = await sql(
         `insert into works (community_id, lot_id, description, contractor, valid_from, valid_until, weekdays,
                             time_from, time_until, created_by, created_by_name)
-         values ($1, $2, 'Pileta', 'Constructora Sur', current_date - 5, current_date + 60, '{1,2,3,4,5,6,7}',
+         values ($1, $2, 'Pileta', 'Constructora Sur', ${TODAY} - 5, ${TODAY} + 60, '{1,2,3,4,5,6,7}',
                  '00:00', '23:59', $3, 'Ada') returning id`,
         [barrio, lot, users.admin.id],
       );
       await sql(
         `insert into work_workers (community_id, work_id, full_name, document_number, insurance_until, created_by)
-         values ($1, $2, 'Oscar Obrero', '30111222', current_date + 5, $3)`,
+         values ($1, $2, 'Oscar Obrero', '30111222', ${TODAY} + 5, $3)`,
         [barrio, work.id, users.admin.id],
       );
       const [person] = await sql("insert into persons (community_id, full_name) values ($1, 'Pepa Proveedora') returning id", [
@@ -184,7 +186,7 @@ describe('avisos de faltas y rondas sin hacer', () => {
       ]);
       await sql(
         `insert into insurance_documents (community_id, person_id, valid_until, content_type, content, uploaded_by, uploaded_by_name)
-         values ($1, $2, current_date - 1, 'application/pdf', '\\x25504446', $3, 'Ada')`,
+         values ($1, $2, ${TODAY} - 1, 'application/pdf', '\\x25504446', $3, 'Ada')`,
         [barrio, person.id, users.admin.id],
       );
     });
