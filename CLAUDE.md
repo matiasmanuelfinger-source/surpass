@@ -365,7 +365,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `src/attendance/attendance.ts`, 10 minutos de margen). El rondín toma turno (`patrols.walk`)
   pero no deja nota de traspaso. Un turno del cuadrante no se edita: se quita. Una semana se copia
   a las siguientes, hasta 8 (`duty-slots/copy-week`): lo que se pisaría con un turno ya cargado, de
-  quien ya no es de la guardia o en un puesto dado de baja se saltea y se devuelve con el motivo.
+  quien ya no es de la guardia, en un puesto dado de baja o en un día de franco se saltea y se
+  devuelve con el motivo. Francos y licencias (`duty_leaves`, migración 070: franco, vacaciones,
+  enfermedad u otra, por días, se quitan y no se editan; la nota no va a la auditoría): ese día no
+  se le cargan turnos, un turno que ya tenía figura `on_leave` y no es falta ni avisa. Un turno se
+  pasa a otra persona (`duty-slots/:id/replace`): el original se quita y el nuevo apunta a él
+  (`replaces_slot_id`), en la misma transacción.
 - Infracciones: actas contra una UF (`infractions.report`, también la guardia y el rondín), un
   descargo por acta de un residente vigente y una resolución de la administración
   (`infractions.manage`): multa con monto, apercibimiento o anulada. Todo de solo agregado; el
@@ -507,8 +512,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
 - Reservas: no hay cobro ni seña.
-- Presentismo: sin francos, licencias ni reemplazos. Un turno real que pisa dos turnos
-  seguidos del cuadrante suma sus horas en los dos.
+- Presentismo: un turno real que pisa dos turnos seguidos del cuadrante suma sus horas en los dos.
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente).
 - Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
   pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que

@@ -203,6 +203,7 @@ describe('integridad entre barrios', () => {
     'patrol_scans',
     'patrol_ends',
     'duty_slots',
+    'duty_leaves',
     'infractions',
     'infraction_appeals',
     'infraction_decisions',

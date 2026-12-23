@@ -3605,3 +3605,12 @@ button.enlace {
   border-radius: 8px;
   background: #000;
 }
+
+/* Pasar un turno del cuadrante a otra persona, dentro de «Acciones». */
+.reemplazo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--linea, #e5e5e5);
+}

@@ -1,4 +1,5 @@
 import type {
+  DutyLeaveKind,
   DutySlot,
   PatrolSlot,
   InfractionCategory,
@@ -547,10 +548,20 @@ export function freeSlots(
 }
 
 /** Cómo se cumplió un turno del cuadrante, en una frase y con el color de su etiqueta. */
-export function attendanceSummary(slot: Pick<DutySlot, 'status' | 'late' | 'lateMinutes' | 'leftEarly' | 'onDuty'>): {
+export const LEAVE_KIND_LABEL: Record<DutyLeaveKind, string> = {
+  day_off: 'Franco',
+  vacation: 'Vacaciones',
+  sick: 'Enfermedad',
+  other: 'Licencia',
+};
+
+export function attendanceSummary(
+  slot: Pick<DutySlot, 'status' | 'late' | 'lateMinutes' | 'leftEarly' | 'onDuty'> & { leave?: DutySlot['leave'] },
+): {
   text: string;
   tag: '' | 'verde' | 'dorada' | 'roja';
 } {
+  if (slot.status === 'on_leave') return { text: slot.leave ? LEAVE_KIND_LABEL[slot.leave.kind] : 'Con licencia', tag: '' };
   if (slot.status === 'upcoming') return { text: 'Por venir', tag: '' };
   if (slot.status === 'absent') return { text: 'Faltó', tag: 'roja' };
   const parts = [slot.late ? `llegó tarde (${slot.lateMinutes} min)` : null, slot.leftEarly ? 'se fue antes' : null].filter(

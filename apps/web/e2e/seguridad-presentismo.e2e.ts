@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { openNew } from './menu';
 import { apiToken, passSecondFactor } from './second-factor';
 
 /**
@@ -254,6 +255,7 @@ test('la jefa ve quién llegó tarde, quién faltó y quién está, y baja la pl
 test('la jefa quita un turno del cuadrante', async () => {
   const { page } = jana;
   const row = slotRow(page, 'Nora Noche', 'Por venir');
+  await row.locator('summary').click();
   await row.getByRole('button', { name: 'Quitar del cuadrante' }).click();
   await row.getByRole('button', { name: 'Sí, quitar a Nora Noche' }).click();
   await expect(page.getByRole('status')).toContainText('Quitaste del cuadrante el turno de Nora Noche');
@@ -289,4 +291,59 @@ test('la jefa repite la semana del cuadrante y lo ya cargado no se pisa', async 
   const skipped = form.getByRole('list', { name: 'Turnos que no se copiaron' }).getByRole('listitem');
   await expect(skipped).toHaveCount(3);
   await expect(skipped.first()).toContainText('Ya tiene un turno en ese horario.');
+});
+
+test('la jefa carga la licencia de quien faltó, le pasa el turno a un suplente y un franco frena turnos', async () => {
+  const { page } = jana;
+  const today = at(-60).date;
+  const section = page.getByRole('region', { name: 'Francos y licencias' });
+  await expect(section).toContainText('Nadie tiene franco ni licencia');
+  await expect(slotRow(page, 'Nora Noche', 'Faltó')).toHaveCount(1);
+
+  await openNew(page, 'Cargar un franco o una licencia');
+  const form = page.getByRole('form', { name: 'Cargar un franco o una licencia' });
+  await form.getByLabel('Persona').selectOption({ label: 'Nora Noche' });
+  await form.getByLabel('Qué es').selectOption({ label: 'Enfermedad' });
+  await form.getByLabel('Desde el día').fill(today);
+  await form.getByLabel('Hasta el día').fill(today);
+  await form.getByLabel('Nota (opcional)').fill('Avisó a la mañana');
+  await form.getByRole('button', { name: 'Cargar', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText(`Cargaste enfermedad a Nora Noche el ${shown(today)}.`);
+  const list = section.getByRole('list', { name: 'Francos y licencias del período' });
+  await expect(list).toContainText(`Nora Noche: Enfermedad el ${shown(today)} (Avisó a la mañana)`);
+  // Ya no cuenta como falta: figura con su licencia.
+  await expect(slotRow(page, 'Nora Noche', 'Faltó')).toHaveCount(0);
+  const sick = slotRow(page, 'Nora Noche', 'Enfermedad');
+  await expect(sick).toHaveCount(1);
+
+  // El turno se pasa a un suplente: el de Nora se quita y el nuevo dice a quién cubre.
+  await sick.locator('summary').click();
+  await sick.getByLabel('Pasar el turno a').selectOption({ label: 'Tito Suplente' });
+  await sick.getByRole('button', { name: 'Pasar el turno' }).click();
+  await expect(page.getByRole('status')).toContainText(`Pasaste el turno de Nora Noche del ${shown(today)} a Tito Suplente.`);
+  await expect(slotRow(page, 'Nora Noche', 'Enfermedad')).toHaveCount(0);
+  await expect(slotRow(page, 'Tito Suplente', 'Reemplaza a Nora Noche')).toHaveCount(1);
+  await shot(page, '06-licencia-y-reemplazo');
+
+  // Con franco, ese día no se le cargan turnos.
+  const later = at(36 * 60).date;
+  await openNew(page, 'Cargar un franco o una licencia');
+  await form.getByLabel('Persona').selectOption({ label: 'Gael Guardia' });
+  await form.getByLabel('Qué es').selectOption({ label: 'Franco' });
+  await form.getByLabel('Desde el día').fill(later);
+  await form.getByLabel('Hasta el día').fill(later);
+  await form.getByRole('button', { name: 'Cargar', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText(`Cargaste franco a Gael Guardia el ${shown(later)}.`);
+  await addSlot(
+    page,
+    { person: 'Gael Guardia (Guardia)', post: 'Garita 1 (Acceso principal)', date: later, from: '08:00', until: '16:00' },
+    null,
+  );
+  await expect(page.getByRole('alert').filter({ hasText: 'Esa persona tiene franco ese día.' })).toBeVisible();
+
+  const franco = list.getByRole('listitem').filter({ hasText: 'Gael Guardia' });
+  await franco.getByRole('button', { name: 'Quitar' }).click();
+  await franco.getByRole('button', { name: 'Sí, quitar franco de Gael Guardia' }).click();
+  await expect(page.getByRole('status')).toContainText('Quitaste franco de Gael Guardia.');
+  await expect(list.getByRole('listitem').filter({ hasText: 'Gael Guardia' })).toHaveCount(0);
 });

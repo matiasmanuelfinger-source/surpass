@@ -102,6 +102,19 @@ describe('avisos de faltas y rondas sin hacer', () => {
       expect(await sweep()).toEqual([]);
     });
 
+    test('quien tiene franco o licencia ese día no cuenta como falta', async () => {
+      const lia = await createUser(db, { role: 'guard', communityId: barrio });
+      users.lia = lia;
+      await slot('lia', 15);
+      await sql(
+        `insert into duty_leaves (community_id, user_id, kind, from_date, to_date, created_by)
+         values ($1, $2, 'sick', (now() at time zone 'America/Argentina/Buenos_Aires')::date - 1,
+                 (now() at time zone 'America/Argentina/Buenos_Aires')::date + 1, $3)`,
+        [barrio, lia.id, users.chief.id],
+      );
+      expect(await sweep()).toEqual([]);
+    });
+
     test('antes de los 10 minutos, un turno quitado o uno viejo no avisan', async () => {
       await slot('tito', 5);
       expect(await sweep()).toEqual([]);

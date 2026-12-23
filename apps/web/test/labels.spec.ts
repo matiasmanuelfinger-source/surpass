@@ -468,6 +468,14 @@ describe('presentismo', () => {
   test('cómo se cumplió cada turno, en castellano y con su color', () => {
     expect(attendanceSummary({ ...base, status: 'upcoming' })).toEqual({ text: 'Por venir', tag: '' });
     expect(attendanceSummary({ ...base, status: 'absent' })).toEqual({ text: 'Faltó', tag: 'roja' });
+    expect(attendanceSummary({ ...base, status: 'on_leave', leave: { id: 'l', kind: 'vacation' } })).toEqual({
+      text: 'Vacaciones',
+      tag: '',
+    });
+    expect(attendanceSummary({ ...base, status: 'present', leave: { id: 'l', kind: 'day_off' } })).toEqual({
+      text: 'Presente',
+      tag: 'verde',
+    });
     expect(attendanceSummary({ ...base, status: 'present' })).toEqual({ text: 'Presente', tag: 'verde' });
     expect(attendanceSummary({ ...base, status: 'present', onDuty: true })).toEqual({ text: 'En el puesto', tag: 'verde' });
     expect(attendanceSummary({ ...base, status: 'present', late: true, lateMinutes: 25 })).toEqual({

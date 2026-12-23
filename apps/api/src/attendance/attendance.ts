@@ -13,7 +13,8 @@ export interface WorkedShift {
   endedAt: Date | null;
 }
 
-export type SlotStatus = 'upcoming' | 'absent' | 'present';
+/** `on_leave`: no vino porque tenía franco o licencia ese día (lo decide el cuadrante, no esta cuenta). */
+export type SlotStatus = 'upcoming' | 'absent' | 'present' | 'on_leave';
 
 export interface SlotAttendance {
   status: SlotStatus;
@@ -77,6 +78,7 @@ export function attendanceOf(slot: PlannedSlot, shifts: WorkedShift[], now: Date
 export function attendanceText(a: SlotAttendance): string {
   if (a.status === 'upcoming') return 'Por venir';
   if (a.status === 'absent') return 'Faltó';
+  if (a.status === 'on_leave') return 'Con licencia';
   const parts = [a.late ? `Llegó tarde (${a.lateMinutes} min)` : null, a.leftEarly ? 'se fue antes' : null].filter(
     Boolean,
   );

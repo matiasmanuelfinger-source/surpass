@@ -1319,7 +1319,22 @@ export interface PatrolRound {
   points: { checkpointId: string; name: string; scannedAt: string | null }[];
 }
 
-export type DutySlotStatus = 'upcoming' | 'absent' | 'present';
+export type DutySlotStatus = 'upcoming' | 'absent' | 'present' | 'on_leave';
+
+export type DutyLeaveKind = 'day_off' | 'vacation' | 'sick' | 'other';
+
+/** Un franco o una licencia de alguien de la guardia, por días. */
+export interface DutyLeave {
+  id: string;
+  userId: string;
+  guardName: string;
+  kind: DutyLeaveKind;
+  fromDate: string;
+  toDate: string;
+  note: string | null;
+  createdAt: string;
+  createdByName: string;
+}
 
 /** Un turno del cuadrante de la guardia y cómo se cumplió. */
 export interface DutySlot {
@@ -1343,6 +1358,10 @@ export interface DutySlot {
   arrivedAt: string | null;
   leftAt: string | null;
   workedMinutes: number;
+  /** El franco o la licencia que tiene ese día, si tiene. */
+  leave: { id: string; kind: DutyLeaveKind } | null;
+  /** Si cubre el turno de otra persona, quién era. */
+  replacesName: string | null;
 }
 
 /** Un turno que alguien abrió sin tenerlo en el cuadrante. */

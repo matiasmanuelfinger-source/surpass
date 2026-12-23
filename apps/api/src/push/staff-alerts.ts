@@ -71,6 +71,10 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
           and not exists (select 1 from shifts s
                            where s.user_id = d.user_id and s.started_at < d.ends_at
                              and coalesce(s.ended_at, $1::timestamptz) > d.starts_at)
+          -- Quien tiene franco o licencia ese día no falta.
+          and not exists (select 1 from duty_leaves l
+                           where l.user_id = d.user_id and l.cancelled_at is null
+                             and (d.starts_at at time zone '${TIME_ZONE}')::date between l.from_date and l.to_date)
         order by d.starts_at`,
       [at],
     );
