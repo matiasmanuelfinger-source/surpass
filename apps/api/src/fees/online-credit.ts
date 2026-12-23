@@ -80,3 +80,34 @@ export async function creditIntent(
   });
   return true;
 }
+
+/**
+ * Anula un pago de Mercado Pago que se devolvió o se contracargó: un movimiento `reversal` que
+ * apunta al pago, con el motivo. Una sola vez (`reverses_id` es único). Si el pago nunca entró,
+ * no hace nada.
+ */
+export async function reverseOnlinePayment(tx: Tx, communityId: string, paymentId: string, reason: string): Promise<void> {
+  await lock(tx, `mp-payment:${paymentId}`);
+  const { rows } = await tx.query<{ id: string; lotId: string; amount: number; concept: string; createdBy: string }>(
+    `select e.id, e.lot_id as "lotId", e.amount::float8 as amount, e.concept, e.created_by as "createdBy"
+       from ledger_entries e
+      where e.external_payment_id = $1 and e.kind = 'payment'
+        and not exists (select 1 from ledger_entries r where r.reverses_id = e.id)`,
+    [paymentId],
+  );
+  const payment = rows[0];
+  if (!payment) return;
+  const { rows: made } = await tx.query<{ id: string }>(
+    `insert into ledger_entries (community_id, lot_id, kind, amount, concept, reverses_id, reason, created_by, created_by_name)
+     values ($1, $2, 'reversal', $3, left($4, 200), $5, $6, $7, 'Mercado Pago') returning id`,
+    [communityId, payment.lotId, -payment.amount, `Anulación: ${payment.concept}`, payment.id, reason, payment.createdBy],
+  );
+  await writeAudit(tx, {
+    actorUserId: null,
+    communityId,
+    action: 'fee.reverse',
+    entity: 'ledger_entry',
+    entityId: payment.id,
+    detail: { entryId: payment.id, reversalId: made[0].id, lotId: payment.lotId, amount: payment.amount, reason, paymentId },
+  });
+}

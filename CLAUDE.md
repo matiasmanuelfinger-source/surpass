@@ -442,6 +442,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pago de Mercado Pago (`creditIntent` en `src/fees/online-credit.ts`). Paga el residente vigente
   el saldo completo o una parte (`amount` en `fees/checkout`, hasta el saldo; «Pagar una parte» en el panel). Sin `PUBLIC_API_URL` no hay Mercado Pago; con `PAYMENTS_SIMULATOR=1` (la PC
   de pruebas y el e2e) hay cobro simulado, aprobado desde una pantalla del panel.
+  Si Mercado Pago avisa que un pago entrado se devolvió (`refunded`) o tuvo contracargo
+  (`charged_back`), se anula solo con un `reversal` y su motivo, una vez (`reverseOnlinePayment`).
 - Pago informado (`fees/payment-reports`, migración 049): un residente vigente de la UF informa una
   transferencia, un depósito o un cheque con el comprobante (PDF o JPEG de hasta 2 MB, servido solo
   por la API con `no-store`). No toca el saldo hasta que `fees.manage` lo acepta: aceptar anota el
@@ -544,8 +546,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Reservas: el precio va a las expensas; no hay seña ni cobro aparte. El cargo por cancelar tarde es
   el precio entero (no hay porcentaje).
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente).
-- Cobro en línea: solo Mercado Pago (sin otras pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que
-  Mercado Pago devuelve o contracarga no se descuenta solo: la administración lo anula a mano.
+- Cobro en línea: solo Mercado Pago (sin otras pasarelas); con Mercado Pago real hace falta la nube
+  (dirección pública con HTTPS). Una devolución parcial no se descuenta sola: la administración la
+  carga a mano.
 - Facturación de SurPass: sin factura electrónica de ARCA (se hace aparte con los montos de la
   consola), sin módulos activados por plan (hoy el plan es solo un precio), sin ajuste automático
   por IPC ni cobro en línea al barrio.
