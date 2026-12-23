@@ -465,7 +465,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Toque de queda: hora por tipo de visita en `communities.settings.curfew` (vía
   `src/platform/access-rules.ts`, de fábrica ninguna), hora de una UF para sus visitas
   (`lots.curfew_time`, migración 066, manda sobre la del tipo) y hora propia de una persona del padrón
-  (`persons.curfew_time`), que manda sobre todas (`curfewAt`). Nunca para residentes. Empieza entre 12:00 y 05:00 y corre
+  (`persons.curfew_time`), que manda sobre todas (`curfewAt`). Nunca para residentes. Un invitado a
+  un evento no lo tiene antes de que el evento termine (el mayor de los dos). Empieza entre 12:00 y 05:00 y corre
   hasta las 6 (`curfew_start` en la base). Queda fija al entrar en `movements.curfew_at` (online, sin
   conexión y equipos); "Adentro ahora" calcula si ya pasó con el reloj de la base. El puesto
   pita una vez por persona que lo pasa (`beep` en `lib/beep.ts`) y Reportes tiene la pestaña «Toque

@@ -358,6 +358,49 @@ describe('toque de queda', () => {
       expect(res.body.curfewAt).toBe(await expectedCurfew(res.body.id, '17:00'));
     });
 
+    /** Evento en la UF, armado por su titular, que termina a la hora que diga `endsSql` (SQL sobre la base). */
+    const eventGuest = async (endsSql: string) => {
+      const { lotId, ownerId } = await freshLot();
+      const [event] = await sql(
+        barrioA,
+        `insert into events (community_id, lot_id, title, starts_at, ends_at, created_by_user_id, created_by_person_id, created_by_name)
+         values ($1, $2, 'Cumpleaños', now() - interval '1 hour', ${endsSql}, $3, $4, 'Titular') returning id`,
+        [barrioA, lotId, users.adminA.id, ownerId],
+      );
+      const documentNumber = dni();
+      const [guest] = await sql(
+        barrioA,
+        'insert into event_guests (community_id, event_id, full_name, document_number, created_by) values ($1, $2, $3, $4, $5) returning id',
+        [barrioA, event.id, 'Invitada Al Cumple', documentNumber, users.adminA.id],
+      );
+      return { lotId, eventId: event.id, guestId: guest.id, documentNumber };
+    };
+
+    test('un invitado a un evento no tiene toque de queda hasta que el evento termina', async () => {
+      await saveCurfew({ visit: '20:00' }).expect(200);
+      const g = await eventGuest(`curfew_start(now(), '20:00'::time) + interval '3 hours'`);
+      const res = await enter({
+        visitor: { fullName: 'Invitada Al Cumple', documentNumber: g.documentNumber },
+        lotId: g.lotId,
+        eventGuestId: g.guestId,
+      });
+      expect(res.status).toBe(201);
+      const [event] = await sql<{ ends: Date }>(barrioA, 'select ends_at as ends from events where id = $1', [g.eventId]);
+      expect(res.body.curfewAt).toBe(event.ends.toISOString());
+    });
+
+    test('si el evento termina antes, rige el toque de queda de siempre', async () => {
+      await saveCurfew({ visit: '20:00' }).expect(200);
+      const g = await eventGuest(`least(curfew_start(now(), '20:00'::time) - interval '1 minute', now() + interval '1 hour')`);
+      const res = await enter({
+        visitor: { fullName: 'Invitada Al Cumple', documentNumber: g.documentNumber },
+        lotId: g.lotId,
+        eventGuestId: g.guestId,
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.curfewAt).toBe(await expectedCurfew(res.body.id, '20:00'));
+    });
+
     test('un residente nunca tiene toque de queda, aunque tenga hora propia', async () => {
       const lotId = await newLot();
       const personId = await newPerson('Residente Libre', dni());
@@ -450,6 +493,35 @@ describe('toque de queda', () => {
         movementId,
       ]);
       expect(row.curfew_at?.toISOString()).toBe(await expectedCurfew(movementId, '20:00'));
+    });
+
+    test('sin conexión, el invitado a un evento también queda con la hora del final del evento', async () => {
+      await saveCurfew({ visit: '20:00' }).expect(200);
+      const g = await eventGuest(`curfew_start(now(), '20:00'::time) + interval '2 hours'`);
+      const res = await api()
+        .post(`${base()}/movements/offline`)
+        .set(as('guardA'))
+        .send({
+          records: [
+            {
+              clientId: randomUUID(),
+              kind: 'entry',
+              occurredAt: new Date(Date.now() - 200).toISOString(),
+              lotId: g.lotId,
+              basis: 'event',
+              eventGuestId: g.guestId,
+              visitor: { fullName: 'Invitada Al Cumple', documentNumber: g.documentNumber },
+            },
+          ],
+        });
+      expect(res.status).toBe(201);
+      expect(res.body.results[0]).toMatchObject({ status: 'recorded' });
+      const [row] = await sql<{ curfew_at: Date; ends: Date }>(
+        barrioA,
+        'select m.curfew_at, e.ends_at as ends from movements m, events e where m.id = $1 and e.id = $2',
+        [res.body.results[0].movementId, g.eventId],
+      );
+      expect(row.curfew_at.toISOString()).toBe(row.ends.toISOString());
     });
 
     test('una corrección conserva la hora del ingreso', async () => {
