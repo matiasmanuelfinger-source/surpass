@@ -5,6 +5,7 @@ import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
 import { parseBody } from '../common/http';
 import { Database } from '../db/database';
+import { PushService } from '../push/push.service';
 import { requireOpenShift } from '../guard/guard-data';
 import { EMERGENCY_SELECT, EmergencyView, emergencyById, lockOpenEmergency } from './emergency-data';
 
@@ -24,6 +25,7 @@ export class GuardEmergenciesController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   /** Las que no están cerradas, la más vieja primero. */
@@ -43,7 +45,7 @@ export class GuardEmergenciesController {
     @Param('emergencyId', ParseUUIDPipe) emergencyId: string,
   ) {
     await this.access.assert(user, 'emergencies.respond', communityId);
-    return this.db.withCommunity(communityId, async (tx) => {
+    const taken = await this.db.withCommunity(communityId, async (tx) => {
       const emergency = await lockOpenEmergency(tx, emergencyId);
       const shift = await requireOpenShift(tx, user.id);
       if (emergency.attendedByName) throw new ConflictException(`Ya la está atendiendo ${emergency.attendedByName}.`);
@@ -60,8 +62,17 @@ export class GuardEmergenciesController {
         entityId: emergencyId,
         detail: { emergencyId, lotId: emergency.lotId, shiftId: shift.id },
       });
-      return emergencyById(tx, emergencyId);
+      const raisedBy = await tx.query<{ raised_by: string }>('select raised_by from emergencies where id = $1', [emergencyId]);
+      return { view: (await emergencyById(tx, emergencyId)) as EmergencyView, raisedBy: raisedBy.rows[0].raised_by };
     });
+    // Quien avisó se entera en el teléfono, aunque no tenga el portal abierto.
+    this.push.notify([taken.raisedBy], {
+      title: 'La guardia va en camino',
+      body: `Tomaron tu aviso de emergencia en la UF ${taken.view.lotCode}.`,
+      url: `/b/${communityId}/emergencia`,
+      tag: `emergencia-${emergencyId}`,
+    });
+    return taken.view;
   }
 
   @Post(':emergencyId/close')

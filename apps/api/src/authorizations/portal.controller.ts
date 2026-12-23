@@ -27,12 +27,13 @@ import {
   CommunityRules,
   LIVE_STATES,
   ResidentLink,
+  permanentGrant,
   communityRules,
   residentLink,
   stateOf,
 } from './authorization-data';
 import { CredentialCodes } from './credential-codes';
-import { addDays, daysInclusive, localToday } from './validity';
+import { HOURLY_MARGIN_MINUTES, addDays, authorizationExpiry, daysInclusive, localToday } from './validity';
 
 /** Con cualquiera de estas acciones una cuenta es de un residente y tiene portal. */
 const RESIDENT: Action[] = ['invitations.create', 'movements.view_own_lot'];
@@ -69,6 +70,15 @@ const createSchema = z.discriminatedUnion('kind', [
     ...guest,
     category: z.enum(CATEGORIES.single).default('visit'),
     date: isoDate,
+    // Delivery y servicio por horas: la franja en que llega y cuánto puede quedarse.
+    timeFrom: time.nullish(),
+    timeUntil: time.nullish(),
+    stayMinutes: z
+      .number()
+      .int()
+      .min(5, 'La permanencia es de al menos 5 minutos.')
+      .max(720, 'La permanencia puede ser de hasta 12 horas.')
+      .nullish(),
   }),
   z.object({
     kind: z.literal('range'),
@@ -89,7 +99,22 @@ const createSchema = z.discriminatedUnion('kind', [
     timeUntil: time,
     validUntil: blankAsNull(isoDate),
   }),
-]);
+]).superRefine((input, ctx) => {
+  if (input.kind !== 'single') return;
+  const hourly = input.category === 'delivery' || input.category === 'service';
+  const hasFrom = Boolean(input.timeFrom);
+  const hasUntil = Boolean(input.timeUntil);
+  if ((hasFrom || hasUntil) && !hourly) {
+    ctx.addIssue({ code: 'custom', path: ['timeFrom'], message: 'La franja horaria es para delivery y servicio.' });
+  } else if (hasFrom !== hasUntil) {
+    ctx.addIssue({ code: 'custom', path: ['timeUntil'], message: 'Poné desde y hasta qué hora llega, o ninguna de las dos.' });
+  } else if (hasFrom && input.timeFrom === input.timeUntil) {
+    ctx.addIssue({ code: 'custom', path: ['timeUntil'], message: 'Desde y hasta no pueden ser la misma hora.' });
+  }
+  if (input.stayMinutes != null && !hourly) {
+    ctx.addIssue({ code: 'custom', path: ['stayMinutes'], message: 'La permanencia propia es para delivery y servicio.' });
+  }
+});
 type CreateInput = z.output<typeof createSchema>;
 
 const NOT_RESIDENT = 'No sos residente vigente de esa UF.';
@@ -124,9 +149,9 @@ export class PortalController {
         [user.id],
       );
       if (!person.rows[0]) return { person: null, lots: [], rules };
-      const lots = await tx.query<{ lotId: string; code: string; block: string | null; kind: string }>(
+      const lots = await tx.query<{ lotId: string; code: string; block: string | null; kind: string; grant: boolean }>(
         `select * from (
-           select distinct on (l.id) l.id as "lotId", l.code, l.block, k.kind
+           select distinct on (l.id) l.id as "lotId", l.code, l.block, k.kind, ${permanentGrant('k')} as "grant"
              from lot_links k join lots l on l.id = k.lot_id
             where k.person_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')}
             order by l.id, ${orderByKind('k')}) mine
@@ -135,9 +160,9 @@ export class PortalController {
       );
       return {
         person: person.rows[0],
-        lots: lots.rows.map((lot) => ({
+        lots: lots.rows.map(({ grant, ...lot }) => ({
           ...lot,
-          canAuthorizePermanent: mayPermanent && lot.kind === 'owner',
+          canAuthorizePermanent: mayPermanent && grant,
           // El grupo familiar lo arma quien es titular hoy: el propietario, o el inquilino si la UF está alquilada.
           canManageHousehold: mayHousehold && (lot.kind === 'owner' || lot.kind === 'tenant'),
         })),
@@ -176,16 +201,18 @@ export class PortalController {
     const input = parseBody(createSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
       const me = await this.requireResident(tx, user, lotId);
-      if (input.kind === 'permanent' && !(mayPermanent && me.kind === 'owner')) {
-        throw new ForbiddenException('Solo el titular de la UF puede crear autorizaciones permanentes.');
+      if (input.kind === 'permanent' && !(mayPermanent && me.mayAuthorizePermanent)) {
+        throw new ForbiddenException(
+          'Solo el titular de la UF, o el familiar que habilite el propietario, crea autorizaciones permanentes.',
+        );
       }
       const rules = await communityRules(tx, communityId);
       const dates = this.datesOf(input, rules);
       const { rows } = await tx.query<{ id: string }>(
         `insert into authorizations (community_id, lot_id, kind, category, guest_name, guest_document, plate, companions,
                                      notes, valid_from, valid_until, weekdays, time_from, time_until, max_uses,
-                                     created_by_user_id, created_by_person_id, created_by_name)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) returning id`,
+                                     created_by_user_id, created_by_person_id, created_by_name, stay_minutes)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) returning id`,
         [
           communityId,
           lotId,
@@ -199,12 +226,13 @@ export class PortalController {
           dates.validFrom,
           dates.validUntil,
           input.kind === 'permanent' ? input.weekdays : null,
-          input.kind === 'permanent' ? input.timeFrom : null,
-          input.kind === 'permanent' ? input.timeUntil : null,
+          input.kind === 'range' ? null : (input.timeFrom ?? null),
+          input.kind === 'range' ? null : (input.timeUntil ?? null),
           input.kind === 'single' ? 1 : null,
           user.id,
           me.personId,
           me.fullName,
+          input.kind === 'single' ? (input.stayMinutes ?? null) : null,
         ],
       );
       const id = rows[0].id;
@@ -215,7 +243,14 @@ export class PortalController {
         action: 'authorization.create',
         entity: 'authorization',
         entityId: id,
-        detail: { lotId, kind: input.kind },
+        detail: {
+          lotId,
+          kind: input.kind,
+          ...(input.kind === 'single' && input.timeFrom
+            ? { timeFrom: input.timeFrom, timeUntil: input.timeUntil }
+            : {}),
+          ...(input.kind === 'single' && input.stayMinutes != null ? { stayMinutes: input.stayMinutes } : {}),
+        },
       });
       return this.view(await this.byId(tx, id), rules, communityId, user, me);
     });
@@ -309,6 +344,15 @@ export class PortalController {
     if (input.kind === 'single') {
       if (input.date < today) throw invalid('date', 'La fecha ya pasó');
       if (input.date > latestStart) throw invalid('date', `Se puede invitar hasta ${MAX_DAYS_AHEAD} días hacia adelante`);
+      if (input.timeFrom && input.timeUntil) {
+        // Una franja de hoy que ya terminó (sin contar la media hora de margen) no se anuncia.
+        const end = authorizationExpiry(
+          { kind: 'single', validFrom: input.date, validUntil: input.date, weekdays: null, timeFrom: input.timeFrom,
+            timeUntil: input.timeUntil, maxUses: 1, revoked: false },
+          0,
+        );
+        if (end && end.getTime() - HOURLY_MARGIN_MINUTES * 60_000 <= Date.now()) throw invalid('timeUntil', 'Esa franja ya pasó.');
+      }
       return { validFrom: input.date, validUntil: input.date };
     }
     if (input.kind === 'range') {
@@ -347,6 +391,7 @@ export class PortalController {
       weekdays: row.weekdays,
       timeFrom: row.timeFrom,
       timeUntil: row.timeUntil,
+      stayMinutes: row.stayMinutes,
       createdByName: row.createdByName,
       channel: row.channel,
       createdAt: row.createdAt,

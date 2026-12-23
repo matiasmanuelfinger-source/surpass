@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { residentUsers, shortWhen } from '../push/recipients';
 import {
   BadRequestException,
   Body,
@@ -20,9 +22,24 @@ import { AccessService } from '../authz/access.service';
 import { optionalText } from '../common/fields';
 import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { RESIDENT_KINDS, TIME_ZONE, linkIsCurrent } from '../guard/guard-data';
+import { TIME_ZONE } from '../guard/guard-data';
 import { lock } from '../guard/visit-data';
+import { chargeBooking, refundBooking } from '../fees/ledger';
 import { isoDate } from '../registry/registry.controller';
+import {
+  AMENITY_SELECT,
+  AmenityRow,
+  BOOKING_SELECT,
+  amenityById,
+  bookingById,
+  local,
+  myLots,
+  insertBooking,
+  offerFreedSlot,
+  requireAmenity,
+  slotTaken,
+  slotTimes,
+} from './booking-rules';
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Hora con formato HH:MM');
 const halfHour = time.refine((v) => v.endsWith(':00') || v.endsWith(':30'), 'Elegí horarios en punto o y media.');
@@ -34,6 +51,16 @@ const settings = {
   maxHours: z.number().int().min(1).max(24).default(4),
   advanceDays: z.number().int().min(1).max(90).default(30),
   maxUpcomingPerLot: z.number().int().min(1).max(10).default(2),
+  // Cada reserva espera que la administración la apruebe.
+  requiresApproval: z.boolean().default(false),
+  // Precio por reserva: pasa a la cuenta de expensas de la UF cuando la reserva queda confirmada.
+  price: z
+    .number({ message: 'Escribí el precio como un número.' })
+    .positive('El precio tiene que ser mayor que cero.')
+    .max(10_000_000, 'Ese precio es demasiado alto.')
+    .refine((v) => Math.round(v * 100) === v * 100, 'El precio va con hasta dos decimales.')
+    .nullable()
+    .default(null),
 };
 const opensBeforeClosing = {
   check: (v: { opensAt: string; closesAt: string }) => v.closesAt > v.opensAt,
@@ -61,47 +88,11 @@ const bookSchema = z
   });
 
 const cancelSchema = z.object({ reason: optionalText(300) }).strict();
+const rejectSchema = z
+  .object({ reason: z.string().trim().min(1, 'Escribí el motivo para avisarle al vecino.').max(300) })
+  .strict();
 const daySchema = z.object({ date: isoDate }).strict();
 
-const AMENITY_SELECT = `
-  select a.id, a.name, a.description, to_char(a.opens_at, 'HH24:MI') as "opensAt",
-         to_char(a.closes_at, 'HH24:MI') as "closesAt", a.max_hours as "maxHours", a.advance_days as "advanceDays",
-         a.max_upcoming_per_lot as "maxUpcomingPerLot", a.retired_at as "retiredAt"
-    from amenities a`;
-
-const local = (column: string, format: string) => `to_char(${column} at time zone '${TIME_ZONE}', '${format}')`;
-
-const BOOKING_SELECT = `
-  select b.id, b.amenity_id as "amenityId", a.name as "amenityName", b.lot_id as "lotId", l.code as "lotCode",
-         ${local('b.starts_at', 'YYYY-MM-DD')} as date, ${local('b.starts_at', 'HH24:MI')} as "from",
-         ${local('b.ends_at', 'HH24:MI')} as until, b.starts_at as "startsAt", b.ends_at as "endsAt", b.note,
-         b.booked_by_name as "bookedByName", b.created_at as "createdAt", b.cancelled_at as "cancelledAt",
-         b.cancelled_by_name as "cancelledByName", b.cancel_reason as "cancelReason"
-    from amenity_bookings b
-    join amenities a on a.id = b.amenity_id
-    join lots l on l.id = b.lot_id`;
-
-/** Las UF donde la persona es residente vigente hoy. */
-const myLots = (userParam: string) => `
-  select k.lot_id from persons r join lot_links k on k.person_id = r.id
-   where r.user_id = ${userParam} and k.kind = any('{${RESIDENT_KINDS.join(',')}}'::text[]) and ${linkIsCurrent('k')}`;
-
-interface AmenityRow {
-  id: string;
-  name: string;
-  opensAt: string;
-  closesAt: string;
-  maxHours: number;
-  advanceDays: number;
-  maxUpcomingPerLot: number;
-  retiredAt: string | null;
-}
-
-/** Código de PostgreSQL cuando una fila choca con una restricción de exclusión. */
-const PG_EXCLUSION_VIOLATION = '23P01';
-
-const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
-const hoursText = (n: number) => (n === 1 ? '1 hora seguida' : `${n} horas seguidas`);
 
 /**
  * Reservas de espacios comunes. La administración arma los espacios (horario, largo máximo,
@@ -112,6 +103,7 @@ export class AmenitiesController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Get('amenities')
@@ -139,8 +131,8 @@ export class AmenitiesController {
       this.db.withCommunity(communityId, async (tx) => {
         const { rows } = await tx.query<{ id: string }>(
           `insert into amenities (community_id, name, description, opens_at, closes_at, max_hours, advance_days,
-                                  max_upcoming_per_lot, created_by)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+                                  max_upcoming_per_lot, created_by, requires_approval, price)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
           [
             communityId,
             input.name,
@@ -151,6 +143,8 @@ export class AmenitiesController {
             input.advanceDays,
             input.maxUpcomingPerLot,
             user.id,
+            input.requiresApproval,
+            input.price,
           ],
         );
         await this.audit(tx, user, communityId, 'amenity.create', rows[0].id, { name: input.name });
@@ -173,7 +167,7 @@ export class AmenitiesController {
       await requireAmenity(tx, amenityId);
       await tx.query(
         `update amenities set description = $2, opens_at = $3, closes_at = $4, max_hours = $5, advance_days = $6,
-                max_upcoming_per_lot = $7 where id = $1`,
+                max_upcoming_per_lot = $7, requires_approval = $8, price = $9 where id = $1`,
         [
           amenityId,
           input.description,
@@ -182,6 +176,8 @@ export class AmenitiesController {
           input.maxHours,
           input.advanceDays,
           input.maxUpcomingPerLot,
+          input.requiresApproval,
+          input.price,
         ],
       );
       await this.audit(tx, user, communityId, 'amenity.update', amenityId, { ...input });
@@ -278,67 +274,16 @@ export class AmenitiesController {
     const input = parseBody(bookSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
       const amenity = await requireAmenity(tx, amenityId);
-      if (amenity.retiredAt) throw new ConflictException('Ese espacio está dado de baja.');
       const link = await residentLink(tx, user.id, input.lotId);
       if (!link) throw new ForbiddenException('Solo reserva un residente vigente de esa UF.');
-      if (input.from < amenity.opensAt || input.until > amenity.closesAt) {
-        throw new ConflictException(`${amenity.name} se puede reservar de ${amenity.opensAt} a ${amenity.closesAt}.`);
-      }
-      if (minutes(input.until) - minutes(input.from) > amenity.maxHours * 60) {
-        throw new ConflictException(`Se puede reservar hasta ${hoursText(amenity.maxHours)}.`);
-      }
-      const { rows: when } = await tx.query<{ startsAt: Date; endsAt: Date; past: boolean; tooFar: boolean }>(
-        `select s as "startsAt", e as "endsAt", s <= now() as past,
-                $1::date > (now() at time zone '${TIME_ZONE}')::date + $4::int as "tooFar"
-           from (select ($1::date + $2::time) at time zone '${TIME_ZONE}' as s,
-                        ($1::date + $3::time) at time zone '${TIME_ZONE}' as e) t`,
-        [input.date, input.from, input.until, amenity.advanceDays],
-      );
-      if (when[0].past) throw new ConflictException('Ese horario ya pasó.');
-      if (when[0].tooFar) {
-        throw new ConflictException(`Se puede reservar hasta con ${amenity.advanceDays} días de anticipación.`);
-      }
+      const times = await slotTimes(tx, amenity, input);
       // Dos pedidos por el mismo espacio se ordenan acá: el segundo ve la reserva del primero.
       await lock(tx, `amenity:${amenityId}`);
-      const { rows: taken } = await tx.query(
-        `select 1 from amenity_bookings
-          where amenity_id = $1 and cancelled_at is null and starts_at < $3 and ends_at > $2 limit 1`,
-        [amenityId, when[0].startsAt, when[0].endsAt],
-      );
-      if (taken[0]) throw new ConflictException('Ese horario ya está reservado.');
-      const { rows: upcoming } = await tx.query<{ n: number }>(
-        `select count(*)::int as n from amenity_bookings
-          where amenity_id = $1 and lot_id = $2 and cancelled_at is null and ends_at > now()`,
-        [amenityId, input.lotId],
-      );
-      if (upcoming[0].n >= amenity.maxUpcomingPerLot) {
-        throw new ConflictException(
-          `La UF ya tiene ${upcoming[0].n} ${upcoming[0].n === 1 ? 'reserva' : 'reservas'} por venir en ${amenity.name}.`,
-        );
+      if (await slotTaken(tx, amenityId, times.startsAt, times.endsAt)) {
+        throw new ConflictException('Ese horario ya está reservado.');
       }
-      const { rows } = await tx
-        .query<{ id: string }>(
-          `insert into amenity_bookings (community_id, amenity_id, lot_id, starts_at, ends_at, note, booked_by,
-                                         booked_by_person_id, booked_by_name)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
-          [
-            communityId,
-            amenityId,
-            input.lotId,
-            when[0].startsAt,
-            when[0].endsAt,
-            input.note,
-            user.id,
-            link.personId,
-            link.fullName,
-          ],
-        )
-        .catch((err: unknown) => {
-          // La base no deja grabar dos reservas vigentes que se pisan (restricción de exclusión).
-          if (pgErrorCode(err) === PG_EXCLUSION_VIOLATION)
-            throw new ConflictException('Ese horario ya está reservado.');
-          throw err;
-        });
+      const bookingId = await insertBooking(tx, communityId, amenity, input.lotId, times, input.note, user.id, link);
+      const rows = [{ id: bookingId }];
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
@@ -406,8 +351,10 @@ export class AmenitiesController {
       );
       if (!found[0]) throw new NotFoundException('La reserva no existe en este barrio.');
       await lock(tx, `amenity:${found[0].amenityId}`);
-      const { rows } = await tx.query<{ cancelled: boolean; started: boolean }>(
-        `select cancelled_at is not null as cancelled, starts_at <= now() as started from amenity_bookings where id = $1`,
+      const { rows } = await tx.query<{ cancelled: boolean; started: boolean; eventTitle: string | null }>(
+        `select cancelled_at is not null as cancelled, starts_at <= now() as started,
+                (select e.title from events e where e.booking_id = b.id and e.cancelled_at is null) as "eventTitle"
+           from amenity_bookings b where id = $1 for update`,
         [bookingId],
       );
       if (rows[0].cancelled) throw new ConflictException('Esa reserva ya estaba cancelada.');
@@ -426,6 +373,9 @@ export class AmenitiesController {
         if (rows[0].started) {
           throw new ConflictException('La reserva ya empezó: pedile a la administración que la cancele.');
         }
+        if (rows[0].eventTitle) {
+          throw new ConflictException(`Esa reserva tiene el evento «${rows[0].eventTitle}»: cancelá primero el evento.`);
+        }
         byName = link.fullName;
       } else {
         throw new ForbiddenException('Solo la cancela un residente vigente de esa UF o la administración.');
@@ -443,8 +393,141 @@ export class AmenitiesController {
         entityId: bookingId,
         detail: { bookingId, amenityId: found[0].amenityId, lotId: found[0].lotId, byAdministration: manager },
       });
+      await refundBooking(
+        tx,
+        user.id,
+        communityId,
+        bookingId,
+        manager ? `Se canceló la reserva: ${reason}` : 'Se canceló la reserva.',
+      );
+      if (manager) {
+        await this.tellBooker(tx, communityId, bookingId, 'Cancelaron tu reserva', `Motivo: ${reason}`);
+      }
+      await this.offerAndTell(tx, communityId, found[0].amenityId, user.id);
       return bookingById(tx, bookingId);
     });
+  }
+
+  /** La administración aprueba una reserva que lo espera. Se revisa una sola vez. */
+  @Post('bookings/:bookingId/approve')
+  @HttpCode(201)
+  async approve(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+  ) {
+    await this.access.assert(user, 'amenities.manage', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const booking = await this.reviewable(tx, bookingId);
+      await tx.query(
+        `insert into amenity_booking_reviews (community_id, booking_id, decision, reviewed_by, reviewed_by_name)
+         values ($1, $2, 'approved', $3, $4)`,
+        [communityId, bookingId, user.id, user.fullName],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'booking.approve',
+        entity: 'amenity_booking',
+        entityId: bookingId,
+        detail: { bookingId, amenityId: booking.amenityId, lotId: booking.lotId },
+      });
+      await chargeBooking(tx, user.id, communityId, bookingId);
+      await this.tellBooker(tx, communityId, bookingId, 'Aprobaron tu reserva', 'Ya está confirmada.');
+      return bookingById(tx, bookingId);
+    });
+  }
+
+  /** La rechaza con motivo: queda cancelada, el horario se libera y pasa a la lista de espera. */
+  @Post('bookings/:bookingId/reject')
+  @HttpCode(201)
+  async reject(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'amenities.manage', communityId);
+    const { reason } = parseBody(rejectSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const booking = await this.reviewable(tx, bookingId);
+      await tx.query(
+        `insert into amenity_booking_reviews (community_id, booking_id, decision, reason, reviewed_by, reviewed_by_name)
+         values ($1, $2, 'rejected', $3, $4, $5)`,
+        [communityId, bookingId, reason, user.id, user.fullName],
+      );
+      await tx.query(
+        `update amenity_bookings set cancelled_at = now(), cancelled_by = $2, cancelled_by_name = $3, cancel_reason = $4
+          where id = $1`,
+        [bookingId, user.id, user.fullName, reason],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'booking.reject',
+        entity: 'amenity_booking',
+        entityId: bookingId,
+        detail: { bookingId, amenityId: booking.amenityId, lotId: booking.lotId, reason },
+      });
+      await this.tellBooker(tx, communityId, bookingId, 'Rechazaron tu reserva', `Motivo: ${reason}`);
+      await this.offerAndTell(tx, communityId, booking.amenityId, user.id);
+      return bookingById(tx, bookingId);
+    });
+  }
+
+  /** La reserva, con el candado de su espacio, si todavía espera la aprobación. */
+  /** Le avisa a quien reservó, si sigue siendo residente de la UF. */
+  private async tellBooker(tx: Tx, communityId: string, bookingId: string, title: string, detail: string) {
+    const { rows } = await tx.query<{ bookedBy: string; lotId: string; startsAt: Date; amenity: string }>(
+      `select b.booked_by as "bookedBy", b.lot_id as "lotId", b.starts_at as "startsAt", a.name as amenity
+         from amenity_bookings b join amenities a on a.id = b.amenity_id where b.id = $1`,
+      [bookingId],
+    );
+    const b = rows[0];
+    const residents = await residentUsers(tx, communityId, [b.lotId]);
+    this.push.notifyAfter(tx, residents.includes(b.bookedBy) ? [b.bookedBy] : [], {
+      title,
+      body: `${b.amenity}, ${await shortWhen(tx, b.startsAt)}. ${detail}`,
+      url: `/b/${communityId}/reservas`,
+      tag: `reserva-${bookingId}`,
+      topic: 'bookings',
+    });
+  }
+
+  /** Pasa el horario liberado a la lista de espera y avisa a quien le tocó. */
+  private async offerAndTell(tx: Tx, communityId: string, amenityId: string, actorUserId: string) {
+    for (const given of await offerFreedSlot(tx, communityId, amenityId, actorUserId)) {
+      await this.tellBooker(tx, communityId, given, 'Se liberó el horario que esperabas', 'Ya es tu reserva (de la lista de espera).');
+    }
+  }
+
+  private async reviewable(tx: Tx, bookingId: string) {
+    const { rows: found } = await tx.query<{ amenityId: string }>(
+      'select amenity_id as "amenityId" from amenity_bookings where id = $1',
+      [bookingId],
+    );
+    if (!found[0]) throw new NotFoundException('La reserva no existe en este barrio.');
+    await lock(tx, `amenity:${found[0].amenityId}`);
+    const { rows } = await tx.query<{
+      amenityId: string;
+      lotId: string;
+      needsApproval: boolean;
+      cancelled: boolean;
+      reviewed: boolean;
+      ended: boolean;
+    }>(
+      `select amenity_id as "amenityId", lot_id as "lotId", needs_approval as "needsApproval",
+              cancelled_at is not null as cancelled, ends_at <= now() as ended,
+              exists (select 1 from amenity_booking_reviews r where r.booking_id = b.id) as reviewed
+         from amenity_bookings b where id = $1 for update`,
+      [bookingId],
+    );
+    const booking = rows[0];
+    if (!booking.needsApproval) throw new ConflictException('Esa reserva no pide aprobación.');
+    if (booking.reviewed) throw new ConflictException('Esa reserva ya se revisó.');
+    if (booking.cancelled) throw new ConflictException('Esa reserva está cancelada.');
+    if (booking.ended) throw new ConflictException('Esa reserva ya pasó.');
+    return booking;
   }
 
   private async audit(tx: Tx, user: AuthUser, communityId: string, action: string, amenityId: string, detail: object) {
@@ -466,20 +549,4 @@ export class AmenitiesController {
       throw err;
     }
   }
-}
-
-async function amenityById(tx: Tx, id: string): Promise<AmenityRow> {
-  const { rows } = await tx.query<AmenityRow>(`${AMENITY_SELECT} where a.id = $1`, [id]);
-  return rows[0];
-}
-
-async function requireAmenity(tx: Tx, id: string): Promise<AmenityRow> {
-  const amenity = await amenityById(tx, id);
-  if (!amenity) throw new NotFoundException('El espacio no existe en este barrio.');
-  return amenity;
-}
-
-async function bookingById(tx: Tx, id: string) {
-  const { rows } = await tx.query(`${BOOKING_SELECT} where b.id = $1`, [id]);
-  return rows[0];
 }

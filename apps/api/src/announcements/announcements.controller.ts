@@ -1,3 +1,4 @@
+import { AnnouncementNotices } from '../push/announcement-notices';
 import {
   BadRequestException,
   Body,
@@ -8,8 +9,12 @@ import {
   NotFoundException,
   Param,
   ParseUUIDPipe,
+  Header,
   Post,
+  Res,
+  StreamableFile,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
@@ -17,6 +22,7 @@ import { AccessService } from '../authz/access.service';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
+import { parseDocument } from '../insurance/insurance-documents.controller';
 
 const FEED_LIMIT = 50;
 const MANAGE_LIMIT = 200;
@@ -27,14 +33,27 @@ const announcementSchema = z
     body: z.string().trim().min(1, 'Escribí el comunicado').max(5000),
     /** Sin fecha se publica en el momento. */
     publishAt: z.string().datetime({ offset: true, message: 'Esa fecha no es válida' }).optional(),
+    /** Un PDF o una foto JPEG, como data URL, de hasta 2 MB. */
+    file: z.string().max(3_000_000).optional(),
+    fileName: z.string().trim().min(1).max(200).optional(),
   })
-  .strict();
+  .strict()
+  .refine((input) => input.fileName === undefined || input.file !== undefined, {
+    message: 'Elegí el archivo para adjuntar.',
+    path: ['file'],
+  });
+
+/** Lo que se dice del adjunto en las listas: nombre, tipo y tamaño, sin el archivo. */
+const ATTACHMENT = `(select json_build_object('fileName', t.file_name, 'contentType', t.content_type,
+                                 'size', octet_length(t.content))
+     from announcement_attachments t where t.announcement_id = a.id)`;
 
 /** Lo ven los vecinos: ya llegó su fecha y nadie lo retiró. */
 const VISIBLE = `a.publish_at <= now()
   and not exists (select 1 from announcement_withdrawals w where w.announcement_id = a.id)`;
 
-const FEED_SELECT = `select a.id, a.title, a.body, a.publish_at as "publishedAt", r.read_at as "readAt"
+const FEED_SELECT = `select a.id, a.title, a.body, a.publish_at as "publishedAt", r.read_at as "readAt",
+       ${ATTACHMENT} as attachment
   from announcements a left join announcement_reads r on r.announcement_id = a.id and r.user_id = $1
  where ${VISIBLE}`;
 
@@ -49,6 +68,7 @@ interface ManagedRow {
   withdrawnBy: string | null;
   withdrawnAt: Date | null;
   reads: number;
+  attachment: { fileName: string | null; contentType: string; size: number } | null;
 }
 
 /** El estado no se guarda: sale de la fecha y del retiro, con el reloj de la base. */
@@ -56,7 +76,8 @@ const MANAGED_SELECT = `select a.id, a.title, a.body, a.author_name as "authorNa
        a.publish_at as "publishAt",
        case when w.announcement_id is not null then 'withdrawn' when a.publish_at > now() then 'scheduled' else 'published' end as state,
        w.withdrawn_by_name as "withdrawnBy", w.withdrawn_at as "withdrawnAt",
-       (select count(*)::int from announcement_reads r where r.announcement_id = a.id) as reads
+       (select count(*)::int from announcement_reads r where r.announcement_id = a.id) as reads,
+       ${ATTACHMENT} as attachment
   from announcements a left join announcement_withdrawals w on w.announcement_id = a.id`;
 
 const toManaged = ({ withdrawnBy, withdrawnAt, ...row }: ManagedRow) => ({
@@ -98,6 +119,7 @@ export class AnnouncementsController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly notices: AnnouncementNotices,
   ) {}
 
   @Post()
@@ -105,6 +127,7 @@ export class AnnouncementsController {
     await this.access.assert(user, 'announcements.publish', communityId);
     const input = parseBody(announcementSchema, body);
     const scheduled = input.publishAt !== undefined;
+    const file = input.file === undefined ? null : parseDocument(input.file);
 
     return this.db.withCommunity(communityId, async (tx) => {
       if (scheduled) {
@@ -120,14 +143,24 @@ export class AnnouncementsController {
          values ($1, $2, $3, $4, $5, coalesce($6::timestamptz, now())) returning id`,
         [communityId, user.id, user.fullName, input.title, input.body, input.publishAt ?? null],
       );
+      if (file) {
+        await tx.query(
+          `insert into announcement_attachments (announcement_id, community_id, file_name, content_type, content)
+           values ($1, $2, $3, $4, $5)`,
+          [rows[0].id, communityId, input.fileName ?? null, file.contentType, file.bytes],
+        );
+      }
+      const attachment = file ? { attachment: input.fileName ?? 'Sin nombre' } : {};
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'announcement.create',
         entity: 'announcement',
         entityId: rows[0].id,
-        detail: scheduled ? { scheduled, publishAt: input.publishAt } : { scheduled },
+        detail: scheduled ? { scheduled, publishAt: input.publishAt, ...attachment } : { scheduled, ...attachment },
       });
+      // Uno programado avisa al publicarse (`AnnouncementNotices`); uno de ahora, enseguida.
+      if (!scheduled) await this.notices.announce(tx, communityId, rows[0].id);
       return findManaged(tx, rows[0].id);
     });
   }
@@ -165,6 +198,37 @@ export class AnnouncementsController {
       const { rows } = await tx.query<ManagedRow>(`${MANAGED_SELECT} order by a.publish_at desc, a.id desc limit ${MANAGE_LIMIT}`);
       return { announcements: rows.map(toManaged), audience: (await audience(tx, communityId)).length };
     });
+  }
+
+  /**
+   * El adjunto: lo baja el vecino si el comunicado ya salió y sigue publicado, y quien publica
+   * siempre. Solo por la API y sin guardarse en el navegador.
+   */
+  @Get(':announcementId/attachment')
+  @Header('Cache-Control', 'private, no-store')
+  async attachment(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('announcementId', ParseUUIDPipe) announcementId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const can = await this.access.assertAny(user, ['announcements.publish', 'movements.view_own_lot'], communityId);
+    const manager = can.has('announcements.publish');
+    const file = await this.db.withCommunity(communityId, async (tx) => {
+      const { rows } = await tx.query<{ content: Buffer; contentType: string; fileName: string | null; title: string }>(
+        `select t.content, t.content_type as "contentType", t.file_name as "fileName", a.title
+           from announcement_attachments t join announcements a on a.id = t.announcement_id
+          where a.id = $1 and ($2::boolean or (${VISIBLE}))`,
+        [announcementId, manager],
+      );
+      return rows[0];
+    });
+    if (!file) throw new NotFoundException('Ese comunicado no tiene adjunto.');
+    const extension = file.contentType === 'application/pdf' ? 'pdf' : 'jpg';
+    const name = (file.fileName ?? `${file.title}.${extension}`).replace(/["\\\r\n]/g, '');
+    const ascii = name.replace(/[^\x20-\x7e]/g, '_');
+    res.setHeader('Content-Disposition', `inline; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    return new StreamableFile(file.content, { type: file.contentType });
   }
 
   @Get(':announcementId/reads')

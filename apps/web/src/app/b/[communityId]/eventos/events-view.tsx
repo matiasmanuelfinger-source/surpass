@@ -7,7 +7,7 @@ import { api, useSubmit } from '@/lib/client';
 import { eventDayText, inviteMessage, parseGuestList } from '@/lib/events';
 import { EVENT_STATE_LABEL, formatDocument, formatTime } from '@/lib/labels';
 import { useLive } from '@/lib/live';
-import type { CommunityEvent, PortalLot } from '@/lib/types';
+import type { Booking, CommunityEvent, PortalLot } from '@/lib/types';
 import { whatsappLink } from '@/lib/whatsapp';
 
 const STATE_TAG: Record<CommunityEvent['state'], string> = {
@@ -27,6 +27,7 @@ export function EventsView({
   lot,
   today,
   path,
+  bookings,
   initial,
 }: {
   communityId: string;
@@ -35,6 +36,7 @@ export function EventsView({
   lot: PortalLot;
   today: string;
   path: string;
+  bookings: Booking[];
   initial: CommunityEvent[];
 }) {
   const id = useId();
@@ -58,6 +60,7 @@ export function EventsView({
         timeUntil: text(values, 'timeUntil'),
         notes: text(values, 'notes'),
         guests: parseGuestList(text(values, 'guests')),
+        bookingId: text(values, 'bookingId') || null,
       });
       setNotice(
         `Listo: ${made.title}, el ${eventDayText(made.date)}, con ${made.guests.length} ${made.guests.length === 1 ? 'invitado' : 'invitados'}. La guardia ya tiene la lista.`,
@@ -65,6 +68,16 @@ export function EventsView({
       setFormKey((k) => k + 1);
       await refresh();
     });
+  }
+
+  // Al elegir una reserva, el día y el horario del evento pasan a ser los de la reserva.
+  function pickPlace(event: React.ChangeEvent<HTMLSelectElement>) {
+    const booking = bookings.find((b) => b.id === event.target.value);
+    if (!booking) return;
+    const fields = event.target.form!.elements;
+    (fields.namedItem('date') as HTMLInputElement).value = booking.date;
+    (fields.namedItem('timeFrom') as HTMLInputElement).value = booking.from;
+    (fields.namedItem('timeUntil') as HTMLInputElement).value = booking.until;
   }
 
   return (
@@ -104,6 +117,30 @@ export function EventsView({
                 <input id={`${id}-que`} name="title" maxLength={120} required placeholder="Cumpleaños de Sofi" />
               </div>
             </div>
+            {bookings.length > 0 && (
+              <div className="ficha-fila">
+                <div className="campo">
+                  <label htmlFor={`${id}-donde`}>Dónde</label>
+                  <select
+                    id={`${id}-donde`}
+                    name="bookingId"
+                    defaultValue=""
+                    onChange={pickPlace}
+                    aria-describedby={`${id}-donde-ayuda`}
+                  >
+                    <option value="">En la UF</option>
+                    {bookings.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.amenityName}, {eventDayText(b.date)} de {b.from} a {b.until}
+                      </option>
+                    ))}
+                  </select>
+                  <small id={`${id}-donde-ayuda`} className="apagado">
+                    En un espacio común, el evento va dentro del horario de tu reserva.
+                  </small>
+                </div>
+              </div>
+            )}
             <div className="ficha-fila">
               <div className="campo angosto">
                 <label htmlFor={`${id}-dia`}>Día</label>
@@ -251,9 +288,14 @@ function EventCard({
         <span className={`etiqueta ${STATE_TAG[event.state]}`}>{EVENT_STATE_LABEL[event.state]}</span>
       </div>
       <p>
-        UF {event.lotCode} · {eventDayText(event.date)} de {event.timeFrom} a {event.timeUntil} · armado por{' '}
-        {event.createdByName}
+        {event.place ? `${event.place} (UF ${event.lotCode})` : `UF ${event.lotCode}`} · {eventDayText(event.date)} de{' '}
+        {event.timeFrom} a {event.timeUntil} · armado por {event.createdByName}
       </p>
+      {event.bookingCancelled && event.state !== 'cancelled' && (
+        <p className="aviso error" role="status">
+          La administración canceló la reserva del {event.place}. Fijate en Reservas el motivo.
+        </p>
+      )}
       {event.notes && (
         <p className="apagado">
           <strong>Para la guardia:</strong> {event.notes}

@@ -50,6 +50,8 @@ export interface UsableAuthorization {
   category: string;
   guestDocument: string | null;
   plate: string | null;
+  /** Permanencia máxima propia, si se anunció por horas. */
+  stayMinutes: number | null;
 }
 
 export async function usableAuthorization(
@@ -71,12 +73,13 @@ export async function usableAuthorization(
     time_from: string | null;
     time_until: string | null;
     max_uses: number | null;
+    stay_minutes: number | null;
     revoked: boolean;
   }>(
     `select id, lot_id, kind, category, guest_document, plate,
             to_char(valid_from, 'YYYY-MM-DD') as valid_from, to_char(valid_until, 'YYYY-MM-DD') as valid_until,
             weekdays, to_char(time_from, 'HH24:MI') as time_from, to_char(time_until, 'HH24:MI') as time_until,
-            max_uses, (revoked_at is not null or not ${hostIsCurrent('a')}) as revoked
+            max_uses, stay_minutes, (revoked_at is not null or not ${hostIsCurrent('a')}) as revoked
        from authorizations a where id = $1 for update`,
     [authorizationId],
   );
@@ -110,7 +113,7 @@ export async function usableAuthorization(
       message: INVALID_AUTHORIZATION[state],
     });
   }
-  return { id: a.id, category: a.category, guestDocument: a.guest_document, plate: a.plate };
+  return { id: a.id, category: a.category, guestDocument: a.guest_document, plate: a.plate, stayMinutes: a.stay_minutes };
 }
 
 /** Vínculo vigente más fuerte de la persona con la UF, o null si no tiene. */

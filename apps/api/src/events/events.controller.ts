@@ -17,7 +17,7 @@ import { ResidentLink, residentLink } from '../authorizations/authorization-data
 import { addDays, localToday } from '../authorizations/validity';
 import { AccessService } from '../authz/access.service';
 import { blankAsNull, documentNumber, optionalText } from '../common/fields';
-import { parseBody } from '../common/http';
+import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { TIME_ZONE } from '../guard/guard-data';
 import { isoDate } from '../registry/registry.controller';
@@ -56,6 +56,8 @@ const createSchema = z
     timeUntil: time,
     notes: optionalText(300),
     guests: guestList.default([]),
+    // Reserva de un espacio común de la UF donde se hace el evento; sin ella, es en la UF.
+    bookingId: z.string().uuid().nullish().transform((v) => v ?? null),
   })
   .refine((v) => v.timeFrom !== v.timeUntil, {
     path: ['timeUntil'],
@@ -118,6 +120,7 @@ export class EventsController {
   ) {
     await this.access.assert(user, 'invitations.create', communityId);
     const input = parseBody(createSchema, body);
+    // Dos pedidos a la vez sobre la misma reserva: el segundo choca con `events_booking_key`.
     return this.db.withCommunity(communityId, async (tx) => {
       const me = await requireResident(tx, user, lotId);
       // Si la hora de fin es menor que la de comienzo, el evento termina al día siguiente.
@@ -129,10 +132,11 @@ export class EventsController {
         [input.date, input.timeFrom, input.timeUntil],
       );
       if (times[0].past) throw new BadRequestException('Ese horario ya pasó.');
+      if (input.bookingId) await requireBookingFor(tx, input.bookingId, lotId, times[0].startsAt, times[0].endsAt);
       const { rows } = await tx.query<{ id: string }>(
         `insert into events (community_id, lot_id, title, starts_at, ends_at, notes, created_by_user_id,
-                             created_by_person_id, created_by_name)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+                             created_by_person_id, created_by_name, booking_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
         [
           communityId,
           lotId,
@@ -143,6 +147,7 @@ export class EventsController {
           user.id,
           me.personId,
           me.fullName,
+          input.bookingId,
         ],
       );
       const id = rows[0].id;
@@ -153,9 +158,12 @@ export class EventsController {
         action: 'event.create',
         entity: 'event',
         entityId: id,
-        detail: { lotId, guests: input.guests.length },
+        detail: { lotId, guests: input.guests.length, ...(input.bookingId ? { bookingId: input.bookingId } : {}) },
       });
       return withManage(await eventById(tx, id), user, me);
+    }).catch((err: unknown) => {
+      if (pgErrorCode(err) === PG_UNIQUE_VIOLATION) throw new ConflictException('Esa reserva ya tiene un evento.');
+      throw err;
     });
   }
 
@@ -250,6 +258,44 @@ export class EventsController {
       });
       return withManage(await eventById(tx, eventId), user, me);
     });
+  }
+}
+
+/**
+ * La reserva sobre la que se arma un evento: de la misma UF, en pie, sin otro evento y abarcando
+ * su horario. Queda bloqueada hasta el final de la transacción, así nadie la cancela en el medio.
+ */
+async function requireBookingFor(tx: Tx, bookingId: string, lotId: string, startsAt: Date, endsAt: Date) {
+  const { rows } = await tx.query<{
+    lotId: string;
+    cancelled: boolean;
+    covers: boolean;
+    amenity: string;
+    from: string;
+    until: string;
+    taken: boolean;
+    pending: boolean;
+  }>(
+    `select b.lot_id as "lotId", b.cancelled_at is not null as cancelled,
+            b.starts_at <= $2 and b.ends_at >= $3 as covers, a.name as amenity,
+            to_char(b.starts_at at time zone '${TIME_ZONE}', 'HH24:MI') as "from",
+            to_char(b.ends_at at time zone '${TIME_ZONE}', 'HH24:MI') as until,
+            exists (select 1 from events e where e.booking_id = b.id and e.cancelled_at is null) as taken,
+            b.needs_approval and not exists (select 1 from amenity_booking_reviews r where r.booking_id = b.id) as pending
+       from amenity_bookings b join amenities a on a.id = b.amenity_id
+      where b.id = $1 for update of b`,
+    [bookingId, startsAt, endsAt],
+  );
+  const booking = rows[0];
+  if (!booking) throw new NotFoundException('Esa reserva no existe en este barrio.');
+  if (booking.lotId !== lotId) throw new ConflictException('Esa reserva no es de esta UF.');
+  if (booking.cancelled) throw new ConflictException('Esa reserva está cancelada.');
+  if (booking.pending) throw new ConflictException('Esa reserva todavía espera la aprobación de la administración.');
+  if (booking.taken) throw new ConflictException('Esa reserva ya tiene un evento.');
+  if (!booking.covers) {
+    throw new ConflictException(
+      `El evento tiene que quedar dentro de la reserva del ${booking.amenity}, de ${booking.from} a ${booking.until}.`,
+    );
   }
 }
 

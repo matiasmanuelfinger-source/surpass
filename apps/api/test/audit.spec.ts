@@ -15,7 +15,7 @@ describe('registro de auditoría', () => {
   const users: Record<string, TestUser> = {};
   const tokens: Record<string, string> = {};
 
-  type Entry = { id: string; at: string; action: string; label: string; area: string; actorName: string | null; detail: Record<string, unknown> };
+  type Entry = { id: string; at: string; action: string; label: string; area: string; actorName: string | null; detail: Record<string, unknown>; facts: { label: string; value: string }[] };
   const api = () => request(app.getHttpServer());
   const as = (who: string) => ({ Authorization: `Bearer ${tokens[who]}` });
   const base = (barrio = barrioA) => `/communities/${barrio}/audit`;
@@ -437,6 +437,42 @@ describe('registro de auditoría', () => {
 
     test('filtra por quién lo hizo', async () => {
       expect(actions(await platform('superAdmin', { ...MAY, actor: 'gabi' }))).toEqual(['account.sessions_closed']);
+    });
+
+    test('filtra por tipo de acción y trae las acciones que hay para elegir', async () => {
+      const res = await platform('superAdmin', { ...MAY, action: 'organization.create' });
+      expect(actions(res)).toEqual(['organization.create']);
+      const choices = res.body.actions as { id: string; label: string }[];
+      expect(choices).toEqual(
+        expect.arrayContaining([
+          { id: 'organization.create', label: 'Creó una organización' },
+          { id: 'account.sessions_closed', label: expect.any(String) },
+        ]),
+      );
+      // Solo acciones de la plataforma: lo de un barrio no se ofrece.
+      expect(choices.map((c) => c.id)).not.toContain('lot.create');
+      const labels = choices.map((c) => c.label);
+      expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'es')));
+    });
+
+    test('el alta de un barrio también queda en la auditoría de la plataforma', async () => {
+      const name = `Barrio Nuevo ${Date.now()}`;
+      const created = await api().post('/communities').set(as('superAdmin')).send({ name, kind: 'country' });
+      expect(created.status).toBe(201);
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
+      const res = await platform('superAdmin', { from: today, to: today, action: 'community.create' });
+      expect(res.status).toBe(200);
+      const entry = (res.body.entries as Entry[]).find((e) => e.facts.some((f) => f.value === name));
+      expect(entry).toMatchObject({ label: 'Creó un barrio' });
+      // Y sigue en la del barrio, como siempre.
+      const own = await db.withCommunity(created.body.id, async (tx) =>
+        (await tx.query("select count(*)::int as n from audit_log where action = 'community.create' and community_id = $1", [created.body.id])).rows[0].n,
+      );
+      expect(own).toBe(1);
+    });
+
+    test('una acción que no existe se rechaza', async () => {
+      expect((await platform('superAdmin', { ...MAY, action: 'algo.raro' })).status).toBe(400);
     });
 
     test.each(['adminA', 'chiefA', 'guardA', 'ownerA'])('%s no la ve', async (who) => {

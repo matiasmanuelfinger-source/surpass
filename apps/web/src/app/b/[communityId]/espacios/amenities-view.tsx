@@ -4,8 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ErrorNote, HourInput, NewItem } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { formatDate } from '@/lib/labels';
-import type { Amenity, Booking } from '@/lib/types';
+import { formatDate, formatMoney, parseMoney } from '@/lib/labels';
+import type { Amenity, Booking, WaitlistEntry } from '@/lib/types';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 const number = (data: FormData, name: string) => Number(text(data, name));
@@ -72,6 +72,22 @@ function SettingsFields({ prefix, amenity }: { prefix: string; amenity?: Amenity
           />
         </div>
       </div>
+      <div className="campo angosto">
+        <label htmlFor={`${prefix}-precio`}>Precio por reserva (opcional)</label>
+        <input
+          id={`${prefix}-precio`}
+          name="price"
+          inputMode="decimal"
+          placeholder="Sin cargo"
+          defaultValue={amenity?.price ? formatMoney(amenity.price).replace('$ ', '') : ''}
+          aria-describedby={`${prefix}-precio-ayuda`}
+        />
+        <small id={`${prefix}-precio-ayuda`}>Se carga a las expensas de la UF cuando la reserva queda confirmada.</small>
+      </div>
+      <label className="casilla">
+        <input type="checkbox" name="requiresApproval" defaultChecked={amenity?.requiresApproval ?? false} /> Cada
+        reserva la aprueba la administración
+      </label>
     </>
   );
 }
@@ -83,16 +99,20 @@ const settingsOf = (data: FormData) => ({
   maxHours: number(data, 'maxHours'),
   advanceDays: number(data, 'advanceDays'),
   maxUpcomingPerLot: number(data, 'maxUpcomingPerLot'),
+  requiresApproval: data.get('requiresApproval') === 'on',
+  price: parseMoney(text(data, 'price')),
 });
 
 export function AmenitiesView({
   communityId,
   amenities,
   bookings,
+  waitlist,
 }: {
   communityId: string;
   amenities: Amenity[];
   bookings: Booking[];
+  waitlist: WaitlistEntry[];
 }) {
   const id = useId();
   const router = useRouter();
@@ -103,6 +123,7 @@ export function AmenitiesView({
   const now = new Date().toISOString();
   const upcoming = bookings.filter((b) => b.endsAt > now).reverse();
   const past = bookings.filter((b) => b.endsAt <= now);
+  const pending = upcoming.filter((b) => b.state === 'pending');
 
   function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -167,12 +188,44 @@ export function AmenitiesView({
         )}
       </section>
 
+      {pending.length > 0 && (
+        <section className="seccion" aria-labelledby={`${id}-pendientes`}>
+          <h2 id={`${id}-pendientes`}>Para aprobar ({pending.length})</h2>
+          {pending.map((b) => (
+            <BookingRow key={b.id} booking={b} base={base} onNotice={setNotice} />
+          ))}
+        </section>
+      )}
+
+      {waitlist.length > 0 && (
+        <section className="seccion" aria-labelledby={`${id}-espera`}>
+          <h2 id={`${id}-espera`}>Lista de espera ({waitlist.length})</h2>
+          <p className="apagado">Si una reserva se cancela o se rechaza, el horario pasa solo al primero que entra.</p>
+          <ul className="adentro">
+            {waitlist.map((w) => (
+              <li key={w.id}>
+                <div>
+                  <strong>
+                    {w.amenityName}, {formatDate(w.date)} de {w.from} a {w.until}
+                  </strong>
+                  <span className="apagado">
+                    UF {w.lotCode}, {w.joinedByName}. Lugar {w.position}.
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="seccion" aria-labelledby={`${id}-reservas`}>
         <h2 id={`${id}-reservas`}>Reservas por venir ({upcoming.filter((b) => !b.cancelledAt).length})</h2>
         {upcoming.length === 0 ? (
           <p className="apagado">No hay reservas por venir.</p>
         ) : (
-          upcoming.map((b) => <BookingRow key={b.id} booking={b} base={base} onNotice={setNotice} />)
+          upcoming
+            .filter((b) => b.state !== 'pending')
+            .map((b) => <BookingRow key={b.id} booking={b} base={base} onNotice={setNotice} />)
         )}
       </section>
 
@@ -199,7 +252,13 @@ export function AmenitiesView({
                     </td>
                     <td>{b.lotCode}</td>
                     <td>{b.bookedByName}</td>
-                    <td>{b.cancelledAt ? `Cancelada por ${b.cancelledByName}` : 'Usada'}</td>
+                    <td>
+                      {b.state === 'rejected'
+                        ? `Rechazada por ${b.reviewedByName}`
+                        : b.cancelledAt
+                          ? `Cancelada por ${b.cancelledByName}`
+                          : 'Usada'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -240,6 +299,8 @@ function AmenityCard({ amenity, base, onNotice }: { amenity: Amenity; base: stri
             {amenity.description && `${amenity.description}. `}De {amenity.opensAt} a {amenity.closesAt}, hasta{' '}
             {amenity.maxHours} {amenity.maxHours === 1 ? 'hora' : 'horas'} por reserva, con {amenity.advanceDays} días
             de anticipación y {amenity.maxUpcomingPerLot} por venir por UF.
+            {amenity.requiresApproval && ' Cada reserva la aprueba la administración.'}
+            {amenity.price !== null && ` Cada reserva cuesta ${formatMoney(amenity.price)}.`}
           </p>
         </div>
         {amenity.retiredAt && <span className="etiqueta">Dado de baja</span>}
@@ -300,13 +361,25 @@ function BookingRow({ booking, base, onNotice }: { booking: Booking; base: strin
   const action = useSubmit();
   const [asking, setAsking] = useState(false);
   const title = `${booking.amenityName}, ${formatDate(booking.date)} de ${booking.from} a ${booking.until}`;
+  const pending = booking.state === 'pending';
 
+  // Una pendiente se rechaza (queda la revisión); una confirmada se cancela. Las dos piden motivo.
   function cancel(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const reason = text(new FormData(event.currentTarget), 'reason');
     void action.run(async () => {
-      await api('POST', `${base}/bookings/${booking.id}/cancel`, { reason });
-      onNotice(`Cancelaste la reserva de ${title}. Avisale a ${booking.bookedByName}.`);
+      await api('POST', `${base}/bookings/${booking.id}/${pending ? 'reject' : 'cancel'}`, { reason });
+      onNotice(
+        `${pending ? 'Rechazaste' : 'Cancelaste'} la reserva de ${title}. Avisale a ${booking.bookedByName}.`,
+      );
+      router.refresh();
+    });
+  }
+
+  function approve() {
+    void action.run(async () => {
+      await api('POST', `${base}/bookings/${booking.id}/approve`);
+      onNotice(`Aprobaste la reserva de ${title}. Avisale a ${booking.bookedByName}.`);
       router.refresh();
     });
   }
@@ -320,6 +393,7 @@ function BookingRow({ booking, base, onNotice }: { booking: Booking; base: strin
             UF {booking.lotCode}, la hizo {booking.bookedByName}
             {booking.note && `. ${booking.note}`}
           </p>
+          {booking.eventTitle && <p>Evento: {booking.eventTitle}</p>}
           {booking.cancelledAt && (
             <p className="apagado">
               Cancelada por {booking.cancelledByName}
@@ -327,18 +401,21 @@ function BookingRow({ booking, base, onNotice }: { booking: Booking; base: strin
             </p>
           )}
         </div>
-        {booking.cancelledAt && <span className="etiqueta roja">Cancelada</span>}
+        {booking.cancelledAt && (
+          <span className="etiqueta roja">{booking.state === 'rejected' ? 'Rechazada' : 'Cancelada'}</span>
+        )}
+        {pending && <span className="etiqueta dorada">Espera la aprobación</span>}
       </div>
       {!booking.cancelledAt &&
         (asking ? (
-          <form className="ficha-fila obra-sumar" aria-label={`Cancelar la reserva de ${title}`} onSubmit={cancel}>
+          <form className="ficha-fila obra-sumar" aria-label={`${pending ? "Rechazar" : "Cancelar"} la reserva de ${title}`} onSubmit={cancel}>
             <div className="campo">
               <label htmlFor={`${id}-motivo`}>Motivo, para avisarle al vecino</label>
               <input id={`${id}-motivo`} name="reason" maxLength={300} required />
             </div>
             <div className="campo angosto al-pie acciones">
               <button type="submit" className="boton chico peligro" disabled={action.pending}>
-                Cancelar la reserva
+                {pending ? 'Rechazar la reserva' : 'Cancelar la reserva'}
               </button>
               <button type="button" className="boton chico secundario" onClick={() => setAsking(false)}>
                 No, dejarla
@@ -347,8 +424,13 @@ function BookingRow({ booking, base, onNotice }: { booking: Booking; base: strin
           </form>
         ) : (
           <div className="acciones">
+            {pending && (
+              <button type="button" className="boton chico" disabled={action.pending} onClick={approve}>
+                Aprobar
+              </button>
+            )}
             <button type="button" className="boton chico secundario" onClick={() => setAsking(true)}>
-              Cancelar
+              {pending ? 'Rechazar' : 'Cancelar'}
             </button>
           </div>
         ))}

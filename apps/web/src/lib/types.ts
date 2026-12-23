@@ -71,9 +71,14 @@ export interface Lot {
   block: string | null;
   status: LotStatus;
   notes: string | null;
+  /** Hora propia de toque de queda para las visitas de la UF (HH:MM), si tiene. */
+  curfewTime: string | null;
   /** Null mientras la UF está en uso. Dada de baja no se le carga nada nuevo. */
   retiredAt: string | null;
   retiredReason: string | null;
+  /** Si se unió a otra UF: queda dada de baja y apunta a la que la absorbió. */
+  mergedInto: string | null;
+  mergedIntoCode: string | null;
 }
 export interface LotListItem extends Lot {
   residentCount: number;
@@ -96,6 +101,8 @@ export interface Resident {
   current: boolean;
   /** Titular que lo sumó a su grupo familiar desde el portal. */
   householdOf: string | null;
+  /** Vínculo del titular de cuyo grupo forma parte. */
+  householdLinkId: string | null;
   /** Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta. */
   portal: { eligible: boolean; state: 'none' | 'pending' | 'active'; userId: string | null };
 }
@@ -133,6 +140,50 @@ export interface Person {
   faceTerminals?: { loaded: number; total: number };
   /** Si esta ficha se unió a otra del padrón: a cuál. */
   mergedInto?: { id: string; fullName: string } | null;
+  /** Ficha de terceros: tarea, empresa y CUIT. */
+  trade?: Trade | null;
+  company?: string | null;
+  taxId?: string | null;
+  papers?: PersonPapers;
+  behavior?: PersonBehavior | null;
+}
+
+/** Tareas de un tercero del padrón; el nombre que se ve está en `TRADE_LABEL`. */
+export type Trade = (typeof import('./labels'))['TRADES'][number];
+export type Rating = 'good' | 'fair' | 'bad';
+export type PaperKind = 'background_check' | 'driver_license' | 'monotributo';
+/** El último papel de cada tipo: fecha del certificado de antecedentes y vencimiento de los demás. */
+export interface PersonPapers {
+  backgroundCheckOn: string | null;
+  driverLicenseUntil: string | null;
+  monotributoUntil: string | null;
+}
+/** Semáforo de hoy: la última nota de comportamiento y cuántas hay. */
+export interface PersonBehavior {
+  rating: Rating;
+  note: string;
+  at: string;
+  authorName: string;
+  count: number;
+}
+export interface PersonDocument {
+  id: string;
+  kind: PaperKind;
+  issuedOn: string | null;
+  validUntil: string | null;
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  size: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  state: 'valid' | 'expired';
+}
+export interface PersonNote {
+  id: string;
+  rating: Rating;
+  note: string;
+  authorName: string;
+  createdAt: string;
 }
 
 export interface Member {
@@ -250,6 +301,20 @@ export interface Rejection {
   guardName: string;
   guardPostName: string;
 }
+/** Todas las veces que vino alguien (por documento) o un vehículo (por patente). */
+export interface VisitHistory {
+  documentNumber?: string;
+  plate?: string;
+  fullName: string | null;
+  entries: number;
+  firstAt: string | null;
+  lastAt: string | null;
+  rejections: number;
+  lots: { lotId: string; lotCode: string; entries: number }[];
+  plates: string[];
+  movements: Movement[];
+  rejected: Rejection[];
+}
 export interface MovementList {
   movements: Movement[];
   rejections: Rejection[];
@@ -288,6 +353,11 @@ export interface LookupPerson {
   /** `current`: el vínculo rige hoy. `resident`: además le permite entrar y salir como residente. */
   links: { lotId: string; lotCode: string; kind: LinkKind; current: boolean; resident: boolean }[];
   inside: { entryId: string; since: string; lotCode: string } | null;
+  /** Ficha de terceros: lo que la guardia ve al llegar. */
+  trade?: Trade | null;
+  company?: string | null;
+  papers?: PersonPapers;
+  behavior?: PersonBehavior | null;
 }
 export type EmergencyKind = 'medical' | 'security' | 'fire' | 'other';
 export type EmergencyOutcome = 'attended' | 'false_alarm' | 'cancelled';
@@ -356,6 +426,12 @@ export interface CommunityEvent {
   cancelledAt: string | null;
   state: EventState;
   hostCurrent: boolean;
+  /** Reserva de un espacio común donde se hace; sin ella, es en la UF. */
+  bookingId: string | null;
+  /** Nombre del espacio común reservado (el SUM, por ejemplo). */
+  place: string | null;
+  /** La administración canceló la reserva del espacio después de armado el evento. */
+  bookingCancelled: boolean;
   guests: EventGuest[];
   /** Solo en el portal: si quien mira puede sumar, quitar o cancelar. */
   canManage?: boolean;
@@ -395,6 +471,8 @@ export interface LookupEventGuest {
   timeFrom: string;
   timeUntil: string;
   state: EventGuestState;
+  /** Espacio común donde es el evento; sin él, es en la UF. */
+  place?: string | null;
 }
 /** Obra de una UF, como la ve la administración. */
 /** Un seguro vencido o por vencer (15 días), de un obrero o de alguien del padrón. */
@@ -536,6 +614,8 @@ interface AuthorizationTerms {
   weekdays: number[] | null;
   timeFrom: string | null;
   timeUntil: string | null;
+  /** Permanencia máxima propia de un delivery o servicio anunciado por horas, en minutos. */
+  stayMinutes?: number | null;
   state: AuthorizationState;
 }
 
@@ -633,8 +713,11 @@ export interface HouseholdMember {
   fullName: string;
   documentNumber: string | null;
   phone: string | null;
+  birthDate: string | null;
   kind: 'cohabitant' | 'employee';
   addedBy: string;
+  /** El propietario lo habilitó a crear autorizaciones permanentes. */
+  mayAuthorizePermanent: boolean;
   portal: { state: 'none' | 'pending' | 'active'; userId: string | null };
 }
 /** Reglas del barrio con las que el portal arma el formulario de invitación. */
@@ -758,6 +841,13 @@ export interface ManagedAnnouncement {
   state: AnnouncementState;
   withdrawn: { by: string; at: string } | null;
   reads: number;
+  attachment: AnnouncementAttachment | null;
+}
+/** El PDF o la foto que va con un comunicado, sin el archivo. */
+export interface AnnouncementAttachment {
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  size: number;
 }
 export interface AnnouncementManage {
   announcements: ManagedAnnouncement[];
@@ -775,6 +865,7 @@ export interface Announcement {
   body: string;
   publishedAt: string;
   readAt: string | null;
+  attachment: AnnouncementAttachment | null;
 }
 export interface AnnouncementFeed {
   announcements: Announcement[];
@@ -830,12 +921,52 @@ export interface OverstayReport {
   total: number;
 }
 
+/** Un pago que el vecino informó con su comprobante, y en qué quedó. */
+export interface PaymentReport {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  amount: number;
+  paidOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  note: string | null;
+  reportedByName: string;
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  createdAt: string;
+  state: 'pending' | 'accepted' | 'rejected';
+  reason: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+}
+
+export interface CurfewRow {
+  entryId: string;
+  fullName: string;
+  documentNumber: string | null;
+  category: MovementCategory;
+  lotCode: string;
+  plate: string | null;
+  enteredAt: string;
+  curfewAt: string;
+  exitedAt: string | null;
+  minutesPast: number;
+  guardPostName: string;
+}
+
+export interface CurfewReport {
+  curfew: CurfewRow[];
+  total: number;
+}
+
 export interface DayCounts {
   entries: number;
   exits: number;
   rejections: number;
   blocked: number;
   overstays: number;
+  curfew: number;
 }
 
 export interface TotalsReport {
@@ -873,7 +1004,10 @@ export interface AuditList {
   areas: { id: string; label: string }[];
 }
 /** La auditoría de la plataforma: lo que se hizo sin barrio. No se separa por área. */
-export type PlatformAuditList = Omit<AuditList, 'areas'>;
+export type PlatformAuditList = Omit<AuditList, 'areas'> & {
+  /** Las acciones que hay en la auditoría de la plataforma, para filtrar. */
+  actions: { id: string; label: string }[];
+};
 
 export type AccessRuleKey =
   | 'consultationTimeoutSeconds'
@@ -983,6 +1117,8 @@ export interface DeviceRead {
   deviceName: string;
   kind: DeviceKind;
   direction: 'entry' | 'exit';
+  /** Si la guardia completó el movimiento desde esta lectura: quién entró o salió y quién lo registró. */
+  assisted?: { movementId: string; fullName: string; byName: string; at: string } | null;
 }
 
 export interface ReadResult {
@@ -1025,6 +1161,12 @@ export interface Parcel {
   handedByName?: string | null;
   /** Residentes de la UF con teléfono, para avisarles. Solo para la guardia y la administración. */
   contacts?: { fullName: string; phone: string }[];
+  /** Fotos que sacó la guardia al recibirlo. */
+  photos: number;
+  /** Si quien lo retiró firmó en el puesto. */
+  signed: boolean;
+  /** A quién autorizó el vecino a retirarlo (vale la última). */
+  pickupBy: { name: string; document: string | null; authorizedByName: string } | null;
 }
 
 export interface Amenity {
@@ -1036,8 +1178,14 @@ export interface Amenity {
   maxHours: number;
   advanceDays: number;
   maxUpcomingPerLot: number;
+  /** Cada reserva espera que la administración la apruebe. */
+  requiresApproval: boolean;
   retiredAt: string | null;
+  /** Precio por reserva, que pasa a las expensas de la UF. Nulo si es sin cargo. */
+  price: number | null;
 }
+
+export type BookingState = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
 
 export interface Booking {
   id: string;
@@ -1056,6 +1204,33 @@ export interface Booking {
   cancelledAt: string | null;
   cancelledByName: string | null;
   cancelReason: string | null;
+  /** Evento en pie armado sobre esta reserva. */
+  eventTitle: string | null;
+  needsApproval: boolean;
+  state: BookingState;
+  /** Motivo del rechazo, si la administración la rechazó. */
+  reviewReason: string | null;
+  reviewedByName: string | null;
+  /** Precio del momento en que se reservó, si el espacio tiene cargo. */
+  price: number | null;
+}
+
+/** Anotación en la lista de espera de un horario ocupado. */
+export interface WaitlistEntry {
+  id: string;
+  amenityId: string;
+  amenityName: string;
+  lotId: string;
+  lotCode: string;
+  date: string;
+  from: string;
+  until: string;
+  joinedByName: string;
+  createdAt: string;
+  bookingId: string | null;
+  state: 'waiting' | 'booked' | 'left' | 'expired';
+  /** Lugar entre los que esperan ese espacio, mientras espera. */
+  position: number | null;
 }
 
 /** Lo ocupado de un día. De lo ajeno, el vecino no sabe de qué UF es. */
@@ -1082,6 +1257,12 @@ export interface ServiceRequest {
   photos: number;
   updatesCount: number;
   lastActivityAt: string;
+  /** A quién se le asignó, si a alguien (vale la última asignación). */
+  assignedTo: { userId: string; fullName: string } | null;
+  /** Solo para quien atiende: hasta cuándo contestar, cuándo se contestó y si se pasó. */
+  dueAt?: string | null;
+  answeredAt?: string | null;
+  overdue?: boolean;
 }
 
 export interface RequestUpdate {
@@ -1092,6 +1273,8 @@ export interface RequestUpdate {
   fromStaff: boolean;
   authorName: string;
   createdAt: string;
+  /** Fotos adjuntas al mensaje. */
+  photos: number;
 }
 
 export interface ServiceRequestDetail extends ServiceRequest {
@@ -1151,7 +1334,22 @@ export interface PatrolRound {
   points: { checkpointId: string; name: string; scannedAt: string | null }[];
 }
 
-export type DutySlotStatus = 'upcoming' | 'absent' | 'present';
+export type DutySlotStatus = 'upcoming' | 'absent' | 'present' | 'on_leave';
+
+export type DutyLeaveKind = 'day_off' | 'vacation' | 'sick' | 'other';
+
+/** Un franco o una licencia de alguien de la guardia, por días. */
+export interface DutyLeave {
+  id: string;
+  userId: string;
+  guardName: string;
+  kind: DutyLeaveKind;
+  fromDate: string;
+  toDate: string;
+  note: string | null;
+  createdAt: string;
+  createdByName: string;
+}
 
 /** Un turno del cuadrante de la guardia y cómo se cumplió. */
 export interface DutySlot {
@@ -1175,6 +1373,10 @@ export interface DutySlot {
   arrivedAt: string | null;
   leftAt: string | null;
   workedMinutes: number;
+  /** El franco o la licencia que tiene ese día, si tiene. */
+  leave: { id: string; kind: DutyLeaveKind } | null;
+  /** Si cubre el turno de otra persona, quién era. */
+  replacesName: string | null;
 }
 
 /** Un turno que alguien abrió sin tenerlo en el cuadrante. */
@@ -1223,6 +1425,12 @@ export interface Infraction {
   createdAt: string;
   status: InfractionStatus;
   photos: number;
+  /** Fotos del descargo de la UF. */
+  appealPhotos: number;
+  /** Solo para quien ve todas las actas: sanciones de la UF por lo mismo en el año anterior. */
+  priorCount?: number;
+  /** La multa que sugiere el reglamento por la vez que es; nula si el tipo no tiene monto. */
+  suggestedFine?: number | null;
   appeal: { authorName: string; text: string; createdAt: string } | null;
   decision: {
     outcome: 'fined' | 'warning' | 'dismissed';
@@ -1234,12 +1442,19 @@ export interface Infraction {
 }
 
 export type PollKind = 'per_person' | 'per_unit';
+/** Cómo cuenta cada voto de una votación por UF: uno por UF, o el coeficiente de expensas de la UF. */
+export type PollWeighting = 'unit' | 'share' | 'both';
 export interface PollResult {
   optionId: string;
   label: string;
   votes: number;
+  /** En una votación por coeficiente, la suma del coeficiente de las UF que la eligieron. */
+  weight: number | null;
 }
 /** Una encuesta o votación. Resultado y total llegan nulos mientras está abierta, salvo a la administración. */
+export type PollMajority = 'plurality' | 'absolute' | 'two_thirds' | 'unanimous';
+export type MajorityBase = 'votes' | 'eligible';
+
 export interface Poll {
   id: string;
   title: string;
@@ -1254,12 +1469,30 @@ export interface Poll {
   options: { id: string; label: string }[];
   results: PollResult[] | null;
   votes: number | null;
+  weighting: PollWeighting;
+  /** Qué parte de lo habilitado tiene que votar para que valga (solo votaciones por UF). */
+  quorumPercent: number | null;
+  /** Las UF habilitadas al publicar, y la suma de su coeficiente si se vota por coeficiente. */
+  eligibleUnits: number | null;
+  eligibleShare: number | null;
+  /** Cuántas UF (o personas) votaron, y cuánto coeficiente. Nulo para el vecino mientras está abierta. */
+  participation: { units: number; share: number | null } | null;
+  quorumReached: boolean | null;
+  /** Qué hace falta para ganar y sobre qué se cuenta (solo votaciones por UF). */
+  majority: PollMajority;
+  majorityBase: MajorityBase;
+  /** Si la más votada juntó la mayoría pedida, al cerrar. Nulo sin mayoría especial. */
+  majorityReached: boolean | null;
+  /** Con doble exigencia y cerrada: si por UF y por coeficiente ganó la misma opción. */
+  countsAgree: boolean | null;
+  /** La opción que ganó, que dice la API al cerrar: nula con empate o sin quórum. */
+  winnerOptionId: string | null;
   /** Solo para quien vota: si ya votó, y en una votación por UF, cada UF suya. */
   voted?: boolean;
   myLots?: { lotId: string; code: string; voted: boolean }[] | null;
 }
 
-export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest';
+export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking';
 export type PaymentMethod = 'transfer' | 'cash' | 'check' | 'other' | 'mercadopago';
 /** Cómo cobra el barrio en línea: su cuenta de Mercado Pago o, para probar, el cobro simulado. */
 export type OnlineProvider = 'mercadopago' | 'simulator';
@@ -1431,4 +1664,30 @@ export interface SectorRead {
   simulated: boolean;
   deviceName: string;
   direction: 'entry' | 'exit';
+}
+
+/** El acta de una votación cerrada, para imprimir. */
+export interface PollMinutes {
+  poll: Poll;
+  /** Las UF que votaron, nunca qué votó cada una. */
+  votedLots: string[];
+  generatedAt: string;
+}
+
+/** Un documento del barrio (reglamento, formulario, acta), sin el archivo. */
+export interface CommunityDocument {
+  id: string;
+  title: string;
+  category: 'rules' | 'form' | 'meeting_minutes' | 'other';
+  audience: 'residents' | 'staff' | 'all';
+  description: string | null;
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  size: number;
+  uploadedBy: string;
+  uploadedAt: string;
+  state: 'active' | 'withdrawn';
+  withdrawnReason: string | null;
+  withdrawnBy: string | null;
+  withdrawnAt: string | null;
 }

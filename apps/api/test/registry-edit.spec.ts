@@ -113,7 +113,12 @@ describe('editar y dar de baja en el padrón', () => {
         phone: '11 5555-1212',
         email: 'ana@example.com',
         curfewTime: null,
+        trade: null,
+        company: null,
+        taxId: null,
         insuranceUntil: null,
+        papers: { backgroundCheckOn: null, driverLicenseUntil: null, monotributoUntil: null },
+        behavior: null,
         photo: null,
         faceTerminals: { loaded: 0, total: 0 },
         lots: [{ lotId, code: expect.any(String), kind: 'owner' }],
@@ -150,6 +155,9 @@ describe('editar y dar de baja en el padrón', () => {
         phone: '11 4444-0000',
         email: 'ana@example.com',
         curfewTime: null,
+        trade: null,
+        company: null,
+        taxId: null,
       });
       expect((await person(ana.id)).body).toMatchObject(res.body);
     });

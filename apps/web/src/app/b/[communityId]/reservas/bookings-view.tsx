@@ -4,9 +4,9 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { dayOf, formatDate, freeSlots, halfHourSlots } from '@/lib/labels';
+import { dayOf, formatDate, formatMoney, freeSlots, halfHourSlots } from '@/lib/labels';
 import { useLive } from '@/lib/live';
-import type { Amenity, AmenityDay, Booking } from '@/lib/types';
+import type { Amenity, AmenityDay, Booking, WaitlistEntry } from '@/lib/types';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 const tomorrow = () => dayOf(new Date(Date.now() + 86_400_000));
@@ -16,11 +16,13 @@ export function BookingsView({
   amenities,
   lots,
   mine,
+  waits,
 }: {
   communityId: string;
   amenities: Amenity[];
   lots: { id: string; code: string }[];
   mine: Booking[];
+  waits: WaitlistEntry[];
 }) {
   const id = useId();
   const router = useRouter();
@@ -42,21 +44,35 @@ export function BookingsView({
   const now = new Date().toISOString();
   const upcoming = mine.filter((b) => !b.cancelledAt && b.endsAt > now).reverse();
   const past = mine.filter((b) => b.cancelledAt || b.endsAt <= now);
+  const waiting = waits.filter((w) => w.state === 'waiting');
+  const leaving = useSubmit();
 
   function book(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!amenity) return;
     const data = new FormData(event.currentTarget);
+    // «Anotarme en la lista de espera» manda lo mismo a la lista, para un horario ocupado.
+    const wait = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'wait';
     void form.run(async () => {
       setNotice(null);
+      const slot = { lotId: text(data, 'lotId'), date, from: text(data, 'from'), until: text(data, 'until') };
+      if (wait) {
+        const entry = await api<WaitlistEntry>('POST', `${base}/amenities/${amenity.id}/waitlist`, slot);
+        setNotice(
+          `Te anotaste en la lista de espera de ${entry.amenityName} el ${formatDate(entry.date)} de ${entry.from} a ${entry.until}. Estás en el lugar ${entry.position}: si se libera, la reserva te llega sola.`,
+        );
+        router.refresh();
+        return;
+      }
       const made = await api<Booking>('POST', `${base}/amenities/${amenity.id}/bookings`, {
-        lotId: text(data, 'lotId'),
-        date,
-        from: text(data, 'from'),
-        until: text(data, 'until'),
+        ...slot,
         note: text(data, 'note'),
       });
-      setNotice(`Reservaste ${made.amenityName} el ${formatDate(made.date)} de ${made.from} a ${made.until}.`);
+      setNotice(
+        made.state === 'pending'
+          ? `Pediste ${made.amenityName} el ${formatDate(made.date)} de ${made.from} a ${made.until}. Queda pendiente hasta que la administración la apruebe.`
+          : `Reservaste ${made.amenityName} el ${formatDate(made.date)} de ${made.from} a ${made.until}.`,
+      );
       void day.refresh();
       router.refresh();
     });
@@ -126,7 +142,11 @@ export function BookingsView({
               {amenity.description && `${amenity.description}. `}
               Abre de {amenity.opensAt} a {amenity.closesAt}. Hasta {amenity.maxHours}{' '}
               {amenity.maxHours === 1 ? 'hora' : 'horas'} por reserva, con hasta {amenity.advanceDays} días de
-              anticipación.
+              anticipación.{amenity.requiresApproval && ' Cada reserva la aprueba la administración.'}
+              {amenity.price !== null &&
+                ` Cuesta ${formatMoney(amenity.price)}, que se carga a las expensas de la UF${
+                  amenity.requiresApproval ? ' cuando la aprueban' : ''
+                }; si la cancelás, se anula.`}
             </p>
           )}
 
@@ -205,9 +225,48 @@ export function BookingsView({
             <button type="submit" className="boton grande" disabled={form.pending}>
               {form.pending ? 'Reservando…' : 'Reservar'}
             </button>
+            <button type="submit" value="wait" className="boton secundario" disabled={form.pending}>
+              Anotarme en la lista de espera
+            </button>
           </div>
         </div>
       </form>
+
+      {waiting.length > 0 && (
+        <section className="seccion" aria-labelledby={`${id}-espera`}>
+          <h2 id={`${id}-espera`}>Lista de espera ({waiting.length})</h2>
+          <ul className="adentro">
+            {waiting.map((w) => (
+              <li key={w.id}>
+                <div>
+                  <strong>
+                    {w.amenityName}, {formatDate(w.date)} de {w.from} a {w.until}
+                  </strong>
+                  <span className="apagado">
+                    Lugar {w.position} en la lista. Si se libera, la reserva te llega sola.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="boton chico secundario"
+                  aria-label={`Salir de la lista de espera de ${w.amenityName} de ${w.from} a ${w.until}`}
+                  disabled={leaving.pending}
+                  onClick={() =>
+                    void leaving.run(async () => {
+                      await api('POST', `${base}/waitlist/${w.id}/leave`);
+                      setNotice(`Saliste de la lista de espera de ${w.amenityName}.`);
+                      router.refresh();
+                    })
+                  }
+                >
+                  Salir de la lista
+                </button>
+              </li>
+            ))}
+          </ul>
+          <ErrorNote message={leaving.error} />
+        </section>
+      )}
 
       <section className="seccion" aria-labelledby={`${id}-mias`}>
         <h2 id={`${id}-mias`}>Mis reservas ({upcoming.length})</h2>
@@ -238,15 +297,21 @@ export function BookingsView({
                   <strong>
                     {b.amenityName}, {formatDate(b.date)} de {b.from} a {b.until}
                   </strong>
-                  {b.cancelledAt && (
+                  {b.state === 'rejected' ? (
                     <span className="apagado">
-                      Cancelada por {b.cancelledByName}
-                      {b.cancelReason && `: ${b.cancelReason}`}
+                      Rechazada por {b.reviewedByName}: {b.reviewReason}
                     </span>
+                  ) : (
+                    b.cancelledAt && (
+                      <span className="apagado">
+                        Cancelada por {b.cancelledByName}
+                        {b.cancelReason && `: ${b.cancelReason}`}
+                      </span>
+                    )
                   )}
                 </div>
                 <span className={`etiqueta ${b.cancelledAt ? 'roja' : 'verde'}`}>
-                  {b.cancelledAt ? 'Cancelada' : 'Usada'}
+                  {b.state === 'rejected' ? 'Rechazada' : b.cancelledAt ? 'Cancelada' : 'Usada'}
                 </span>
               </li>
             ))}
@@ -277,11 +342,17 @@ function MyBooking({ booking, base, onDone }: { booking: Booking; base: string; 
   return (
     <article className="obra reserva" aria-label={`Reserva de ${title}`}>
       <h3>{title}</h3>
+      {booking.state === 'pending' && <span className="etiqueta dorada">Espera la aprobación</span>}
       <p className="apagado">
         UF {booking.lotCode}, la hizo {booking.bookedByName}
         {booking.note && `. ${booking.note}`}
+        {booking.price !== null && `. ${formatMoney(booking.price)} a las expensas`}
       </p>
-      {asking ? (
+      {booking.eventTitle ? (
+        <p>
+          Evento: {booking.eventTitle}. Para cancelar la reserva, cancelá primero el evento en Eventos.
+        </p>
+      ) : asking ? (
         <form className="ficha-fila obra-sumar" aria-label={`Cancelar la reserva de ${title}`} onSubmit={cancel}>
           <div className="campo">
             <label htmlFor={`${id}-motivo`}>Motivo (opcional)</label>

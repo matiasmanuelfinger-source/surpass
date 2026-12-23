@@ -118,6 +118,19 @@ describe('inicio de la administración: lo pendiente del barrio', () => {
     expect(card).toMatchObject({ title: 'Expensas por cobrar', value: '$ 1.500,50', detail: '2 UF con saldo.' });
   });
 
+  test('los pagos que informaron los vecinos piden revisión', () => {
+    const reports = [{ state: 'pending' }, { state: 'pending' }, { state: 'accepted' }] as never;
+    const [card] = staffCards(base, { paymentReports: reports });
+    expect(card).toMatchObject({
+      title: 'Pagos informados para revisar',
+      value: '2',
+      href: `${base}/expensas?vista=informados`,
+      attention: true,
+    });
+    const [none] = staffCards(base, { paymentReports: [{ state: 'rejected' }] as never });
+    expect(none).toMatchObject({ value: '0', detail: 'No hay pagos para revisar.', attention: false });
+  });
+
   test('obras en curso y votaciones abiertas', () => {
     const cards = staffCards(base, {
       works: [{ state: 'active' }, { state: 'upcoming' }, { state: 'closed' }] as never,

@@ -1,6 +1,7 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { CameraScan } from '@/components/camera-scan';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { formatTime } from '@/lib/labels';
@@ -39,6 +40,8 @@ export function MyRoundView({
       setRound(await api<PatrolRound>('POST', base, { routeId }));
     });
   }
+
+  const markForm = useRef<HTMLFormElement>(null);
 
   function mark(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -85,7 +88,7 @@ export function MyRoundView({
       <div className="encabezado">
         <div>
           <h1>Mi ronda</h1>
-          <p>Al pasar por cada punto, leé el QR con el lector o escribí el código que figura en la hoja.</p>
+          <p>Al pasar por cada punto, leé el QR con la cámara o el lector, o escribí el código que figura en la hoja.</p>
         </div>
       </div>
 
@@ -112,7 +115,7 @@ export function MyRoundView({
             Empezaste a las {formatTime(round.startedAt)}. Tenés {round.maxMinutes} minutos para hacerla.
           </p>
 
-          <form className="ficha" aria-labelledby={`${id}-marcar`} onSubmit={mark}>
+          <form ref={markForm} className="ficha" aria-labelledby={`${id}-marcar`} onSubmit={mark}>
             <h3 id={`${id}-marcar`}>Marcar un punto</h3>
             <div className="ficha-campos">
               <div className="ficha-fila">
@@ -137,6 +140,16 @@ export function MyRoundView({
                   </button>
                 </div>
               </div>
+              <CameraScan
+                label="Leer el QR con la cámara"
+                onCode={(code) => {
+                  const form = markForm.current;
+                  const input = form?.elements.namedItem('code') as HTMLInputElement | null;
+                  if (!form || !input) return;
+                  input.value = code;
+                  form.requestSubmit();
+                }}
+              />
             </div>
           </form>
 

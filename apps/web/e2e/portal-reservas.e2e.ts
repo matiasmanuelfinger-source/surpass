@@ -1,5 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
-import { fromHome } from './menu';
+import { fromHome, openNew } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -191,4 +191,115 @@ test('la administración ve las reservas, cancela una con motivo y cambia el hor
     'Cancelada por Ada Administradora: Mantenimiento del salón',
   );
   await expect(dayRegion(tita.page)).toContainText('Libre: 10:00 a 23:00');
+});
+
+test('la vecina arma su evento en el SUM reservado y la reserva queda atada al evento', async () => {
+  const { page } = tita;
+  await page.reload();
+  await reserve(page, '14:00', '18:00');
+  await expect(page.getByRole('status')).toContainText('de 14:00 a 18:00.');
+
+  await nav(page).getByRole('link', { name: 'Eventos' }).click();
+  const form = page.getByRole('form', { name: 'Armar un evento' });
+  await form.getByLabel('Qué se festeja').fill('Cumple de Tita');
+  await expect(form.getByLabel('Dónde')).toContainText('SUM, ');
+  await form.getByLabel('Dónde').selectOption({ index: 1 });
+  await expect(form.getByLabel('Desde la hora')).toHaveValue('14:00');
+  await expect(form.getByLabel('Hasta la hora')).toHaveValue('18:00');
+  await form.getByLabel('Hasta la hora').fill('19:00');
+  await form.getByRole('button', { name: 'Armar el evento' }).click();
+  await expect(form.getByRole('alert')).toContainText('El evento tiene que quedar dentro de la reserva del SUM, de 14:00 a 18:00.');
+  await form.getByLabel('Desde la hora').fill('15:00');
+  await form.getByLabel('Hasta la hora').fill('18:00');
+  await shot(page, '03-evento-en-el-sum');
+  await form.getByRole('button', { name: 'Armar el evento' }).click();
+  await expect(page.getByRole('article', { name: /Cumple de Tita/ })).toContainText('SUM (UF 82)');
+
+  await nav(page).getByRole('link', { name: 'Reservas' }).click();
+  const booking = page.getByRole('article', { name: /^Reserva de SUM, .* de 14:00 a 18:00$/ });
+  await expect(booking).toContainText('Evento: Cumple de Tita. Para cancelar la reserva, cancelá primero el evento');
+  await expect(booking.getByRole('button', { name: 'Cancelar' })).toHaveCount(0);
+});
+
+test('con aprobación previa, la reserva espera a la administración y el horario rechazado pasa a la lista de espera', async () => {
+  const space = ada.page.getByRole('article', { name: 'Espacio SUM' });
+  await ada.page.reload();
+  await space.getByRole('button', { name: 'Cambiar horario y límites' }).click();
+  await space.getByLabel('Cada reserva la aprueba la administración').check();
+  await space.getByRole('button', { name: 'Guardar los cambios' }).click();
+  await expect(ada.page.getByRole('status')).toContainText('Guardaste el horario y los límites de SUM.');
+
+  await rosa.page.reload();
+  await expect(rosa.page.getByText('Cada reserva la aprueba la administración.')).toBeVisible();
+  await reserve(rosa.page, '10:00', '12:00');
+  await expect(rosa.page.getByRole('status')).toContainText('Queda pendiente hasta que la administración la apruebe.');
+  await expect(rosa.page.getByRole('article', { name: /de 10:00 a 12:00$/ })).toContainText('Espera la aprobación');
+
+  // Tita quiere el mismo horario: se anota en la lista de espera.
+  await tita.page.reload();
+  const form = tita.page.getByRole('form', { name: 'Reservar' });
+  await form.getByLabel('Desde').selectOption('10:00');
+  await form.getByLabel('Hasta').selectOption('12:00');
+  await form.getByRole('button', { name: 'Anotarme en la lista de espera' }).click();
+  await expect(tita.page.getByRole('status')).toContainText('Estás en el lugar 1');
+  await expect(tita.page.getByRole('region', { name: /^Lista de espera/ })).toContainText('Lugar 1 en la lista');
+  await shot(tita.page, '04-lista-de-espera');
+
+  // La administración rechaza la de Rosa: el horario le llega a Tita, que también espera la aprobación.
+  await ada.page.reload();
+  const toApprove = ada.page.getByRole('region', { name: 'Para aprobar (1)' });
+  await expect(ada.page.getByRole('region', { name: /^Lista de espera/ })).toContainText('UF 82, Tita Vecina. Lugar 1.');
+  await shot(ada.page, '05-para-aprobar');
+  await toApprove.getByRole('button', { name: 'Rechazar' }).click();
+  await toApprove.getByLabel('Motivo, para avisarle al vecino').fill('Ese día se pinta el salón');
+  await toApprove.getByRole('button', { name: 'Rechazar la reserva' }).click();
+  await expect(ada.page.getByRole('status')).toContainText('Rechazaste la reserva de SUM');
+  const titas = ada.page.getByRole('region', { name: 'Para aprobar (1)' });
+  await expect(titas).toContainText('UF 82, la hizo Tita Vecina. De la lista de espera');
+  await titas.getByRole('button', { name: 'Aprobar' }).click();
+  await expect(ada.page.getByRole('status')).toContainText('Aprobaste la reserva de SUM');
+
+  await tita.page.reload();
+  const got = tita.page.getByRole('article', { name: /de 10:00 a 12:00$/ });
+  await expect(got).toContainText('De la lista de espera');
+  await expect(got).not.toContainText('Espera la aprobación');
+  await rosa.page.reload();
+  await expect(rosa.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText(
+    'Rechazada por Ada Administradora: Ese día se pinta el salón',
+  );
+});
+
+test('un espacio con precio carga la reserva a las expensas de la UF, y cancelarla la anula', async () => {
+  const { page } = ada;
+  await nav(page).getByRole('link', { name: 'Espacios comunes' }).click();
+  await openNew(page, 'Dar de alta un espacio');
+  const form = page.getByRole('form', { name: 'Dar de alta un espacio' });
+  await form.getByLabel('Nombre').fill('Quincho');
+  await form.getByLabel('Abre').fill('10:00');
+  await form.getByLabel('Cierra').fill('22:00');
+  await form.getByLabel('Precio por reserva (opcional)').fill('12.500');
+  await form.getByRole('button', { name: 'Dar de alta el espacio' }).click();
+  await expect(page.getByRole('article', { name: 'Espacio Quincho' })).toContainText('Cada reserva cuesta $ 12.500,00.');
+
+  await rosa.page.reload();
+  await rosa.page.getByRole('form', { name: 'Reservar' }).getByLabel('Espacio').selectOption({ label: 'Quincho' });
+  await expect(rosa.page.getByText('Cuesta $ 12.500,00, que se carga a las expensas de la UF; si la cancelás, se anula.')).toBeVisible();
+  await reserve(rosa.page, '12:00', '14:00');
+  await expect(rosa.page.getByRole('status')).toContainText('Reservaste Quincho');
+  const booking = rosa.page.getByRole('article', { name: /^Reserva de Quincho/ });
+  await expect(booking).toContainText('$ 12.500,00 a las expensas');
+  await shot(rosa.page, '06-reserva-con-precio');
+
+  await nav(rosa.page).getByRole('link', { name: 'Expensas' }).click();
+  const account = rosa.page.getByRole('article', { name: 'Cuenta de la UF 81' });
+  await expect(account).toContainText('Reserva: Quincho');
+  await expect(account).toContainText('Debe $ 12.500,00');
+
+  await nav(rosa.page).getByRole('link', { name: 'Reservas' }).click();
+  await booking.getByRole('button', { name: 'Cancelar' }).click();
+  await booking.getByRole('button', { name: 'Cancelar la reserva' }).click();
+  await expect(rosa.page.getByRole('status')).toContainText('Cancelaste la reserva de Quincho');
+  await nav(rosa.page).getByRole('link', { name: 'Expensas' }).click();
+  await expect(account).toContainText('Anulación: Reserva: Quincho');
+  await expect(account).toContainText('Al día');
 });

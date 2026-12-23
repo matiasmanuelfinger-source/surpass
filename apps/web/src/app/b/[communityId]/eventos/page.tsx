@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { can } from '@/lib/labels';
-import type { CommunityEvent, Portal } from '@/lib/types';
+import type { Booking, CommunityEvent, Portal } from '@/lib/types';
 import { apiGet, getCommunity } from '@/server/api';
 import { EventsView } from './events-view';
 
@@ -36,6 +36,12 @@ export default async function EventsPage({
   }
   const lot = portal.lots.find((l) => l.lotId === lote) ?? portal.lots[0];
   const path = `/communities/${communityId}/lots/${lot.lotId}/events`;
+  // Reservas de un espacio común de esta UF que todavía no tienen evento: se puede armar el evento ahí.
+  const bookings = can.book(community.actions)
+    ? (await apiGet<Booking[]>(`/communities/${communityId}/bookings/mine`)).filter(
+        (b) => b.lotId === lot.lotId && !b.cancelledAt && !b.eventTitle && new Date(b.endsAt) > new Date(),
+      )
+    : [];
   return (
     <EventsView
       key={lot.lotId}
@@ -45,6 +51,7 @@ export default async function EventsPage({
       lot={lot}
       today={portal.rules.today}
       path={path}
+      bookings={bookings.reverse()}
       initial={await apiGet<CommunityEvent[]>(path)}
     />
   );

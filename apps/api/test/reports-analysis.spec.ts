@@ -419,7 +419,7 @@ describe('reportes de rechazos, permanencias y totales', () => {
   });
 
   describe('totales', () => {
-    type Day = { day: string; entries: number; exits: number; rejections: number; blocked: number; overstays: number };
+    type Day = { day: string; entries: number; exits: number; rejections: number; blocked: number; overstays: number; curfew: number };
 
     test('cuenta por día en hora de Argentina, con todos los días del período', async () => {
       const res = await get('totals', 'adminA', { from: '2021-04-04', to: '2021-04-10' });
@@ -434,19 +434,19 @@ describe('reportes de rechazos, permanencias y totales', () => {
         '2021-04-09',
         '2021-04-10',
       ]);
-      expect(days[0]).toEqual({ day: '2021-04-04', entries: 0, exits: 0, rejections: 0, blocked: 0, overstays: 0 });
-      expect(days[1]).toEqual({ day: '2021-04-05', entries: 2, exits: 2, rejections: 1, blocked: 0, overstays: 1 });
-      expect(days[2]).toEqual({ day: '2021-04-06', entries: 2, exits: 1, rejections: 1, blocked: 0, overstays: 0 });
-      expect(days[3]).toEqual({ day: '2021-04-07', entries: 0, exits: 0, rejections: 0, blocked: 2, overstays: 0 });
+      expect(days[0]).toEqual({ day: '2021-04-04', entries: 0, exits: 0, rejections: 0, blocked: 0, overstays: 0, curfew: 0 });
+      expect(days[1]).toEqual({ day: '2021-04-05', entries: 2, exits: 2, rejections: 1, blocked: 0, overstays: 1, curfew: 0 });
+      expect(days[2]).toEqual({ day: '2021-04-06', entries: 2, exits: 1, rejections: 1, blocked: 0, overstays: 0, curfew: 0 });
+      expect(days[3]).toEqual({ day: '2021-04-07', entries: 0, exits: 0, rejections: 0, blocked: 2, overstays: 0, curfew: 0 });
       // El delivery de las 23:30 cuenta el 9 y no el 10; los anulados no cuentan; la corrección, una vez.
-      expect(days[4]).toEqual({ day: '2021-04-08', entries: 1, exits: 0, rejections: 0, blocked: 0, overstays: 1 });
-      expect(days[5]).toEqual({ day: '2021-04-09', entries: 2, exits: 1, rejections: 0, blocked: 0, overstays: 0 });
+      expect(days[4]).toEqual({ day: '2021-04-08', entries: 1, exits: 0, rejections: 0, blocked: 0, overstays: 1, curfew: 0 });
+      expect(days[5]).toEqual({ day: '2021-04-09', entries: 2, exits: 1, rejections: 0, blocked: 0, overstays: 0, curfew: 0 });
       expect(days[6].entries).toBe(0);
     });
 
     test('suma el período y separa por puesto y por tipo', async () => {
       const res = await get('totals', 'adminA', APRIL);
-      expect(res.body.total).toEqual({ entries: 7, exits: 4, rejections: 2, blocked: 2, overstays: 2 });
+      expect(res.body.total).toEqual({ entries: 7, exits: 4, rejections: 2, blocked: 2, overstays: 2, curfew: 0 });
       expect(res.body.posts).toEqual([
         { id: posts.norte, name: 'Puesto Norte', entries: 5, exits: 3 },
         { id: posts.sur, name: 'Puesto Sur', entries: 2, exits: 1 },
@@ -463,10 +463,10 @@ describe('reportes de rechazos, permanencias y totales', () => {
       expect(res.status).toBe(200);
       expect(res.headers['content-disposition']).toBe('attachment; filename="totales_2021-04-05_a_2021-04-06.csv"');
       expect(linesOf(res)).toEqual([
-        'Día;Ingresos;Egresos;Rechazos;Frenados por bloqueo;Permanencias excedidas',
-        '05/04/2021;2;2;1;0;1',
-        '06/04/2021;2;1;1;0;0',
-        'Total;4;3;2;0;1',
+        'Día;Ingresos;Egresos;Rechazos;Frenados por bloqueo;Permanencias excedidas;Pasaron el toque de queda',
+        '05/04/2021;2;2;1;0;1;0',
+        '06/04/2021;2;1;1;0;0;0',
+        'Total;4;3;2;0;1;0',
       ]);
       const audit = await sql<{ detail: Record<string, unknown> }>(
         barrioA,
@@ -525,6 +525,7 @@ describe('reportes de rechazos, permanencias y totales', () => {
         rejections: 0,
         blocked: 0,
         overstays: 0,
+        curfew: 0,
       });
     });
   });

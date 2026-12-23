@@ -72,6 +72,17 @@ export class CommunitiesController {
           entityId: rows[0].id,
           detail: { name: input.name, kind: input.kind },
         });
+        // Una copia sin barrio, para que el alta se vea también en la auditoría de la plataforma.
+        // Fuera del barrio: la seguridad por fila solo deja escribir sin barrio así.
+        await tx.query("select set_config('app.community_id', '', true)");
+        await writeAudit(tx, {
+          actorUserId: user.id,
+          communityId: null,
+          action: 'community.create',
+          entity: 'community',
+          entityId: rows[0].id,
+          detail: { name: input.name, kind: input.kind },
+        });
         return toCommunity(rows[0]);
       });
     } catch (err) {

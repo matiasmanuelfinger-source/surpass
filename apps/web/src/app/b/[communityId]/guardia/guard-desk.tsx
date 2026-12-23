@@ -1,5 +1,9 @@
 'use client';
 
+import { CameraScan } from '@/components/camera-scan';
+import { InsideFilters } from '@/components/inside-filters';
+import { beep } from '@/lib/beep';
+import { filterInside, type InsideFilter } from '@/lib/inside';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
@@ -18,10 +22,16 @@ import {
   formatDocument,
   formatMinutes,
   formatTime,
+  formatDayTime,
+  RATING_LABEL,
+  RATING_TAG,
+  TRADE_LABEL,
 } from '@/lib/labels';
+import { BehaviorNotes } from '@/components/third-party-file';
 import { useLive } from '@/lib/live';
 import { SyncReport, forgetOfflineData, useOfflinePost } from '@/lib/offline-client';
 import type {
+  DeviceRead,
   CommunityEvent,
   GuardBooking,
   Device,
@@ -45,8 +55,10 @@ import { LogbookItem } from '../novedades/logbook-view';
 import { EmergencyAlerts } from './emergency-alerts';
 import { EntryDraft, EntryForm } from './entry-form';
 import { ExpectedToday } from './expected-today';
+import { GroupMember, GroupTray } from './group-entry';
 import { DevicePanel } from './device-panel';
 import { OfflineDesk } from './offline-desk';
+import { TodayBookings } from './today-bookings';
 import { LATEST_SHOWN } from './settings';
 
 const blankDraft = (over: Partial<EntryDraft> = {}): EntryDraft => ({
@@ -140,6 +152,14 @@ export function GuardDesk({
   const [notice, setNotice] = useState<string | null>(null);
   /** El guardia eligió Personal de obra en el tablero: la búsqueda es por obrero. */
   const [workSearch, setWorkSearch] = useState(false);
+  // Ingreso de varios juntos: null mientras no se arma un grupo.
+  const [group, setGroup] = useState<GroupMember[] | null>(null);
+  // Lectura de un equipo que la guardia está completando («Asistir»).
+  const [assisting, setAssisting] = useState<DeviceRead | null>(null);
+  const [insideFilter, setInsideFilter] = useState<InsideFilter>({});
+  const assist = assisting ? { deviceReadId: assisting.id } : {};
+  // Salida de varios juntos: los ingresos elegidos en «Adentro ahora».
+  const [leaving, setLeaving] = useState<string[]>([]);
   const [summary, setSummary] = useState<ShiftSummary | null>(null);
   const [handover, setHandover] = useState(initialHandover);
   /** Al cerrar el turno se abre un panel para dejarle una nota al que sigue. */
@@ -148,10 +168,19 @@ export function GuardDesk({
   const search = useSubmit();
   const action = useSubmit();
   const input = useRef<HTMLInputElement>(null);
+  /** La última búsqueda pedida: si una anterior contesta después, su respuesta ya no sirve. */
+  const lookupTicket = useRef(0);
 
   const closed = summary !== null;
   const inside = useLive<InsideEntry[]>(closed ? null : `${base}/movements/inside`, initialInside);
   const pastCurfew = inside.data.filter((entry) => entry.pastCurfew);
+  // Suena una vez por cada persona que pasa el toque de queda mientras el puesto está abierto.
+  const curfewHeard = useRef(new Set<string>());
+  useEffect(() => {
+    const fresh = pastCurfew.filter((entry) => !curfewHeard.current.has(entry.entryId));
+    for (const entry of fresh) curfewHeard.current.add(entry.entryId);
+    if (fresh.length > 0) beep(660, 0.6);
+  }, [pastCurfew]);
   const list = useLive<MovementList>(closed ? null : `${base}/movements?limit=${LATEST_SHOWN}`, initialList);
   const consultations = useLive<ConsultationRequest[]>(closed ? null : `${base}/consultation-requests`, initialConsultations);
   // Los eventos cambian poco: alcanza con mirar cada medio minuto quién va llegando.
@@ -193,6 +222,7 @@ export function GuardDesk({
 
   const backToSearch = (message: string | null) => {
     setDraft(null);
+    setAssisting(null);
     setQuery('');
     setResult(null);
     setNotice(message);
@@ -207,9 +237,11 @@ export function GuardDesk({
     const text = typed.trim();
     if (text === '') return;
     setNotice(null);
+    const ticket = ++lookupTicket.current;
     void search.run(() =>
       guard(async () => {
         const found = await api<LookupResult>('POST', `${base}/guard/lookup`, { query: text });
+        if (ticket !== lookupTicket.current) return;
         setSearched(text);
         // Un QR vigente va directo a la ficha: la invitación ya dice quién es y a qué UF va.
         if (found.qr === 'ok' && found.inside.length === 0 && found.authorizations[0]?.state === 'valid') {
@@ -247,6 +279,7 @@ export function GuardDesk({
           workerId: worker.workerId,
           plate: plateFromSearch,
           method: result?.scan ? 'dni_scan' : 'manual',
+          ...(assisting?.direction === 'entry' ? assist : {}),
         });
         backToSearch(`Ingreso registrado: ${worker.fullName}, obra de la UF ${worker.lotCode}.`);
       }),
@@ -265,6 +298,7 @@ export function GuardDesk({
           eventGuestId: guest.guestId,
           plate: plateFromSearch,
           method: result?.scan ? 'dni_scan' : 'manual',
+          ...(assisting?.direction === 'entry' ? assist : {}),
         });
         backToSearch(`Ingreso registrado: ${guest.fullName}, invitado a ${guest.title} en la UF ${guest.lotCode}.`);
         void events.refresh();
@@ -274,8 +308,32 @@ export function GuardDesk({
   const registerExit = (body: Record<string, unknown>, who: string) =>
     action.run(() =>
       guard(async () => {
-        await api<Movement>('POST', `${base}/movements/exits`, body);
+        await api<Movement>('POST', `${base}/movements/exits`, {
+          ...body,
+          ...(assisting?.direction === 'exit' ? assist : {}),
+        });
         backToSearch(`Salida registrada: ${who}.`);
+      }),
+    );
+
+  /** Salen juntos los elegidos en «Adentro ahora»: todos o ninguno. */
+  const registerGroupExit = () =>
+    action.run(() =>
+      guard(async () => {
+        const chosen = inside.data.filter((entry) => leaving.includes(entry.entryId));
+        try {
+          await api<Movement[]>('POST', `${base}/movements/exits/batch`, {
+            exits: chosen.map((entry) => ({ entryId: entry.entryId })),
+          });
+        } catch (err) {
+          const index = err instanceof ApiError ? (err.detail as { index?: number } | null)?.index : undefined;
+          if (typeof index === 'number' && chosen[index]) {
+            throw new Error(`No salió nadie. ${chosen[index].fullName}: ${(err as ApiError).message}`);
+          }
+          throw err;
+        }
+        setLeaving([]);
+        backToSearch(`Salida registrada de ${chosen.length} juntos: ${chosen.map((e) => e.fullName).join(', ')}.`);
       }),
     );
 
@@ -465,6 +523,18 @@ export function GuardDesk({
             </p>
           )}
           <ErrorNote message={action.error} />
+          {assisting && (
+            <p className="aviso nota asistiendo" role="status" aria-label="Lectura que estás completando">
+              <span>
+                Completás la lectura de <strong>{assisting.deviceName}</strong> ({assisting.value}, a las{' '}
+                {formatTime(assisting.readAt)}). Al registrar el {assisting.direction === 'entry' ? 'ingreso' : 'egreso'}, la
+                barrera se abre.
+              </span>
+              <button type="button" className="boton chico secundario" onClick={() => setAssisting(null)}>
+                Dejar la lectura
+              </button>
+            </p>
+          )}
           {!closed && !offline.connected && offline.pkg === null && (
             <p className="aviso error" role="alert">
               Sin conexión con el servidor, y esta computadora todavía no bajó los datos para trabajar sin conexión.
@@ -510,6 +580,7 @@ export function GuardDesk({
               draft={draft}
               canOverride={canOverride}
               curfew={curfew}
+              deviceReadId={assisting?.direction === 'entry' ? assisting.id : null}
               onDone={backToSearch}
               onCancel={() => {
                 setDraft(null);
@@ -553,7 +624,9 @@ export function GuardDesk({
                     spellCheck={false}
                     maxLength={500}
                   />
-                  <button type="submit" className="boton grande" disabled={search.pending}>
+                  {/* No se apaga mientras busca: un Enter tiene que valer aunque la búsqueda anterior no haya
+                      contestado (la que llega tarde se descarta). */}
+                  <button type="submit" className="boton grande">
                     Buscar
                   </button>
                 </div>
@@ -562,11 +635,38 @@ export function GuardDesk({
                     ? 'El puesto te muestra si su obra está en curso y su seguro vigente.'
                     : 'Pasá el DNI o el QR de la invitación por el lector, o escribí y apretá Enter.'}
                 </small>
+                {!workSearch && (
+                  <CameraScan
+                    label="Leer el QR de la invitación con la cámara"
+                    onCode={(code) => {
+                      setQuery(code);
+                      lookup(code);
+                    }}
+                  />
+                )}
               </form>
               <ErrorNote message={search.error} />
+              {group === null ? (
+                <button type="button" className="boton chico secundario" onClick={() => setGroup([])}>
+                  Entran varios juntos
+                </button>
+              ) : (
+                <GroupTray
+                  communityId={communityId}
+                  members={group}
+                  method={result?.scan ? 'dni_scan' : 'manual'}
+                  onRemove={(key) => setGroup(group.filter((m) => m.key !== key))}
+                  onCancel={() => setGroup(null)}
+                  onDone={(message) => {
+                    setGroup(null);
+                    backToSearch(message);
+                  }}
+                />
+              )}
 
               {result && (
                 <Results
+                  communityId={communityId}
                   result={result}
                   searched={searched}
                   pending={action.pending}
@@ -579,6 +679,12 @@ export function GuardDesk({
                     registerExit({ personId: person.personId, lotId, plate: plateFromSearch }, person.fullName)
                   }
                   onVisit={(lot) => setDraft(blankDraft({ ...scannedOrTyped(), lot, plate: plateFromSearch }))}
+                  group={group}
+                  onAddToGroup={(member) => {
+                    if (group && !group.some((m) => m.key === member.key)) setGroup([...group, member]);
+                    setQuery('');
+                    setResult(null);
+                  }}
                 />
               )}
               <section className="tablero" aria-labelledby="tablero-titulo">
@@ -668,10 +774,11 @@ export function GuardDesk({
             <DevicePanel
               communityId={communityId}
               devices={devices}
-              onSearch={(value) => {
+              onAssist={(read) => {
                 setDraft(null);
-                setQuery(value);
-                lookup(value);
+                setAssisting(read);
+                setQuery(read.value);
+                lookup(read.value);
               }}
             />
           )}
@@ -697,11 +804,25 @@ export function GuardDesk({
                 Avisale a la UF o registrá la salida.
               </p>
             )}
+            {leaving.filter((id) => inside.data.some((e) => e.entryId === id)).length > 1 && (
+              <button type="button" className="boton dorado" disabled={action.pending} onClick={registerGroupExit}>
+                Registrar salida de {leaving.filter((id) => inside.data.some((e) => e.entryId === id)).length} juntos
+              </button>
+            )}
+            {inside.data.length > 0 && (
+              <InsideFilters
+                communityId={communityId}
+                inside={inside.data}
+                shown={filterInside(inside.data, insideFilter).length}
+                filter={insideFilter}
+                onChange={setInsideFilter}
+              />
+            )}
             {inside.data.length === 0 ? (
               <p className="apagado">No hay visitas adentro.</p>
             ) : (
-              <ul className="adentro">
-                {inside.data.map((entry) => (
+              <ul className="adentro" aria-label="Quienes están adentro">
+                {filterInside(inside.data, insideFilter).map((entry) => (
                   <li key={entry.entryId} className={entry.overdue || entry.pastCurfew ? 'excedido' : undefined}>
                     <div>
                       <strong>{entry.fullName}</strong>
@@ -731,15 +852,32 @@ export function GuardDesk({
                         <span className="apagado">A pie</span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      className="boton chico secundario"
-                      disabled={action.pending}
-                      aria-label={`Registrar salida de ${entry.fullName}`}
-                      onClick={() => registerExit({ entryId: entry.entryId }, entry.fullName)}
-                    >
-                      Registrar salida
-                    </button>
+                    <span className="acciones">
+                      <label className="elegir">
+                        <input
+                          type="checkbox"
+                          checked={leaving.includes(entry.entryId)}
+                          aria-label={`Elegir a ${entry.fullName} para que salga con otros`}
+                          onChange={(e) =>
+                            setLeaving(
+                              e.target.checked
+                                ? [...leaving, entry.entryId]
+                                : leaving.filter((id) => id !== entry.entryId),
+                            )
+                          }
+                        />
+                        Junto
+                      </label>
+                      <button
+                        type="button"
+                        className="boton chico secundario"
+                        disabled={action.pending}
+                        aria-label={`Registrar salida de ${entry.fullName}`}
+                        onClick={() => registerExit({ entryId: entry.entryId }, entry.fullName)}
+                      >
+                        Registrar salida
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -783,6 +921,7 @@ export function GuardDesk({
 }
 
 function Results({
+  communityId,
   result,
   searched,
   pending,
@@ -793,7 +932,10 @@ function Results({
   onExitEntry,
   onResidentExit,
   onVisit,
+  group,
+  onAddToGroup,
 }: {
+  communityId: string;
   result: LookupResult;
   searched: string;
   pending: boolean;
@@ -804,7 +946,25 @@ function Results({
   onExitEntry: (entryId: string, who: string) => void;
   onResidentExit: (person: LookupPerson, lotId: string) => void;
   onVisit: (lot: { lotId: string; code: string } | null) => void;
+  /** Grupo que se arma para entrar juntos, si hay uno. */
+  group: GroupMember[] | null;
+  onAddToGroup: (member: GroupMember) => void;
 }) {
+  const inGroup = (key: string) => group?.some((m) => m.key === key) ?? false;
+  const addButton = (member: GroupMember) =>
+    group && (
+      <button
+        type="button"
+        className="boton secundario"
+        disabled={inGroup(member.key)}
+        aria-label={`Sumar a ${member.fullName} al grupo`}
+        onClick={() => onAddToGroup(member)}
+      >
+        {inGroup(member.key) ? 'Ya está en el grupo' : 'Sumar al grupo'}
+      </button>
+    );
+  // Notas de comportamiento abiertas: de una persona a la vez.
+  const [notesFor, setNotesFor] = useState<string | null>(null);
   const nothing =
     result.qr === null &&
     result.blocks.length === 0 &&
@@ -905,6 +1065,17 @@ function Results({
                 Registrar ingreso
               </button>
             )}
+            {valid &&
+              addButton({
+                key: `a:${authorization.authorizationId}`,
+                fullName: authorization.guestName,
+                lotCode: authorization.lotCode,
+                entry: {
+                  visitor: { fullName: authorization.guestName, documentNumber: authorization.guestDocument },
+                  lotId: authorization.lotId,
+                  authorizationId: authorization.authorizationId,
+                },
+              })}
           </article>
         );
       })}
@@ -936,6 +1107,17 @@ function Results({
                 Registrar ingreso
               </button>
             )}
+            {valid &&
+              addButton({
+                key: `w:${worker.workerId}`,
+                fullName: worker.fullName,
+                lotCode: worker.lotCode,
+                entry: {
+                  visitor: { fullName: worker.fullName, documentNumber: worker.documentNumber },
+                  lotId: worker.lotId,
+                  workerId: worker.workerId,
+                },
+              })}
           </article>
         );
       })}
@@ -976,6 +1158,7 @@ function Results({
                 ) : (
                   <p className="etiqueta verde">Seguro o ART hasta el {formatDate(person.insuranceUntil)}</p>
                 ))}
+              <ThirdPartySummary person={person} />
             </div>
             <div className="acciones">
               <button
@@ -997,7 +1180,30 @@ function Results({
                   Registrar salida
                 </button>
               )}
+              {current[0] &&
+                addButton({
+                  key: `p:${person.personId}`,
+                  fullName: person.fullName,
+                  lotCode: current[0].lotCode,
+                  entry: { personId: person.personId, lotId: current[0].lotId },
+                })}
+              {!residentLink && (
+                <button
+                  type="button"
+                  className="boton secundario"
+                  aria-expanded={notesFor === person.personId}
+                  aria-label={`Comportamiento de ${person.fullName}`}
+                  onClick={() => setNotesFor(notesFor === person.personId ? null : person.personId)}
+                >
+                  Comportamiento
+                </button>
+              )}
             </div>
+            {notesFor === person.personId && (
+              <div className="fila-entera">
+                <BehaviorNotes communityId={communityId} personId={person.personId} who={person.fullName} />
+              </div>
+            )}
           </article>
         );
       })}
@@ -1047,7 +1253,7 @@ function EventGuestCard({
         <h3>{guest.fullName}</h3>
         <p>
           {guest.documentNumber ? <>DNI {formatDocument(guest.documentNumber)} · </> : null}
-          en la lista de {guest.title} · UF {guest.lotCode} · de {guest.timeFrom} a {guest.timeUntil}, armado por{' '}
+          en la lista de {guest.title} · {guest.place ? `${guest.place} (UF ${guest.lotCode})` : `UF ${guest.lotCode}`} · de {guest.timeFrom} a {guest.timeUntil}, armado por{' '}
           {guest.createdByName}
         </p>
         {guest.notes && (
@@ -1100,7 +1306,8 @@ function TodayEvents({ events }: { events: CommunityEvent[] }) {
                 <summary>
                   <strong>{event.title}</strong>
                   <span className="apagado">
-                    UF {event.lotCode} · de {event.timeFrom} a {event.timeUntil} · llegaron {arrived} de{' '}
+                    {event.place ? `${event.place} (UF ${event.lotCode})` : `UF ${event.lotCode}`} · de {event.timeFrom} a{' '}
+                    {event.timeUntil} · llegaron {arrived} de{' '}
                     {event.guests.length}
                   </span>
                   {event.state === 'upcoming' && <span className="etiqueta dorada">Todavía no se entra</span>}
@@ -1122,41 +1329,6 @@ function TodayEvents({ events }: { events: CommunityEvent[] }) {
                   ))}
                 </ul>
               </details>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-const BOOKING_STATE: Record<GuardBooking['state'], [string, string]> = {
-  upcoming: ['Por empezar', 'dorada'],
-  in_use: ['En uso', 'verde'],
-  ended: ['Terminada', ''],
-};
-
-/** Los espacios comunes reservados hoy, para saber quién va al SUM o a la cancha. */
-function TodayBookings({ bookings }: { bookings: GuardBooking[] }) {
-  return (
-    <section aria-labelledby="reservas-titulo">
-      <h2 id="reservas-titulo">
-        Reservas de hoy <span className="cuenta">{bookings.length}</span>
-      </h2>
-      <ul className="reservas-hoy">
-        {bookings.map((booking) => {
-          const [label, tag] = BOOKING_STATE[booking.state];
-          return (
-            <li key={booking.id} className={booking.state} aria-label={`Reserva de ${booking.amenityName}, UF ${booking.lotCode}`}>
-              <div>
-                <strong>{booking.amenityName}</strong>
-                <span className="apagado">
-                  {' '}
-                  · de {booking.from} a {booking.until} · UF {booking.lotCode}, reservó {booking.bookedByName}
-                </span>
-                {booking.note && <div className="apagado">{booking.note}</div>}
-              </div>
-              <span className={`etiqueta ${tag}`}>{label}</span>
             </li>
           );
         })}
@@ -1207,5 +1379,58 @@ function SyncNotice({ report, onClose }: { report: SyncReport; onClose: () => vo
         Entendido
       </button>
     </section>
+  );
+}
+
+/**
+ * Lo que la guardia tiene que ver de un tercero al llegar: tarea y empresa, el semáforo de su
+ * última nota y los papeles que tiene cargados o vencidos.
+ */
+function ThirdPartySummary({ person }: { person: LookupPerson }) {
+  const today = dayOf(new Date());
+  const papers = person.papers;
+  const items: React.ReactNode[] = [];
+  if (person.trade || person.company) {
+    items.push(
+      <span key="tarea" className="etiqueta">
+        {[person.trade && TRADE_LABEL[person.trade], person.company].filter(Boolean).join(' · ')}
+      </span>,
+    );
+  }
+  if (person.behavior) {
+    items.push(
+      <span key="semaforo" className={`etiqueta ${RATING_TAG[person.behavior.rating]}`} title={person.behavior.note}>
+        Comportamiento: {RATING_LABEL[person.behavior.rating]}
+      </span>,
+    );
+  }
+  if (papers?.backgroundCheckOn) {
+    items.push(
+      <span key="antecedentes" className="etiqueta">
+        Antecedentes del {formatDate(papers.backgroundCheckOn)}
+      </span>,
+    );
+  }
+  for (const [key, until, label, expired] of [
+    ['licencia', papers?.driverLicenseUntil, 'Licencia', 'vencida'],
+    ['monotributo', papers?.monotributoUntil, 'Monotributo', 'vencido'],
+  ] as const) {
+    if (!until) continue;
+    items.push(
+      <span key={key} className={`etiqueta ${until < today ? 'roja' : 'verde'}`}>
+        {label} {until < today ? expired : 'hasta'} el {formatDate(until)}
+      </span>,
+    );
+  }
+  if (items.length === 0) return null;
+  return (
+    <>
+      <p className="ficha-tercero">{items}</p>
+      {person.behavior && person.behavior.rating !== 'good' && (
+        <p className="apagado">
+          «{person.behavior.note}» ({person.behavior.authorName}, {formatDayTime(person.behavior.at)})
+        </p>
+      )}
+    </>
   );
 }

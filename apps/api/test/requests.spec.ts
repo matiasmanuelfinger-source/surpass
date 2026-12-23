@@ -322,4 +322,118 @@ describe('pedidos y reclamos', () => {
       ).rejects.toThrow();
     });
   });
+
+  describe('fotos en cada mensaje', () => {
+    const photoOfUpdate = (who: string, id: string, updateId: string, position: number) =>
+      api().get(`${base()}/requests/${id}/updates/${updateId}/photos/${position}`).set(as(who)).buffer(true);
+
+    test('el vecino y la administración adjuntan fotos al escribir; las ve quien ve el pedido', async () => {
+      const req = await created('ownerA', uf10);
+      const answer = await update('maintenanceA', req.id, {
+        message: 'Así quedó arreglado',
+        status: 'in_progress',
+        photos: [photoOf(jpeg(6))],
+      });
+      expect(answer.status).toBe(201);
+      const reply = await update('ownerA', req.id, {
+        message: 'Sigue goteando, mirá',
+        photos: [photoOf(jpeg(7)), photoOf(jpeg(8))],
+      });
+      expect(reply.status).toBe(201);
+      const updates = reply.body.updates as { id: string; photos: number }[];
+      expect(updates.map((u) => u.photos)).toEqual([1, 2]);
+      const second = await photoOfUpdate('adminA', req.id, updates[1].id, 2).expect(200);
+      expect(second.headers['cache-control']).toBe('private, no-store');
+      expect(Buffer.compare(second.body, jpeg(8))).toBe(0);
+      expect((await photoOfUpdate('cohabA', req.id, updates[0].id, 1)).status).toBe(200);
+      const audit = (await auditOf('request.update')).filter((a) => a.detail.requestId === req.id);
+      expect(audit.map((a) => a.detail.photos)).toEqual([1, 2]);
+    });
+
+    test('más de 3 fotos no se aceptan y el mensaje no se guarda', async () => {
+      const req = await created('ownerA', uf10);
+      const res = await update('ownerA', req.id, { message: 'Muchas', photos: [1, 2, 3, 4].map((n) => photoOf(jpeg(n))) });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('Hasta 3 fotos por mensaje');
+      expect((await detail('ownerA', req.id)).body.updates).toEqual([]);
+    });
+
+    test('otra UF, otro pedido y la guardia no las ven; no se borran', async () => {
+      const req = await created('ownerA', uf10);
+      const other = await created('ownerA', uf10);
+      const res = await update('ownerA', req.id, { message: 'Con foto', photos: [photoOf(jpeg(9))] });
+      const updateId = res.body.updates[0].id as string;
+      expect((await photoOfUpdate('owner11', req.id, updateId, 1)).status).toBe(404);
+      expect((await photoOfUpdate('guardA', req.id, updateId, 1)).status).toBe(403);
+      expect((await photoOfUpdate('adminA', other.id, updateId, 1)).status).toBe(404);
+      expect((await photoOfUpdate('adminA', req.id, updateId, 2)).status).toBe(404);
+      expect((await photoOfUpdate('adminA', req.id, updateId, 4)).status).toBe(400);
+      await expect(
+        sql(barrioA, 'delete from request_update_photos where update_id = $1', [updateId]),
+      ).rejects.toThrow();
+    });
+  });
+
+  describe('asignar a una persona', () => {
+    const assign = (who: string, id: string, userId: string | null, barrio = barrioA) =>
+      api().put(`${base(barrio)}/requests/${id}/assignment`).set(as(who)).send({ userId });
+    const assignees = (who: string) => api().get(`${base()}/requests/assignees`).set(as(who));
+
+    test('quién puede atender: la administración, su personal y la intendencia del barrio', async () => {
+      const res = await assignees('staffA').expect(200);
+      const ids = (res.body as { id: string; fullName: string; role: string }[]).map((p) => p.id);
+      expect(ids.sort()).toEqual([users.adminA.id, users.staffA.id, users.maintenanceA.id].sort());
+      await assignees('ownerA').expect(403);
+      await assignees('guardA').expect(403);
+    });
+
+    test('la administración se lo asigna a la intendencia, queda auditado y lo ven todos', async () => {
+      const req = await created();
+      const res = await assign('adminA', req.id, users.maintenanceA.id).expect(200);
+      expect(res.body.assignedTo).toEqual({ userId: users.maintenanceA.id, fullName: expect.any(String) });
+      const listed = (await api().get(`${base()}/requests`).set(as('staffA')).expect(200)).body as View[];
+      expect(listed.find((r) => r.id === req.id)?.assignedTo).toEqual(res.body.assignedTo);
+      expect((await detail('ownerA', req.id).expect(200)).body.assignedTo).toEqual(res.body.assignedTo);
+      const [audit] = (await auditOf('request.assign')).slice(-1);
+      expect(audit.detail).toEqual({ requestId: req.id, assignedUserId: users.maintenanceA.id });
+      expect(audit.actor_user_id).toBe(users.adminA.id);
+    });
+
+    test('se cambia y se deja sin asignar: vale lo último', async () => {
+      const req = await created();
+      await assign('adminA', req.id, users.maintenanceA.id).expect(200);
+      expect((await assign('maintenanceA', req.id, users.staffA.id).expect(200)).body.assignedTo.userId).toBe(
+        users.staffA.id,
+      );
+      expect((await assign('staffA', req.id, null).expect(200)).body.assignedTo).toBeNull();
+      const [audit] = (await auditOf('request.assign')).slice(-1);
+      expect(audit.detail).toEqual({ requestId: req.id });
+    });
+
+    test('un pedido nuevo no tiene a nadie asignado', async () => {
+      expect((await created()).assignedTo).toBeNull();
+    });
+
+    test('solo a quien atiende pedidos en este barrio', async () => {
+      const req = await created();
+      for (const who of [users.guardA.id, users.ownerA.id, users.adminB.id, randomUUID()]) {
+        const res = await assign('adminA', req.id, who).expect(400);
+        expect(res.body.message).toBe('Esa persona no atiende pedidos en este barrio.');
+      }
+    });
+
+    test('los vecinos y la guardia no asignan', async () => {
+      const req = await created();
+      await assign('ownerA', req.id, users.maintenanceA.id).expect(403);
+      await assign('guardA', req.id, users.maintenanceA.id).expect(403);
+      await assign('adminB', req.id, users.adminB.id, barrioB).expect(404);
+    });
+
+    test('un pedido cerrado no se asigna', async () => {
+      const req = await created();
+      await update('adminA', req.id, { message: 'Listo', status: 'resolved' }).expect(201);
+      const res = await assign('adminA', req.id, users.maintenanceA.id).expect(409);
+      expect(res.body.message).toBe('El pedido está cerrado: reabrilo para asignarlo.');
+    });
+  });
 });

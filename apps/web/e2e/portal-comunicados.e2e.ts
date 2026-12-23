@@ -129,6 +129,12 @@ test('la administración publica un comunicado y lo ve con la cuenta de lecturas
   const { page } = admin;
   await newForm(page).getByLabel('Título').fill(WATER.title);
   await newForm(page).getByLabel('Texto').fill(WATER.body);
+  await newForm(page).getByLabel('Adjunto (opcional)').setInputFiles({
+    name: 'Plano del corte.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n', 'latin1'),
+  });
+  await expect(newForm(page).getByText('Listo: Plano del corte.pdf')).toBeVisible();
   await shot(page, '07-nuevo-comunicado');
   await newForm(page).getByRole('button', { name: 'Publicar ahora' }).click();
 
@@ -137,6 +143,8 @@ test('la administración publica un comunicado y lo ve con la cuenta de lecturas
   await expect(item(page, WATER.title)).toContainText('Publicado');
   await expect(item(page, WATER.title)).toContainText('Lo publicó Alma Administradora el');
   await expect(item(page, WATER.title)).toContainText('Todavía no lo leyó nadie, de 3 vecinos con cuenta.');
+  await expect(item(page, WATER.title).getByRole('link', { name: /Abrir el adjunto: Plano del corte\.pdf/ })).toBeVisible();
+  await expect(newForm(page).getByText('Un PDF o una foto, hasta 2 MB.')).toBeVisible();
 });
 
 test('programa otro para más adelante: queda a la espera y los vecinos no lo ven', async () => {
@@ -176,6 +184,12 @@ test('la vecina ve el aviso en su inicio, abre el comunicado y queda leído', as
 
   await water.getByText(WATER.title).click();
   await expect(water.getByText('Junten agua la noche anterior.')).toBeVisible();
+  const attached = water.getByRole('link', { name: /Abrir el adjunto: Plano del corte\.pdf/ });
+  await expect(attached).toBeVisible();
+  const file = await page.request.get((await attached.getAttribute('href'))!);
+  expect(file.status()).toBe(200);
+  expect(file.headers()['content-type']).toBe('application/pdf');
+  expect((await file.body()).subarray(0, 5).toString('latin1')).toBe('%PDF-');
   await expect(water).not.toContainText('Sin leer');
   await expect(page.getByText('Tenés 1 sin leer.')).toHaveCount(0);
   await shot(page, '09-comunicado-leido');

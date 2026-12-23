@@ -1,3 +1,4 @@
+import { curfewTime } from '../platform/access-rules';
 import {
   BadRequestException,
   Body,
@@ -44,6 +45,7 @@ const updateLotSchema = z
     block: optionalText(40),
     status: lotStatus,
     notes: optionalText(500),
+    curfewTime,
   })
   .partial();
 
@@ -107,12 +109,16 @@ interface LotRow {
   notes: string | null;
   retiredAt: string | null;
   retiredReason: string | null;
+  mergedInto: string | null;
+  mergedIntoCode: string | null;
+  curfewTime: string | null;
 }
-const LOT_COLUMNS = 'id, code, block, status, notes, retired_at as "retiredAt", retired_reason as "retiredReason"';
-const LOT_FIELDS = ['code', 'block', 'status', 'notes'] as const;
+const LOT_COLUMNS = `id, code, block, status, notes, to_char(curfew_time, 'HH24:MI') as "curfewTime", retired_at as "retiredAt", retired_reason as "retiredReason",
+  merged_into as "mergedInto", (select m.code from lots m where m.id = lots.merged_into) as "mergedIntoCode"`;
+const LOT_FIELDS = ['code', 'block', 'status', 'notes', 'curfewTime'] as const;
 
 export const PERSON_COLUMNS =
-  "id, full_name, document_number, to_char(birth_date, 'YYYY-MM-DD') as birth_date, phone, email, to_char(curfew_time, 'HH24:MI') as curfew_time";
+  "id, full_name, document_number, to_char(birth_date, 'YYYY-MM-DD') as birth_date, phone, email, to_char(curfew_time, 'HH24:MI') as curfew_time, trade, company, tax_id";
 export interface PersonRow {
   id: string;
   full_name: string;
@@ -121,6 +127,9 @@ export interface PersonRow {
   phone: string | null;
   email: string | null;
   curfew_time: string | null;
+  trade: string | null;
+  company: string | null;
+  tax_id: string | null;
 }
 export const toPerson = (r: PersonRow) => ({
   id: r.id,
@@ -131,6 +140,10 @@ export const toPerson = (r: PersonRow) => ({
   email: r.email,
   // Toque de queda propio: desde qué hora no puede seguir adentro, si entra sin ser residente.
   curfewTime: r.curfew_time,
+  // Ficha de terceros: qué tarea hace, para qué empresa y su CUIT.
+  trade: r.trade,
+  company: r.company,
+  taxId: r.tax_id,
 });
 
 export async function requireLot(tx: Tx, lotId: string): Promise<LotRow> {
@@ -179,7 +192,8 @@ export class RegistryController {
     return this.db.withCommunity(communityId, async (tx) => {
       // El titular de hoy: el inquilino si la UF está alquilada, si no el propietario.
       const { rows } = await tx.query<LotRow & { resident_count: number; holder: unknown }>(
-        `select l.id, l.code, l.block, l.status, l.notes, l.retired_at as "retiredAt", l.retired_reason as "retiredReason",
+        `select l.id, l.code, l.block, l.status, l.notes, to_char(l.curfew_time, 'HH24:MI') as "curfewTime", l.retired_at as "retiredAt", l.retired_reason as "retiredReason",
+                l.merged_into as "mergedInto", (select m.code from lots m where m.id = l.merged_into) as "mergedIntoCode",
                 (select count(*)::int from lot_links k where k.lot_id = l.id) as resident_count,
                 (select json_build_object('fullName', p.full_name, 'phone', p.phone)
                    from lot_links k join persons p on p.id = k.person_id
@@ -210,6 +224,7 @@ export class RegistryController {
                 -- Grupo familiar al que lo sumó su titular desde el portal.
                 (select hp.full_name from lot_links h join persons hp on hp.id = h.person_id
                   where h.id = k.household_link_id) as "householdOf",
+                k.household_link_id as "householdLinkId",
                 -- Portal del propietario: si este vínculo le permite tenerlo y cómo está su cuenta.
                 json_build_object(
                   'eligible', k.kind = any($2::text[]) and ${linkIsCurrent('k')},
@@ -249,8 +264,9 @@ export class RegistryController {
       const next = { ...current };
       for (const field of changed) Object.assign(next, { [field]: input[field] ?? null });
       const { rows } = await tx.query<LotRow>(
-        `update lots set code = $2, block = $3, status = $4, notes = $5 where id = $1 returning ${LOT_COLUMNS}`,
-        [lotId, next.code, next.block, next.status, next.notes],
+        `update lots set code = $2, block = $3, status = $4, notes = $5, curfew_time = $6::time
+          where id = $1 returning ${LOT_COLUMNS}`,
+        [lotId, next.code, next.block, next.status, next.notes, next.curfewTime],
       );
       await writeAudit(tx, {
         actorUserId: user.id,
@@ -333,6 +349,7 @@ export class RegistryController {
     return this.db.withCommunity(communityId, async (tx) => {
       const lot = await requireLot(tx, lotId);
       if (!lot.retiredAt) throw new ConflictException('La UF no está dada de baja');
+      if (lot.mergedInto) throw new ConflictException(`La UF se unió a la UF ${lot.mergedIntoCode}: no se reactiva.`);
       const { rows } = await tx.query<LotRow>(
         `update lots set retired_at = null, retired_reason = null where id = $1 returning ${LOT_COLUMNS}`,
         [lotId],

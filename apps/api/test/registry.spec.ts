@@ -61,8 +61,11 @@ describe('padrón de un barrio', () => {
         block: 'Manzana 4',
         status: 'occupied',
         notes: null,
+        curfewTime: null,
         retiredAt: null,
         retiredReason: null,
+        mergedInto: null,
+        mergedIntoCode: null,
       });
       const list = await api().get(`${base()}/lots`).set(as('staffA'));
       expect(list.body).toContainEqual({ ...created.body, residentCount: 0, holder: null });
@@ -153,6 +156,9 @@ describe('padrón de un barrio', () => {
         phone: '11 5555-0000',
         email: null,
         curfewTime: null,
+        trade: null,
+        company: null,
+        taxId: null,
       });
     });
 
@@ -241,6 +247,7 @@ describe('padrón de un barrio', () => {
           validFrom: null,
           validUntil: null,
           current: true,
+          householdLinkId: null,
           householdOf: null,
           portal: { eligible: true, state: 'none', userId: null },
         },

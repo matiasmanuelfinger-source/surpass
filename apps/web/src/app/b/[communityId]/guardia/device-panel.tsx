@@ -1,5 +1,8 @@
 'use client';
 
+/** Minutos en que una lectura se puede asistir; la API dice lo mismo (`ASSIST_WINDOW_MINUTES`). */
+const ASSIST_MINUTES = 15;
+
 import { useId, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
@@ -25,11 +28,12 @@ const LANE_KIND: Record<Device['kind'], string> = {
 export function DevicePanel({
   communityId,
   devices,
-  onSearch,
+  onAssist,
 }: {
   communityId: string;
   devices: Device[];
-  onSearch: (value: string) => void;
+  /** Completar el movimiento desde una lectura que quedó para la guardia («Asistir»). */
+  onAssist: (read: DeviceRead) => void;
 }) {
   const id = useId();
   const base = `/communities/${communityId}`;
@@ -121,15 +125,22 @@ export function DevicePanel({
                   <span className="apagado">{read.reason}</span>
                 )}
               </div>
-              {read.decision === 'guard' && (
-                <button
-                  type="button"
-                  className="boton chico dorado"
-                  aria-label={`Buscar ${read.value}`}
-                  onClick={() => onSearch(read.value)}
-                >
-                  Buscar
-                </button>
+              {read.assisted ? (
+                <span className="etiqueta verde">
+                  {read.direction === 'entry' ? 'Entró' : 'Salió'} {read.assisted.fullName}
+                </span>
+              ) : (
+                read.decision === 'guard' &&
+                Date.now() - new Date(read.readAt).getTime() < ASSIST_MINUTES * 60_000 && (
+                  <button
+                    type="button"
+                    className="boton chico dorado"
+                    aria-label={`Asistir la lectura ${read.value}`}
+                    onClick={() => onAssist(read)}
+                  >
+                    Asistir
+                  </button>
+                )
               )}
             </li>
           ))}

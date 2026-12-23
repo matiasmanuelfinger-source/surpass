@@ -1,11 +1,12 @@
 import Link from 'next/link';
 
-export type ReportTab = 'movimientos' | 'rechazos' | 'permanencias' | 'totales';
+export type ReportTab = 'movimientos' | 'rechazos' | 'permanencias' | 'toque-de-queda' | 'totales';
 
 const TABS: [ReportTab, string, string][] = [
   ['movimientos', 'Movimientos', ''],
   ['rechazos', 'Rechazos', '/rechazos'],
   ['permanencias', 'Permanencias excedidas', '/permanencias'],
+  ['toque-de-queda', 'Toque de queda', '/toque-de-queda'],
   ['totales', 'Totales', '/totales'],
 ];
 

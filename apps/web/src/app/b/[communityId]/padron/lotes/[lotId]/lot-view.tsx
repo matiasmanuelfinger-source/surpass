@@ -1,16 +1,26 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { FacePhoto } from '@/components/face-photo';
 import { InsuranceDocuments } from '@/components/insurance-documents';
-import { ConfirmButton, CopyableLink, ErrorNote } from '@/components/ui';
+import { BehaviorNotes, PersonPapers } from '@/components/third-party-file';
+import { ConfirmButton, CopyableLink, ErrorNote, HourInput } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
-import { KIND_LABEL, STATUS_LABEL, formatDate, formatDayTime } from '@/lib/labels';
+import { KIND_LABEL, STATUS_LABEL, TRADES, TRADE_LABEL, formatDate, formatDayTime, formatTaxId } from '@/lib/labels';
 import type { LinkKind, LotDetail, Person, Pet, Resident, Vehicle } from '@/lib/types';
 import { linkMessage, whatsappLink } from '@/lib/whatsapp';
 
 const text = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
+
+/** En uso (ocupada o libre), dada de baja, o unida a otra UF. */
+const lotState = (lot: LotDetail) =>
+  lot.mergedIntoCode
+    ? `Unida a la UF ${lot.mergedIntoCode}`
+    : lot.retiredAt
+      ? 'Dada de baja'
+      : STATUS_LABEL[lot.status];
 
 /** Enlace con el que un residente elige su contraseña y entra al portal. */
 interface PortalLink {
@@ -26,12 +36,14 @@ export function LotView({
   communityName,
   lot,
   canWrite,
+  otherLots,
   canGrantPortal,
 }: {
   communityId: string;
   communityName: string;
   lot: LotDetail;
   canWrite: boolean;
+  otherLots: { id: string; code: string }[];
   canGrantPortal: boolean;
 }) {
   const router = useRouter();
@@ -138,13 +150,22 @@ export function LotView({
         <div>
           <h1>UF {lot.code}</h1>
           <p>
-            {[lot.block, lot.retiredAt ? 'Dada de baja' : STATUS_LABEL[lot.status]].filter(Boolean).join(', ')}
+            {[lot.block, lotState(lot)].filter(Boolean).join(', ')}
             {lot.notes ? `. ${lot.notes}` : ''}
           </p>
+          {lot.curfewTime && <span className="etiqueta dorada">Toque de queda de sus visitas {lot.curfewTime}</span>}
         </div>
       </div>
 
-      {lot.retiredAt && (
+      {lot.retiredAt && lot.mergedInto && (
+        <p className="aviso" role="note">
+          Esta UF se unió a la{' '}
+          <Link href={`/b/${communityId}/padron/lotes/${lot.mergedInto}`}>UF {lot.mergedIntoCode}</Link> el{' '}
+          {formatDayTime(lot.retiredAt)}. Su gente, sus vehículos y su saldo pasaron a esa UF; lo ya registrado la
+          sigue nombrando.
+        </p>
+      )}
+      {lot.retiredAt && !lot.mergedInto && (
         <p className="aviso" role="note">
           Esta UF está dada de baja desde el {formatDayTime(lot.retiredAt)}: {lot.retiredReason}. No se le
           puede cargar gente, vehículos, expensas ni actas, y el puesto no la ofrece.
@@ -304,6 +325,27 @@ export function LotView({
                 path={`persons/${editing.person.id}/insurance-documents`}
                 who={editing.person.fullName}
                 canUpload
+              />
+            </div>
+          )}
+          {editing && (editing.resident.kind === 'employee' || editing.resident.kind === 'provider') && (
+            <div className="ficha">
+              <PersonPapers
+                key={`papeles-${editing.person.id}`}
+                communityId={communityId}
+                personId={editing.person.id}
+                who={editing.person.fullName}
+                canUpload
+              />
+            </div>
+          )}
+          {editing && (editing.resident.kind === 'employee' || editing.resident.kind === 'provider') && (
+            <div className="ficha">
+              <BehaviorNotes
+                key={`notas-${editing.person.id}`}
+                communityId={communityId}
+                personId={editing.person.id}
+                who={editing.person.fullName}
               />
             </div>
           )}
@@ -468,8 +510,75 @@ export function LotView({
         </section>
       </div>
 
-      {canWrite && <RetireLot communityId={communityId} lot={lot} />}
+      {canWrite && !lot.retiredAt && otherLots.length > 0 && (
+        <MergeLot communityId={communityId} lot={lot} otherLots={otherLots} />
+      )}
+      {canWrite && !lot.mergedInto && <RetireLot communityId={communityId} lot={lot} />}
     </>
+  );
+}
+
+/**
+ * Unir otra UF a esta, cuando alguien compra la de al lado y las junta. La API dice si se puede
+ * (sin alquiler, sin obra ni evento por venir, sin actas ni pagos por revisar) y hace el pase.
+ */
+function MergeLot({
+  communityId,
+  lot,
+  otherLots,
+}: {
+  communityId: string;
+  lot: LotDetail;
+  otherLots: { id: string; code: string }[];
+}) {
+  const router = useRouter();
+  const { pending, error, run } = useSubmit();
+  const [absorbedId, setAbsorbedId] = useState('');
+  const [done, setDone] = useState<string | null>(null);
+  const absorbed = otherLots.find((l) => l.id === absorbedId);
+  return (
+    <section className="seccion" aria-labelledby="uf-unir">
+      <h2 id="uf-unir">Unir otra UF a esta</h2>
+      <p className="apagado">
+        Cuando se juntan dos UF. Esta se lleva la gente con su grupo familiar, los vehículos, las mascotas, las
+        invitaciones vigentes, el saldo de expensas y el coeficiente. La otra queda dada de baja, unida a esta, con su
+        historia.
+      </p>
+      {done && (
+        <p className="aviso exito" role="status">
+          {done}
+        </p>
+      )}
+      <div className="formulario" role="group" aria-label="Unir otra UF a esta">
+        <label className="campo angosto">
+          <span>UF que se suma</span>
+          <select value={absorbedId} onChange={(e) => setAbsorbedId(e.target.value)}>
+            <option value="">Elegí una UF</option>
+            {otherLots.map((l) => (
+              <option key={l.id} value={l.id}>
+                UF {l.code}
+              </option>
+            ))}
+          </select>
+        </label>
+        <ConfirmButton
+          label={`Unir a la UF ${lot.code}`}
+          confirmLabel={absorbed ? `Sí, unir la UF ${absorbed.code} a la UF ${lot.code}` : 'Elegí una UF'}
+          disabled={pending || !absorbed}
+          onConfirm={() =>
+            void run(async () => {
+              if (!absorbed) return;
+              setDone(null);
+              await api('POST', `/communities/${communityId}/lots/${lot.id}/merge`, { absorbedId: absorbed.id });
+              setDone(`La UF ${absorbed.code} se unió a la UF ${lot.code}.`);
+              setAbsorbedId('');
+              router.refresh();
+            })
+          }
+        />
+      </div>
+      <ErrorNote message={error} />
+    </section>
   );
 }
 
@@ -512,8 +621,8 @@ function RetireLot({ communityId, lot }: { communityId: string; lot: LotDetail }
     <section className="seccion" aria-labelledby="uf-baja">
       <h2 id="uf-baja">Dar de baja la UF</h2>
       <p className="apagado">
-        Para una UF que se unió con otra o se cargó por error. No se borra: queda en la historia con su motivo y se
-        puede reactivar. Antes hay que quitar a las personas vigentes, dejar el saldo de expensas en cero y dar por
+        Para una UF que se cargó por error o deja de existir. Si se juntó con otra, uníla desde la que queda. No se
+        borra: queda en la historia con su motivo y se puede reactivar. Antes hay que quitar a las personas vigentes, dejar el saldo de expensas en cero y dar por
         terminada la obra, si tiene.
       </p>
       <div className="formulario" role="group" aria-label="Dar de baja la UF">
@@ -553,8 +662,15 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
       block: text(data, 'block'),
       status: String(data.get('status')),
       notes: text(data, 'notes'),
+      curfewTime: text(data, 'curfewTime'),
     };
-    const before = { code: lot.code, block: lot.block ?? '', status: lot.status, notes: lot.notes ?? '' };
+    const before = {
+      code: lot.code,
+      block: lot.block ?? '',
+      status: lot.status,
+      notes: lot.notes ?? '',
+      curfewTime: lot.curfewTime ?? '',
+    };
     const changes = Object.fromEntries(
       (Object.keys(now) as (keyof typeof now)[]).filter((key) => now[key] !== before[key]).map((key) => [key, now[key]]),
     );
@@ -587,6 +703,11 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
       <label className="campo">
         <span>Notas</span>
         <input name="notes" defaultValue={lot.notes ?? ''} maxLength={500} />
+      </label>
+      <label className="campo angosto">
+        <span>Toque de queda de sus visitas</span>
+        <HourInput name="curfewTime" defaultValue={lot.curfewTime ?? ''} aria-describedby="toque-de-la-uf" />
+        <small id="toque-de-la-uf">Vacío: rige la del barrio. Nunca para quienes viven en la UF.</small>
       </label>
       <button className="boton secundario" disabled={pending}>
         {pending ? 'Guardando…' : 'Guardar cambios'}
@@ -622,6 +743,9 @@ function PersonEditForm({
   const { pending, error, run } = useSubmit();
   const base = `/communities/${communityId}`;
   const hasDates = resident.kind !== 'owner';
+  // Convivientes y personal de la casa pueden estar en el grupo de un titular vigente de la UF.
+  const inGroup = resident.kind === 'cohabitant' || resident.kind === 'employee';
+  const heads = lot.residents.filter((r) => (r.kind === 'owner' || r.kind === 'tenant') && r.current);
   // Un residente nunca tiene toque de queda: solo quien trabaja en la UF.
   const mayHaveCurfew = resident.kind === 'employee' || resident.kind === 'provider';
   const otherLots = person.lots.filter((l) => l.lotId !== lot.id).map((l) => l.code);
@@ -635,7 +759,14 @@ function PersonEditForm({
       birthDate: text(data, 'birthDate') || null,
       phone: text(data, 'phone') || null,
       email: text(data, 'email') || null,
-      ...(mayHaveCurfew ? { curfewTime: text(data, 'curfewTime') || null } : {}),
+      ...(mayHaveCurfew
+        ? {
+            curfewTime: text(data, 'curfewTime') || null,
+            trade: text(data, 'trade') || null,
+            company: text(data, 'company') || null,
+            taxId: text(data, 'taxId').replace(/\D/g, '') || null,
+          }
+        : {}),
     };
     const changed = Object.fromEntries(
       (Object.keys(typed) as (keyof typeof typed)[])
@@ -644,9 +775,12 @@ function PersonEditForm({
     );
     const dates = { validFrom: text(data, 'validFrom') || null, validUntil: text(data, 'validUntil') || null };
     const datesChanged = hasDates && (dates.validFrom !== resident.validFrom || dates.validUntil !== resident.validUntil);
+    const headLinkId = text(data, 'household') || null;
+    const groupChanged = inGroup && headLinkId !== resident.householdLinkId;
     void run(async () => {
       if (Object.keys(changed).length > 0) await api('PATCH', `${base}/persons/${person.id}`, changed);
       if (datesChanged) await api('PATCH', `${base}/lots/${lot.id}/residents/${resident.linkId}`, dates);
+      if (groupChanged) await api('PUT', `${base}/lots/${lot.id}/residents/${resident.linkId}/household`, { headLinkId });
       onDone();
       router.refresh();
     });
@@ -703,6 +837,52 @@ function PersonEditForm({
             aria-describedby="toque-propio"
           />
           <small id="toque-propio">Vacío: rige la del barrio.</small>
+        </label>
+      )}
+      {mayHaveCurfew && (
+        <>
+          <label className="campo">
+            <span>Tarea</span>
+            <select name="trade" defaultValue={person.trade ?? ''}>
+              <option value="">Sin indicar</option>
+              {TRADES.map((t) => (
+                <option key={t} value={t}>
+                  {TRADE_LABEL[t]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="campo">
+            <span>Empresa</span>
+            <input name="company" maxLength={120} defaultValue={person.company ?? ''} />
+          </label>
+          <label className="campo angosto">
+            <span>CUIT</span>
+            <input
+              name="taxId"
+              inputMode="numeric"
+              maxLength={13}
+              placeholder="20-12345678-9"
+              defaultValue={person.taxId ? formatTaxId(person.taxId) : ''}
+            />
+          </label>
+        </>
+      )}
+      {inGroup && (
+        <label className="campo">
+          <span>Grupo familiar</span>
+          <select name="household" defaultValue={resident.householdLinkId ?? ''}>
+            <option value="">Sin grupo</option>
+            {heads.map((h) => (
+              <option key={h.linkId} value={h.linkId}>
+                De {h.fullName} ({KIND_LABEL[h.kind].toLowerCase()})
+              </option>
+            ))}
+            {resident.householdLinkId && !heads.some((h) => h.linkId === resident.householdLinkId) && (
+              <option value={resident.householdLinkId}>De {resident.householdOf} (ya no rige)</option>
+            )}
+          </select>
+          <small>El titular lo ve en su portal. El grupo de un inquilino dura lo que su contrato.</small>
         </label>
       )}
       {hasDates && (

@@ -338,6 +338,44 @@ describe('presentismo', () => {
       });
     });
 
+    test('un turno real que cubre dos turnos seguidos reparte sus horas: cada uno cuenta lo suyo', async () => {
+      const who = await newGuard();
+      const morning = await plan(who, { date: day(-1), from: '06:00', until: '14:00' });
+      const afternoon = await plan(who, { date: day(-1), from: '14:00', until: '22:00' });
+      await worked(who, at(day(-1), '05:50'), at(day(-1), '22:10'));
+      const { slots } = await report();
+      // La mañana se lleva los 10 minutos de antes; la tarde, los 10 de después.
+      expect(await slotIn(slots, morning.id)).toMatchObject({ status: 'present', late: false, leftEarly: false, workedMinutes: 490 });
+      expect(await slotIn(slots, afternoon.id)).toMatchObject({ status: 'present', late: false, leftEarly: false, workedMinutes: 490 });
+    });
+
+    test('con un hueco entre dos turnos, lo trabajado en el hueco va al primero', async () => {
+      const who = await newGuard();
+      const first = await plan(who, { date: day(-1), from: '06:00', until: '10:00' });
+      const second = await plan(who, { date: day(-1), from: '11:00', until: '15:00' });
+      await worked(who, at(day(-1), '06:00'), at(day(-1), '15:00'));
+      const { slots } = await report();
+      expect(await slotIn(slots, first.id)).toMatchObject({ workedMinutes: 300 });
+      expect(await slotIn(slots, second.id)).toMatchObject({ workedMinutes: 240 });
+    });
+
+    test('llegar antes a un turno no se recorta por otro turno que ese día no pisó', async () => {
+      const who = await newGuard();
+      await plan(who, { date: day(-1), from: '00:00', until: '04:00' });
+      const later = await plan(who, { date: day(-1), from: '14:00', until: '22:00' });
+      await worked(who, at(day(-1), '13:30'), at(day(-1), '22:00'));
+      expect(await slotIn((await report()).slots, later.id)).toMatchObject({ workedMinutes: 510 });
+    });
+
+    test('también reparte si se mira un solo día y el otro turno es del día siguiente', async () => {
+      const who = await newGuard();
+      const night = await plan(who, { date: day(-2), from: '22:00', until: '06:00' });
+      await plan(who, { date: day(-1), from: '06:00', until: '14:00' });
+      await worked(who, at(day(-2), '22:00'), at(day(-1), '14:00'));
+      const { slots } = await report(day(-2), day(-2));
+      expect(await slotIn(slots, night.id)).toMatchObject({ workedMinutes: 480 });
+    });
+
     test('faltó: no abrió ningún turno', async () => {
       const who = await newGuard();
       const slot = await plan(who, { date: day(-1), from: '08:00', until: '16:00' });

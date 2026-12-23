@@ -1,0 +1,113 @@
+# SurPass en un servidor propio con HTTPS: base de datos, API, panel web, Caddy adelante y copias
+# de seguridad diarias. Se arranca con servidor/instalar.sh. Ver servidor/LEEME.md.
+#
+# Desde internet solo se llega a Caddy (puertos 80 y 443). La base, la API y el panel quedan en
+# la red interna de Docker.
+name: surpass
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Arrancá SurPass con servidor/instalar.sh, que genera servidor/.env}"
+      SURPASS_OWNER_PASSWORD: ${SURPASS_OWNER_PASSWORD:?}
+      SURPASS_API_PASSWORD: ${SURPASS_API_PASSWORD:?}
+    volumes:
+      - ../local/init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+      - surpass-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U surpass -d surpass"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # Aplica las migraciones pendientes con el dueño del esquema y termina.
+  migrate:
+    build: { context: .., target: api, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
+    image: surpass-api
+    command: ["node", "dist/db/migrate-cli.js"]
+    environment:
+      MIGRATION_DATABASE_URL: postgres://surpass:${SURPASS_OWNER_PASSWORD:?}@db:5432/surpass
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: { context: .., target: api, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
+    image: surpass-api
+    restart: unless-stopped
+    environment:
+      # La API se conecta con el rol sin privilegios, nunca con el dueño del esquema.
+      DATABASE_URL: postgres://surpass_api:${SURPASS_API_PASSWORD:?}@db:5432/surpass
+      JWT_SECRET: ${JWT_SECRET:?}
+      PORT: "3000"
+      # Mercado Pago avisa los pagos a esta dirección pública.
+      PUBLIC_API_URL: https://${SURPASS_DOMAIN:?}
+      PAYMENTS_SIMULATOR: "${PAYMENTS_SIMULATOR:-0}"
+      # Caddy informa la dirección de quien pide: la API la usa para frenar intentos de ingreso.
+      TRUST_CLIENT_IP: "1"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  web:
+    build: { context: .., target: web, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
+    image: surpass-web
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:3000
+      # Con HTTPS la cookie de sesión viaja solo cifrada (es lo de fábrica en producción).
+      SESSION_COOKIE_SECURE: "true"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/ingresar').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  # HTTPS: pide y renueva solo el certificado de Let's Encrypt para el dominio.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SURPASS_DOMAIN: ${SURPASS_DOMAIN:?}
+      ACME_EMAIL: ${ACME_EMAIL:?}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      web: { condition: service_healthy }
+
+  # Una copia de la base por día, a las 3 de la mañana de Argentina, en servidor/copias.
+  copias:
+    image: postgres:16
+    restart: unless-stopped
+    entrypoint: ["sh", "/copias-diarias.sh"]
+    environment:
+      PGHOST: db
+      # Como superusuario: las tablas fuerzan la seguridad por fila y ni el dueño del esquema ve todo.
+      PGUSER: postgres
+      PGDATABASE: surpass
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      TZ: America/Argentina/Buenos_Aires
+      COPIAS_DIAS: "${COPIAS_DIAS:-14}"
+    volumes:
+      - ./copias-diarias.sh:/copias-diarias.sh:ro
+      - ./copias:/copias
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  surpass-data:
+  caddy-data:
+  caddy-config:

@@ -8,6 +8,7 @@ import { parseBody } from '../common/http';
 import { Database } from '../db/database';
 import { VISITOR_CATEGORIES, requireActiveLot, requireOpenShift } from '../guard/guard-data';
 import { parsePhoto } from '../guard/photo';
+import { PushService, VISIT_LABEL } from '../push/push.service';
 import { refuseIfBlocked } from '../guard/block-list';
 import { activeRejection, companionsField, identify, identityKey, lock, visitorSchema } from '../guard/visit-data';
 import {
@@ -19,6 +20,7 @@ import {
   consultationTimeout,
   lockRequest,
   portalRecipients,
+  portalRecipientUsers,
   requestById,
   requestState,
   toGuardView,
@@ -51,6 +53,7 @@ export class ConsultationRequestsController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Post()
@@ -63,7 +66,7 @@ export class ConsultationRequestsController {
     const input = parseBody(requestSchema, body);
     const photo = input.photo === undefined ? null : parsePhoto(input.photo);
 
-    return this.db.withCommunity(communityId, async (tx) => {
+    const created = await this.db.withCommunity(communityId, async (tx) => {
       const shift = await requireOpenShift(tx, user.id);
       const lot = await requireActiveLot(tx, input.lotId);
       const who = await identify(tx, input);
@@ -128,8 +131,17 @@ export class ConsultationRequestsController {
         entityId: id,
         detail: { lotId: lot.id, category: input.category },
       });
-      return toGuardView((await requestById(tx, id)) as RequestRow, recipients);
+      const view = toGuardView((await requestById(tx, id)) as RequestRow, recipients);
+      return { view, id, lotCode: lot.code, visitor: who.fullName, pushTo: await portalRecipientUsers(tx, communityId, lot.id) };
     });
+    // Con el teléfono bloqueado: a cada residente de la UF que activó los avisos.
+    this.push.notify(created.pushTo, {
+      title: 'Consulta de la guardia',
+      body: `${created.visitor} quiere entrar a la UF ${created.lotCode} (${VISIT_LABEL[input.category] ?? input.category}). Tocá para responder.`,
+      url: `/b/${communityId}/inicio`,
+      tag: `consulta-${created.id}`,
+    });
+    return created.view;
   }
 
   /**

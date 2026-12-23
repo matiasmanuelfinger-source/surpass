@@ -2,7 +2,10 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { PARCEL_STATE_LABEL, PARCEL_STATE_TAG, can, formatDayTime, piecesText } from '@/lib/labels';
 import type { Parcel } from '@/lib/types';
+import { PhotoStrip } from '@/components/attached-photos';
 import { apiGet, getCommunity } from '@/server/api';
+import { PickupNote } from '../paquetes/parcels-view';
+import { PickupForm } from './pickup-form';
 
 export const metadata: Metadata = { title: 'Mis paquetes' };
 
@@ -19,7 +22,10 @@ export default async function OwnParcelsPage({ params }: { params: Promise<{ com
       <div className="encabezado">
         <div>
           <h1>Mis paquetes</h1>
-          <p>Lo que llegó para tu UF y espera en la guardia. Pasá a retirarlo cuando puedas.</p>
+          <p>
+            Lo que llegó para tu UF y espera en la guardia. Pasá a retirarlo cuando puedas, o autorizá a alguien a
+            retirarlo por vos.
+          </p>
         </div>
       </div>
 
@@ -38,6 +44,13 @@ export default async function OwnParcelsPage({ params }: { params: Promise<{ com
               <p className="apagado">
                 Llegó el {formatDayTime(parcel.receivedAt)}. Está en {parcel.guardPostName}, UF {parcel.lotCode}.
               </p>
+              <PhotoStrip
+                count={parcel.photos}
+                base={`/api/backend/communities/${communityId}/parcels/${parcel.id}/photos`}
+                noun="del paquete"
+              />
+              {parcel.pickupBy && <PickupNote pickup={parcel.pickupBy} />}
+              <PickupForm communityId={communityId} parcel={parcel} />
             </article>
           ))
         )}
@@ -59,6 +72,14 @@ export default async function OwnParcelsPage({ params }: { params: Promise<{ com
                     {parcel.handedAt && `, salió el ${formatDayTime(parcel.handedAt)}`}
                     {parcel.pickedUpBy && `: lo retiró ${parcel.pickedUpBy}`}
                     {parcel.state !== 'picked_up' && parcel.handNote && `: ${parcel.handNote}`}
+                    {parcel.signed && (
+                      <>
+                        {' · '}
+                        <a href={`/api/backend/communities/${communityId}/parcels/${parcel.id}/signature`} target="_blank" rel="noreferrer">
+                          Ver la firma
+                        </a>
+                      </>
+                    )}
                   </span>
                 </div>
                 <span className={`etiqueta ${PARCEL_STATE_TAG[parcel.state]}`}>{PARCEL_STATE_LABEL[parcel.state]}</span>

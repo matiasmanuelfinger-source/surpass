@@ -5,6 +5,7 @@ import type { Community, Me } from '@/lib/types';
 import { Mark } from './brand';
 import { CardTables, Lateral, LogoutButton, NavLinks } from './frame-client';
 import { PendingConsultations } from './pending-consultations';
+import { PushNudge } from './push-notices';
 
 /** Los colores del barrio pisan los de SurPass solo dentro del lateral. */
 export function brandStyle(
@@ -59,6 +60,7 @@ function communityLinks(community: Community): NavLink[] {
     },
     can.announcements(a) && { path: 'comunicados', label: 'Comunicados', group: shared },
     can.polls(a) && { path: 'votaciones', label: 'Votaciones', group: shared },
+    can.documents(a) && { path: 'documentos', label: 'Documentos', group: shared },
     can.manageFees(a) && { path: 'expensas', label: 'Expensas', group: 'Vecinos' },
     can.manageAmenities(a) && { path: 'espacios', label: 'Espacios comunes', group: 'Vecinos' },
     can.manageWorks(a) && { path: 'obras', label: 'Obras', group: 'Vecinos' },
@@ -88,6 +90,16 @@ function platformLinks(me: Me, manyCommunities: boolean): NavLink[] {
 }
 
 /** Marco de todas las pantallas con sesión: marca, barrio en uso, secciones y usuario. */
+/** Qué avisos le llegan al teléfono a quien tiene estas acciones en el barrio, o null si ninguno. */
+function pushReason(actions: string[]): string | null {
+  const resident = can.respondConsultations(actions);
+  const guard = can.respondEmergencies(actions) && can.guardPost(actions);
+  if (resident && guard) return 'Te avisamos las consultas por tus visitas y, en tu turno, las emergencias.';
+  if (resident) return 'Te avisamos cuando la guardia te consulta por una visita, aunque tengas el teléfono bloqueado.';
+  if (guard) return 'Mientras tengas el turno abierto, te avisamos las emergencias de los vecinos aunque tengas el teléfono bloqueado.';
+  return null;
+}
+
 export function Frame({
   me,
   community,
@@ -145,6 +157,7 @@ export function Frame({
         {community && can.respondConsultations(community.actions) && (
           <PendingConsultations communityId={community.id} />
         )}
+        {community && pushReason(community.actions) && <PushNudge what={pushReason(community.actions)!} />}
         {children}
       </main>
     </div>

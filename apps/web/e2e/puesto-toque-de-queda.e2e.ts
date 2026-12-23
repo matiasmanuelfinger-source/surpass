@@ -22,6 +22,21 @@ const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
 };
 
+/**
+ * La hora propia de la empleada cae siempre en el futuro: dos horas después de ahora en la
+ * Argentina, o las 12 si eso cae entre las 6 y las 11 (el toque de queda empieza entre las 12 y
+ * las 5). Así ella nunca lo pasa durante el recorrido, corra a la hora que corra.
+ */
+const NILDA_CURFEW = (() => {
+  const now = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'America/Argentina/Buenos_Aires',
+  }).format(new Date());
+  const hour = (Number(now) + 2) % 24;
+  return hour > 5 && hour < 12 ? '12:00' : `${String(hour).padStart(2, '0')}:00`;
+})();
+
 let communityId: string;
 let uf51: string;
 let pedroId: string;
@@ -126,11 +141,11 @@ test('a la empleada de una UF le pone una hora propia, que se ve en la ficha de 
     .getByRole('button', { name: 'Corregir datos' })
     .click();
   const form = page.getByRole('form', { name: 'Corregir los datos de Nilda Empleada' });
-  await form.getByLabel('Toque de queda propio').fill('17:00');
+  await form.getByLabel('Toque de queda propio').fill(NILDA_CURFEW);
   await shot(page, '02-hora-propia-en-el-padron');
   await form.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(form).toHaveCount(0);
-  await expect(page.getByRole('row', { name: /Nilda Empleada/ })).toContainText('Toque de queda 17:00');
+  await expect(page.getByRole('row', { name: /Nilda Empleada/ })).toContainText(`Toque de queda ${NILDA_CURFEW}`);
 
   // A la propietaria no se le ofrece: un residente nunca tiene toque de queda.
   await page
@@ -140,6 +155,23 @@ test('a la empleada de una UF le pone una hora propia, que se ve en la ficha de 
   await expect(
     page.getByRole('form', { name: 'Corregir los datos de Rosa Aromo' }).getByLabel('Toque de queda propio'),
   ).toHaveCount(0);
+});
+
+test('a una UF le pone una hora propia para sus visitas, y se la quita', async () => {
+  const { page } = lidia;
+  await page.goto(`/b/${communityId}/padron/lotes/${uf51}`);
+  const form = page.getByRole('form', { name: 'Datos de la UF' });
+  await form.getByLabel('Toque de queda de sus visitas').fill('21:30');
+  await form.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(form.getByRole('status')).toHaveText('Cambios guardados');
+  await expect(page.getByText('Toque de queda de sus visitas 21:30')).toBeVisible();
+  await shot(page, '02b-hora-de-la-uf');
+  await page.reload();
+  await expect(form.getByLabel('Toque de queda de sus visitas')).toHaveValue('21:30');
+  await form.getByLabel('Toque de queda de sus visitas').fill('');
+  await form.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(form.getByRole('status')).toHaveText('Cambios guardados');
+  await expect(page.getByText('Toque de queda de sus visitas 21:30')).toHaveCount(0);
 });
 
 test('la guardia ve la hora antes de registrar el ingreso de la empleada', async () => {
@@ -155,14 +187,14 @@ test('la guardia ve la hora antes de registrar el ingreso de la empleada', async
     .click();
   await expect(page.getByRole('heading', { name: 'Ingreso de Nilda Empleada' })).toBeVisible();
   // Manda su hora propia, no la de los empleados del barrio.
-  await expect(page.getByText('Toque de queda: 17:00.')).toBeVisible();
+  await expect(page.getByText(`Toque de queda: ${NILDA_CURFEW}.`)).toBeVisible();
   await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
   await expect(
     page.getByRole('status').filter({ hasText: 'Ingreso registrado: Nilda Empleada, UF 51.' }),
   ).toBeVisible();
   // Según la hora a la que corre la prueba, ya puede haber empezado.
   await expect(inside(page).getByRole('listitem').filter({ hasText: 'Nilda Empleada' })).toContainText(
-    /Toque de queda 17:00|Pasó el toque de queda de las 17:00/,
+    `Toque de queda ${NILDA_CURFEW}`,
   );
 });
 
@@ -191,8 +223,19 @@ test('quien pasó el toque de queda aparece arriba en rojo y en los contadores, 
     await pool.end();
   }
 
+  // Para oír el pitido sin parlantes: cada tono que arranca se cuenta en la página.
+  await pedro.context.addInitScript(() => {
+    const counted = window as unknown as { tones: number };
+    counted.tones = 0;
+    const start = OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start = function (...args: Parameters<OscillatorNode['start']>) {
+      counted.tones += 1;
+      return start.apply(this, args);
+    };
+  });
   await page.reload();
   await expect(page.getByRole('alert').filter({ hasText: /pas(ó|aron) el toque de queda/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { tones: number }).tones)).toBe(1);
   await expect(
     page.locator('dl[aria-label="Contadores del puesto"] > div').filter({ hasText: 'Toque de queda' }),
   ).toHaveClass(/alerta/);
@@ -204,6 +247,32 @@ test('quien pasó el toque de queda aparece arriba en rojo y en los contadores, 
   await expect(inside(page).getByRole('listitem').first()).toContainText('Ramón Proveedor');
   await shot(page, '03-paso-el-toque-de-queda');
 
+  // Suena una sola vez por persona, aunque el puesto siga preguntando.
+  await page.waitForTimeout(3500);
+  expect(await page.evaluate(() => (window as unknown as { tones: number }).tones)).toBe(1);
+
   await ramon.getByRole('button', { name: 'Registrar salida de Ramón Proveedor' }).click();
   await expect(inside(page).getByRole('listitem').filter({ hasText: 'Ramón Proveedor' })).toHaveCount(0);
+});
+
+test('la administración ve en Reportes quién pasó el toque de queda y baja la planilla', async () => {
+  const { page } = lidia;
+  await page.goto(`/b/${communityId}/reportes`);
+  await page.getByRole('navigation', { name: 'Reportes' }).getByRole('link', { name: 'Toque de queda' }).click();
+  await expect(page.getByRole('status')).toHaveText('1 persona pasó el toque de queda en los últimos 7 días.');
+  const row = page.locator('tbody tr').filter({ hasText: 'Ramón Proveedor' });
+  await expect(row).toContainText('51');
+  await expect(row).toContainText('AF456GH');
+  await expect(row).toContainText(/2[5-7] min/);
+  await shot(page, '04-reporte-toque-de-queda');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Descargar planilla' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^toque-de-queda_\d{4}-\d{2}-\d{2}_a_\d{4}-\d{2}-\d{2}\.csv$/);
+
+  // En los totales figura en el día en que entró.
+  await page.getByRole('navigation', { name: 'Reportes' }).getByRole('link', { name: 'Totales' }).click();
+  const summary = page.getByLabel('Totales del período');
+  await expect(summary.locator('div').filter({ hasText: 'Pasaron el toque de queda' }).getByRole('definition')).toHaveText('1');
 });

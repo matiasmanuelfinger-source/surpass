@@ -5,6 +5,19 @@ export interface Tx {
   query<R extends QueryResultRow = QueryResultRow>(sql: string, params?: unknown[]): Promise<QueryResult<R>>;
 }
 
+/** Lo que espera a que la transacción se confirme, por transacción abierta. */
+const pending = new WeakMap<Tx, (() => void)[]>();
+
+/**
+ * Deja algo para después de confirmar la transacción (un aviso al teléfono, por ejemplo): si la
+ * transacción se deshace, no pasa. Fuera de una transacción de `Database`, corre enseguida.
+ */
+export function afterCommit(tx: Tx, fn: () => void): void {
+  const list = pending.get(tx);
+  if (list) list.push(fn);
+  else fn();
+}
+
 /**
  * Acceso a PostgreSQL con el rol sin privilegios de la API.
  *
@@ -42,8 +55,12 @@ export class Database {
         await client.query("select set_config('app.community_id', $1, true)", [communityId]);
       }
       const tx: Tx = { query: (sql, params = []) => client.query(sql, params) };
+      const later: (() => void)[] = [];
+      pending.set(tx, later);
       const result = await fn(tx);
       await client.query('commit');
+      pending.delete(tx);
+      for (const run of later) run();
       return result;
     } catch (err) {
       await client.query('rollback').catch(() => undefined);

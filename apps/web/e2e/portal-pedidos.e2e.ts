@@ -75,10 +75,14 @@ const conversation = (page: Page) => page.getByRole('list', { name: 'Conversaci�
 
 const newRequest = (page: Page) => page.getByRole('form', { name: 'Nuevo pedido o reclamo' });
 
-async function reply(page: Page, message: string, status?: string) {
+async function reply(page: Page, message: string, status?: string, withPhoto = false) {
   const form = page.getByRole('form', { name: 'Responder' });
   await form.getByLabel('Mensaje').fill(message);
   if (status) await form.getByLabel('Estado').selectOption({ label: status });
+  if (withPhoto) {
+    await form.getByLabel('Archivo de la foto').setInputFiles({ name: 'arreglo.png', mimeType: 'image/png', buffer: barrier() });
+    await expect(form.getByAltText('Foto 1 del mensaje')).toBeVisible();
+  }
   await form.getByRole('button', { name: 'Enviar' }).click();
   await expect(conversation(page)).toContainText(message);
 }
@@ -124,6 +128,23 @@ test('la vecina abre un pedido desde el portal y lo ve abierto', async () => {
   await expect(page.getByRole('article', { name: `Pedido ${NOISE}` })).toBeVisible();
 });
 
+test('la administración fija los plazos de respuesta por tipo', async () => {
+  const { page } = ada;
+  await nav(page).getByRole('link', { name: 'Pedidos y reclamos' }).click();
+  await page.getByRole('link', { name: 'Plazos de respuesta' }).click();
+  const form = page.getByRole('form', { name: 'Plazos de respuesta' });
+  await form.getByLabel('Mantenimiento (horas)').fill('48');
+  await form.getByLabel('Seguridad (horas)').fill('2');
+  await form.getByRole('button', { name: 'Guardar los plazos' }).click();
+  await expect(form.getByRole('status')).toHaveText('Guardaste los plazos de respuesta.');
+  await page.reload();
+  await expect(form.getByLabel('Mantenimiento (horas)')).toHaveValue('48');
+  await shot(page, '01b-plazos-de-respuesta');
+  await form.getByLabel('Seguridad (horas)').fill('1,5');
+  await form.getByRole('button', { name: 'Guardar los plazos' }).click();
+  await expect(form.getByRole('alert')).toContainText('horas enteras');
+});
+
 test('la intendencia entra directo a la bandeja, lo toma y contesta', async ({ browser }) => {
   ivan = await session(browser, IVAN.email);
   const { page } = ivan;
@@ -136,6 +157,8 @@ test('la intendencia entra directo a la bandeja, lo toma y contesta', async ({ b
   await row.getByRole('link', { name: LEAK }).click();
   await expect(page.getByRole('heading', { name: LEAK, level: 1 })).toBeVisible();
   await expect(page.getByText('Sale agua de la tapa del medidor desde anoche.')).toBeVisible();
+  // Es de mantenimiento: hay 48 horas para contestar.
+  await expect(page.getByRole('note').filter({ hasText: 'Hay que contestar antes del' })).toBeVisible();
   // La foto que mandó la vecina se ve en la conversación y se abre desde la API.
   const photo = conversation(page).getByAltText('Foto 1 del pedido');
   await expect(photo).toBeVisible();
@@ -144,6 +167,7 @@ test('la intendencia entra directo a la bandeja, lo toma y contesta', async ({ b
   await expect(page.getByText('En curso', { exact: true }).first()).toBeVisible();
   await expect(conversation(page)).toContainText('Iván Intendente');
   await expect(conversation(page)).toContainText('Pasó a En curso');
+  await expect(page.getByText('Hay que contestar antes del')).toHaveCount(0);
 });
 
 test('la vecina ve la respuesta y contesta, sin poder cambiar el estado', async () => {
@@ -160,11 +184,41 @@ test('la vecina ve la respuesta y contesta, sin poder cambiar el estado', async 
   await shot(page, '03-conversacion-de-la-vecina');
 });
 
+test('la administración le asigna un pedido a la intendencia y él lo ve en los suyos', async () => {
+  const { page } = ada;
+  await nav(page).getByRole('link', { name: 'Pedidos y reclamos' }).click();
+  await expect(page.getByRole('row').filter({ hasText: NOISE })).toContainText('Sin asignar');
+  await page.getByRole('row').filter({ hasText: NOISE }).getByRole('link', { name: NOISE }).click();
+  const form = page.getByRole('form', { name: 'Asignar el pedido' });
+  await form.getByLabel('Lo atiende').selectOption({ label: IVAN.name });
+  await form.getByRole('button', { name: 'Asignar' }).click();
+  await expect(form.getByLabel('Lo atiende')).toHaveValue(/.+/);
+  await shot(page, '05-asignar-pedido');
+
+  const intendente = ivan.page;
+  await nav(intendente).getByRole('link', { name: 'Pedidos y reclamos' }).click();
+  await intendente.getByRole('link', { name: 'Asignados a mí' }).click();
+  const mine = intendente.getByRole('row').filter({ hasText: NOISE });
+  await expect(mine).toContainText(IVAN.name);
+  await expect(intendente.getByRole('row').filter({ hasText: LEAK })).toHaveCount(0);
+  await shot(intendente, '06-asignados-a-mi');
+
+  await pia.page.getByRole('link', { name: 'Volver a los pedidos' }).click();
+  await pia.page.getByRole('article', { name: `Pedido ${NOISE}` }).getByRole('link', { name: NOISE }).click();
+  await expect(pia.page.getByText(`Lo atiende ${IVAN.name}.`)).toBeVisible();
+  await pia.page.getByRole('link', { name: 'Volver a los pedidos' }).click();
+  await pia.page.getByRole('article', { name: `Pedido ${LEAK}` }).getByRole('link', { name: LEAK }).click();
+});
+
 test('la administración lo da por resuelto y la vecina ya no escribe ahí', async () => {
   const { page } = ada;
   await nav(page).getByRole('link', { name: 'Pedidos y reclamos' }).click();
   await page.getByRole('row').filter({ hasText: LEAK }).getByRole('link', { name: LEAK }).click();
-  await reply(page, 'Se cambió la junta del medidor.', 'Resuelto');
+  await reply(page, 'Se cambió la junta del medidor.', 'Resuelto', true);
+  const photo = conversation(page).getByAltText('Foto 1 del mensaje');
+  await expect(photo).toBeVisible();
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByRole('form', { name: 'Responder' }).getByAltText('Foto 1 del mensaje')).toHaveCount(0);
   await expect(page.getByText('Este pedido está cerrado.')).toBeVisible();
   await expect(page.getByRole('form', { name: 'Responder' }).getByLabel('Estado')).toBeVisible();
   await shot(page, '04-pedido-resuelto');
@@ -178,6 +232,7 @@ test('la administración lo da por resuelto y la vecina ya no escribe ahí', asy
   await resident.reload();
   await expect(resident.getByText('Este pedido está cerrado. Si el problema sigue, abrí uno nuevo.')).toBeVisible();
   await expect(resident.getByRole('form', { name: 'Responder' })).toHaveCount(0);
+  await expect(conversation(resident).getByAltText('Foto 1 del mensaje')).toBeVisible();
 });
 
 test('un pedido rechazado lleva su motivo y la vecina lo lee', async () => {

@@ -1,0 +1,38 @@
+# Caddy atiende HTTPS para el dominio de SurPass y pasa cada pedido adonde corresponde.
+# El certificado lo pide y lo renueva solo, con Let's Encrypt.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SURPASS_DOMAIN} {
+	encode zstd gzip
+
+	# Las fotos de los pedidos y los comprobantes viajan en el cuerpo: tope holgado.
+	request_body {
+		max_size 25MB
+	}
+
+	header {
+		# Con HTTPS siempre: el navegador no vuelve a intentar sin cifrar.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# De la API se publica solo lo que llega de afuera sin pasar por el panel: los avisos de
+	# Mercado Pago y el agente de los equipos del barrio. Lo demás va por el panel.
+	@api path /public/payments/* /device-agent/*
+	handle @api {
+		reverse_proxy api:3000 {
+			header_up X-Surpass-Client-Ip {remote_host}
+		}
+	}
+
+	# El panel. La dirección de quien pide va en un encabezado que Caddy escribe siempre,
+	# pisando el que mande el navegador: la API la usa para frenar intentos de ingreso.
+	handle {
+		reverse_proxy web:3000 {
+			header_up X-Surpass-Client-Ip {remote_host}
+		}
+	}
+}
+

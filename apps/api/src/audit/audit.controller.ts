@@ -20,7 +20,12 @@ const querySchema = z
   .strict()
   .superRefine(checkPeriod);
 const platformSchema = z
-  .object({ ...periodFields, actor, before })
+  .object({
+    ...periodFields,
+    actor,
+    before,
+    action: optional(z.string().refine((a) => a in AUDIT_CATALOG, 'Esa acción no existe.')),
+  })
   .strict()
   .superRefine(checkPeriod);
 
@@ -76,9 +81,15 @@ export class PlatformAuditController {
   @Get()
   async list(@CurrentUser() user: AuthUser, @Query() query: unknown) {
     this.access.assertPlatform(user, 'platform.manage');
-    const input = parseBody(platformSchema, query);
+    const { action, ...input } = parseBody(platformSchema, query);
     // Fuera de un barrio, la seguridad por fila deja ver solo las entradas sin barrio.
-    return this.db.transaction((tx) => readAudit(tx, input));
+    return this.db.transaction(async (tx) => {
+      const present = await tx.query<{ action: string }>('select distinct action from audit_log');
+      const actions = present.rows
+        .map((r) => ({ id: r.action, label: AUDIT_CATALOG[r.action]?.label ?? r.action }))
+        .sort((a, b) => a.label.localeCompare(b.label, 'es'));
+      return { ...(await readAudit(tx, { ...input, actions: action ? [action] : undefined })), actions };
+    });
   }
 }
 

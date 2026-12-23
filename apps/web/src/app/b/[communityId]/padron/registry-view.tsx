@@ -171,7 +171,9 @@ export function RegistryView({
                   <td className="numero">{lot.residentCount}</td>
                   <td>
                     {lot.retiredAt ? (
-                      <span className="etiqueta">Dada de baja</span>
+                      <span className="etiqueta">
+                        {lot.mergedIntoCode ? `Unida a la UF ${lot.mergedIntoCode}` : 'Dada de baja'}
+                      </span>
                     ) : (
                       <span className={lot.status === 'occupied' ? 'apagado' : 'etiqueta dorada'}>
                         {STATUS_LABEL[lot.status]}

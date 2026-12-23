@@ -96,7 +96,10 @@ const DEVICE_SELECT = `
 
 const READ_SELECT = `
   select r.id, r.value, r.decision, r.reason, r.full_name as "fullName", l.code as "lotCode", r.read_at as "readAt",
-         r.movement_id as "movementId", r.simulated, d.id as "deviceId", d.name as "deviceName", d.kind, d.direction
+         r.movement_id as "movementId", r.simulated, d.id as "deviceId", d.name as "deviceName", d.kind, d.direction,
+         (select json_build_object('movementId', a.movement_id, 'fullName', m.full_name, 'byName', u.full_name, 'at', a.created_at)
+            from device_read_assists a join movements m on m.id = a.movement_id join users u on u.id = a.user_id
+           where a.read_id = r.id) as assisted
     from device_reads r
     join devices d on d.id = r.device_id
     left join lots l on l.id = r.lot_id`;

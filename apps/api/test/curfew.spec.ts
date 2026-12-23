@@ -285,6 +285,31 @@ describe('toque de queda', () => {
     });
   });
 
+  describe('una hora propia para una UF', () => {
+    test('la administración la fija y la quita; tiene que estar entre las 12:00 y las 05:00', async () => {
+      const { lotId } = await freshLot();
+      const bad = await api().patch(`${base()}/lots/${lotId}`).set(as('adminA')).send({ curfewTime: '09:00' });
+      expect(bad.status).toBe(400);
+      expect(bad.body.errors).toEqual([
+        { field: 'curfewTime', message: 'El toque de queda empieza entre las 12:00 y las 05:00' },
+      ]);
+      await api().patch(`${base()}/lots/${lotId}`).set(as('adminA')).send({ curfewTime: '21:00' }).expect(200);
+      const cleared = await api().patch(`${base()}/lots/${lotId}`).set(as('adminA')).send({ curfewTime: '' });
+      expect(cleared.body.curfewTime).toBeNull();
+      const audit = await sql<{ detail: Record<string, unknown> }>(
+        barrioA,
+        "select detail from audit_log where action = 'lot.update' and entity_id = $1 order by id",
+        [lotId],
+      );
+      expect(audit.at(-1)?.detail).toMatchObject({ changed: ['curfewTime'] });
+    });
+
+    test('la guardia no la cambia', async () => {
+      const { lotId } = await freshLot();
+      await api().patch(`${base()}/lots/${lotId}`).set(as('guardA')).send({ curfewTime: '21:00' }).expect(403);
+    });
+  });
+
   describe('al entrar', () => {
     afterEach(async () => {
       await saveCurfew({}).expect(200);
@@ -340,6 +365,47 @@ describe('toque de queda', () => {
       await api().patch(`${base()}/persons/${personId}`).set(as('adminA')).send({ curfewTime: '20:00' }).expect(200);
       const res = await enter({ personId, lotId });
       expect(res.status).toBe(201);
+      expect(res.body.category).toBe('resident');
+      expect(res.body.curfewAt).toBeNull();
+    });
+
+    test('las visitas de una UF con hora propia quedan con esa hora, aunque su tipo no tenga', async () => {
+      const { lotId, ownerId } = await freshLot();
+      const set = await api().patch(`${base()}/lots/${lotId}`).set(as('adminA')).send({ curfewTime: '19:30' });
+      expect(set.status).toBe(200);
+      expect(set.body.curfewTime).toBe('19:30');
+      expect((await api().get(`${base()}/lots/${lotId}`).set(as('adminA'))).body.curfewTime).toBe('19:30');
+      const res = await enter({
+        visitor: { fullName: 'Visita De UF Con Hora', documentNumber: dni() },
+        lotId,
+        approval: { answeredByPersonId: ownerId },
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.curfewAt).toBe(await expectedCurfew(res.body.id, '19:30'));
+    });
+
+    test('la hora de la UF manda sobre la del tipo, y la de la persona sobre la de la UF', async () => {
+      await saveCurfew({ provider: '22:00', employee: '22:00' }).expect(200);
+      const { lotId, ownerId } = await freshLot();
+      await api().patch(`${base()}/lots/${lotId}`).set(as('adminA')).send({ curfewTime: '20:00' }).expect(200);
+      const provider = await enter({
+        visitor: { fullName: 'Proveedor De UF', documentNumber: dni() },
+        lotId,
+        category: 'provider',
+        approval: { answeredByPersonId: ownerId },
+      }).expect(201);
+      expect(provider.body.curfewAt).toBe(await expectedCurfew(provider.body.id, '20:00'));
+      const personId = await newPerson('Empleada Con Hora Propia', dni());
+      await link(lotId, personId, 'employee');
+      await api().patch(`${base()}/persons/${personId}`).set(as('adminA')).send({ curfewTime: '18:00' }).expect(200);
+      const employee = await enter({ personId, lotId }).expect(201);
+      expect(employee.body.curfewAt).toBe(await expectedCurfew(employee.body.id, '18:00'));
+    });
+
+    test('un residente de una UF con hora propia no tiene toque de queda', async () => {
+      const { lotId, ownerId } = await freshLot();
+      await api().patch(`${base()}/lots/${lotId}`).set(as('adminA')).send({ curfewTime: '20:00' }).expect(200);
+      const res = await enter({ personId: ownerId, lotId }).expect(201);
       expect(res.body.category).toBe('resident');
       expect(res.body.curfewAt).toBeNull();
     });

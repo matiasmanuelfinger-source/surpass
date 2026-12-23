@@ -11,7 +11,8 @@ import {
   onlinePaymentText,
   balanceText,
   monthLabel,
-  leadingOption,
+  formatWeight,
+  shareOfVotes,
   voteShare,
   INFRACTION_CATEGORY_LABEL,
   INFRACTION_STATUS_LABEL,
@@ -73,6 +74,19 @@ describe('vigencia de una autorización en palabras', () => {
 
   test('una invitación de un día dice el día', () => {
     expect(describeValidity({ ...base, kind: 'single', validFrom: '2026-12-18', validUntil: '2026-12-18' })).toBe('El 18/12/2026');
+  });
+
+  test('un delivery anunciado por horas dice la franja', () => {
+    expect(
+      describeValidity({
+        ...base,
+        kind: 'single',
+        validFrom: '2026-12-18',
+        validUntil: '2026-12-18',
+        timeFrom: '14:00',
+        timeUntil: '16:00',
+      }),
+    ).toBe('El 18/12/2026, de 14:00 a 16:00');
   });
 
   test('una invitación por rango dice desde y hasta', () => {
@@ -467,6 +481,14 @@ describe('presentismo', () => {
   test('cómo se cumplió cada turno, en castellano y con su color', () => {
     expect(attendanceSummary({ ...base, status: 'upcoming' })).toEqual({ text: 'Por venir', tag: '' });
     expect(attendanceSummary({ ...base, status: 'absent' })).toEqual({ text: 'Faltó', tag: 'roja' });
+    expect(attendanceSummary({ ...base, status: 'on_leave', leave: { id: 'l', kind: 'vacation' } })).toEqual({
+      text: 'Vacaciones',
+      tag: '',
+    });
+    expect(attendanceSummary({ ...base, status: 'present', leave: { id: 'l', kind: 'day_off' } })).toEqual({
+      text: 'Presente',
+      tag: 'verde',
+    });
     expect(attendanceSummary({ ...base, status: 'present' })).toEqual({ text: 'Presente', tag: 'verde' });
     expect(attendanceSummary({ ...base, status: 'present', onDuty: true })).toEqual({ text: 'En el puesto', tag: 'verde' });
     expect(attendanceSummary({ ...base, status: 'present', late: true, lateMinutes: 25 })).toEqual({
@@ -539,11 +561,11 @@ describe('encuestas y votaciones', () => {
     expect(voteShare(0, 0)).toBe('0 votos');
   });
 
-  test('la ganadora es la de más votos; si empatan, no hay', () => {
-    const r = (...votes: number[]) => votes.map((v, i) => ({ optionId: String(i), label: String(i), votes: v }));
-    expect(leadingOption(r(2, 1, 0))).toBe('0');
-    expect(leadingOption(r(1, 1, 0))).toBeNull();
-    expect(leadingOption(r(0, 0))).toBeNull();
+  test('en una votación por coeficiente, dice el coeficiente con coma y la parte de lo votado', () => {
+    expect(formatWeight(12.5)).toBe('12,5');
+    expect(formatWeight(33.333333)).toBe('33,33');
+    expect(shareOfVotes(50, 90)).toBe('50 de coeficiente (56 %)');
+    expect(shareOfVotes(0, 0)).toBe('0 de coeficiente');
   });
 });
 

@@ -53,6 +53,7 @@ import { DeviceSecrets } from './devices/device-secrets';
 import { SecondFactorKeys } from './auth/second-factor';
 import { RequestsController } from './requests/requests.controller';
 import { AmenitiesController } from './amenities/amenities.controller';
+import { WaitlistController } from './amenities/waitlist.controller';
 import { GuardBookingsController } from './amenities/guard-bookings.controller';
 import { GuardDashboardController } from './guard/dashboard.controller';
 import { ShiftsController } from './guard/shifts.controller';
@@ -60,8 +61,18 @@ import { CommunitiesController } from './platform/communities.controller';
 import { MembersController } from './platform/members.controller';
 import { OrganizationsController } from './platform/organizations.controller';
 import { RegistryImportController } from './registry/registry-import.controller';
+import { LotMergeController } from './registry/lot-merge.controller';
 import { RegistryEditController } from './registry/registry-edit.controller';
+import { ThirdPartyController } from './registry/third-party.controller';
+import { InsideHistoryController } from './guard/inside-history.controller';
+import { PaymentReportsController } from './fees/payment-reports.controller';
 import { RegistryController } from './registry/registry.controller';
+import { PushController } from './push/push.controller';
+import { PushService } from './push/push.service';
+import { AnnouncementNotices } from './push/announcement-notices';
+import { StaffAlerts } from './push/staff-alerts';
+import { DocumentsController } from './documents/documents.controller';
+import { PushKeys } from './push/web-push';
 
 @Module({})
 export class AppModule implements OnModuleDestroy {
@@ -77,6 +88,10 @@ export class AppModule implements OnModuleDestroy {
         MembersController,
         RegistryController,
         RegistryEditController,
+        LotMergeController,
+        ThirdPartyController,
+        InsideHistoryController,
+        PaymentReportsController,
         RegistryImportController,
         HouseholdController,
         BlockListController,
@@ -110,6 +125,7 @@ export class AppModule implements OnModuleDestroy {
         MercadoPagoWebhookController,
         BillingController,
         AmenitiesController,
+        WaitlistController,
         GuardBookingsController,
         GuardDashboardController,
         DeviceAgentController,
@@ -124,6 +140,8 @@ export class AppModule implements OnModuleDestroy {
         AuditController,
         PlatformAuditController,
         AccessRulesController,
+        PushController,
+    DocumentsController,
       ],
       providers: [
         { provide: APP_CONFIG, useValue: config },
@@ -136,6 +154,11 @@ export class AppModule implements OnModuleDestroy {
         { provide: PaymentSecrets, useFactory: () => new PaymentSecrets(config.jwtSecret) },
         { provide: DeviceSecrets, useFactory: () => new DeviceSecrets(config.jwtSecret) },
         { provide: SecondFactorKeys, useFactory: () => new SecondFactorKeys(config.jwtSecret) },
+        // La clave con que el servidor firma los avisos al teléfono, también derivada del secreto.
+        { provide: PushKeys, useFactory: () => new PushKeys(config.jwtSecret) },
+        PushService,
+        AnnouncementNotices,
+        StaffAlerts,
         MercadoPagoClient,
         UsersRepository,
         AccessService,

@@ -75,15 +75,24 @@ async function readJsonBody(req: Request): Promise<{ ok: true; text: string } | 
   }
 }
 
+/**
+ * Dirección de red de quien pide. En el servidor la escribe el proxy de adelante (Caddy), que
+ * pisa lo que mande el navegador; la API la mira solo si sabe que hay ese proxy (TRUST_CLIENT_IP).
+ */
+const CLIENT_IP_HEADER = 'x-surpass-client-ip';
+
 /** Reenvía a una ruta pública de la API (ingreso o activación) y devuelve su respuesta tal cual. */
 async function forwardPublic(req: Request, apiPath: string, config: BffConfig): Promise<Response | { status: number; body: unknown }> {
   if (!isSameOrigin(req)) return forbidden();
   const body = await readJsonBody(req);
   if (!body.ok) return json(400, { message: 'Datos inválidos' });
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const clientIp = req.headers.get(CLIENT_IP_HEADER);
+  if (clientIp) headers[CLIENT_IP_HEADER] = clientIp;
   try {
     const res = await (config.fetch ?? fetch)(`${config.apiUrl}${apiPath}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers,
       body: body.text,
     });
     return { status: res.status, body: await res.json().catch(() => ({})) };

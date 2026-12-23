@@ -36,7 +36,7 @@ const invalidFile = (message: string) =>
  * El archivo que manda el panel, como data URL. Se mira el contenido y no solo lo que dice el
  * encabezado: esos bytes después se sirven a otros usuarios con ese tipo.
  */
-function parseDocument(dataUrl: string): { contentType: 'application/pdf' | 'image/jpeg'; bytes: Buffer } {
+export function parseDocument(dataUrl: string): { contentType: 'application/pdf' | 'image/jpeg'; bytes: Buffer } {
   const match = DATA_URL.exec(dataUrl);
   if (!match) throw invalidFile(NOT_A_DOCUMENT);
   const contentType = match[1] as 'application/pdf' | 'image/jpeg';
@@ -83,7 +83,7 @@ export const INSURANCE_NOTICE_DAYS = 15;
  * por empezar, y personas del padrón con un vínculo vigente con una UF activa. Primero los
  * vencidos, cada grupo por fecha.
  */
-const EXPIRING_WORKERS = `
+export const EXPIRING_WORKERS = `
   select 'worker' as kind, k.id, w.id as "workId", null::uuid as "personId", k.full_name as "fullName",
          json_build_array(json_build_object('id', l.id, 'code', l.code)) as lots, w.description as "workDescription", array[]::text[] as "linkKinds",
          k.insurance_until as until
@@ -92,7 +92,7 @@ const EXPIRING_WORKERS = `
     join lots l on l.id = w.lot_id
    where k.removed_at is null and ${workState('w')} in ('active', 'upcoming')
      and k.insurance_until <= ${TODAY} + $1::int`;
-const EXPIRING_PERSONS = `
+export const EXPIRING_PERSONS = `
   select 'person' as kind, p.id, null::uuid as "workId", p.id as "personId", p.full_name as "fullName",
          json_agg(distinct jsonb_build_object('id', l.id, 'code', l.code)) as lots, null as "workDescription",
          array_agg(distinct k.kind order by k.kind) as "linkKinds", s.until
@@ -233,9 +233,10 @@ export class InsuranceDocumentsController {
     if (!doc) throw new NotFoundException('Ese archivo no existe.');
     await this.access.assertAny(user, doc.of_worker ? ['works.manage'] : READ, communityId);
     const fallback = doc.content_type === 'application/pdf' ? 'seguro.pdf' : 'seguro.jpg';
-    // El nombre va entre comillas: se le sacan las comillas y lo que no sea texto común.
-    const name = (doc.file_name ?? fallback).replace(/["\\\r\n]/g, '').replace(/[^\x20-\x7e]/g, '_') || fallback;
-    return new StreamableFile(doc.content, { type: doc.content_type, disposition: `inline; filename="${name}"` });
+    return new StreamableFile(doc.content, {
+      type: doc.content_type,
+      disposition: `inline; filename="${attachmentName(doc.file_name, fallback)}"`,
+    });
   }
 
   private async insert(
@@ -277,6 +278,11 @@ export class InsuranceDocumentsController {
     });
     return id;
   }
+}
+
+/** El nombre del archivo va entre comillas: se le sacan las comillas y lo que no sea texto común. */
+export function attachmentName(fileName: string | null, fallback: string): string {
+  return (fileName ?? fallback).replace(/["\\\r\n]/g, '').replace(/[^\x20-\x7e]/g, '_') || fallback;
 }
 
 async function requirePerson(tx: Tx, personId: string): Promise<void> {

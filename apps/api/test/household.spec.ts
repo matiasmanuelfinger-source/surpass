@@ -405,6 +405,214 @@ describe('grupo familiar de la UF', () => {
     });
   });
 
+  describe('la administración arma el grupo de quien cargó sin grupo', () => {
+    const assign = (who: string, linkId: string, headLinkId: string | null, lotId = uf10) =>
+      api().put(`${base()}/lots/${lotId}/residents/${linkId}/household`).set(as(who)).send({ headLinkId });
+    const loose = async (kind = 'cohabitant', lotId = uf10) => {
+      const personId = await newPerson(barrioA, 'Suelto ' + unique('p'));
+      return { personId, linkId: await link(barrioA, lotId, personId, kind) };
+    };
+    const residentOf = async (linkId: string, lotId = uf10) =>
+      ((await api().get(`${base()}/lots/${lotId}`).set(as('adminA')).expect(200)).body.residents as Record<string, unknown>[]).find(
+        (r) => r.linkId === linkId,
+      );
+
+    test('lo suma al grupo de un titular: el titular lo ve y queda auditado', async () => {
+      const { personId, linkId } = await loose();
+      const res = await assign('adminA', linkId, links.ownerA);
+      expect(res.status).toBe(200);
+      expect(await residentOf(linkId)).toMatchObject({ householdLinkId: links.ownerA, householdOf: 'Olga Titular' });
+      expect((await membersOf('ownerA', uf10)).map((m) => m.personId)).toContain(personId);
+      expect((await auditOf('resident.household')).at(-1)).toMatchObject({
+        actor_user_id: users.adminA.id,
+        detail: { personId, headPersonId: persons.ownerA },
+      });
+    });
+
+    test('lo saca del grupo: sigue en la UF, pero el titular ya no lo ve', async () => {
+      const { personId, linkId } = await loose('employee');
+      await assign('adminA', linkId, links.ownerA).expect(200);
+      await assign('adminA', linkId, null).expect(200);
+      expect(await residentOf(linkId)).toMatchObject({ householdLinkId: null, householdOf: null });
+      expect((await membersOf('ownerA', uf10)).map((m) => m.personId)).not.toContain(personId);
+    });
+
+    test('el grupo es de un propietario o un inquilino vigente de la misma UF', async () => {
+      const { linkId } = await loose();
+      for (const head of [links.cohabA, links.owner30]) {
+        const res = await assign('adminA', linkId, head);
+        expect(res.status).toBe(409);
+        expect(res.body.message).toBe('El grupo es de un propietario o un inquilino vigente de esta UF.');
+      }
+    });
+
+    test('al grupo entran solo convivientes y personal de la casa', async () => {
+      const res = await assign('adminA', links.coOwnerA, links.ownerA);
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('Al grupo de un titular entran convivientes y personal de la casa.');
+    });
+
+    test('el titular y el vecino no lo hacen desde el padrón', async () => {
+      const { linkId } = await loose();
+      await assign('ownerA', linkId, links.ownerA).expect(403);
+      await assign('adminA', linkId, 'x').expect(400);
+    });
+  });
+
+  describe('el titular corrige los datos de su grupo', () => {
+    const fix = (who: string, linkId: string, body: Record<string, unknown>, lotId = uf10) =>
+      api().patch(`${base()}/lots/${lotId}/household/${linkId}`).set(as(who)).send(body);
+
+    test('corrige el nombre, el teléfono y la fecha de nacimiento, y queda auditado', async () => {
+      const member = await added('ownerA', uf10, { fullName: 'Pepe Mal Escrito', kind: 'cohabitant' });
+      const res = await fix('ownerA', member.linkId, { fullName: 'Pepe Bien Escrito', phone: '11 4000-1234', birthDate: '2010-04-01' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ fullName: 'Pepe Bien Escrito', phone: '11 4000-1234', birthDate: '2010-04-01' });
+      expect((await auditOf('household.member_update')).at(-1)).toMatchObject({
+        actor_user_id: users.ownerA.id,
+        detail: { personId: member.personId, fields: ['fullName', 'phone', 'birthDate'] },
+      });
+      // Lo que no se manda no cambia.
+      expect((await fix('ownerA', member.linkId, { phone: null }).expect(200)).body).toMatchObject({
+        fullName: 'Pepe Bien Escrito',
+        phone: null,
+        birthDate: '2010-04-01',
+      });
+    });
+
+    test('carga el documento si faltaba, pero uno ya cargado lo corrige la administración', async () => {
+      const member = await added('ownerA', uf10, { fullName: 'Sin Documento', kind: 'cohabitant' });
+      const document = dni();
+      expect((await fix('ownerA', member.linkId, { documentNumber: document }).expect(200)).body.documentNumber).toBe(document);
+      const again = await fix('ownerA', member.linkId, { documentNumber: dni() });
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe('El documento ya cargado lo corrige la administración.');
+    });
+
+    test('un documento que ya es de otra persona del barrio no se acepta', async () => {
+      const taken = dni();
+      await added('ownerA', uf10, { fullName: 'Con Documento', documentNumber: taken, kind: 'cohabitant' });
+      const member = await added('ownerA', uf10, { fullName: 'Otro Sin Documento', kind: 'cohabitant' });
+      const res = await fix('ownerA', member.linkId, { documentNumber: taken });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe(
+        'Esa persona ya figura en el padrón del barrio. Pedile a la administración que la sume a tu UF.',
+      );
+    });
+
+    test('a quien también figura en otra UF lo corrige la administración', async () => {
+      const member = await added('ownerA', uf10, { fullName: 'Doble UF', kind: 'cohabitant' });
+      await link(barrioA, uf30, member.personId, 'employee');
+      const res = await fix('ownerA', member.linkId, { fullName: 'Doble UF Corregido' });
+      expect(res.status).toBe(409);
+      expect(res.body.message).toBe('Esa persona figura también en otra UF: sus datos los corrige la administración.');
+    });
+
+    test('no corrige a quien no es de su grupo, y el conviviente no corrige a nadie', async () => {
+      const member = await added('ownerA', uf10, { fullName: 'Del Grupo', kind: 'cohabitant' });
+      expect((await fix('ownerA', links.cohabA, { fullName: 'X' })).status).toBe(404);
+      expect((await fix('owner30', member.linkId, { fullName: 'X' }, uf30)).status).toBe(404);
+      expect((await fix('cohabA', member.linkId, { fullName: 'X' })).status).toBe(403);
+      expect((await fix('ownerA', member.linkId, {})).status).toBe(400);
+    });
+  });
+
+  describe('el propietario habilita a un familiar a crear autorizaciones permanentes', () => {
+    let uf: string;
+    let family: Member;
+    let houseStaff: Member;
+    const permanent = () => ({
+      kind: 'permanent',
+      guestName: 'Jardinero ' + unique('p'),
+      category: 'employee',
+      weekdays: [1, 2, 3, 4, 5],
+      timeFrom: '08:00',
+      timeUntil: '17:00',
+    });
+    const invite = (who: string) => api().post(`${base()}/lots/${uf}/authorizations`).set(as(who)).send(permanent());
+    const allow = (who: string, linkId: string, allowed: unknown) =>
+      api().put(`${base()}/lots/${uf}/household/${linkId}/permanent-authorizations`).set(as(who)).send({ allowed });
+    const canPermanent = async (who: string) =>
+      ((await api().get(`${base()}/portal`).set(as(who)).expect(200)).body.lots as {
+        lotId: string;
+        canAuthorizePermanent: boolean;
+      }[]).find((l) => l.lotId === uf)?.canAuthorizePermanent;
+
+    beforeAll(async () => {
+      uf = await newLot(barrioA, unique('UFP'));
+      await resident('ownerP', { lotId: uf, kind: 'owner', fullName: 'Paula Propietaria' });
+      family = await added('ownerP', uf, { fullName: 'Pedro Hijo', kind: 'cohabitant' });
+      houseStaff = await added('ownerP', uf, { fullName: 'Paca Casera', kind: 'employee' });
+      // Pedro tiene su cuenta en el portal, como cuando el titular le dio acceso y la activó.
+      users.familyP = await createUser(db, { role: 'cohabitant', communityId: barrioA });
+      await sql(barrioA, 'update persons set user_id = $2 where id = $1', [family.personId, users.familyP.id]);
+      tokens.familyP = await login(app, users.familyP);
+    });
+
+    test('de entrada, el familiar no crea permanentes', async () => {
+      expect(family).toMatchObject({ mayAuthorizePermanent: false });
+      expect(await canPermanent('familyP')).toBe(false);
+      const res = await invite('familyP').expect(403);
+      expect(res.body.message).toBe(
+        'Solo el titular de la UF, o el familiar que habilite el propietario, crea autorizaciones permanentes.',
+      );
+    });
+
+    test('el propietario lo habilita y desde ahí las crea; queda en la auditoría', async () => {
+      const res = await allow('ownerP', family.linkId, true).expect(200);
+      expect(res.body).toMatchObject({ linkId: family.linkId, mayAuthorizePermanent: true });
+      expect((await membersOf('ownerP', uf)).find((m) => m.linkId === family.linkId)).toMatchObject({
+        mayAuthorizePermanent: true,
+      });
+      expect(await canPermanent('familyP')).toBe(true);
+      await invite('familyP').expect(201);
+      const audit = await auditOf('household.permanent_grant');
+      expect(audit.at(-1)).toMatchObject({
+        actor_user_id: users.ownerP.id,
+        detail: { personId: family.personId, allowed: true },
+      });
+    });
+
+    test('al quitarle el permiso no crea más, y las que ya creó siguen hasta que alguien las anule', async () => {
+      const before = await api().get(`${base()}/lots/${uf}/authorizations`).set(as('ownerP')).expect(200);
+      const mine = before.body.filter((a: { createdByName: string }) => a.createdByName === 'Pedro Hijo');
+      expect(mine).toHaveLength(1);
+      await allow('ownerP', family.linkId, false).expect(200);
+      expect(await canPermanent('familyP')).toBe(false);
+      await invite('familyP').expect(403);
+      const after = await api().get(`${base()}/lots/${uf}/authorizations`).set(as('ownerP')).expect(200);
+      expect(after.body.find((a: { id: string }) => a.id === mine[0].id)).toMatchObject({ revokedAt: null });
+    });
+
+    test('al personal de la casa no se le habilita', async () => {
+      const res = await allow('ownerP', houseStaff.linkId, true).expect(409);
+      expect(res.body.message).toBe('Las autorizaciones permanentes se habilitan a la familia, no al personal de la casa.');
+    });
+
+    test('el inquilino no habilita: él tampoco crea permanentes', async () => {
+      const rented = await newLot(barrioA, unique('UFI'));
+      await resident('tenantP', { lotId: rented, kind: 'tenant', fullName: 'Inés Inquilina' });
+      const kid = await added('tenantP', rented, { fullName: 'Ian Hijo', kind: 'cohabitant' });
+      const res = await api()
+        .put(`${base()}/lots/${rented}/household/${kid.linkId}/permanent-authorizations`)
+        .set(as('tenantP'))
+        .send({ allowed: true })
+        .expect(403);
+      expect(res.body.message).toBe('Las autorizaciones permanentes las habilita el propietario.');
+    });
+
+    test('un conviviente, otra UF o alguien fuera del grupo no lo cambian', async () => {
+      await allow('familyP', family.linkId, true).expect(403);
+      await allow('owner30', family.linkId, true).expect(403);
+      await allow('ownerP', links.cohabA, true).expect(404);
+    });
+
+    test('pide sí o no', async () => {
+      await allow('ownerP', family.linkId, 'si').expect(400);
+      await allow('ownerP', family.linkId, undefined).expect(400);
+    });
+  });
+
   describe('integridad del grupo en la base', () => {
     const insertMember = (lotId: string, headLinkId: string, kind = 'cohabitant') =>
       newPerson(barrioA, 'Integridad ' + unique('p')).then((personId) =>
@@ -426,6 +634,12 @@ describe('grupo familiar de la UF', () => {
     test('en un grupo solo entran convivientes y personal de la casa', async () => {
       await expect(insertMember(uf10, links.ownerA, 'tenant')).rejects.toThrow(/grupo/);
       await expect(insertMember(uf10, links.ownerA, 'employee')).resolves.toBeDefined();
+    });
+
+    test('solo un conviviente puede quedar habilitado para crear permanentes', async () => {
+      await expect(
+        sql(barrioA, 'update lot_links set may_authorize_permanent = true where id = $1', [links.ownerA]),
+      ).rejects.toThrow(/lot_links_permanent_grant_check/);
     });
   });
 });

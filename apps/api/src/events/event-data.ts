@@ -50,9 +50,12 @@ export const EVENT_SELECT = `
          ${local('e.ends_at', 'HH24:MI')} as "timeUntil", e.starts_at as "startsAt", e.ends_at as "endsAt",
          e.notes, e.created_by_user_id as "createdByUserId", e.created_by_name as "createdByName",
          e.cancelled_at as "cancelledAt", ${eventState('e')} as state, ${hostIsCurrent('e')} as "hostCurrent",
+         e.booking_id as "bookingId", ea.name as place, eb.cancelled_at is not null as "bookingCancelled",
          ${GUESTS} as guests
     from events e
-    join lots l on l.id = e.lot_id`;
+    join lots l on l.id = e.lot_id
+    left join amenity_bookings eb on eb.id = e.booking_id
+    left join amenities ea on ea.id = eb.amenity_id`;
 
 /**
  * Eventos que le importan hoy al puesto: no cancelados, sin terminar, que empiezan hoy o antes, o
@@ -68,7 +71,8 @@ export const GUARD_GUEST_SELECT = `
          e.id as "eventId", e.lot_id as "lotId", l.code as "lotCode", e.title, e.notes,
          e.created_by_name as "createdByName", ${local('e.starts_at', 'YYYY-MM-DD')} as date,
          ${local('e.starts_at', 'HH24:MI')} as "timeFrom", ${local('e.ends_at', 'HH24:MI')} as "timeUntil",
-         ${guestState('e')} as state
+         ${guestState('e')} as state,
+         (select a.name from amenity_bookings b join amenities a on a.id = b.amenity_id where b.id = e.booking_id) as place
     from event_guests g
     join events e on e.id = g.event_id
     join lots l on l.id = e.lot_id`;

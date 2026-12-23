@@ -1,3 +1,5 @@
+import { bookingConfirmed } from '../amenities/booking-rules';
+import { GUARD_BOOKING_SELECT } from '../amenities/guard-bookings.controller';
 import { Body, Controller, Get, Header, HttpException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
@@ -204,6 +206,12 @@ export class OfflineController {
         `select ${GUARD_BLOCK_COLUMNS}, b.person_id as "personId" from block_list_entries b where ${blockIsActive('b')}`,
       );
       const inside = await tx.query(`${INSIDE_SELECT} order by m.occurred_at`);
+      // Las reservas que siguen en pie de acá a 24 horas: el puesto puede quedar sin conexión un rato largo.
+      const bookings = await tx.query(
+        `${GUARD_BOOKING_SELECT}
+          where ${bookingConfirmed('b')} and b.ends_at > now() and b.starts_at < now() + interval '24 hours'
+          order by b.starts_at, a.name, b.id`,
+      );
       const body = {
         generatedAt: new Date().toISOString(),
         lots: lots.rows,
@@ -214,6 +222,7 @@ export class OfflineController {
         eventGuests: eventGuests.rows,
         blocks: blocks.rows,
         inside: inside.rows,
+        bookings: bookings.rows,
       };
       await writeAudit(tx, {
         actorUserId: user.id,
@@ -228,6 +237,7 @@ export class OfflineController {
           eventGuests: body.eventGuests.length,
           blocks: body.blocks.length,
           inside: body.inside.length,
+          bookings: body.bookings.length,
         },
       });
       return body;
@@ -388,7 +398,7 @@ export class OfflineController {
 
     const maxStay = await stayLimit(tx, communityId, category);
     // El toque de queda se cuenta desde la hora en que entró, no desde que se subió.
-    const curfew = await curfewAt(tx, communityId, category, who.personId, r.occurredAt);
+    const curfew = await curfewAt(tx, communityId, category, who.personId, lot.id, r.occurredAt);
     const { rows } = await tx.query<{ id: string }>(
       `with fresh as (select gen_random_uuid() as id)
        insert into movements (id, origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,

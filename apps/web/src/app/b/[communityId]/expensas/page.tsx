@@ -2,12 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { balanceText, can, formatDate, formatMoney, monthLabel } from '@/lib/labels';
-import type { FeeAccount, FeeBalance, FeePeriod, OnlinePaymentSettings, OnlineProvider } from '@/lib/types';
+import type { FeeAccount, FeeBalance, FeePeriod, OnlinePaymentSettings, OnlineProvider, PaymentReport } from '@/lib/types';
 import { apiGet, getCommunity } from '@/server/api';
 import { AccountCard } from './account-card';
 import { IssueForm } from './issue-form';
 import { OnlineSettingsForm } from './online-settings';
 import { PayButton, PaymentStatus } from './pay-online';
+import { ReportPayment, ReviewPaymentReports } from './payment-reports';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,9 +31,10 @@ export default async function FeesPage({
   const base = `/communities/${communityId}/fees`;
 
   if (can.ownFees(community.actions)) {
-    const [mine, online] = await Promise.all([
+    const [mine, online, reports] = await Promise.all([
       apiGet<FeeAccount[]>(`${base}/mine`),
       apiGet<{ provider: OnlineProvider | null }>(`${base}/online/available`),
+      apiGet<PaymentReport[]>(`${base}/payment-reports/mine`),
     ]);
     return (
       <>
@@ -67,17 +69,27 @@ export default async function FeesPage({
             ))}
           </div>
         )}
+        {mine.length > 0 && <ReportPayment communityId={communityId} accounts={mine} reports={reports} />}
       </>
     );
   }
   if (!can.manageFees(community.actions)) notFound();
 
-  const [lots, periods, online] = await Promise.all([
+  const [lots, periods, online, reports] = await Promise.all([
     apiGet<FeeBalance[]>(`${base}/lots`),
     apiGet<FeePeriod[]>(`${base}/periods`),
     can.configure(community.actions) ? apiGet<OnlinePaymentSettings>(`${base}/online`) : null,
+    apiGet<PaymentReport[]>(`${base}/payment-reports`),
   ]);
-  const tab = vista === 'liquidar' ? 'liquidar' : vista === 'cobro' && online ? 'cobro' : 'saldos';
+  const tab =
+    vista === 'liquidar'
+      ? 'liquidar'
+      : vista === 'cobro' && online
+        ? 'cobro'
+        : vista === 'informados'
+          ? 'informados'
+          : 'saldos';
+  const toReview = reports.filter((r) => r.state === 'pending').length;
   const owed = lots.filter((l) => l.balance > 0.005);
   const totalOwed = owed.reduce((sum, l) => sum + l.balance, 0);
 
@@ -102,6 +114,9 @@ export default async function FeesPage({
             Liquidar un mes
           </Link>
         )}
+        <Link href="?vista=informados" aria-current={tab === 'informados' ? 'page' : undefined}>
+          Pagos informados{toReview > 0 ? ` (${toReview})` : ''}
+        </Link>
         {online && (
           <Link href="?vista=cobro" aria-current={tab === 'cobro' ? 'page' : undefined}>
             Cobro en línea
@@ -112,6 +127,8 @@ export default async function FeesPage({
       {tab === 'liquidar' && lots.length > 0 && <IssueForm communityId={communityId} lots={lots} />}
 
       {tab === 'cobro' && online && <OnlineSettingsForm communityId={communityId} settings={online} />}
+
+      {tab === 'informados' && <ReviewPaymentReports communityId={communityId} reports={reports} />}
 
       {tab === 'saldos' && (
         <section className="seccion" aria-labelledby="saldos">

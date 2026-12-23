@@ -2,6 +2,7 @@ import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { goTo, fromHome } from './menu';
+import { fakeQrCamera, showQr } from './camera';
 import { apiToken, passSecondFactor } from './second-factor';
 
 /**
@@ -298,6 +299,19 @@ test('el mismo QR no sirve para entrar dos veces', async () => {
   await shot(page, '09-guardia-qr-usado');
 });
 
+test('con la cámara del teléfono la guardia lee el QR de la invitación', async () => {
+  const { page, context } = guard;
+  await expect(page.getByRole('button', { name: 'Leer el QR de la invitación con la cámara' })).toHaveCount(0);
+  await fakeQrCamera(context);
+  await page.reload();
+  await page.getByRole('button', { name: 'Leer el QR de la invitación con la cámara' }).click();
+  await expect(page.getByLabel('Cámara apuntando al QR')).toBeVisible();
+  await showQr(page, pedro.qr);
+  await expect(results(page)).toContainText('Usada: no sirve para entrar ahora');
+  await expect(page.getByLabel('Quién entra o sale')).toHaveValue(pedro.qr);
+  await expect(page.getByLabel('Cámara apuntando al QR')).toHaveCount(0);
+});
+
 test('un código que no es de SurPass se rechaza con una explicación', async () => {
   const { page } = guard;
   await search(page, `${pedro.qr.slice(0, -6)}AAAAAA`);
@@ -445,4 +459,25 @@ test('un conviviente invita y ve las invitaciones de la UF, pero no crea permane
   const tito = liveList(page).getByRole('listitem').filter({ hasText: 'Tito Amigo' });
   await expect(tito.getByRole('button', { name: 'Anular' })).toBeVisible();
   await beto.context.close();
+});
+
+test('la propietaria anuncia un delivery por horas, con cuánto puede quedarse', async () => {
+  const { page } = ana;
+  await page.goto(`/b/${communityId}/invitaciones`);
+  await newInvitation(page);
+  await page.getByLabel('A quién invitás').fill('Envío Farmacia');
+  await page.getByLabel('Quién viene').selectOption({ label: 'Delivery' });
+  await page.getByLabel('Llega desde las').fill('00:00');
+  await page.getByLabel('Llega hasta las').fill('23:59');
+  await page.getByLabel('Puede quedarse (minutos)').fill('20');
+  await shot(page, '15-delivery-por-horas');
+  await page.getByRole('button', { name: 'Crear invitación' }).click();
+  await expect(page.getByRole('heading', { name: 'Invitación creada para Envío Farmacia' })).toBeVisible();
+  const row = liveList(page).getByRole('listitem').filter({ hasText: 'Envío Farmacia' });
+  await expect(row).toContainText(', de 00:00 a 23:59 · Delivery');
+
+  // Una visita no tiene franja: los campos no aparecen.
+  await newInvitation(page);
+  await page.getByLabel('Quién viene').selectOption({ label: 'Visita' });
+  await expect(page.getByLabel('Llega desde las')).toHaveCount(0);
 });

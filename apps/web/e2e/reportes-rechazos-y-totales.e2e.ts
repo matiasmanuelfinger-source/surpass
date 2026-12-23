@@ -175,6 +175,7 @@ test('los reportes tienen una pestaña para cada uno, empezando por movimientos'
     'Movimientos',
     'Rechazos',
     'Permanencias excedidas',
+    'Toque de queda',
     'Totales',
   ]);
   await expect(tabs(page).getByRole('link', { name: 'Movimientos' })).toHaveAttribute('aria-current', 'page');
@@ -239,7 +240,7 @@ test('totales: por día, por puesto y por tipo, con su planilla', async () => {
   await tabs(page).getByRole('link', { name: 'Totales' }).click();
   const summary = page.getByRole('definition');
   await expect(page.getByLabel('Totales del período')).toBeVisible();
-  await expect(summary).toHaveText(['2', '2', '1', '1', '1']);
+  await expect(summary).toHaveText(['2', '2', '1', '1', '1', '0']);
   // Siete días, del más viejo al de hoy.
   const days = page.getByRole('region', { name: 'Por día' }).locator('tbody tr');
   await expect(days).toHaveCount(7);
@@ -259,9 +260,9 @@ test('totales: por día, por puesto y por tipo, con su planilla', async () => {
     .replace(/^\uFEFF/, '')
     .trimEnd()
     .split('\r\n');
-  expect(lines[0]).toBe('Día;Ingresos;Egresos;Rechazos;Frenados por bloqueo;Permanencias excedidas');
+  expect(lines[0]).toBe('Día;Ingresos;Egresos;Rechazos;Frenados por bloqueo;Permanencias excedidas;Pasaron el toque de queda');
   expect(lines).toHaveLength(9);
-  expect(lines.at(-1)).toBe('Total;2;2;1;1;1');
+  expect(lines.at(-1)).toBe('Total;2;2;1;1;1;0');
 });
 
 test('un período al revés se explica y no rompe la pantalla', async () => {

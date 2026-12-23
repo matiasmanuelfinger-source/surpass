@@ -27,6 +27,8 @@ export interface AuthorizationRow {
   timeFrom: string | null;
   timeUntil: string | null;
   maxUses: number | null;
+  /** Permanencia máxima propia de un delivery o servicio anunciado por horas. */
+  stayMinutes: number | null;
   createdByUserId: string;
   createdByPersonId: string | null;
   createdByName: string;
@@ -67,7 +69,7 @@ export const AUTHORIZATION_SELECT = `
          a.guest_arrival as arrival, a.plate, a.vehicle, a.companions, a.notes,
          to_char(a.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(a.valid_until, 'YYYY-MM-DD') as "validUntil",
          a.weekdays, to_char(a.time_from, 'HH24:MI') as "timeFrom", to_char(a.time_until, 'HH24:MI') as "timeUntil",
-         a.max_uses as "maxUses", a.created_by_user_id as "createdByUserId",
+         a.max_uses as "maxUses", a.stay_minutes as "stayMinutes", a.created_by_user_id as "createdByUserId",
          a.created_by_person_id as "createdByPersonId", a.created_by_name as "createdByName",
          a.channel, (select json_build_object('authorizationId', o.id, 'guestName', o.guest_name)
                        from authorizations o where o.id = a.companion_of) as "companionOf",
@@ -151,6 +153,7 @@ export const toGuardView = (row: AuthorizationRow, state: AuthorizationState) =>
   weekdays: row.weekdays,
   timeFrom: row.timeFrom,
   timeUntil: row.timeUntil,
+  stayMinutes: row.stayMinutes,
   invitedBy: row.createdByName,
   channel: row.channel,
   companionOf: row.companionOf,
@@ -163,12 +166,23 @@ export interface ResidentLink {
   fullName: string;
   /** Vínculo vigente más fuerte con el lote: owner, cohabitant o tenant. */
   kind: string;
+  /** Crea autorizaciones permanentes: es propietario, o un familiar que el propietario habilitó. */
+  mayAuthorizePermanent: boolean;
 }
+
+/**
+ * Si el vínculo `k` crea autorizaciones permanentes: el del propietario, o el de un conviviente
+ * habilitado del grupo de un propietario (el inquilino no las crea, así que tampoco las habilita).
+ */
+export const permanentGrant = (k: string) =>
+  `(${k}.kind = 'owner' or (${k}.may_authorize_permanent and exists (
+     select 1 from lot_links grant_head where grant_head.id = ${k}.household_link_id and grant_head.kind = 'owner')))`;
 
 /** Vínculo de residencia vigente del usuario con la UF, o null si no es residente de esa UF. */
 export async function residentLink(tx: Tx, userId: string, lotId: string): Promise<ResidentLink | null> {
   const { rows } = await tx.query<ResidentLink>(
-    `select p.id as "personId", p.full_name as "fullName", k.kind
+    `select p.id as "personId", p.full_name as "fullName", k.kind,
+            ${permanentGrant('k')} as "mayAuthorizePermanent"
        from persons p join lot_links k on k.person_id = p.id
       where p.user_id = $1 and k.lot_id = $2 and k.kind = any($3::text[]) and ${linkIsCurrent('k')}
       order by ${orderByKind('k')} limit 1`,

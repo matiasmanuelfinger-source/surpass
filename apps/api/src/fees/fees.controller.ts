@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { dayText, residentUsers } from '../push/recipients';
 import {
   BadRequestException,
   Body,
@@ -92,7 +94,7 @@ const ENTRY_SELECT = `
   select e.id, e.lot_id as "lotId", e.kind, e.amount::float8 as amount, e.concept,
          to_char(e.due_date, 'YYYY-MM-DD') as "dueDate", e.method, e.reference,
          to_char(e.paid_on, 'YYYY-MM-DD') as "paidOn", e.reverses_id as reverses, e.reason,
-         e.infraction_id as "infractionId", e.created_by_name as "createdByName", e.created_at as "createdAt",
+         e.infraction_id as "infractionId", e.booking_id as "bookingId", e.created_by_name as "createdByName", e.created_at as "createdAt",
          r.id as "reversedBy"
     from ledger_entries e
     left join ledger_entries r on r.reverses_id = e.id`;
@@ -109,6 +111,7 @@ export class FeesController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Post('periods')
@@ -161,6 +164,13 @@ export class FeesController {
       const interest = input.lateInterestPercent
         ? await chargeLateInterest(tx, user, periodId, input.period, input.dueDate, input.lateInterestPercent)
         : 0;
+      this.push.notifyAfter(tx, await residentUsers(tx, communityId, ids), {
+        title: `Expensas ${monthText(input.period)}`,
+        body: `Ya está la liquidación del mes. Vence el ${dayText(input.dueDate)}.`,
+        url: `/b/${communityId}/expensas`,
+        tag: `expensas-${periodId}`,
+        topic: 'fees',
+      });
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
@@ -316,8 +326,14 @@ export class FeesController {
       await lock(tx, `ledger-entry:${entryId}`);
       const original = await entryOf(tx, entryId);
       if (!original) throw new NotFoundException('Ese movimiento no existe en este barrio.');
+      if (original.kind === 'transfer') {
+        throw new ConflictException('Un pase de saldo entre UF no se anula.');
+      }
       if (original.kind === 'reversal') {
         throw new ConflictException('Una anulación no se anula: cargá el movimiento de nuevo.');
+      }
+      if (original.kind === 'booking') {
+        throw new ConflictException('El cargo de una reserva se anula cancelando la reserva.');
       }
       if (original.reversedBy) throw new ConflictException('Ese movimiento ya está anulado.');
       const { rows } = await tx.query<{ id: string }>(
@@ -379,7 +395,7 @@ export class FeesController {
 interface EntryRow {
   id: string;
   lotId: string;
-  kind: 'fee' | 'fine' | 'payment' | 'reversal' | 'interest';
+  kind: 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking';
   amount: number;
   concept: string;
   reversedBy: string | null;

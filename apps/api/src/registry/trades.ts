@@ -1,0 +1,43 @@
+/**
+ * Tareas que puede hacer un tercero del padrón (empleado, proveedor, contratista), como la lista de
+ * OpenKey pero más corta. El nombre que se ve vive en el panel (`TRADE_LABEL` en `lib/labels.ts`).
+ */
+export const TRADES = [
+  'domestic_service',
+  'caregiver',
+  'babysitter',
+  'cook',
+  'gardener',
+  'pool_maintenance',
+  'bricklayer',
+  'builder',
+  'painter',
+  'plumber',
+  'gas_fitter',
+  'electrician',
+  'carpenter',
+  'blacksmith',
+  'locksmith',
+  'roofer',
+  'air_conditioning',
+  'pest_control',
+  'cleaning',
+  'driver',
+  'taxi',
+  'delivery',
+  'courier',
+  'moving',
+  'freight',
+  'supplier',
+  'technician',
+  'internet_tv',
+  'teacher',
+  'personal_trainer',
+  'health',
+  'veterinarian',
+  'dog_walker',
+  'security',
+  'architect',
+  'other',
+] as const;
+export type Trade = (typeof TRADES)[number];

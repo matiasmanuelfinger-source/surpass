@@ -14,6 +14,7 @@ const FILTERS = [
   ['desde', 'from'],
   ['hasta', 'to'],
   ['quien', 'actor'],
+  ['accion', 'action'],
   ['antes', 'before'],
 ] as const;
 type Asked = Partial<Record<(typeof FILTERS)[number][0], string>>;
@@ -77,6 +78,19 @@ export default async function PlatformAuditPage({ searchParams }: { searchParams
             maxLength={120}
           />
         </div>
+        {result.data && result.data.actions.length > 0 && (
+          <div className="campo">
+            <label htmlFor="auditoria-accion">Qué se hizo</label>
+            <select id="auditoria-accion" name="accion" defaultValue={value('accion')}>
+              <option value="">Todo</option>
+              {result.data.actions.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <button type="submit" className="boton">
           Ver
         </button>

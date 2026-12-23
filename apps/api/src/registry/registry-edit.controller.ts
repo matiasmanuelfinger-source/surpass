@@ -11,6 +11,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
@@ -20,9 +21,12 @@ import { blankAsNull, documentNumber, optionalText, plate } from '../common/fiel
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { curfewTime } from '../platform/access-rules';
+import { linkIsCurrent } from '../guard/guard-data';
 import { PERSON_INSURANCE_UNTIL } from '../insurance/insurance-documents.controller';
 import { faceTerminalsOf } from '../devices/face-roster';
 import { PHOTO_SELECT } from './person-photo.controller';
+import { PERSON_BEHAVIOR, PERSON_PAPERS } from './third-party';
+import { TRADES } from './trades';
 import { PERSON_COLUMNS, PersonRow, READ, WRITE, isoDate, requireLot, toPerson } from './registry.controller';
 
 // En una corrección cada campo es opcional: se cambia solo lo que llega. Un dato que llega vacío
@@ -35,6 +39,14 @@ const personPatch = z
     phone: optionalText(40),
     email: blankAsNull(z.string().trim().email().max(254)),
     curfewTime: curfewTime.optional(),
+    trade: blankAsNull(z.enum(TRADES, { message: 'Elegí una tarea de la lista' })),
+    company: optionalText(120),
+    taxId: blankAsNull(
+      z
+        .string()
+        .transform((v) => v.replace(/[\s.-]/g, ''))
+        .refine((v) => /^[0-9]{11}$/.test(v), 'El CUIT tiene 11 números'),
+    ),
   })
   .strict();
 const PERSON_FIELDS = {
@@ -44,7 +56,12 @@ const PERSON_FIELDS = {
   phone: 'phone',
   email: 'email',
   curfewTime: 'curfew_time',
+  trade: 'trade',
+  company: 'company',
+  taxId: 'tax_id',
 };
+
+const householdSchema = z.object({ headLinkId: z.string().uuid().nullable() }).strict();
 
 const mergeSchema = z.object({ duplicateId: z.string().uuid() }).strict();
 
@@ -111,12 +128,16 @@ export class RegistryEditController {
           insurance_until: string | null;
           lots: unknown[];
           merged: { id: string; fullName: string } | null;
+          papers: unknown;
+          behavior: unknown;
         }
       >(
         `select ${PERSON_COLUMNS}, user_id is not null as has_account,
                 (select json_build_object('id', m.id, 'fullName', m.full_name)
                    from persons m where m.id = persons.merged_into) as merged,
                 ${PERSON_INSURANCE_UNTIL('persons.id')} as insurance_until,
+                ${PERSON_PAPERS('persons.id')} as papers,
+                ${PERSON_BEHAVIOR('persons.id')} as behavior,
                 coalesce(
                   (select json_agg(json_build_object('lotId', l.id, 'code', l.code, 'kind', k.kind) order by l.code, k.kind)
                      from lot_links k join lots l on l.id = k.lot_id
@@ -131,6 +152,9 @@ export class RegistryEditController {
         ...toPerson(rows[0]),
         // Hasta cuándo tiene seguro, según los archivos cargados.
         insuranceUntil: rows[0].insurance_until,
+        // El último papel de cada tipo y el semáforo de comportamiento.
+        papers: rows[0].papers,
+        behavior: rows[0].behavior,
         photo,
         faceTerminals: await faceTerminalsOf(tx, personId),
         lots: rows[0].lots,
@@ -234,10 +258,14 @@ export class RegistryEditController {
         phone: string | null;
         email: string | null;
         curfew_time: string | null;
+        trade: string | null;
+        company: string | null;
+        tax_id: string | null;
         merged_into: string | null;
       };
       const { rows } = await tx.query<Row>(
-        `select id, full_name, user_id, document_number, birth_date, phone, email, curfew_time, merged_into
+        `select id, full_name, user_id, document_number, birth_date, phone, email, curfew_time, trade, company, tax_id,
+                merged_into
            from persons where id = any($1::uuid[]) order by id for update`,
         [[personId, duplicateId]],
       );
@@ -261,9 +289,21 @@ export class RegistryEditController {
       await tx.query(
         `update persons set document_number = coalesce(document_number, $2), user_id = coalesce(user_id, $3),
                 birth_date = coalesce(birth_date, $4::date), phone = coalesce(phone, $5),
-                email = coalesce(email, $6), curfew_time = coalesce(curfew_time, $7::time)
+                email = coalesce(email, $6), curfew_time = coalesce(curfew_time, $7::time),
+                trade = coalesce(trade, $8), company = coalesce(company, $9), tax_id = coalesce(tax_id, $10)
           where id = $1`,
-        [personId, dup.document_number, dup.user_id, dup.birth_date, dup.phone, dup.email, dup.curfew_time],
+        [
+          personId,
+          dup.document_number,
+          dup.user_id,
+          dup.birth_date,
+          dup.phone,
+          dup.email,
+          dup.curfew_time,
+          dup.trade,
+          dup.company,
+          dup.tax_id,
+        ],
       );
 
       // Vínculos: si ya tiene el mismo con la UF, queda el suyo y el grupo familiar pasa a ese.
@@ -356,6 +396,53 @@ export class RegistryEditController {
         detail: { personId: rows[0].personId, kind: next.kind, validFrom: next.validFrom, validUntil: next.validUntil },
       });
       return rows[0];
+    });
+  }
+
+  /**
+   * Suma a un conviviente o a alguien del personal de la casa al grupo familiar de un titular de la
+   * UF (o lo saca, con `headLinkId` nulo). Así entra quien se cargó por planilla o desde la ficha:
+   * el titular lo ve en su portal y, si es el grupo de un inquilino, dura lo que dura su contrato.
+   */
+  @Put('lots/:lotId/residents/:linkId/household')
+  async setHousehold(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('lotId', ParseUUIDPipe) lotId: string,
+    @Param('linkId', ParseUUIDPipe) linkId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, WRITE, communityId);
+    const { headLinkId } = parseBody(householdSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const member = await tx.query<{ kind: string; person_id: string }>(
+        'select kind, person_id from lot_links where id = $1 and lot_id = $2 for update',
+        [linkId, lotId],
+      );
+      if (!member.rows[0]) throw new NotFoundException(LINK_NOT_FOUND);
+      if (!['cohabitant', 'employee'].includes(member.rows[0].kind)) {
+        throw new ConflictException('Al grupo de un titular entran convivientes y personal de la casa.');
+      }
+      let headPersonId: string | null = null;
+      if (headLinkId) {
+        const head = await tx.query<{ person_id: string }>(
+          `select k.person_id from lot_links k
+            where k.id = $1 and k.lot_id = $2 and k.kind in ('owner', 'tenant') and ${linkIsCurrent('k')}`,
+          [headLinkId, lotId],
+        );
+        if (!head.rows[0]) throw new ConflictException('El grupo es de un propietario o un inquilino vigente de esta UF.');
+        headPersonId = head.rows[0].person_id;
+      }
+      await tx.query('update lot_links set household_link_id = $2 where id = $1', [linkId, headLinkId]);
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'resident.household',
+        entity: 'lot',
+        entityId: lotId,
+        detail: { personId: member.rows[0].person_id, headPersonId },
+      });
+      return { linkId, householdLinkId: headLinkId };
     });
   }
 

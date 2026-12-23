@@ -155,6 +155,21 @@ export async function portalRecipients(tx: Tx, communityId: string, lotId: strin
   return rows.map((r) => r.full_name);
 }
 
+/** Cuentas de los residentes de la UF que responden la consulta: a ellas va el aviso al teléfono. */
+export async function portalRecipientUsers(tx: Tx, communityId: string, lotId: string): Promise<string[]> {
+  const { rows } = await tx.query<{ user_id: string }>(
+    `select distinct u.id as user_id
+       from persons p
+       join users u on u.id = p.user_id and u.password_hash is not null and u.is_active
+      where exists (select 1 from lot_links k
+                     where k.person_id = p.id and k.lot_id = $1 and k.kind = any($2::text[]) and ${linkIsCurrent('k')})
+        and exists (select 1 from role_assignments ra
+                     where ra.user_id = u.id and ra.community_id = $3 and ra.role = any($2::text[]))`,
+    [lotId, RESIDENT_KINDS, communityId],
+  );
+  return rows.map((r) => r.user_id);
+}
+
 /** Segundos que la guardia espera la respuesta antes de llamar por teléfono. */
 export async function consultationTimeout(tx: Tx, communityId: string): Promise<number> {
   return (await readAccessRules(tx, communityId)).consultationTimeoutSeconds;

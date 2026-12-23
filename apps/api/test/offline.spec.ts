@@ -198,6 +198,46 @@ describe('puesto sin internet', () => {
       });
     });
 
+    test('lleva las reservas confirmadas que todavía no terminaron, de acá a 24 horas', async () => {
+      const hoursFromNow = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+      const book = async (name: string, from: number, to: number, cancelled = false) => {
+        const [{ id: amenityId }] = await sql(
+          barrioA,
+          `insert into amenities (community_id, name, opens_at, closes_at, created_by)
+           values ($1, $2, '00:00', '23:30', $3) returning id`,
+          [barrioA, name, users.guardA.id],
+        );
+        const [row] = await sql(
+          barrioA,
+          `insert into amenity_bookings (community_id, amenity_id, lot_id, starts_at, ends_at, note, booked_by,
+                                         booked_by_person_id, booked_by_name, cancelled_at, cancelled_by, cancelled_by_name)
+           values ($1, $2, $3, $4, $5, 'Cumpleaños', $6, $7, 'Olga Cuarenta',
+                   case when $8 then now() end, case when $8 then $6::uuid end, case when $8 then 'Olga' end)
+           returning id`,
+          [barrioA, amenityId, uf40, hoursFromNow(from), hoursFromNow(to), users.guardA.id, olgaId, cancelled],
+        );
+        return row.id;
+      };
+      const soon = await book(unique('SUM'), 2, 4);
+      const inUse = await book(unique('Cancha'), -1, 1);
+      const ended = await book(unique('Quincho'), -5, -3);
+      const cancelled = await book(unique('Pileta'), 3, 5, true);
+      const later = await book(unique('Gimnasio'), 30, 31);
+      const body = (await pkg()).body;
+      const ids = body.bookings.map((b: Body) => b.id);
+      expect(ids).toEqual(expect.arrayContaining([soon, inUse]));
+      for (const id of [ended, cancelled, later]) expect(ids).not.toContain(id);
+      expect(body.bookings.find((b: Body) => b.id === soon)).toMatchObject({
+        lotCode: '40',
+        bookedByName: 'Olga Cuarenta',
+        note: 'Cumpleaños',
+        state: 'upcoming',
+      });
+      expect((await auditOf('guard.offline_package')).at(-1)?.detail).toMatchObject({
+        bookings: body.bookings.length,
+      });
+    });
+
     test('no lleva a quien ya no está vigente en el padrón ni nada de otro barrio', async () => {
       const body = (await pkg()).body;
       expect(body.persons.map((p: Body) => p.personId)).not.toContain(vitoId);

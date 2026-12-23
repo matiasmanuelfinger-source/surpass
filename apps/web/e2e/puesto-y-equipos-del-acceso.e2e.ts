@@ -1,4 +1,4 @@
-import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
+import { APIRequestContext, Browser, BrowserContext, Page, Route, expect, request, test } from '@playwright/test';
 import { fromHome } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
@@ -8,7 +8,8 @@ import { apiToken, passSecondFactor } from './second-factor';
  * Equipos del acceso: soporte da de alta una cámara de patentes y un lector de TAG en el puesto,
  * con sus datos de conexión, y los prueba con el simulador. La administración los ve y asigna un
  * TAG, pero no los da de alta. Con un guardia de turno, la patente de una residente abre sola; una
- * que no figura la decide el guardia, que también abre a mano.
+ * que no figura la decide el guardia, que la completa con «Asistir» (el ingreso queda registrado y la
+ * barrera se abre) y también abre a mano.
  *
  * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
  * plataforma sin ningún barrio.
@@ -43,7 +44,7 @@ async function seed(api: APIRequestContext) {
   const gate = await post(`${base}/gates`, { name: 'Acceso principal' });
   await post(`${base}/gates/${gate.id}/posts`, { name: 'Garita principal' });
   await post(`${base}/registry/import`, {
-    csv: ['lote;nombre;documento;vinculo;patente', '61;Rosa Patente;24777111;propietario;AB123CD'].join('\n'),
+    csv: ['lote;nombre;documento;vinculo;patente', '61;Rosa Patente;24777111;propietario;AB123CD', '62;Teo Sintag;30111222;propietario;'].join('\n'),
   });
   for (const [who, role] of [
     [LIA, 'community_admin'],
@@ -214,8 +215,50 @@ test('con el guardia de turno, la patente de la residente abre y la desconocida 
   await simulate(sop.page, 'Lector de TAG', 'Número del TAG', 'FFFF0001');
   await expect(reads.getByRole('listitem').first()).toContainText('Decidí vos');
   await shot(nico.page, '03-puesto-con-equipos');
-  await nico.page.getByRole('button', { name: 'Buscar FFFF0001' }).click();
-  await expect(nico.page.getByLabel('Quién entra o sale')).toHaveValue('FFFF0001');
+});
+
+test('el guardia completa la lectura con «Asistir»: registra el ingreso y la barrera se abre', async () => {
+  const { page } = nico;
+  const panel = page.getByRole('region', { name: 'Carriles y faciales' });
+  const reads = panel.getByRole('list', { name: 'Lecturas de los equipos' });
+  // La búsqueda del TAG contesta tarde, después de la que hace el guardia: no tiene que pisarla.
+  const slowTag = async (route: Route) => {
+    if (route.request().postData()?.includes('FFFF0001')) await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  };
+  await page.route('**/guard/lookup', slowTag);
+  await reads.getByRole('button', { name: 'Asistir la lectura FFFF0001' }).click();
+  await expect(page.getByLabel('Quién entra o sale')).toHaveValue('FFFF0001');
+  const banner = page.getByRole('status', { name: 'Lectura que estás completando' });
+  await expect(banner).toContainText('Completás la lectura de Lector de TAG (FFFF0001');
+
+  // El TAG no es de nadie: el guardia busca a quien tiene adelante y registra su ingreso.
+  await page.getByLabel('Quién entra o sale').fill('sintag');
+  await page.getByLabel('Quién entra o sale').press('Enter');
+  const person = page.getByRole('article').filter({ hasText: 'Teo Sintag' });
+  await page.waitForTimeout(1800);
+  await page.unroute('**/guard/lookup', slowTag);
+  await person.getByRole('button', { name: 'Registrar ingreso de Teo Sintag' }).click();
+  await shot(page, '04-asistir-la-lectura');
+  await page.getByRole('button', { name: 'Registrar ingreso', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Ingreso registrado: Teo Sintag, UF 62.' })).toBeVisible();
+  await expect(banner).toHaveCount(0);
+
+  await expect(reads.getByRole('listitem').filter({ hasText: 'FFFF0001' })).toContainText('Entró Teo Sintag');
+  await expect(reads.getByRole('button', { name: 'Asistir la lectura FFFF0001' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Últimos movimientos' })).toContainText('Teo Sintag');
+});
+
+test('dejar la lectura vuelve al puesto sin registrar nada', async () => {
+  const { page } = nico;
+  await simulate(sop.page, 'Lector de TAG', 'Número del TAG', 'FFFF0002');
+  const reads = page.getByRole('region', { name: 'Carriles y faciales' }).getByRole('list', { name: 'Lecturas de los equipos' });
+  await reads.getByRole('button', { name: 'Asistir la lectura FFFF0002' }).click();
+  const banner = page.getByRole('status', { name: 'Lectura que estás completando' });
+  await expect(banner).toBeVisible();
+  await banner.getByRole('button', { name: 'Dejar la lectura' }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(reads.getByRole('button', { name: 'Asistir la lectura FFFF0002' })).toBeVisible();
 });
 
 test('el guardia abre la barrera a mano con un motivo', async () => {
@@ -238,7 +281,7 @@ test('un equipo dado de baja deja de recibir lecturas y se puede volver a poner 
   await expect(page.getByRole('status')).toContainText('Lector de TAG quedó dado de baja');
   await expect(card(page, 'Lector de TAG')).toContainText('Dado de baja');
   await expect(page.getByRole('form', { name: 'Simular una lectura en Lector de TAG' })).toHaveCount(0);
-  await shot(page, '04-equipos');
+  await shot(page, '05-equipos');
   await card(page, 'Lector de TAG').getByRole('button', { name: 'Volver a poner en servicio' }).click();
   await expect(page.getByRole('form', { name: 'Simular una lectura en Lector de TAG' })).toBeVisible();
 });

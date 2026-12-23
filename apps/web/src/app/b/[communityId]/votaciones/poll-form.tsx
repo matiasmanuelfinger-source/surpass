@@ -4,8 +4,15 @@ import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { ErrorNote, DayAndHour } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { POLL_KIND_LABEL, formatDayTime } from '@/lib/labels';
-import type { Poll, PollKind } from '@/lib/types';
+import {
+  MAJORITY_BASE_LABEL,
+  POLL_KIND_LABEL,
+  POLL_MAJORITY_LABEL,
+  POLL_WEIGHTING_LABEL,
+  formatDayTime,
+  parseDecimal,
+} from '@/lib/labels';
+import type { MajorityBase, Poll, PollKind, PollMajority, PollWeighting } from '@/lib/types';
 
 const MAX_OPTIONS = 10;
 /** Una fecha y hora del navegador (AAAA-MM-DDTHH:MM, hora local) a tantos días de hoy. */
@@ -21,6 +28,7 @@ export function PollForm({ communityId }: { communityId: string }) {
   const router = useRouter();
   const form = useSubmit();
   const [options, setOptions] = useState(['Sí', 'No']);
+  const [kind, setKind] = useState<PollKind>('per_unit');
   const [notice, setNotice] = useState<string | null>(null);
   const [defaults] = useState(() => ({ closes: localIn(7, 20), min: localIn(0), max: localIn(90) }));
 
@@ -29,12 +37,26 @@ export function PollForm({ communityId }: { communityId: string }) {
     const element = event.currentTarget;
     const data = new FormData(element);
     const closes = String(data.get('closesAt') ?? '');
+    const quorumText = String(data.get('quorumPercent') ?? '').trim();
+    const quorum = quorumText === '' ? null : parseDecimal(quorumText);
+    if (quorum !== null && Number.isNaN(quorum)) {
+      form.setError('Escribí el quórum como un número, por ejemplo 50.');
+      return;
+    }
     void form.run(async () => {
       setNotice(null);
       const made = await api<Poll>('POST', `/communities/${communityId}/polls`, {
         title: String(data.get('title') ?? ''),
         description: String(data.get('description') ?? ''),
-        kind: String(data.get('kind') ?? '') as PollKind,
+        kind,
+        ...(kind === 'per_unit'
+          ? {
+              weighting: String(data.get('weighting') ?? 'unit') as PollWeighting,
+              quorumPercent: quorum,
+              majority: String(data.get('majority') ?? 'plurality') as PollMajority,
+              majorityBase: String(data.get('majorityBase') ?? 'votes') as MajorityBase,
+            }
+          : {}),
         options: options.map((o) => o.trim()),
         closesAt: closes ? new Date(closes).toISOString() : '',
       });
@@ -43,6 +65,7 @@ export function PollForm({ communityId }: { communityId: string }) {
       );
       element.reset();
       setOptions(['Sí', 'No']);
+      setKind('per_unit');
       router.refresh();
     });
   }
@@ -68,11 +91,57 @@ export function PollForm({ communityId }: { communityId: string }) {
           <legend>Cómo se vota</legend>
           {(Object.entries(POLL_KIND_LABEL) as [PollKind, string][]).map(([value, label]) => (
             <label key={value}>
-              <input type="radio" name="kind" value={value} defaultChecked={value === 'per_unit'} />
+              <input type="radio" name="kind" value={value} checked={kind === value} onChange={() => setKind(value)} />
               {label}
             </label>
           ))}
         </fieldset>
+        {kind === 'per_unit' && (
+          <>
+            <fieldset className="opciones">
+              <legend>Cuánto cuenta cada voto</legend>
+              {(Object.entries(POLL_WEIGHTING_LABEL) as [PollWeighting, string][]).map(([value, label]) => (
+                <label key={value}>
+                  <input type="radio" name="weighting" value={value} defaultChecked={value === 'unit'} />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+            <div className="campo angosto">
+              <label htmlFor={`${id}-quorum`}>Quórum en % (opcional)</label>
+              <input id={`${id}-quorum`} name="quorumPercent" inputMode="decimal" placeholder="50" />
+              <small className="apagado">
+                Qué parte de las UF (o del coeficiente) tiene que votar para que el resultado valga.
+              </small>
+            </div>
+            <div className="ficha-fila">
+              <div className="campo">
+                <label htmlFor={`${id}-mayoria`}>Mayoría para ganar</label>
+                <select id={`${id}-mayoria`} name="majority" defaultValue="plurality">
+                  {(Object.entries(POLL_MAJORITY_LABEL) as [PollMajority, string][]).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="campo">
+                <label htmlFor={`${id}-sobre`}>Contada sobre</label>
+                <select id={`${id}-sobre`} name="majorityBase" defaultValue="votes">
+                  {(Object.entries(MAJORITY_BASE_LABEL) as [MajorityBase, string][]).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label.replace(/^de /, '')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <small className="apagado">
+              Para cambiar el reglamento o hacer una obra grande se suele pedir dos tercios. Sobre todas las UF
+              habilitadas, las que no votan cuentan en contra.
+            </small>
+          </>
+        )}
         <fieldset className="votacion-opciones">
           <legend>Opciones</legend>
           {options.map((value, i) => (

@@ -11,11 +11,13 @@ import {
   OfflineRecord,
   OfflineSearch,
   blockFor,
+  bookingsAt,
   insideNow,
   newClientId,
   searchOffline,
 } from '@/lib/offline';
 import type { LookupEventGuest, LookupWorker } from '@/lib/types';
+import { TodayBookings } from './today-bookings';
 
 type Visit = {
   fullName: string;
@@ -51,6 +53,8 @@ export function OfflineDesk({
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const inside = useMemo(() => insideNow(pkg, queue), [pkg, queue]);
+  // Se recalcula con cada cambio de la pantalla: alcanza para pasar de «Por empezar» a «En uso».
+  const bookings = bookingsAt(pkg, new Date());
 
   useEffect(() => {
     if (visit === null) input.current?.focus();
@@ -304,7 +308,7 @@ export function OfflineDesk({
                       <h3>{g.fullName}</h3>
                       <p>
                         {g.documentNumber && <>DNI {formatDocument(g.documentNumber)} · </>}
-                        Invitado a {g.title}, de {g.createdByName} · UF {g.lotCode}, de {g.timeFrom} a {g.timeUntil}
+                        Invitado a {g.title}, de {g.createdByName} · {g.place ? `${g.place} (UF ${g.lotCode})` : `UF ${g.lotCode}`}, de {g.timeFrom} a {g.timeUntil}
                       </p>
                     </div>
                     <button
@@ -407,6 +411,7 @@ export function OfflineDesk({
             </ul>
           )}
         </section>
+        {bookings.length > 0 && <TodayBookings bookings={bookings} title="Reservas" />}
         <section aria-labelledby="pendientes-titulo">
           <h2 id="pendientes-titulo">
             Para subir <span className="cuenta">{queue.length}</span>

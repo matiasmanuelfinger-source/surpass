@@ -1,4 +1,5 @@
 import type {
+  DutyLeaveKind,
   DutySlot,
   PatrolSlot,
   InfractionCategory,
@@ -30,7 +31,9 @@ import type {
   InvoiceStatus,
   PaymentMethod,
   PollKind,
-  PollResult,
+  PollWeighting,
+  PollMajority,
+  MajorityBase,
   Role,
 } from './types';
 
@@ -272,7 +275,11 @@ export function describeValidity(a: {
   timeFrom: string | null;
   timeUntil: string | null;
 }): string {
-  if (a.kind === 'single') return `El ${formatDate(a.validFrom)}`;
+  if (a.kind === 'single') {
+    return a.timeFrom && a.timeUntil
+      ? `El ${formatDate(a.validFrom)}, de ${a.timeFrom} a ${a.timeUntil}`
+      : `El ${formatDate(a.validFrom)}`;
+  }
   if (a.kind === 'range') return `Del ${formatDate(a.validFrom)} al ${formatDate(a.validUntil)}`;
   const allDay = a.timeFrom === '00:00' && a.timeUntil === '23:59';
   const hours = allDay ? 'a cualquier hora' : `de ${a.timeFrom} a ${a.timeUntil}`;
@@ -374,6 +381,9 @@ export const can = {
   /** Leer la auditoría: completa o solo la de la guardia, según lo que diga la API. */
   audit: (actions: string[]) => actions.includes('audit.view') || actions.includes('audit.view_security'),
   publishAnnouncements: (actions: string[]) => actions.includes('announcements.publish'),
+  /** Documentos del barrio: cargarlos y retirarlos, o leer los suyos. */
+  manageDocuments: (actions: string[]) => actions.includes('documents.manage'),
+  documents: (actions: string[]) => actions.includes('documents.view') || actions.includes('documents.manage'),
   /** Leer los comunicados como vecino. Quien publica los ve en su propia lista, con las lecturas. */
   readAnnouncements: (actions: string[]) =>
     actions.includes('movements.view_own_lot') && !actions.includes('announcements.publish'),
@@ -542,10 +552,20 @@ export function freeSlots(
 }
 
 /** Cómo se cumplió un turno del cuadrante, en una frase y con el color de su etiqueta. */
-export function attendanceSummary(slot: Pick<DutySlot, 'status' | 'late' | 'lateMinutes' | 'leftEarly' | 'onDuty'>): {
+export const LEAVE_KIND_LABEL: Record<DutyLeaveKind, string> = {
+  day_off: 'Franco',
+  vacation: 'Vacaciones',
+  sick: 'Enfermedad',
+  other: 'Licencia',
+};
+
+export function attendanceSummary(
+  slot: Pick<DutySlot, 'status' | 'late' | 'lateMinutes' | 'leftEarly' | 'onDuty'> & { leave?: DutySlot['leave'] },
+): {
   text: string;
   tag: '' | 'verde' | 'dorada' | 'roja';
 } {
+  if (slot.status === 'on_leave') return { text: slot.leave ? LEAVE_KIND_LABEL[slot.leave.kind] : 'Con licencia', tag: '' };
   if (slot.status === 'upcoming') return { text: 'Por venir', tag: '' };
   if (slot.status === 'absent') return { text: 'Faltó', tag: 'roja' };
   const parts = [slot.late ? `llegó tarde (${slot.lateMinutes} min)` : null, slot.leftEarly ? 'se fue antes' : null].filter(
@@ -608,11 +628,35 @@ export function voteShare(votes: number, total: number): string {
   return total === 0 ? count : `${count} (${Math.round((votes / total) * 100)} %)`;
 }
 
-/** La opción que ganó: la única con más votos. Con empate o sin votos, ninguna. */
-export function leadingOption(results: PollResult[]): string | null {
-  const top = Math.max(0, ...results.map((r) => r.votes));
-  const leaders = results.filter((r) => r.votes === top);
-  return top > 0 && leaders.length === 1 ? leaders[0].optionId : null;
+/** Qué hace falta para que una opción gane. */
+export const POLL_MAJORITY_LABEL: Record<PollMajority, string> = {
+  plurality: 'La más votada',
+  absolute: 'Más de la mitad',
+  two_thirds: 'Dos tercios',
+  unanimous: 'Unanimidad (todos)',
+};
+
+/** Sobre qué se cuenta la mayoría. */
+export const MAJORITY_BASE_LABEL: Record<MajorityBase, string> = {
+  votes: 'de los votos emitidos',
+  eligible: 'de todas las UF habilitadas',
+};
+
+export const POLL_WEIGHTING_LABEL: Record<PollWeighting, string> = {
+  unit: 'Un voto por UF',
+  share: 'Por coeficiente de expensas de la UF',
+  both: 'Por UF y por coeficiente a la vez (doble exigencia)',
+};
+
+/** Un coeficiente como se escribe acá: hasta dos decimales, con coma. */
+export function formatWeight(value: number): string {
+  return value.toLocaleString('es-AR', { maximumFractionDigits: 2 });
+}
+
+/** Cuánto coeficiente sacó una opción, y qué parte de lo votado. */
+export function shareOfVotes(weight: number, total: number): string {
+  const share = `${formatWeight(weight)} de coeficiente`;
+  return total === 0 ? share : `${share} (${Math.round((weight / total) * 100)} %)`;
 }
 
 /** El saldo de una UF en palabras: lo que debe, al día o a favor. */
@@ -644,6 +688,8 @@ export const LEDGER_KIND_LABEL: Record<LedgerKind, string> = {
   payment: 'Pago',
   reversal: 'Anulación',
   interest: 'Interés por mora',
+  transfer: 'Pase de saldo entre UF',
+  booking: 'Reserva',
 };
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   transfer: 'Transferencia',
@@ -731,4 +777,110 @@ export const PATROL_SLOT_TAG: Record<PatrolSlot['state'], string> = {
   missed: 'roja',
   in_progress: 'dorada',
   done: 'verde',
+};
+
+/** Tareas de un tercero del padrón, en el orden en que se ofrecen. La API acepta las mismas claves. */
+export const TRADES = [
+  'domestic_service',
+  'caregiver',
+  'babysitter',
+  'cook',
+  'gardener',
+  'pool_maintenance',
+  'bricklayer',
+  'builder',
+  'painter',
+  'plumber',
+  'gas_fitter',
+  'electrician',
+  'carpenter',
+  'blacksmith',
+  'locksmith',
+  'roofer',
+  'air_conditioning',
+  'pest_control',
+  'cleaning',
+  'driver',
+  'taxi',
+  'delivery',
+  'courier',
+  'moving',
+  'freight',
+  'supplier',
+  'technician',
+  'internet_tv',
+  'teacher',
+  'personal_trainer',
+  'health',
+  'veterinarian',
+  'dog_walker',
+  'security',
+  'architect',
+  'other',
+] as const;
+export const TRADE_LABEL: Record<(typeof TRADES)[number], string> = {
+  domestic_service: 'Servicio doméstico',
+  caregiver: 'Cuidado de personas',
+  babysitter: 'Niñera',
+  cook: 'Cocina',
+  gardener: 'Jardinería',
+  pool_maintenance: 'Mantenimiento de pileta',
+  bricklayer: 'Albañilería',
+  builder: 'Construcción',
+  painter: 'Pintura',
+  plumber: 'Plomería',
+  gas_fitter: 'Gasista',
+  electrician: 'Electricidad',
+  carpenter: 'Carpintería',
+  blacksmith: 'Herrería',
+  locksmith: 'Cerrajería',
+  roofer: 'Techos',
+  air_conditioning: 'Aire acondicionado',
+  pest_control: 'Fumigación',
+  cleaning: 'Limpieza',
+  driver: 'Chofer',
+  taxi: 'Remís o taxi',
+  delivery: 'Delivery',
+  courier: 'Mensajería',
+  moving: 'Mudanzas',
+  freight: 'Fletes',
+  supplier: 'Proveedor en general',
+  technician: 'Service técnico',
+  internet_tv: 'Internet y cable',
+  teacher: 'Clases particulares',
+  personal_trainer: 'Profesor de deportes',
+  health: 'Salud (enfermería, kinesiología)',
+  veterinarian: 'Veterinaria',
+  dog_walker: 'Paseador de perros',
+  security: 'Seguridad privada',
+  architect: 'Arquitectura y dirección de obra',
+  other: 'Otra tarea',
+};
+
+/** Semáforo de comportamiento. */
+export const RATING_LABEL: Record<'good' | 'fair' | 'bad', string> = { good: 'Bien', fair: 'Regular', bad: 'Mal' };
+export const RATING_TAG: Record<'good' | 'fair' | 'bad', string> = { good: 'verde', fair: 'dorada', bad: 'roja' };
+
+export const PAPER_LABEL: Record<'background_check' | 'driver_license' | 'monotributo', string> = {
+  background_check: 'Certificado de antecedentes',
+  driver_license: 'Licencia de conducir',
+  monotributo: 'Monotributo',
+};
+
+/** CUIT con sus guiones: 20-12345678-9. */
+export const formatTaxId = (taxId: string) => `${taxId.slice(0, 2)}-${taxId.slice(2, 10)}-${taxId.slice(10)}`;
+
+/** Tipos de documento del barrio. */
+export const DOCUMENT_CATEGORY_LABEL: Record<string, string> = {
+  rules: 'Reglamento',
+  form: 'Formulario',
+  meeting_minutes: 'Acta de asamblea',
+  other: 'Otro',
+};
+
+/** Para quién es cada documento del barrio. */
+export const DOCUMENT_AUDIENCE_LABEL: Record<string, string> = {
+  all: 'Para todos',
+  residents: 'Para los vecinos',
+  staff: 'Para el personal y la guardia',
 };

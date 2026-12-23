@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Get,
   Header,
+  HttpException,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -20,7 +21,8 @@ import { AccessService } from '../authz/access.service';
 import { Action } from '../authz/permissions';
 import { blankAsNull, documentNumber, optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
-import { Database } from '../db/database';
+import { Database, Tx } from '../db/database';
+import { assistableRead, completeAssist } from '../devices/read-assist';
 import {
   INSIDE_SELECT,
   MOVEMENT_SELECT,
@@ -83,6 +85,8 @@ const entrySchema = z
     override: z.object({ reason }).optional(),
     confirmAlreadyInside: z.boolean().default(false),
     photo: z.string().optional(),
+    // Lectura de un equipo del puesto que la guardia completa («Asistir»).
+    deviceReadId: z.string().uuid().optional(),
   })
   .refine((v) => (v.personId === undefined) !== (v.visitor === undefined), {
     path: ['visitor'],
@@ -91,8 +95,15 @@ const entrySchema = z
   .refine((v) => !v.vehicle || v.plate !== null, { path: ['plate'], message: 'Cargá la patente del vehículo' });
 
 const exitSchema = z.union([
-  z.object({ entryId: z.string().uuid() }).strict(),
-  z.object({ personId: z.string().uuid(), lotId: z.string().uuid(), plate: blankAsNull(plate) }).strict(),
+  z.object({ entryId: z.string().uuid(), deviceReadId: z.string().uuid().optional() }).strict(),
+  z
+    .object({
+      personId: z.string().uuid(),
+      lotId: z.string().uuid(),
+      plate: blankAsNull(plate),
+      deviceReadId: z.string().uuid().optional(),
+    })
+    .strict(),
 ]);
 
 const rejectionSchema = z
@@ -128,6 +139,38 @@ const correctionSchema = z
     message: 'Indicá qué dato corregir o anulá el movimiento, una de las dos cosas',
   });
 
+/** Cuántos entran o salen juntos como mucho: un colectivo de una obra. */
+const MAX_BATCH = 30;
+const entryBatchSchema = z.object({
+  entries: z
+    .array(entrySchema)
+    .min(1, 'Agregá al menos una persona')
+    .max(MAX_BATCH, `Se pueden registrar hasta ${MAX_BATCH} juntos`),
+});
+const exitBatchSchema = z.object({
+  exits: z
+    .array(exitSchema)
+    .min(1, 'Agregá al menos una persona')
+    .max(MAX_BATCH, `Se pueden registrar hasta ${MAX_BATCH} juntos`),
+});
+
+/**
+ * Corre el paso `index` de un ingreso o una salida de varios. Si falla, la respuesta lleva cuál
+ * fue (`index`) con el mismo estado y mensaje que de a uno, así el puesto dice quién no pudo.
+ */
+async function inBatch<T>(index: number, step: () => Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (err) {
+    if (err instanceof HttpException) {
+      const response = err.getResponse();
+      const body = typeof response === 'string' ? { message: response } : response;
+      throw new HttpException({ ...body, index }, err.getStatus());
+    }
+    throw err;
+  }
+}
+
 /** Máximo de movimientos por consulta. El total real viaja aparte para que el panel avise si hay más. */
 const MAX_LISTED = 500;
 
@@ -156,174 +199,240 @@ export class MovementsController {
     const photo = input.photo === undefined ? null : parsePhoto(input.photo);
     const mayOverride = input.override ? await this.access.has(user, 'rejection.override', communityId) : false;
 
+    return this.db.withCommunity(communityId, async (tx) =>
+      movementById(tx, await this.enter(tx, user, communityId, input, photo, mayOverride)),
+    );
+  }
+
+  /**
+   * Ingreso de varios juntos: un auto con varios, una cuadrilla. Cada uno se registra con las mismas
+   * reglas que de a uno, y en una sola transacción: si uno no puede entrar, no entra ninguno y la
+   * respuesta dice cuál (`index`, desde 0).
+   */
+  @Post('movements/entries/batch')
+  async registerEntries(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'movements.register', communityId);
+    const { entries } = parseBody(entryBatchSchema, body);
+    const mayOverride = entries.some((e) => e.override)
+      ? await this.access.has(user, 'rejection.override', communityId)
+      : false;
     return this.db.withCommunity(communityId, async (tx) => {
-      const shift = await requireOpenShift(tx, user.id);
-      const lot = await requireActiveLot(tx, input.lotId);
-      const who = await identify(tx, input);
-      await lock(tx, identityKey(communityId, who));
-      // Nada habilita el ingreso de alguien bloqueado: ni el padrón, ni una invitación, ni un supervisor.
-      await refuseIfBlocked(this.db, tx, { communityId, userId: user.id, lotId: lot.id, who, plate: input.plate });
-
-      // Una autorización vigente o un vínculo vigente con la UF alcanzan para entrar. Sin
-      // ninguno de los dos, decide la UF.
-      const authorization = input.authorizationId
-        ? await usableAuthorization(tx, communityId, input.authorizationId, lot.id)
-        : null;
-      const worker =
-        !authorization && input.workerId ? await usableWorker(tx, input.workerId, lot.id, who.documentNumber) : null;
-      const eventGuest =
-        !authorization && !worker && input.eventGuestId
-          ? await usableEventGuest(tx, input.eventGuestId, lot.id, who.documentNumber)
-          : null;
-      const linkKind =
-        !authorization && !worker && !eventGuest && who.personId ? await currentLinkKind(tx, who.personId, lot.id) : null;
-      let category: string;
-      let basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event';
-      let consultationId: string | null = null;
-      let approvedRequest: ApprovedRequest | null = null;
-      const reviewFlags: string[] = [];
-      if (authorization) {
-        category = authorization.category;
-        basis = 'authorization';
-        // Lo que no coincide con lo declarado no frena el ingreso: queda marcado para el supervisor.
-        if (authorization.guestDocument && who.documentNumber && authorization.guestDocument !== who.documentNumber) {
-          reviewFlags.push('document_mismatch');
-        }
-        if (authorization.plate && input.plate && authorization.plate !== input.plate) {
-          reviewFlags.push('plate_mismatch');
-        }
-      } else if (worker) {
-        category = 'provider';
-        basis = 'work';
-      } else if (eventGuest) {
-        category = 'visit';
-        basis = 'event';
-      } else if (linkKind) {
-        category = RESIDENT_KINDS.includes(linkKind) ? 'resident' : linkKind;
-        basis = 'registry';
-      } else {
-        category = input.category;
-        const rejectionId = await activeRejection(tx, lot.id, who);
-        if (input.override) {
-          if (!mayOverride) throw new ForbiddenException('Solo un supervisor puede pasar por alto un rechazo.');
-          if (!rejectionId) {
-            throw new BadRequestException('No hay un rechazo vigente para pasar por alto. Consultá a la UF.');
-          }
-          basis = 'override';
-          consultationId = rejectionId;
-        } else if (rejectionId) {
-          throw new ConflictException({
-            code: 'rejected',
-            message: 'La UF rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
-          });
-        } else if (input.consultationRequestId) {
-          // La UF ya respondió por el portal: vale lo que se consultó, no lo que diga este pedido.
-          approvedRequest = await usableApproval(tx, input.consultationRequestId, lot.id, who);
-          basis = 'consultation';
-          consultationId = approvedRequest.consultationId;
-          category = approvedRequest.category;
-        } else if (input.approval) {
-          basis = 'consultation';
-          consultationId = await recordConsultation(tx, {
-            communityId,
-            lotId: lot.id,
-            who,
-            outcome: 'approved',
-            answeredByPersonId: input.approval.answeredByPersonId,
-            shiftId: shift.id,
-            guardUserId: user.id,
-          });
-        } else {
-          throw new ConflictException({
-            code: 'needs_approval',
-            message: 'No tiene autorización vigente para esa UF. Consultá a la UF antes de registrar el ingreso.',
-          });
-        }
+      const ids: string[] = [];
+      for (const [index, input] of entries.entries()) {
+        const photo = input.photo === undefined ? null : parsePhoto(input.photo);
+        ids.push(await inBatch(index, () => this.enter(tx, user, communityId, input, photo, mayOverride)));
       }
-
-      if (category !== 'resident') {
-        const open = await openStayOf(tx, who);
-        if (open && !input.confirmAlreadyInside) {
-          throw new ConflictException({
-            code: 'already_inside',
-            message: 'Esta persona figura adentro y no registró la salida.',
-            inside: { entryId: open.id, since: open.occurred_at, lotCode: open.lot_code },
-          });
-        }
-        if (open) await insertExit(tx, communityId, open, shift, user.id, 'regularization');
-      }
-
-      const maxStay = await stayLimit(tx, communityId, category);
-      const curfew = await curfewAt(tx, communityId, category, who.personId);
-      const { rows } = await tx.query<{ id: string }>(
-        `with fresh as (select gen_random_uuid() as id)
-         insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
-                                category, person_id, full_name, document_number, lot_id, plate, companions, notes,
-                                basis, consultation_id, override_reason, max_stay_minutes, authorization_id,
-                                review_flags, work_worker_id, event_guest_id, vehicle, curfew_at)
-         select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-                $23
-           from fresh
-         returning id`,
-        [
-          communityId,
-          shift.id,
-          shift.guardPostId,
-          user.id,
-          input.method,
-          category,
-          who.personId,
-          who.fullName,
-          who.documentNumber,
-          lot.id,
-          input.plate,
-          input.companions,
-          input.notes,
-          basis,
-          consultationId,
-          basis === 'override' ? input.override?.reason : null,
-          maxStay,
-          authorization?.id ?? null,
-          reviewFlags,
-          worker?.id ?? null,
-          eventGuest?.id ?? null,
-          input.vehicle ?? null,
-          curfew,
-        ],
-      );
-      const id = rows[0].id;
-      if (photo) {
-        await tx.query('insert into movement_photos (movement_id, community_id, content) values ($1, $2, $3)', [
-          id,
-          communityId,
-          photo,
-        ]);
-      } else if (approvedRequest?.hasPhoto) {
-        // La foto que vio el residente al aprobar queda como foto del ingreso.
-        await tx.query(
-          `insert into movement_photos (movement_id, community_id, content)
-           select $1, community_id, photo from consultation_requests where id = $2`,
-          [id, approvedRequest.id],
-        );
-      }
-      await writeAudit(tx, {
-        actorUserId: user.id,
-        communityId,
-        action: 'movement.entry',
-        entity: 'movement',
-        entityId: id,
-        detail: {
-          lotId: lot.id,
-          category,
-          basis,
-          ...(authorization ? { authorizationId: authorization.id } : {}),
-          ...(worker ? { workerId: worker.id } : {}),
-          ...(eventGuest ? { eventGuestId: eventGuest.id } : {}),
-          ...(approvedRequest ? { consultationRequestId: approvedRequest.id } : {}),
-        },
-      });
-      return movementById(tx, id);
+      const movements = [];
+      for (const id of ids) movements.push(await movementById(tx, id));
+      return movements;
     });
+  }
+
+  /** Salida de varios juntos, en una sola transacción, como el ingreso. */
+  @Post('movements/exits/batch')
+  async registerExits(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'movements.register', communityId);
+    const { exits } = parseBody(exitBatchSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const ids: string[] = [];
+      for (const [index, input] of exits.entries()) {
+        ids.push(await inBatch(index, () => this.exit(tx, user, communityId, input)));
+      }
+      const movements = [];
+      for (const id of ids) movements.push(await movementById(tx, id));
+      return movements;
+    });
+  }
+
+  /** Registra un ingreso dentro de la transacción y devuelve su id. */
+  private async enter(
+    tx: Tx,
+    user: AuthUser,
+    communityId: string,
+    input: z.infer<typeof entrySchema>,
+    photo: Buffer | null,
+    mayOverride: boolean,
+  ): Promise<string> {
+    const shift = await requireOpenShift(tx, user.id);
+    const assist = input.deviceReadId ? await assistableRead(tx, input.deviceReadId, shift, 'entry') : null;
+    // Lo que leyó una cámara de patentes es la patente, si la guardia no cargó otra.
+    const sentPlate = input.plate ?? (assist?.kind === 'plate_camera' ? assist.value : null);
+    const lot = await requireActiveLot(tx, input.lotId);
+    const who = await identify(tx, input);
+    await lock(tx, identityKey(communityId, who));
+    // Nada habilita el ingreso de alguien bloqueado: ni el padrón, ni una invitación, ni un supervisor.
+    await refuseIfBlocked(this.db, tx, { communityId, userId: user.id, lotId: lot.id, who, plate: sentPlate });
+
+    // Una autorización vigente o un vínculo vigente con la UF alcanzan para entrar. Sin
+    // ninguno de los dos, decide la UF.
+    const authorization = input.authorizationId
+      ? await usableAuthorization(tx, communityId, input.authorizationId, lot.id)
+      : null;
+    const worker =
+      !authorization && input.workerId ? await usableWorker(tx, input.workerId, lot.id, who.documentNumber) : null;
+    const eventGuest =
+      !authorization && !worker && input.eventGuestId
+        ? await usableEventGuest(tx, input.eventGuestId, lot.id, who.documentNumber)
+        : null;
+    const linkKind =
+      !authorization && !worker && !eventGuest && who.personId ? await currentLinkKind(tx, who.personId, lot.id) : null;
+    let category: string;
+    let basis: 'registry' | 'consultation' | 'override' | 'authorization' | 'work' | 'event';
+    let consultationId: string | null = null;
+    let approvedRequest: ApprovedRequest | null = null;
+    const reviewFlags: string[] = [];
+    if (authorization) {
+      category = authorization.category;
+      basis = 'authorization';
+      // Lo que no coincide con lo declarado no frena el ingreso: queda marcado para el supervisor.
+      if (authorization.guestDocument && who.documentNumber && authorization.guestDocument !== who.documentNumber) {
+        reviewFlags.push('document_mismatch');
+      }
+      if (authorization.plate && sentPlate && authorization.plate !== sentPlate) {
+        reviewFlags.push('plate_mismatch');
+      }
+    } else if (worker) {
+      category = 'provider';
+      basis = 'work';
+    } else if (eventGuest) {
+      category = 'visit';
+      basis = 'event';
+    } else if (linkKind) {
+      category = RESIDENT_KINDS.includes(linkKind) ? 'resident' : linkKind;
+      basis = 'registry';
+    } else {
+      category = input.category;
+      const rejectionId = await activeRejection(tx, lot.id, who);
+      if (input.override) {
+        if (!mayOverride) throw new ForbiddenException('Solo un supervisor puede pasar por alto un rechazo.');
+        if (!rejectionId) {
+          throw new BadRequestException('No hay un rechazo vigente para pasar por alto. Consultá a la UF.');
+        }
+        basis = 'override';
+        consultationId = rejectionId;
+      } else if (rejectionId) {
+        throw new ConflictException({
+          code: 'rejected',
+          message: 'La UF rechazó esta visita. Solo un supervisor puede autorizar el ingreso, con motivo escrito.',
+        });
+      } else if (input.consultationRequestId) {
+        // La UF ya respondió por el portal: vale lo que se consultó, no lo que diga este pedido.
+        approvedRequest = await usableApproval(tx, input.consultationRequestId, lot.id, who);
+        basis = 'consultation';
+        consultationId = approvedRequest.consultationId;
+        category = approvedRequest.category;
+      } else if (input.approval) {
+        basis = 'consultation';
+        consultationId = await recordConsultation(tx, {
+          communityId,
+          lotId: lot.id,
+          who,
+          outcome: 'approved',
+          answeredByPersonId: input.approval.answeredByPersonId,
+          shiftId: shift.id,
+          guardUserId: user.id,
+        });
+      } else {
+        throw new ConflictException({
+          code: 'needs_approval',
+          message: 'No tiene autorización vigente para esa UF. Consultá a la UF antes de registrar el ingreso.',
+        });
+      }
+    }
+
+    if (category !== 'resident') {
+      const open = await openStayOf(tx, who);
+      if (open && !input.confirmAlreadyInside) {
+        throw new ConflictException({
+          code: 'already_inside',
+          message: 'Esta persona figura adentro y no registró la salida.',
+          inside: { entryId: open.id, since: open.occurred_at, lotCode: open.lot_code },
+        });
+      }
+      if (open) await insertExit(tx, communityId, open, shift, user.id, 'regularization');
+    }
+
+    // Un delivery o servicio anunciado con su permanencia propia manda sobre la del barrio.
+    const maxStay = authorization?.stayMinutes ?? (await stayLimit(tx, communityId, category));
+    const curfew = await curfewAt(tx, communityId, category, who.personId, lot.id);
+    const { rows } = await tx.query<{ id: string }>(
+      `with fresh as (select gen_random_uuid() as id)
+       insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
+                              category, person_id, full_name, document_number, lot_id, plate, companions, notes,
+                              basis, consultation_id, override_reason, max_stay_minutes, authorization_id,
+                              review_flags, work_worker_id, event_guest_id, vehicle, curfew_at)
+       select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
+              $23
+         from fresh
+       returning id`,
+      [
+        communityId,
+        shift.id,
+        shift.guardPostId,
+        user.id,
+        assist?.method ?? input.method,
+        category,
+        who.personId,
+        who.fullName,
+        who.documentNumber,
+        lot.id,
+        sentPlate,
+        input.companions,
+        input.notes,
+        basis,
+        consultationId,
+        basis === 'override' ? input.override?.reason : null,
+        maxStay,
+        authorization?.id ?? null,
+        reviewFlags,
+        worker?.id ?? null,
+        eventGuest?.id ?? null,
+        input.vehicle ?? null,
+        curfew,
+      ],
+    );
+    const id = rows[0].id;
+    if (photo) {
+      await tx.query('insert into movement_photos (movement_id, community_id, content) values ($1, $2, $3)', [
+        id,
+        communityId,
+        photo,
+      ]);
+    } else if (approvedRequest?.hasPhoto) {
+      // La foto que vio el residente al aprobar queda como foto del ingreso.
+      await tx.query(
+        `insert into movement_photos (movement_id, community_id, content)
+         select $1, community_id, photo from consultation_requests where id = $2`,
+        [id, approvedRequest.id],
+      );
+    }
+    if (assist) await completeAssist(tx, communityId, assist, id, user.id);
+    await writeAudit(tx, {
+      actorUserId: user.id,
+      communityId,
+      action: 'movement.entry',
+      entity: 'movement',
+      entityId: id,
+      detail: {
+        lotId: lot.id,
+        ...(assist ? { deviceReadId: assist.id } : {}),
+        category,
+        basis,
+        ...(authorization ? { authorizationId: authorization.id } : {}),
+        ...(worker ? { workerId: worker.id } : {}),
+        ...(eventGuest ? { eventGuestId: eventGuest.id } : {}),
+        ...(approvedRequest ? { consultationRequestId: approvedRequest.id } : {}),
+      },
+    });
+    return id;
   }
 
   // ---- Rechazos ----
@@ -372,45 +481,65 @@ export class MovementsController {
   ) {
     await this.access.assert(user, 'movements.register', communityId);
     const input = parseBody(exitSchema, body);
-    return this.db.withCommunity(communityId, async (tx) => {
-      const shift = await requireOpenShift(tx, user.id);
-      let id: string;
-      if ('entryId' in input) {
-        const entry = await latestOfChain(tx, input.entryId);
-        if (!entry || entry.direction !== 'entry') throw new NotFoundException('El ingreso no existe en este barrio');
-        await lock(tx, `exit:${entry.origin_id}`);
-        if (entry.voided) throw new ConflictException('Ese ingreso está anulado.');
-        if (await hasEffectiveExit(tx, entry.origin_id)) {
-          throw new ConflictException('Ese ingreso ya tiene registrada la salida.');
-        }
-        id = await insertExit(tx, communityId, entry, shift, user.id, 'manual');
-      } else {
-        // Un residente sale sin que haga falta haber registrado su ingreso.
-        const lot = await requireLot(tx, input.lotId);
-        const who = await identify(tx, { personId: input.personId });
-        const kind = await currentLinkKind(tx, input.personId, lot.id);
-        if (!kind || !RESIDENT_KINDS.includes(kind)) {
-          throw new BadRequestException('Solo un residente vigente de la UF puede salir sin un ingreso registrado.');
-        }
-        const { rows } = await tx.query<{ id: string }>(
-          `with fresh as (select gen_random_uuid() as id)
-           insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
-                                  category, person_id, full_name, document_number, lot_id, plate)
-           select id, id, $1, 'exit', $2, $3, $4, 'manual', 'resident', $5, $6, $7, $8, $9 from fresh
-           returning id`,
-          [communityId, shift.id, shift.guardPostId, user.id, who.personId, who.fullName, who.documentNumber, lot.id, input.plate],
-        );
-        id = rows[0].id;
+    return this.db.withCommunity(communityId, async (tx) =>
+      movementById(tx, await this.exit(tx, user, communityId, input)),
+    );
+  }
+
+  /** Registra una salida dentro de la transacción y devuelve su id. */
+  private async exit(tx: Tx, user: AuthUser, communityId: string, input: z.infer<typeof exitSchema>): Promise<string> {
+    const shift = await requireOpenShift(tx, user.id);
+    const assist = input.deviceReadId ? await assistableRead(tx, input.deviceReadId, shift, 'exit') : null;
+    const method = assist?.method ?? 'manual';
+    let id: string;
+    if ('entryId' in input) {
+      const entry = await latestOfChain(tx, input.entryId);
+      if (!entry || entry.direction !== 'entry') throw new NotFoundException('El ingreso no existe en este barrio');
+      await lock(tx, `exit:${entry.origin_id}`);
+      if (entry.voided) throw new ConflictException('Ese ingreso está anulado.');
+      if (await hasEffectiveExit(tx, entry.origin_id)) {
+        throw new ConflictException('Ese ingreso ya tiene registrada la salida.');
       }
-      await writeAudit(tx, {
-        actorUserId: user.id,
-        communityId,
-        action: 'movement.exit',
-        entity: 'movement',
-        entityId: id,
-      });
-      return movementById(tx, id);
+      id = await insertExit(tx, communityId, entry, shift, user.id, method);
+    } else {
+      // Un residente sale sin que haga falta haber registrado su ingreso.
+      const lot = await requireLot(tx, input.lotId);
+      const who = await identify(tx, { personId: input.personId });
+      const kind = await currentLinkKind(tx, input.personId, lot.id);
+      if (!kind || !RESIDENT_KINDS.includes(kind)) {
+        throw new BadRequestException('Solo un residente vigente de la UF puede salir sin un ingreso registrado.');
+      }
+      const { rows } = await tx.query<{ id: string }>(
+        `with fresh as (select gen_random_uuid() as id)
+         insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
+                                category, person_id, full_name, document_number, lot_id, plate)
+         select id, id, $1, 'exit', $2, $3, $4, $10, 'resident', $5, $6, $7, $8, $9 from fresh
+         returning id`,
+        [
+          communityId,
+          shift.id,
+          shift.guardPostId,
+          user.id,
+          who.personId,
+          who.fullName,
+          who.documentNumber,
+          lot.id,
+          input.plate ?? (assist?.kind === 'plate_camera' ? assist.value : null),
+          method,
+        ],
+      );
+      id = rows[0].id;
+    }
+    if (assist) await completeAssist(tx, communityId, assist, id, user.id);
+    await writeAudit(tx, {
+      actorUserId: user.id,
+      communityId,
+      action: 'movement.exit',
+      entity: 'movement',
+      entityId: id,
+      ...(assist ? { detail: { deviceReadId: assist.id } } : {}),
     });
+    return id;
   }
 
   // ---- Consultas ----

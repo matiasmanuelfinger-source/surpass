@@ -1,3 +1,5 @@
+import { PushService } from '../push/push.service';
+import { residentUsers, shortWhen } from '../push/recipients';
 import {
   BadRequestException,
   Body,
@@ -5,6 +7,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Header,
   HttpCode,
   NotFoundException,
   Param,
@@ -24,6 +27,12 @@ import { lock } from '../guard/visit-data';
 import { samePersonAs } from '../registry/person-merge';
 
 export const POLL_KINDS = ['per_person', 'per_unit'] as const;
+/** Cómo cuenta cada voto de una votación por UF: uno por UF, o el coeficiente de expensas de la UF. */
+export const POLL_WEIGHTINGS = ['unit', 'share', 'both'] as const;
+/** Qué hace falta para ganar: la más votada, más de la mitad, dos tercios o todos. */
+export const POLL_MAJORITIES = ['plurality', 'absolute', 'two_thirds', 'unanimous'] as const;
+/** Sobre qué se cuenta la mayoría: lo votado o todo lo habilitado al publicar. */
+export const MAJORITY_BASES = ['votes', 'eligible'] as const;
 /** Una votación dura hasta 90 días. */
 const MAX_DAYS = 90;
 /** Los vecinos ven las votaciones cerradas de los últimos 60 días, con su resultado. */
@@ -48,13 +57,45 @@ const createSchema = z
         'Hay opciones repetidas.',
       ),
     closesAt: z.iso.datetime({ offset: true, message: 'Esa fecha y hora de cierre no es válida.' }),
+    weighting: z.enum(POLL_WEIGHTINGS).default('unit'),
+    quorumPercent: z
+      .number()
+      .gt(0, 'El quórum tiene que ser más de 0 %.')
+      .max(100, 'El quórum puede ser hasta el 100 %.')
+      .nullable()
+      .default(null),
+    majority: z.enum(POLL_MAJORITIES).default('plurality'),
+    majorityBase: z.enum(MAJORITY_BASES).default('votes'),
   })
-  .strict();
+  .strict()
+  .superRefine((poll, ctx) => {
+    if (poll.kind === 'per_unit') return;
+    if (poll.majority !== 'plurality' || poll.majorityBase !== 'votes') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['majority'],
+        message: 'Las mayorías especiales son para las votaciones por UF.',
+      });
+    }
+    if (poll.weighting !== 'unit') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['weighting'],
+        message: 'Por coeficiente se vota solo en una votación por UF.',
+      });
+    }
+    if (poll.quorumPercent !== null) {
+      ctx.addIssue({ code: 'custom', path: ['quorumPercent'], message: 'El quórum es para las votaciones por UF.' });
+    }
+  });
 
 const voteSchema = z.object({ optionId: z.string().uuid(), lotId: z.string().uuid().optional() }).strict();
 
 const POLL_SELECT = `
   select p.id, p.title, p.description, p.kind, p.closes_at as "closesAt", p.created_at as "createdAt",
+         p.weighting, p.quorum_percent::float8 as "quorumPercent", p.eligible_units as "eligibleUnits",
+         p.eligible_share::float8 as "eligibleShare",
+         p.majority, p.majority_base as "majorityBase",
          p.created_by_name as "createdByName",
          case when c.id is not null or p.closes_at <= now() then 'closed' else 'open' end as status,
          case when c.id is not null then c.closed_at when p.closes_at <= now() then p.closes_at end as "closedAt",
@@ -63,20 +104,115 @@ const POLL_SELECT = `
             from poll_options o where o.poll_id = p.id) as options,
          (select json_agg(json_build_object(
                    'optionId', o.id, 'label', o.label,
-                   'votes', (select count(*)::int from poll_ballots b where b.option_id = o.id))
+                   'votes', (select count(*)::int from poll_ballots b where b.option_id = o.id),
+                   'weight', case when p.weighting <> 'unit' then
+                     (select coalesce(sum(b.weight), 0)::float8 from poll_ballots b where b.option_id = o.id) end)
                  order by o.position)
             from poll_options o where o.poll_id = p.id) as results,
-         (select count(*)::int from poll_participations x where x.poll_id = p.id) as votes
+         (select count(*)::int from poll_participations x where x.poll_id = p.id) as votes,
+         case when p.weighting <> 'unit' then
+           (select coalesce(sum(b.weight), 0)::float8 from poll_ballots b where b.poll_id = p.id) end as "votedShare"
     from polls p
     left join poll_closures c on c.poll_id = p.id`;
 
 interface PollRow {
   id: string;
   kind: (typeof POLL_KINDS)[number];
+  weighting: (typeof POLL_WEIGHTINGS)[number];
   status: 'open' | 'closed';
-  results: unknown;
-  votes: number | null;
+  quorumPercent: number | null;
+  majority: (typeof POLL_MAJORITIES)[number];
+  majorityBase: (typeof MAJORITY_BASES)[number];
+  eligibleUnits: number | null;
+  eligibleShare: number | null;
+  results: { optionId: string; votes: number; weight: number | null }[] | null;
+  votes: number;
+  votedShare: number | null;
   [key: string]: unknown;
+}
+
+type Count = 'unit' | 'share';
+
+/** De qué maneras se cuenta: por UF, por coeficiente o las dos a la vez (doble exigencia). */
+const countsOf = (poll: PollRow): Count[] =>
+  poll.weighting === 'both' ? ['unit', 'share'] : [poll.weighting === 'share' ? 'share' : 'unit'];
+
+/**
+ * Si se llegó al quórum: lo que votó (UF o coeficiente) contra la parte pedida de lo habilitado al
+ * publicar; con doble exigencia, de las dos maneras. Sin quórum pedido, nulo.
+ */
+export function quorumReached(poll: PollRow): boolean | null {
+  if (poll.quorumPercent === null) return null;
+  const percent = poll.quorumPercent;
+  return countsOf(poll).every((count) =>
+    count === 'share'
+      ? (poll.votedShare ?? 0) * 100 >= percent * (poll.eligibleShare ?? 0) - 1e-9
+      : poll.votes * 100 >= percent * (poll.eligibleUnits ?? 0),
+  );
+}
+
+const scoreOf = (count: Count, r: NonNullable<PollRow['results']>[number]) =>
+  count === 'share' ? (r.weight ?? 0) : r.votes;
+
+/** La opción más votada contada de esa manera, si es una sola y tiene votos. */
+function leaderOf(poll: PollRow, count: Count): { optionId: string; score: number } | null {
+  const results = poll.results ?? [];
+  const top = Math.max(0, ...results.map((r) => scoreOf(count, r)));
+  const leaders = results.filter((r) => Math.abs(scoreOf(count, r) - top) < 1e-9);
+  return top > 0 && leaders.length === 1 ? { optionId: leaders[0].optionId, score: top } : null;
+}
+
+/**
+ * La más votada, si es la misma de todas las maneras en que se cuenta. Con doble exigencia, si por
+ * UF gana una y por coeficiente otra, ninguna.
+ */
+function commonLeader(poll: PollRow): string | null {
+  const ids = countsOf(poll).map((count) => leaderOf(poll, count)?.optionId ?? null);
+  return ids.every((id) => id !== null && id === ids[0]) ? ids[0] : null;
+}
+
+/** Con doble exigencia y cerrada: si por UF y por coeficiente ganó la misma. Si no, nulo. */
+export function countsAgree(poll: PollRow): boolean | null {
+  if (poll.weighting !== 'both' || poll.status !== 'closed') return null;
+  return commonLeader(poll) !== null;
+}
+
+/**
+ * Si la más votada juntó la mayoría especial pedida, al cerrar: sobre lo votado o sobre lo
+ * habilitado (UF o coeficiente); con doble exigencia, de las dos maneras. Sin mayoría especial, o
+ * mientras está abierta, nulo.
+ */
+export function majorityReached(poll: PollRow): boolean | null {
+  if (poll.majority === 'plurality' || poll.status !== 'closed') return null;
+  const leaderId = commonLeader(poll);
+  if (!leaderId) return false;
+  const eps = 1e-9;
+  return countsOf(poll).every((count) => {
+    const result = (poll.results ?? []).find((r) => r.optionId === leaderId)!;
+    const score = scoreOf(count, result);
+    const share = count === 'share';
+    const total =
+      poll.majorityBase === 'eligible'
+        ? share
+          ? (poll.eligibleShare ?? 0)
+          : (poll.eligibleUnits ?? 0)
+        : share
+          ? (poll.votedShare ?? 0)
+          : poll.votes;
+    if (poll.majority === 'absolute') return score * 2 > total + eps;
+    if (poll.majority === 'two_thirds') return score * 3 >= total * 2 - eps;
+    return score >= total - eps;
+  });
+}
+
+/**
+ * La opción que ganó, al cerrar: la única con más votos (o más coeficiente, si se vota por
+ * coeficiente; la misma de las dos maneras, con doble exigencia), con la mayoría especial si se
+ * pidió. Con empate, sin votos, sin quórum o sin la mayoría, ninguna.
+ */
+export function winnerOf(poll: PollRow): string | null {
+  if (poll.status !== 'closed' || quorumReached(poll) === false || majorityReached(poll) === false) return null;
+  return commonLeader(poll);
 }
 
 /**
@@ -88,6 +224,7 @@ export class PollsController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   @Post()
@@ -106,10 +243,44 @@ export class PollsController {
       );
       if (when[0].past) throw new BadRequestException('El cierre tiene que ser más adelante.');
       if (when[0].far) throw new BadRequestException(`La votación puede durar hasta ${MAX_DAYS} días.`);
+      // Las UF habilitadas (activas y con un residente vigente) y su coeficiente quedan fijas al publicar.
+      const eligible =
+        input.kind === 'per_unit'
+          ? (
+              await tx.query<{ units: number; unitsWithShare: number; share: number }>(
+                `select count(*)::int as units, (count(*) filter (where l.fee_share > 0))::int as "unitsWithShare",
+                        coalesce(sum(l.fee_share) filter (where l.fee_share > 0), 0)::float8 as share
+                   from lots l
+                  where l.retired_at is null
+                    and exists (select 1 from lot_links k
+                                 where k.lot_id = l.id and k.kind = any($1::text[]) and ${linkIsCurrent('k')})`,
+                [RESIDENT_KINDS],
+              )
+            ).rows[0]
+          : null;
+      if (input.weighting !== 'unit' && !(eligible && eligible.share > 0)) {
+        throw new BadRequestException('Cargá el coeficiente de las UF en Expensas antes de votar por coeficiente.');
+      }
       const { rows } = await tx.query<{ id: string }>(
-        `insert into polls (community_id, title, description, kind, closes_at, created_by, created_by_name)
-         values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-        [communityId, input.title, input.description, input.kind, input.closesAt, user.id, user.fullName],
+        `insert into polls (community_id, title, description, kind, closes_at, created_by, created_by_name,
+                            weighting, quorum_percent, eligible_units, eligible_share, majority, majority_base)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
+        [
+          communityId,
+          input.title,
+          input.description,
+          input.kind,
+          input.closesAt,
+          user.id,
+          user.fullName,
+          input.weighting,
+          input.quorumPercent,
+          // Con doble exigencia vota solo una UF con coeficiente: las habilitadas son esas.
+          (input.weighting === 'both' ? eligible?.unitsWithShare : eligible?.units) ?? null,
+          input.weighting !== 'unit' ? eligible!.share : null,
+          input.majority,
+          input.majorityBase,
+        ],
       );
       const pollId = rows[0].id;
       await tx.query(
@@ -123,7 +294,21 @@ export class PollsController {
         action: 'poll.create',
         entity: 'poll',
         entityId: pollId,
-        detail: { pollId, kind: input.kind, closesAt: input.closesAt },
+        detail: {
+          pollId,
+          kind: input.kind,
+          closesAt: input.closesAt,
+          weighting: input.weighting,
+          ...(input.quorumPercent !== null ? { quorumPercent: input.quorumPercent } : {}),
+          ...(input.majority !== 'plurality' ? { majority: input.majority, majorityBase: input.majorityBase } : {}),
+        },
+      });
+      this.push.notifyAfter(tx, await residentUsers(tx, communityId), {
+        title: input.kind === 'per_unit' ? 'Nueva votación' : 'Nueva encuesta',
+        body: `«${input.title}». Se puede votar hasta el ${await shortWhen(tx, input.closesAt)}.`,
+        url: `/b/${communityId}/votaciones`,
+        tag: `votacion-${pollId}`,
+        topic: 'polls',
       });
       return (await pollsFor(tx, user, { manage: true, vote: false }, [pollId]))[0];
     });
@@ -178,6 +363,8 @@ export class PollsController {
 
       let personId: string;
       let lotId: string | null = null;
+      // En una votación por coeficiente, la boleta lleva el coeficiente de la UF al votar.
+      let weight: number | null = null;
       if (poll.kind === 'per_unit') {
         if (!input.lotId) throw new BadRequestException('Elegí por qué UF votás.');
         const link = await residentLink(tx, user.id, input.lotId);
@@ -189,6 +376,18 @@ export class PollsController {
         if (voted.rows[0]) throw new ConflictException('Tu UF ya votó.');
         personId = link.personId;
         lotId = input.lotId;
+        if (poll.weighting !== 'unit') {
+          const { rows: lot } = await tx.query<{ code: string; share: number | null }>(
+            'select code, fee_share::float8 as share from lots where id = $1',
+            [lotId],
+          );
+          if (!(lot[0]?.share && lot[0].share > 0)) {
+            throw new BadRequestException(
+              `La UF ${lot[0]?.code} no tiene coeficiente cargado: no vota en una votación por coeficiente.`,
+            );
+          }
+          weight = lot[0].share;
+        }
       } else {
         const { rows } = await tx.query<{ id: string }>(
           `select p.id from persons p join lot_links k on k.person_id = p.id
@@ -208,10 +407,11 @@ export class PollsController {
         'insert into poll_participations (community_id, poll_id, lot_id, person_id) values ($1, $2, $3, $4)',
         [communityId, pollId, lotId, personId],
       );
-      await tx.query('insert into poll_ballots (community_id, poll_id, option_id) values ($1, $2, $3)', [
+      await tx.query('insert into poll_ballots (community_id, poll_id, option_id, weight) values ($1, $2, $3, $4)', [
         communityId,
         pollId,
         input.optionId,
+        weight,
       ]);
       // El voto es secreto: la auditoría dice que votó, nunca qué.
       await writeAudit(tx, {
@@ -223,6 +423,39 @@ export class PollsController {
         detail: lotId ? { pollId, lotId } : { pollId },
       });
       return (await pollsFor(tx, user, { manage: false, vote: true }, [pollId]))[0];
+    });
+  }
+
+  /**
+   * El acta de una votación cerrada: el resultado, el quórum y qué UF votaron (nunca qué votó
+   * cada una). La lee la administración para imprimirla, y queda auditado.
+   */
+  @Get(':pollId/minutes')
+  @Header('Cache-Control', 'private, no-store')
+  async minutes(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('pollId', ParseUUIDPipe) pollId: string,
+  ) {
+    await this.access.assert(user, 'polls.manage', communityId);
+    return this.db.withCommunity(communityId, async (tx) => {
+      if (!(await stateOf(tx, pollId)).closed) throw new ConflictException('El acta sale cuando la votación cierra.');
+      const [poll] = await pollsFor(tx, user, { manage: true, vote: false }, [pollId]);
+      const { rows } = await tx.query<{ code: string }>(
+        `select l.code from poll_participations x join lots l on l.id = x.lot_id
+          where x.poll_id = $1 order by length(l.code), l.code`,
+        [pollId],
+      );
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'poll.minutes',
+        entity: 'poll',
+        entityId: pollId,
+        detail: { pollId },
+      });
+      const { rows: now } = await tx.query<{ at: string }>('select now() as at');
+      return { poll, votedLots: rows.map((r) => r.code), generatedAt: now[0].at };
     });
   }
 
@@ -255,8 +488,8 @@ export class PollsController {
 }
 
 async function stateOf(tx: Tx, pollId: string) {
-  const { rows } = await tx.query<{ kind: PollRow['kind']; closed: boolean }>(
-    `select p.kind, (p.closes_at <= now() or exists (select 1 from poll_closures c where c.poll_id = p.id)) as closed
+  const { rows } = await tx.query<{ kind: PollRow['kind']; weighting: PollRow['weighting']; closed: boolean }>(
+    `select p.kind, p.weighting, (p.closes_at <= now() or exists (select 1 from poll_closures c where c.poll_id = p.id)) as closed
        from polls p where p.id = $1`,
     [pollId],
   );
@@ -292,10 +525,16 @@ async function pollsFor(tx: Tx, user: AuthUser, can: { manage: boolean; vote: bo
   const sortedLots = [...myLots].sort((a, b) => a.code.length - b.code.length || a.code.localeCompare(b.code));
   return rows.map((poll) => {
     const hidden = !can.manage && poll.status === 'open';
+    const { votedShare, ...rest } = poll;
     const view: Record<string, unknown> = {
-      ...poll,
+      ...rest,
       results: hidden ? null : poll.results,
       votes: hidden ? null : poll.votes,
+      participation: hidden ? null : { units: poll.votes, share: votedShare },
+      quorumReached: hidden ? null : quorumReached(poll),
+      majorityReached: hidden ? null : majorityReached(poll),
+      countsAgree: hidden ? null : countsAgree(poll),
+      winnerOptionId: hidden ? null : winnerOf(poll),
     };
     if (!can.vote) return view;
     if (poll.kind === 'per_unit') {

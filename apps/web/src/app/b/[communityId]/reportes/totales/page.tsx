@@ -20,6 +20,7 @@ const COLUMNS: [keyof DayCounts, string][] = [
   ['rejections', 'Rechazos'],
   ['blocked', 'Frenados por bloqueo'],
   ['overstays', 'Permanencias excedidas'],
+  ['curfew', 'Pasaron el toque de queda'],
 ];
 
 /** Cuánto se movió el barrio: por día, por puesto y por tipo de ingreso. */

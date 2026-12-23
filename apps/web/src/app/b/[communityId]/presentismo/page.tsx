@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { can, dayOf, weekOf } from '@/lib/labels';
-import type { AttendanceReport, DutyGuard, DutyPost } from '@/lib/types';
+import type { AttendanceReport, DutyGuard, DutyLeave, DutyPost } from '@/lib/types';
 import { apiGet, apiSearch, getCommunity } from '@/server/api';
 import { AttendanceView } from './attendance-view';
 
@@ -29,10 +29,11 @@ export default async function AttendancePage({
   const to = typeof asked.hasta === 'string' && DAY.test(asked.hasta) ? asked.hasta : week.to;
   const base = `/communities/${communityId}/duty-slots`;
   const range = `from=${from}&to=${to}`;
-  const [report, guards, posts] = await Promise.all([
+  const [report, guards, posts, leaves] = await Promise.all([
     apiSearch<AttendanceReport>(`${base}?${range}`),
     apiGet<DutyGuard[]>(`${base}/guards`),
     apiGet<DutyPost[]>(`${base}/posts`),
+    apiSearch<DutyLeave[]>(`${base}/leaves?${range}`),
   ]);
   return (
     <AttendanceView
@@ -43,6 +44,7 @@ export default async function AttendancePage({
       error={report.error}
       guards={guards}
       posts={posts}
+      leaves={leaves.data ?? []}
       sheetHref={`/api/backend${base}/sheet?${range}`}
     />
   );

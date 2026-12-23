@@ -8,6 +8,7 @@ import { AccessService } from '../authz/access.service';
 import { optionalText } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database } from '../db/database';
+import { EMERGENCY_LABEL, PushService } from '../push/push.service';
 import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
 import { EMERGENCY_KINDS, EMERGENCY_SELECT, EmergencyView, emergencyById, lockOpenEmergency, serialize } from './emergency-data';
 
@@ -28,6 +29,7 @@ export class EmergenciesController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly push: PushService,
   ) {}
 
   /**
@@ -44,7 +46,7 @@ export class EmergenciesController {
   ) {
     await this.access.assert(user, 'emergencies.raise', communityId);
     const input = parseBody(raiseSchema, body);
-    return this.db.withCommunity(communityId, async (tx) => {
+    const raised = await this.db.withCommunity(communityId, async (tx) => {
       const link = await residentLink(tx, user.id, input.lotId);
       if (!link) throw new ForbiddenException('Solo avisa un residente vigente de esa UF.');
       await serialize(tx, input.lotId);
@@ -54,7 +56,7 @@ export class EmergenciesController {
       );
       if (open.rows[0]) {
         res.status(200);
-        return { ...open.rows[0], repeated: true };
+        return { view: { ...open.rows[0], repeated: true }, pushTo: [] as string[] };
       }
       const { rows } = await tx.query<{ id: string }>(
         `insert into emergencies (community_id, lot_id, kind, note, raised_by, raised_by_person_id, raised_by_name)
@@ -69,8 +71,23 @@ export class EmergenciesController {
         entityId: rows[0].id,
         detail: { emergencyId: rows[0].id, lotId: input.lotId, kind: input.kind },
       });
-      return { ...(await emergencyById(tx, rows[0].id)), repeated: false };
+      // La guardia de turno del barrio recibe el aviso en el teléfono.
+      const onDuty = await tx.query<{ user_id: string }>('select distinct user_id from shifts where ended_at is null');
+      return {
+        view: { ...((await emergencyById(tx, rows[0].id)) as EmergencyView), repeated: false },
+        pushTo: onDuty.rows.map((r) => r.user_id),
+      };
     });
+    if (raised.pushTo.length > 0) {
+      const e = raised.view;
+      this.push.notify(raised.pushTo, {
+        title: `Emergencia en la UF ${e.lotCode}`,
+        body: `${EMERGENCY_LABEL[e.kind] ?? e.kind}. Avisó ${e.raisedByName}.`,
+        url: `/b/${communityId}/guardia`,
+        tag: `emergencia-${e.id}`,
+      });
+    }
+    return raised.view;
   }
 
   /** Las emergencias de sus UF: primero las que siguen abiertas, después las de la última semana. */

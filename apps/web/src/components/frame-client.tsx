@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { panel } from '@/lib/client';
 import { forgetOfflineData } from '@/lib/offline-client';
+import { forgetPushOnLogout } from '@/lib/push';
 
 export function NavLinks({ groups }: { groups: { title: string | null; links: { href: string; label: string }[] }[] }) {
   const pathname = usePathname();
@@ -34,6 +35,7 @@ export function NavLinks({ groups }: { groups: { title: string | null; links: { 
 export function LogoutButton() {
   async function logout() {
     forgetOfflineData();
+    await forgetPushOnLogout();
     await panel('DELETE', '/api/session').catch(() => undefined);
     window.location.assign('/ingresar');
   }

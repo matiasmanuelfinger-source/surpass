@@ -10,6 +10,7 @@ import {
 } from '@/lib/labels';
 import type { Infraction } from '@/lib/types';
 import { apiGet, getCommunity } from '@/server/api';
+import { FineSchedule, FineScheduleForm } from './fine-schedule-form';
 import { ReportForm } from './report-form';
 import { ResidentInfractionsView } from './resident-view';
 
@@ -40,10 +41,25 @@ export default async function InfractionsPage({
   if (!sees && !reports) notFound();
 
   const all = estado === 'todas';
-  const [list, lots] = await Promise.all([
-    sees ? apiGet<Infraction[]>(`${base}?status=${all ? 'all' : 'pending'}`) : Promise.resolve(null),
-    reports ? apiGet<{ id: string; code: string }[]>(`${base}/lots`) : Promise.resolve([]),
+  const rules = sees && estado === 'reglamento';
+  const [list, lots, schedule] = await Promise.all([
+    sees && !rules ? apiGet<Infraction[]>(`${base}?status=${all ? 'all' : 'pending'}`) : Promise.resolve(null),
+    reports && !rules ? apiGet<{ id: string; code: string }[]>(`${base}/lots`) : Promise.resolve([]),
+    rules ? apiGet<{ amounts: FineSchedule }>(`${base}/fine-schedule`) : Promise.resolve(null),
   ]);
+  const tabs = sees && (
+    <nav className="pestanas" aria-label="Qué actas ver">
+      <Link href="?" aria-current={!all && !rules ? 'page' : undefined}>
+        Pendientes
+      </Link>
+      <Link href="?estado=todas" aria-current={all ? 'page' : undefined}>
+        Todas
+      </Link>
+      <Link href="?estado=reglamento" aria-current={rules ? 'page' : undefined}>
+        Multas del reglamento
+      </Link>
+    </nav>
+  );
 
   return (
     <>
@@ -58,16 +74,16 @@ export default async function InfractionsPage({
         </div>
       </div>
 
+      {tabs}
+      {schedule && (
+        <FineScheduleForm
+          communityId={communityId}
+          amounts={schedule.amounts}
+          editable={can.decideInfractions(community.actions)}
+        />
+      )}
       {list && (
         <>
-          <nav className="pestanas" aria-label="Qué actas ver">
-            <Link href="?" aria-current={all ? undefined : 'page'}>
-              Pendientes
-            </Link>
-            <Link href="?estado=todas" aria-current={all ? 'page' : undefined}>
-              Todas
-            </Link>
-          </nav>
           {list.length === 0 ? (
             <div className="vacio">
               <strong>{all ? 'Todavía no hay actas' : 'No hay actas pendientes'}</strong>
@@ -110,7 +126,7 @@ export default async function InfractionsPage({
         </>
       )}
 
-      {reports && <ReportForm communityId={communityId} lots={lots} />}
+      {reports && !rules && <ReportForm communityId={communityId} lots={lots} />}
     </>
   );
 }

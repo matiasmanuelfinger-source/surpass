@@ -40,7 +40,9 @@ export function HouseholdView({
   const path = `/communities/${communityId}/lots/${lot.lotId}/household`;
   const removal = useSubmit();
   const access = useSubmit();
+  const permanents = useSubmit();
   const [granting, setGranting] = useState<HouseholdMember | null>(null);
+  const [editing, setEditing] = useState<HouseholdMember | null>(null);
   const [link, setLink] = useState<ActivationLink | null>(null);
   const family = members.filter((m) => m.kind === 'cohabitant');
   const staff = members.filter((m) => m.kind === 'employee');
@@ -72,6 +74,14 @@ export function HouseholdView({
     });
   }
 
+  // Solo el propietario habilita a su familia a crear autorizaciones permanentes.
+  function allowPermanents(member: HouseholdMember, allowed: boolean) {
+    void permanents.run(async () => {
+      await api('PUT', `${path}/${member.linkId}/permanent-authorizations`, { allowed });
+      router.refresh();
+    });
+  }
+
   function remove(member: HouseholdMember) {
     setLink(null);
     setGranting(null);
@@ -93,8 +103,21 @@ export function HouseholdView({
               .join(' · ')}
           </span>
           {state && <span className={`etiqueta ${state.tone}`}>{state.label}</span>}
+          {member.mayAuthorizePermanent && <span className="etiqueta">Crea permanentes</span>}
         </div>
         <div className="acciones">
+          <button
+            type="button"
+            className="boton chico secundario"
+            aria-label={`Corregir los datos de ${member.fullName}`}
+            onClick={() => {
+              setLink(null);
+              setGranting(null);
+              setEditing(member);
+            }}
+          >
+            Corregir datos
+          </button>
           {member.kind === 'cohabitant' && member.portal.state === 'none' && (
             <button
               type="button"
@@ -107,6 +130,21 @@ export function HouseholdView({
               }}
             >
               Darle acceso al portal
+            </button>
+          )}
+          {lot.kind === 'owner' && member.kind === 'cohabitant' && (
+            <button
+              type="button"
+              className="boton chico secundario"
+              aria-label={
+                member.mayAuthorizePermanent
+                  ? `Quitarle las permanentes a ${member.fullName}`
+                  : `Habilitar a ${member.fullName} a crear permanentes`
+              }
+              disabled={permanents.pending}
+              onClick={() => allowPermanents(member, !member.mayAuthorizePermanent)}
+            >
+              {member.mayAuthorizePermanent ? 'Quitarle las permanentes' : 'Habilitar permanentes'}
             </button>
           )}
           {member.portal.state === 'pending' && (
@@ -141,6 +179,15 @@ export function HouseholdView({
             {lot.block ? `, ${lot.block}` : ''} que cargaste vos. Entran sin que la guardia te llame.
             {lot.kind === 'tenant' && ' Tu grupo figura mientras dure tu contrato de alquiler.'}
           </p>
+          {lot.kind === 'owner' && (
+            <details className="como-funciona">
+              <summary>Cómo funciona</summary>
+              <p>
+                Con «Habilitar permanentes», alguien de tu familia con acceso al portal puede crear autorizaciones
+                permanentes, como vos. Si se lo quitás, las que ya creó siguen hasta que las anules en Invitaciones.
+              </p>
+            </details>
+          )}
         </div>
       </div>
 
@@ -158,6 +205,20 @@ export function HouseholdView({
 
       <ErrorNote message={removal.error} />
       <ErrorNote message={access.error} />
+      <ErrorNote message={permanents.error} />
+
+      {editing && (
+        <EditMemberForm
+          key={editing.linkId}
+          path={`${path}/${editing.linkId}`}
+          member={editing}
+          onDone={() => {
+            setEditing(null);
+            router.refresh();
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      )}
 
       {granting && (
         <form
@@ -298,6 +359,85 @@ function AddMemberForm({ path, onAdded }: { path: string; onAdded: () => void })
       <div className="acciones">
         <button className="boton" disabled={submit.pending}>
           {submit.pending ? 'Sumando…' : 'Sumar al grupo'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** El titular corrige los datos de alguien de su grupo. Manda solo lo que cambió. */
+function EditMemberForm({
+  path,
+  member,
+  onDone,
+  onCancel,
+}: {
+  path: string;
+  member: HouseholdMember;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const id = useId();
+  const submit = useSubmit();
+
+  return (
+    <form
+      className="formulario"
+      aria-label={`Corregir los datos de ${member.fullName}`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const value = (name: string) => String(data.get(name) ?? '').trim() || null;
+        const typed: Record<string, string | null> = {
+          fullName: value('fullName'),
+          phone: value('phone'),
+          birthDate: value('birthDate'),
+          ...(member.documentNumber ? {} : { documentNumber: value('documentNumber') }),
+        };
+        const changed = Object.fromEntries(
+          Object.entries(typed).filter(([key, v]) => v !== (member[key as keyof HouseholdMember] ?? null)),
+        );
+        if (Object.keys(changed).length === 0) return onCancel();
+        void submit.run(async () => {
+          await api('PATCH', path, changed);
+          onDone();
+        });
+      }}
+    >
+      <h3 className="fila-entera">Corregir los datos de {member.fullName}</h3>
+      <label className="campo">
+        <span>Nombre y apellido</span>
+        <input name="fullName" required maxLength={120} defaultValue={member.fullName} autoFocus />
+      </label>
+      <label className="campo angosto">
+        <span>Documento</span>
+        <input
+          name="documentNumber"
+          inputMode="numeric"
+          maxLength={20}
+          defaultValue={member.documentNumber ?? ''}
+          readOnly={Boolean(member.documentNumber)}
+          aria-describedby={`${id}-documento`}
+        />
+        <small id={`${id}-documento`}>
+          {member.documentNumber ? 'Si está mal, lo corrige la administración.' : 'Se carga una sola vez.'}
+        </small>
+      </label>
+      <label className="campo angosto">
+        <span>Fecha de nacimiento</span>
+        <input name="birthDate" type="date" defaultValue={member.birthDate ?? ''} />
+      </label>
+      <label className="campo angosto">
+        <span>Teléfono</span>
+        <input name="phone" type="tel" maxLength={40} defaultValue={member.phone ?? ''} />
+      </label>
+      <ErrorNote message={submit.error} />
+      <div className="acciones fila-entera">
+        <button className="boton" disabled={submit.pending}>
+          {submit.pending ? 'Guardando…' : 'Guardar cambios'}
+        </button>
+        <button type="button" className="boton secundario" onClick={onCancel}>
+          Cancelar
         </button>
       </div>
     </form>
