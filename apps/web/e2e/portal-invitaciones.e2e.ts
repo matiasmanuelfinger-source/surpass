@@ -2,6 +2,7 @@ import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { goTo, fromHome } from './menu';
+import { fakeQrCamera, showQr } from './camera';
 import { apiToken, passSecondFactor } from './second-factor';
 
 /**
@@ -296,6 +297,19 @@ test('el mismo QR no sirve para entrar dos veces', async () => {
   await expect(results(page)).toContainText('Usada: no sirve para entrar ahora');
   await expect(results(page).getByRole('button', { name: /Registrar ingreso de Pedro Visita/ })).toHaveCount(0);
   await shot(page, '09-guardia-qr-usado');
+});
+
+test('con la cámara del teléfono la guardia lee el QR de la invitación', async () => {
+  const { page, context } = guard;
+  await expect(page.getByRole('button', { name: 'Leer el QR de la invitación con la cámara' })).toHaveCount(0);
+  await fakeQrCamera(context);
+  await page.reload();
+  await page.getByRole('button', { name: 'Leer el QR de la invitación con la cámara' }).click();
+  await expect(page.getByLabel('Cámara apuntando al QR')).toBeVisible();
+  await showQr(page, pedro.qr);
+  await expect(results(page)).toContainText('Usada: no sirve para entrar ahora');
+  await expect(page.getByLabel('Quién entra o sale')).toHaveValue(pedro.qr);
+  await expect(page.getByLabel('Cámara apuntando al QR')).toHaveCount(0);
 });
 
 test('un código que no es de SurPass se rechaza con una explicación', async () => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { CameraScan } from '@/components/camera-scan';
 import { InsideFilters } from '@/components/inside-filters';
 import { beep } from '@/lib/beep';
 import { filterInside, type InsideFilter } from '@/lib/inside';
@@ -634,6 +635,15 @@ export function GuardDesk({
                     ? 'El puesto te muestra si su obra está en curso y su seguro vigente.'
                     : 'Pasá el DNI o el QR de la invitación por el lector, o escribí y apretá Enter.'}
                 </small>
+                {!workSearch && (
+                  <CameraScan
+                    label="Leer el QR de la invitación con la cámara"
+                    onCode={(code) => {
+                      setQuery(code);
+                      lookup(code);
+                    }}
+                  />
+                )}
               </form>
               <ErrorNote message={search.error} />
               {group === null ? (

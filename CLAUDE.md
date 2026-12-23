@@ -355,6 +355,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   tener días y horarios (`patrol_routes.weekdays`, `times`); si se hizo cada ronda programada no se
   guarda: sale de las rondas que empezaron desde 15 minutos antes hasta 30 después (`slotsOfDay`
   en `src/patrols/patrol-schedule.ts`, `GET patrol-schedule`). Se ve en Rondas, en Mi ronda y en el inicio.
+- Leer un QR con la cámara del teléfono (Mi ronda y el puesto): `components/camera-scan.tsx`, con el
+  `BarcodeDetector` del navegador, sin librerías. El botón aparece solo si hay lector y cámara; lo
+  leído va al mismo campo que el lector (en Mi ronda marca el punto, en el puesto busca). En los
+  recorridos la cámara y el lector se simulan (`e2e/camera.ts`).
 - Presentismo: el cuadrante (`duty_slots`) lo arman la administración y el jefe de seguridad
   (`attendance.manage`); la base impide que una persona tenga dos turnos que se pisen. Cómo se
   cumplió no se guarda: sale de los `shifts` que pisan el horario (`attendanceOf` en
@@ -517,5 +521,5 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   no lo cuentan por día.
 - Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), el aviso de
   vencimiento no va por correo y un seguro vencido de alguien del padrón no le frena la entrada.
-- Rondas: el teléfono todavía no lee el QR con la cámara (pide HTTPS; hoy se escribe el código o
-  se usa el lector del puesto).
+- Lectura del QR con la cámara: solo donde el navegador trae lector de códigos (Chrome en Android,
+  Safari reciente) y con HTTPS; en Chrome de computadora y en Firefox se escribe o se usa el lector.

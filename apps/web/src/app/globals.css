@@ -3589,3 +3589,19 @@ button.enlace {
 .firma .boton {
   align-self: flex-start;
 }
+
+/* Lector de QR con la cámara del teléfono (Mi ronda y el puesto). */
+.lector-camara {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+.lector-camara video {
+  width: 100%;
+  max-width: 24rem;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #000;
+}

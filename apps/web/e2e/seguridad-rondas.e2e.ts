@@ -1,6 +1,7 @@
 import { APIRequestContext, Browser, BrowserContext, Page, expect, request, test } from '@playwright/test';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
+import { fakeQrCamera, showQr } from './camera';
 import { apiToken, passSecondFactor } from './second-factor';
 
 /**
@@ -145,6 +146,8 @@ test('el rondín entra directo a su ronda, marca puntos y la corta antes con mot
   await expect(page.getByRole('heading', { name: 'Mi ronda', level: 1 })).toBeVisible();
   await startRound(page);
   await expect(page.getByText('0 de 3 puntos')).toBeVisible();
+  // Sin lector de QR en el navegador (o sin HTTPS) no se ofrece la cámara: se escribe el código.
+  await expect(page.getByRole('button', { name: 'Leer el QR con la cámara' })).toHaveCount(0);
 
   await mark(page, codes['Garita norte'].toLowerCase());
   await expect(page.getByRole('status')).toContainText('Marcaste Garita norte.');
@@ -192,6 +195,39 @@ test('la supervisora ve las rondas del día y cómo terminó cada una', async ({
   await expect(rows.filter({ hasText: 'Completa' }).filter({ hasNotText: 'Incompleta' })).toContainText('3 de 3');
   await shot(page, '04-rondas-del-dia');
   await sara.context.close();
+});
+
+test('con la cámara del teléfono el rondín lee el QR y el punto se marca solo', async ({ browser }) => {
+  // Chromium sin ventana no tiene cámara ni lector de QR: se simulan los dos.
+  const context = await browser.newContext({ locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires' });
+  await fakeQrCamera(context);
+  const page = await context.newPage();
+  await page.goto('/ingresar');
+  await page.getByLabel('Correo').fill(RUFO.email);
+  await page.getByLabel('Contraseña').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await passSecondFactor(page, RUFO.email);
+  await expect(page.getByRole('heading', { name: 'Mi ronda', level: 1 })).toBeVisible();
+  await startRound(page);
+
+  await page.getByRole('button', { name: 'Leer el QR con la cámara' }).click();
+  await expect(page.getByLabel('Cámara apuntando al QR')).toBeVisible();
+  await showQr(page, codes['Garita norte']);
+  await expect(page.getByRole('status')).toContainText('Marcaste Garita norte.');
+  await expect(page.getByText('1 de 3 puntos')).toBeVisible();
+  await expect(page.getByLabel('Cámara apuntando al QR')).toBeHidden();
+  await expect(page.getByLabel('Código del punto')).toHaveValue('');
+
+  await page.getByRole('button', { name: 'Leer el QR con la cámara' }).click();
+  await page.getByRole('button', { name: 'Cerrar la cámara' }).click();
+  await expect(page.getByRole('button', { name: 'Leer el QR con la cámara' })).toBeVisible();
+  await shot(page, '03b-ronda-con-camara');
+
+  const end = page.getByRole('form', { name: 'Terminar la ronda antes' });
+  await end.getByLabel('Motivo').fill('Prueba de la cámara');
+  await end.getByRole('button', { name: 'Terminar la ronda' }).click();
+  await expect(page.getByRole('status')).toContainText('Terminaste la ronda.');
+  await context.close();
 });
 
 test('cambiar el código de un punto deja de aceptar el impreso', async () => {
