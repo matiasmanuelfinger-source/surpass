@@ -318,9 +318,19 @@ function InvitationForm({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const text = (name: string) => String(data.get(name) ?? '').trim();
+    const hourly = kind === 'single' && (category === 'delivery' || category === 'service');
     const dates =
       kind === 'single'
-        ? { date: text('date') }
+        ? {
+            date: text('date'),
+            ...(hourly
+              ? {
+                  timeFrom: text('arrivalFrom') || null,
+                  timeUntil: text('arrivalUntil') || null,
+                  stayMinutes: text('stayMinutes') ? Number(text('stayMinutes')) : null,
+                }
+              : {}),
+          }
         : kind === 'range'
           ? { validFrom: text('validFrom'), validUntil: text('validUntil') }
           : { weekdays: days, timeFrom: text('timeFrom'), timeUntil: text('timeUntil'), validUntil: text('permanentUntil') };
@@ -422,6 +432,27 @@ function InvitationForm({
           ))}
         </select>
       </div>
+
+      {kind === 'single' && (category === 'delivery' || category === 'service') && (
+        <fieldset className="opciones">
+          <legend>A qué hora llega (opcional)</legend>
+          <div className="ficha-fila">
+            <div className="campo angosto">
+              <label htmlFor={`${id}-llega-desde`}>Llega desde las</label>
+              <HourInput id={`${id}-llega-desde`} name="arrivalFrom" />
+            </div>
+            <div className="campo angosto">
+              <label htmlFor={`${id}-llega-hasta`}>Llega hasta las</label>
+              <HourInput id={`${id}-llega-hasta`} name="arrivalUntil" />
+            </div>
+            <div className="campo angosto">
+              <label htmlFor={`${id}-permanencia`}>Puede quedarse (minutos)</label>
+              <input id={`${id}-permanencia`} name="stayMinutes" type="number" inputMode="numeric" min={5} max={720} />
+            </div>
+          </div>
+          <small>Con la franja, la invitación vale media hora antes y después. Sin ella, todo el día.</small>
+        </fieldset>
+      )}
 
       <details className="mas-datos" open={hasDetails}>
         <summary>Más datos, si los tenés</summary>

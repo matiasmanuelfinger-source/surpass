@@ -72,8 +72,22 @@ const minutesOf = (time: string): number => {
 /** Día de la semana de un reloj local: 1 es lunes y 7 es domingo. */
 const weekdayOf = (wall: number): number => ((new Date(wall).getUTCDay() + 6) % 7) + 1;
 
-/** Desde y hasta cuándo puede valer, en reloj local. Las permanentes no llevan margen. */
+/** Margen de un delivery o servicio anunciado por horas, antes y después de su franja. */
+export const HOURLY_MARGIN_MINUTES = 30;
+
+/**
+ * Desde y hasta cuándo puede valer, en reloj local. Las permanentes no llevan margen. Una de un
+ * día con franja horaria (delivery o servicio por horas) vale la franja con media hora de cada lado;
+ * si la hora de fin es menor, termina al día siguiente.
+ */
 function window(rules: AuthorizationRules, marginHours: number): { from: number; until: number | null } {
+  if (rules.kind === 'single' && rules.timeFrom && rules.timeUntil) {
+    const start = dayStart(rules.validFrom) + minutesOf(rules.timeFrom) * 60_000;
+    let end = dayStart(rules.validFrom) + minutesOf(rules.timeUntil) * 60_000;
+    if (end <= start) end += DAY;
+    const margin = HOURLY_MARGIN_MINUTES * 60_000;
+    return { from: start - margin, until: end + margin };
+  }
   const margin = rules.kind === 'permanent' ? 0 : marginHours * HOUR;
   return {
     from: dayStart(rules.validFrom) - margin,

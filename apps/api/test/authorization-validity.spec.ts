@@ -130,3 +130,28 @@ describe('vigencia de una autorización permanente', () => {
     expect(authorizationState(allDay, 0, new Date('2027-03-10T23:59:59-03:00'), 3)).toBe('valid');
   });
 });
+
+describe('vigencia de un delivery o servicio anunciado por horas', () => {
+  // Llega el 10/03 entre las 14:00 y las 16:00: vale desde media hora antes hasta media hora después.
+  const hourly = single('2027-03-10', { timeFrom: '14:00', timeUntil: '16:00' });
+
+  test.each([
+    ['2027-03-10T13:29', 'upcoming'],
+    ['2027-03-10T13:30', 'valid'],
+    ['2027-03-10T16:29', 'valid'],
+    ['2027-03-10T16:30', 'expired'],
+  ])('a las %s está %s, sin el margen de 3 horas del día', (when, state) => {
+    expect(authorizationState(hourly, 0, at(when), 3)).toBe(state);
+  });
+
+  test('una franja que cruza la medianoche termina al día siguiente', () => {
+    const night = single('2027-03-10', { timeFrom: '23:00', timeUntil: '01:00' });
+    expect(authorizationState(night, 0, at('2027-03-11T00:30'), 3)).toBe('valid');
+    expect(authorizationState(night, 0, at('2027-03-11T01:30'), 3)).toBe('expired');
+    expect(authorizationExpiry(night, 3)).toEqual(at('2027-03-11T01:30'));
+  });
+
+  test('después del ingreso queda usada, como cualquiera de un día', () => {
+    expect(authorizationState(hourly, 1, at('2027-03-10T15:00'), 3)).toBe('used');
+  });
+});

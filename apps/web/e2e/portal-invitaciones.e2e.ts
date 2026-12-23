@@ -460,3 +460,24 @@ test('un conviviente invita y ve las invitaciones de la UF, pero no crea permane
   await expect(tito.getByRole('button', { name: 'Anular' })).toBeVisible();
   await beto.context.close();
 });
+
+test('la propietaria anuncia un delivery por horas, con cuánto puede quedarse', async () => {
+  const { page } = ana;
+  await page.goto(`/b/${communityId}/invitaciones`);
+  await newInvitation(page);
+  await page.getByLabel('A quién invitás').fill('Envío Farmacia');
+  await page.getByLabel('Quién viene').selectOption({ label: 'Delivery' });
+  await page.getByLabel('Llega desde las').fill('00:00');
+  await page.getByLabel('Llega hasta las').fill('23:59');
+  await page.getByLabel('Puede quedarse (minutos)').fill('20');
+  await shot(page, '15-delivery-por-horas');
+  await page.getByRole('button', { name: 'Crear invitación' }).click();
+  await expect(page.getByRole('heading', { name: 'Invitación creada para Envío Farmacia' })).toBeVisible();
+  const row = liveList(page).getByRole('listitem').filter({ hasText: 'Envío Farmacia' });
+  await expect(row).toContainText(', de 00:00 a 23:59 · Delivery');
+
+  // Una visita no tiene franja: los campos no aparecen.
+  await newInvitation(page);
+  await page.getByLabel('Quién viene').selectOption({ label: 'Visita' });
+  await expect(page.getByLabel('Llega desde las')).toHaveCount(0);
+});

@@ -275,7 +275,11 @@ export function describeValidity(a: {
   timeFrom: string | null;
   timeUntil: string | null;
 }): string {
-  if (a.kind === 'single') return `El ${formatDate(a.validFrom)}`;
+  if (a.kind === 'single') {
+    return a.timeFrom && a.timeUntil
+      ? `El ${formatDate(a.validFrom)}, de ${a.timeFrom} a ${a.timeUntil}`
+      : `El ${formatDate(a.validFrom)}`;
+  }
   if (a.kind === 'range') return `Del ${formatDate(a.validFrom)} al ${formatDate(a.validUntil)}`;
   const allDay = a.timeFrom === '00:00' && a.timeUntil === '23:59';
   const hours = allDay ? 'a cualquier hora' : `de ${a.timeFrom} a ${a.timeUntil}`;

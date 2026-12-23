@@ -27,6 +27,8 @@ export interface AuthorizationRow {
   timeFrom: string | null;
   timeUntil: string | null;
   maxUses: number | null;
+  /** Permanencia máxima propia de un delivery o servicio anunciado por horas. */
+  stayMinutes: number | null;
   createdByUserId: string;
   createdByPersonId: string | null;
   createdByName: string;
@@ -67,7 +69,7 @@ export const AUTHORIZATION_SELECT = `
          a.guest_arrival as arrival, a.plate, a.vehicle, a.companions, a.notes,
          to_char(a.valid_from, 'YYYY-MM-DD') as "validFrom", to_char(a.valid_until, 'YYYY-MM-DD') as "validUntil",
          a.weekdays, to_char(a.time_from, 'HH24:MI') as "timeFrom", to_char(a.time_until, 'HH24:MI') as "timeUntil",
-         a.max_uses as "maxUses", a.created_by_user_id as "createdByUserId",
+         a.max_uses as "maxUses", a.stay_minutes as "stayMinutes", a.created_by_user_id as "createdByUserId",
          a.created_by_person_id as "createdByPersonId", a.created_by_name as "createdByName",
          a.channel, (select json_build_object('authorizationId', o.id, 'guestName', o.guest_name)
                        from authorizations o where o.id = a.companion_of) as "companionOf",
@@ -151,6 +153,7 @@ export const toGuardView = (row: AuthorizationRow, state: AuthorizationState) =>
   weekdays: row.weekdays,
   timeFrom: row.timeFrom,
   timeUntil: row.timeUntil,
+  stayMinutes: row.stayMinutes,
   invitedBy: row.createdByName,
   channel: row.channel,
   companionOf: row.companionOf,

@@ -59,6 +59,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   vez; después solo cambia cómo llega. La página no devuelve el documento, la fecha ni el teléfono.
   El documento se carga una sola vez. Una invitación
   de un día tiene 3 horas de margen de cada lado; una permanente, ninguno.
+  Un delivery o servicio de un día puede anunciarse por horas (`time_from`, `time_until`, migración
+  071): vale la franja con media hora de cada lado (`HOURLY_MARGIN_MINUTES` en `validity.ts`) en vez
+  de las 3 horas del día, y puede traer su permanencia máxima (`stay_minutes`, de 5 a 720), que al
+  entrar manda sobre la del barrio.
 - Una autorización vale mientras quien la creó siga siendo residente vigente del lote
   (`hostIsCurrent`). No hay que anularlas al quitar a alguien del padrón.
 - El lote de un residente no sale del rol: sale de `persons.user_id` y sus vínculos vigentes
@@ -495,7 +499,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   computadora de la red la foto se elige como archivo.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
   residente comparte el enlace desde su propio WhatsApp.
-- Delivery y servicio anunciados por horas con permanencia máxima propia: hoy se invitan por día.
 - Registrar la salida leyendo el QR funciona mientras la persona figura adentro; la salida por
   patente sigue siendo por búsqueda.
 - El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de

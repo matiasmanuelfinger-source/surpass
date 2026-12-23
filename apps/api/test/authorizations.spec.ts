@@ -432,6 +432,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
         weekdays: null,
         timeFrom: null,
         timeUntil: null,
+        stayMinutes: null,
         createdByName: 'Olga Titular',
         channel: 'portal',
         createdAt: expect.any(String),
@@ -565,6 +566,68 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
     test('una vecina de otro barrio no puede invitar a una UF de este', async () => {
       expect((await invite('ownerB', lot10, single())).status).toBe(403);
       expect((await invite('ownerA', lotB, single(), barrioB)).status).toBe(403);
+    });
+  });
+
+  describe('delivery y servicio anunciados por horas', () => {
+    test('se anuncian con la franja en que llegan y cuánto pueden quedarse', async () => {
+      const created = await invited(
+        single({ category: 'delivery', timeFrom: '00:00', timeUntil: '23:59', stayMinutes: 45 }),
+      );
+      expect(created).toMatchObject({
+        kind: 'single',
+        category: 'delivery',
+        timeFrom: '00:00',
+        timeUntil: '23:59',
+        stayMinutes: 45,
+        state: 'valid',
+      });
+      expect((await listOf('ownerA')).find((a) => a.id === created.id)).toMatchObject({ timeFrom: '00:00', stayMinutes: 45 });
+      const [audit] = await auditOf('authorization.create', created.id);
+      expect(audit.detail).toMatchObject({ timeFrom: '00:00', timeUntil: '23:59', stayMinutes: 45 });
+    });
+
+    test('al entrar, la permanencia máxima es la que se anunció', async () => {
+      const created = await invited(
+        single({ category: 'service', timeFrom: '00:00', timeUntil: '23:59', stayMinutes: 50, guestDocument: dni() }),
+      );
+      const res = await enterWith({ ...created, lotId: lot10 });
+      expect(res.status).toBe(201);
+      const [movement] = await sql<{ max_stay_minutes: number }>(
+        barrioA,
+        'select max_stay_minutes from movements where id = $1',
+        [res.body.id],
+      );
+      expect(movement.max_stay_minutes).toBe(50);
+      await leave('guardA', res.body.id).expect(201);
+    });
+
+    test('sin permanencia propia, rige la del barrio', async () => {
+      const created = await invited(single({ category: 'delivery', guestDocument: dni() }));
+      expect(created.stayMinutes).toBeNull();
+      const res = await enterWith({ ...created, lotId: lot10 });
+      expect(res.status).toBe(201);
+      const [movement] = await sql<{ max_stay_minutes: number }>(
+        barrioA,
+        'select max_stay_minutes from movements where id = $1',
+        [res.body.id],
+      );
+      expect(movement.max_stay_minutes).toBe(60);
+      await leave('guardA', res.body.id).expect(201);
+    });
+
+    test.each([
+      [{ category: 'visit', timeFrom: '14:00', timeUntil: '16:00' }, 'La franja horaria es para delivery y servicio.'],
+      [{ category: 'visit', stayMinutes: 60 }, 'La permanencia propia es para delivery y servicio.'],
+      [{ category: 'delivery', timeFrom: '14:00' }, 'Poné desde y hasta qué hora llega, o ninguna de las dos.'],
+      [{ category: 'delivery', timeFrom: '14:00', timeUntil: '14:00' }, 'Desde y hasta no pueden ser la misma hora.'],
+      [{ category: 'delivery', stayMinutes: 2 }, null],
+      [{ category: 'delivery', stayMinutes: 721 }, null],
+      [{ category: 'delivery', timeFrom: '00:00', timeUntil: '00:01' }, 'Esa franja ya pasó.'],
+    ])('rechaza un anuncio mal armado: %j', async (change, message) => {
+      const res = await invite('ownerA', lot10, single(change));
+      expect(res.status).toBe(400);
+      if (message) expect(JSON.stringify(res.body)).toContain(message);
     });
   });
 
@@ -936,6 +999,7 @@ describe('invitaciones, autorizaciones y portal del propietario', () => {
           weekdays: null,
           timeFrom: null,
           timeUntil: null,
+          stayMinutes: null,
           invitedBy: 'Olga Titular',
           channel: 'portal',
           companionOf: null,

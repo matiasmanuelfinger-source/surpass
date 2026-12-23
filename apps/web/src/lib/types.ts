@@ -614,6 +614,8 @@ interface AuthorizationTerms {
   weekdays: number[] | null;
   timeFrom: string | null;
   timeUntil: string | null;
+  /** Permanencia máxima propia de un delivery o servicio anunciado por horas, en minutos. */
+  stayMinutes?: number | null;
   state: AuthorizationState;
 }
 

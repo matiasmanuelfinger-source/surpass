@@ -360,7 +360,8 @@ export class MovementsController {
       if (open) await insertExit(tx, communityId, open, shift, user.id, 'regularization');
     }
 
-    const maxStay = await stayLimit(tx, communityId, category);
+    // Un delivery o servicio anunciado con su permanencia propia manda sobre la del barrio.
+    const maxStay = authorization?.stayMinutes ?? (await stayLimit(tx, communityId, category));
     const curfew = await curfewAt(tx, communityId, category, who.personId, lot.id);
     const { rows } = await tx.query<{ id: string }>(
       `with fresh as (select gen_random_uuid() as id)

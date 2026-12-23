@@ -76,6 +76,19 @@ describe('vigencia de una autorización en palabras', () => {
     expect(describeValidity({ ...base, kind: 'single', validFrom: '2026-12-18', validUntil: '2026-12-18' })).toBe('El 18/12/2026');
   });
 
+  test('un delivery anunciado por horas dice la franja', () => {
+    expect(
+      describeValidity({
+        ...base,
+        kind: 'single',
+        validFrom: '2026-12-18',
+        validUntil: '2026-12-18',
+        timeFrom: '14:00',
+        timeUntil: '16:00',
+      }),
+    ).toBe('El 18/12/2026, de 14:00 a 16:00');
+  });
+
   test('una invitación por rango dice desde y hasta', () => {
     expect(describeValidity({ ...base, kind: 'range', validFrom: '2026-12-18', validUntil: '2026-12-24' })).toBe(
       'Del 18/12/2026 al 24/12/2026',
