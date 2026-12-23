@@ -83,10 +83,12 @@ test('al tomar el puesto se bajan los datos para trabajar sin conexión', async 
   await page.getByRole('button', { name: 'Tomar Garita norte' }).click();
   await expect(page.getByRole('heading', { name: 'Garita norte', level: 1 })).toBeVisible();
   await downloaded;
-  const saved = await page.evaluate(() =>
-    Object.keys(localStorage).filter((k) => k.startsWith('surpass:sin-conexion:')),
-  );
-  expect(saved).toHaveLength(1);
+  // El panel lo guarda apenas llega la respuesta, no antes: se espera a que esté.
+  await expect
+    .poll(() =>
+      page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('surpass:sin-conexion:')).length),
+    )
+    .toBe(1);
 });
 
 test('sin conexión el guardia busca, anota ingresos y salidas, y no deja entrar a un bloqueado', async () => {
