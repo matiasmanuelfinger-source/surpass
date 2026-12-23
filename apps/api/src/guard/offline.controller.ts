@@ -1,3 +1,4 @@
+import { insuranceRefusal } from '../insurance/insurance-rule';
 import { CredentialCodes } from '../authorizations/credential-codes';
 import { bookingConfirmed } from '../amenities/booking-rules';
 import { GUARD_BOOKING_SELECT } from '../amenities/guard-bookings.controller';
@@ -352,6 +353,8 @@ export class OfflineController {
         const kind = r.personId ? await currentLinkKind(tx, r.personId, lot.id) : null;
         if (!kind) throw new Rejected(`No figura como residente vigente de la UF ${lot.code}.`);
         category = RESIDENT_KINDS.includes(kind) ? 'resident' : kind;
+        const uninsured = await insuranceRefusal(tx, communityId, r.personId!, kind);
+        if (uninsured) throw new Rejected(uninsured);
       } else if (r.basis === 'authorization') {
         const authorization = await usableAuthorization(tx, communityId, r.authorizationId!, lot.id);
         ids.authorizationId = authorization.id;

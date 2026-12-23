@@ -1,3 +1,4 @@
+import { refuseIfUninsured } from '../insurance/insurance-rule';
 import {
   BadRequestException,
   Body,
@@ -308,6 +309,7 @@ export class MovementsController {
     } else if (linkKind) {
       category = RESIDENT_KINDS.includes(linkKind) ? 'resident' : linkKind;
       basis = 'registry';
+      await refuseIfUninsured(tx, communityId, who.personId!, linkKind);
     } else {
       category = input.category;
       const rejectionId = await activeRejection(tx, lot.id, who);

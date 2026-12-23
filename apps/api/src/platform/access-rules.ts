@@ -65,6 +65,14 @@ export function withAccessRules(settings: unknown, rules: AccessRules): Settings
   };
 }
 
+/** ¿El barrio pide seguro o ART al día para que entren empleados y proveedores del padrón? De fábrica, no. */
+export const requireInsuranceOf = (settings: unknown): boolean => asObject(settings).requireInsurance === true;
+
+export const withRequireInsurance = (settings: unknown, value: boolean): Settings => ({
+  ...asObject(settings),
+  requireInsurance: value,
+});
+
 /** Reglas que la base lee sola, dentro de una consulta: viven en el primer nivel de los ajustes. */
 type SqlRule = 'consultationAnswerMinutes' | 'approvalValidMinutes' | 'eventEarlyEntryMinutes';
 

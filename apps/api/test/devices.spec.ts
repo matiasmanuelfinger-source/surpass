@@ -441,6 +441,24 @@ describe('equipos del acceso', () => {
       });
     });
 
+    test('si el barrio pide seguro al día, el proveedor sin seguro no abre solo: decide el guardia', async () => {
+      const providerId = await person('Pablo Proveedor', uf50, 'provider');
+      const p = plate();
+      await car(providerId, uf50, p);
+      await db.query(
+        "update communities set settings = settings || '{\"requireInsurance\": true}'::jsonb where id = $1",
+        [barrioA],
+      );
+      try {
+        const d = await device();
+        const result = await readOk(d.key, p);
+        expect(result).toMatchObject({ decision: 'guard', movementId: null });
+        expect((await commands(d.key).expect(200)).body).toEqual([]);
+      } finally {
+        await db.query("update communities set settings = settings - 'requireInsurance' where id = $1", [barrioA]);
+      }
+    });
+
     test('una patente que no figura no abre: el guardia decide desde el puesto', async () => {
       const d = await device();
       const p = plate();

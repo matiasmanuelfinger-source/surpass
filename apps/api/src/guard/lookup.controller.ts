@@ -1,3 +1,4 @@
+import { requireInsuranceOf } from '../platform/access-rules';
 import { PERSON_INSURANCE_UNTIL } from '../insurance/insurance-documents.controller';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { z } from 'zod';
@@ -209,9 +210,13 @@ export class LookupController {
           order by lower(g.full_name), g.id limit 20`,
         [name, documentPrefix, exactDocument, scan?.fullName ?? ''],
       );
+      const community = await tx.query<{ settings: unknown }>('select settings from communities where id = $1', [
+        communityId,
+      ]);
       return {
         scan,
         qr: null,
+        insuranceRequired: requireInsuranceOf(community.rows[0]?.settings),
         blocks: blocks.rows,
         workers: workers.rows,
         eventGuests: eventGuests.rows,

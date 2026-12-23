@@ -1,3 +1,4 @@
+import { insuranceRefusal } from '../insurance/insurance-rule';
 import { HttpException } from '@nestjs/common';
 import { writeAudit } from '../audit/audit';
 import { Tx } from '../db/database';
@@ -111,7 +112,14 @@ export async function holders(tx: Tx, kind: DeviceKind, value: string): Promise<
 
 async function findMatch(tx: Tx, communityId: string, kind: DeviceKind, value: string): Promise<Match | null> {
   const found = await holders(tx, kind, value);
-  const holder = found[0];
+  // Un empleado o proveedor sin el seguro al día no abre solo si el barrio lo pide: decide el guardia.
+  let holder: Holder | undefined;
+  for (const candidate of found) {
+    if (!(await insuranceRefusal(tx, communityId, candidate.personId, candidate.kind))) {
+      holder = candidate;
+      break;
+    }
+  }
   if (holder) {
     const resident = RESIDENT_KINDS.includes(holder.kind);
     return {

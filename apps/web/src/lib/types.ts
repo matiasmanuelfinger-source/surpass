@@ -559,6 +559,8 @@ export interface Block extends GuardBlock {
 }
 export interface LookupResult {
   scan: { fullName: string; documentNumber: string; birthDate: string | null } | null;
+  /** El barrio no deja entrar a empleados y proveedores del padrón sin seguro al día. Falta al leer un QR. */
+  insuranceRequired?: boolean;
   /** Bloqueos vigentes que coinciden con lo buscado. */
   blocks: GuardBlock[];
   /** Personal de obras que coincide, con lo que dice su obra hoy. */
@@ -1046,6 +1048,8 @@ export interface AccessRulesView {
   factory: AccessRules;
   limits: Record<AccessRuleKey, { min: number; max: number }>;
   curfew: CurfewRules;
+  /** Empleados y proveedores del padrón sin seguro o ART al día no entran. */
+  requireInsurance: boolean;
 }
 
 /** Tipos de visita que pueden tener toque de queda, con la hora desde la que no pueden seguir adentro. */

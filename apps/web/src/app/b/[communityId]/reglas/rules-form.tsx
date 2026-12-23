@@ -84,11 +84,14 @@ export function RulesForm({ communityId, initial }: { communityId: string; initi
   const [values, setValues] = useState(() => asText(initial.rules));
   const [savedCurfew, setSavedCurfew] = useState(initial.curfew);
   const [curfew, setCurfew] = useState(() => curfewText(initial.curfew));
+  const [savedInsurance, setSavedInsurance] = useState(initial.requireInsurance);
+  const [requireInsurance, setRequireInsurance] = useState(initial.requireInsurance);
   const [notice, setNotice] = useState<string | null>(null);
   const { pending, error, run } = useSubmit();
   const dirty =
     FIELDS.some(({ key }) => values[key] !== String(saved[key])) ||
-    CURFEW_FIELDS.some(({ key }) => curfew[key] !== (savedCurfew[key] ?? ''));
+    CURFEW_FIELDS.some(({ key }) => curfew[key] !== (savedCurfew[key] ?? '')) ||
+    requireInsurance !== savedInsurance;
 
   const save = () =>
     run(async () => {
@@ -97,11 +100,14 @@ export function RulesForm({ communityId, initial }: { communityId: string; initi
       const view = await api<AccessRulesView>('PUT', `/communities/${communityId}/access-rules`, {
         ...rules,
         curfew: Object.fromEntries(CURFEW_FIELDS.map(({ key }) => [key, curfew[key] || null])),
+        requireInsurance,
       });
       setSaved(view.rules);
       setValues(asText(view.rules));
       setSavedCurfew(view.curfew);
       setCurfew(curfewText(view.curfew));
+      setSavedInsurance(view.requireInsurance);
+      setRequireInsurance(view.requireInsurance);
       setNotice('Reglas guardadas. Rigen desde ahora, para lo que se registre de acá en adelante.');
     });
 
@@ -203,6 +209,26 @@ export function RulesForm({ communityId, initial }: { communityId: string; initi
           <small id="toque-ayuda">Entre las 12:00 y las 05:00. De fábrica: sin toque de queda.</small>
         </fieldset>
 
+        <fieldset className="ficha reglas-grupo">
+          <legend>Seguro o ART</legend>
+          <label className="casilla">
+            <input
+              type="checkbox"
+              checked={requireInsurance}
+              onChange={(e) => {
+                setNotice(null);
+                setRequireInsurance(e.target.checked);
+              }}
+              aria-describedby="seguro-ayuda"
+            />
+            Empleados y proveedores del padrón sin seguro o ART al día no entran
+          </label>
+          <small id="seguro-ayuda">
+            Sin marcar, el puesto ve que el seguro está vencido pero lo deja entrar. A los residentes y a los obreros de
+            una obra no les toca: el obrero ya entra solo con su seguro vigente. De fábrica: sin marcar.
+          </small>
+        </fieldset>
+
         <ErrorNote message={error} />
         {notice && (
           <p className="aviso exito" role="status">
@@ -220,6 +246,7 @@ export function RulesForm({ communityId, initial }: { communityId: string; initi
               onClick={() => {
                 setValues(asText(saved));
                 setCurfew(curfewText(savedCurfew));
+                setRequireInsurance(savedInsurance);
               }}
             >
               Descartar cambios

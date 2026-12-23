@@ -97,6 +97,30 @@ const consultationDraft = (request: ConsultationRequest): EntryDraft =>
     consultation: request,
   });
 
+/**
+ * El seguro o ART de alguien del padrón, como lo ve el puesto. Si el barrio lo pide, a un empleado o
+ * proveedor sin seguro al día se le avisa que no puede entrar.
+ */
+function insuranceLabel(person: LookupPerson, current: LookupPerson['links'], required: boolean) {
+  const expired = !person.insuranceUntil || person.insuranceUntil < dayOf(new Date());
+  const needs =
+    required && current.some((l) => l.kind === 'employee' || l.kind === 'provider') && !current.some((l) => l.resident);
+  if (needs && expired) {
+    return (
+      <p className="etiqueta roja">
+        {person.insuranceUntil ? `Seguro o ART vencido el ${formatDate(person.insuranceUntil)}` : 'Sin seguro ni ART cargado'}
+        : el barrio no lo deja entrar
+      </p>
+    );
+  }
+  if (!person.insuranceUntil) return null;
+  return expired ? (
+    <p className="etiqueta roja">Seguro o ART vencido el {formatDate(person.insuranceUntil)}</p>
+  ) : (
+    <p className="etiqueta verde">Seguro o ART hasta el {formatDate(person.insuranceUntil)}</p>
+  );
+}
+
 /** Lo que más entra por la portería, para abrir la ficha con un toque. */
 const ENTRY_TILES: { category: VisitCategory | 'work'; label: string; hint: string }[] = [
   { category: 'visit', label: 'Visita', hint: 'Familia y amigos de una UF' },
@@ -1152,12 +1176,7 @@ function Results({
                   Figura adentro desde las {formatTime(person.inside.since)}, UF {person.inside.lotCode}
                 </p>
               )}
-              {person.insuranceUntil &&
-                (person.insuranceUntil < dayOf(new Date()) ? (
-                  <p className="etiqueta roja">Seguro o ART vencido el {formatDate(person.insuranceUntil)}</p>
-                ) : (
-                  <p className="etiqueta verde">Seguro o ART hasta el {formatDate(person.insuranceUntil)}</p>
-                ))}
+              {insuranceLabel(person, current, result.insuranceRequired === true)}
               <ThirdPartySummary person={person} />
             </div>
             <div className="acciones">

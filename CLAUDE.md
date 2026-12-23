@@ -486,7 +486,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   base, de solo agregado, vencidos y vigentes), de un obrero (`works.manage`) o de un empleado o
   proveedor del padrón (`registry.manage`). Se sirven solo por la API con `Cache-Control: private,
   no-store`. Uno que vence después renueva `work_workers.insurance_until`; al del padrón el puesto
-  lo muestra pero no lo frena. Uno cargado por error se retira con motivo
+  lo muestra y no lo frena, salvo que el barrio pida seguro al día (`requireInsurance` en
+  `communities.settings`, casilla en Reglas de acceso, de fábrica no): entonces un empleado o
+  proveedor del padrón sin seguro vigente no entra (`refuseIfUninsured` en
+  `src/insurance/insurance-rule.ts`, 409 `insurance_required`), y un equipo no le abre solo (decide
+  el guardia); sin conexión se registra igual, para revisar. Uno cargado por error se retira con motivo
   (`insurance_document_withdrawals`, migración 075, de solo agregado): queda guardado y a la vista
   de quien carga seguros, pero no cuenta para vencimientos ni avisos y la guardia no lo ve. Si daba el
   seguro del obrero, vuelve al mejor que queda o, sin otro, queda vencido desde ayer. Los vencidos y los que vencen en 15 días (`insurance/expiring`, de quienes todavía
@@ -558,6 +562,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   sin aviso por correo. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
 - Seguros y ART: un archivo cargado por error se retira pero no se borra, el aviso de
-  vencimiento no va por correo y un seguro vencido de alguien del padrón no le frena la entrada.
+  vencimiento no va por correo.
 - Lectura del QR con la cámara: solo donde el navegador trae lector de códigos (Chrome en Android,
   Safari reciente) y con HTTPS; en Chrome de computadora y en Firefox se escribe o se usa el lector.
