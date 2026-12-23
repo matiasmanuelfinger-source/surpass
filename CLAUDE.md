@@ -99,7 +99,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `null` y no se muestra. El panel muestra solo `facts`.
 - Auditoría de la plataforma (`platform/audit`, `/auditoria`, solo super admin): las entradas sin
   barrio. Se lee fuera de `withCommunity`, así la seguridad por fila deja ver solo esas. El alta de
-  un barrio queda en la auditoría de ese barrio. Se filtra también por acción (`action`); la API
+  un barrio queda en la auditoría de ese barrio y, copiada sin barrio, en la de la plataforma. Se filtra también por acción (`action`); la API
   devuelve las acciones que hay para elegir.
 - Correcciones del padrón: una actualización parcial manda solo lo que cambia y la API mira qué
   claves llegaron (`sentFields`), porque `optionalText` convierte lo ausente en nulo. Una persona
@@ -476,7 +476,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
   HTTPS no hay cámara, ni avisos con el teléfono bloqueado, ni puesto que se abra sin conexión.
 - Comunicados por correo, y adjuntos.
-- Auditoría de la plataforma: no muestra el alta de los barrios (vive en la auditoría de cada uno).
 - Límite de intentos por conexión: rige solo en el servidor con Caddy. En la PC de pruebas (sin
   proxy) sigue el freno por correo solo, y quien conoce un correo puede frenarle el ingreso.
   Copias de la base fuera del servidor: hoy se bajan a mano.

@@ -78,8 +78,11 @@ test('el super admin ve en la auditoría de la plataforma la empresa que creó, 
   await expect(org).toHaveCount(1);
   await expect(org).toContainText('Nombre: ' + EMPRESA);
   await expect(org).toContainText('Soporte de Plataforma');
-  // Lo de adentro de un barrio, aunque lo haga el super admin, está en la auditoría de ese barrio.
-  await expect(rows(page).filter({ hasText: 'Creó un barrio' })).toHaveCount(0);
+  // El alta del barrio se ve también acá; lo de adentro de un barrio, aunque lo haga el super admin,
+  // está solo en la auditoría de ese barrio.
+  const barrio = rows(page).filter({ hasText: 'Creó un barrio' }).filter({ hasText: BARRIO });
+  await expect(barrio).toHaveCount(1);
+  await expect(barrio).toContainText('Nombre: ' + BARRIO);
   await expect(rows(page).filter({ hasText: 'Dio de alta a un usuario' })).toHaveCount(0);
   await shot(page, '01-auditoria-plataforma');
 });
