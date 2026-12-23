@@ -9,6 +9,10 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: 'SurPass', statusBarStyle: 'black' },
 };
 
+// Cada página se arma al pedirla, también la de «no existe»: así sus scripts llevan el número de un
+// solo uso de la política de contenido (`src/proxy.ts`).
+export const dynamic = 'force-dynamic';
+
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, themeColor: '#000000' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
