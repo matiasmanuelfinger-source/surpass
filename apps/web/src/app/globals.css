@@ -1571,6 +1571,17 @@ details.comunicado .comunicado-texto {
   margin: 0;
   padding: 0 1.25rem 1.125rem 3.25rem;
 }
+.comunicado-adjunto {
+  margin-top: 0.625rem;
+}
+details.comunicado .comunicado-adjunto {
+  margin: 0;
+  padding: 0 1.25rem 1.125rem 3.25rem;
+}
+.comunicado-adjunto .boton {
+  white-space: normal;
+  text-align: left;
+}
 
 /* ---- Reportes, auditoría y reglas de acceso ---- */
 

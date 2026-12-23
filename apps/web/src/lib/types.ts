@@ -841,6 +841,13 @@ export interface ManagedAnnouncement {
   state: AnnouncementState;
   withdrawn: { by: string; at: string } | null;
   reads: number;
+  attachment: AnnouncementAttachment | null;
+}
+/** El PDF o la foto que va con un comunicado, sin el archivo. */
+export interface AnnouncementAttachment {
+  fileName: string | null;
+  contentType: 'application/pdf' | 'image/jpeg';
+  size: number;
 }
 export interface AnnouncementManage {
   announcements: ManagedAnnouncement[];
@@ -858,6 +865,7 @@ export interface Announcement {
   body: string;
   publishedAt: string;
   readAt: string | null;
+  attachment: AnnouncementAttachment | null;
 }
 export interface AnnouncementFeed {
   announcements: Announcement[];

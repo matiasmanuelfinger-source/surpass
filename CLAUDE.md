@@ -95,7 +95,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ve todo el barrio lee el libro entero. La nota de traspaso es una novedad de tipo `handover` que
   se escribe al cerrar el turno, y la constancia de lectura vive en el turno que la recibe.
 - Comunicados: no se editan; el estado (programado, publicado, retirado) sale de sus fechas y de
-  `announcement_withdrawals`. Los leen los residentes, no la guardia.
+  `announcement_withdrawals`. Los leen los residentes, no la guardia. Pueden llevar un adjunto,
+  PDF o JPEG de hasta 2 MB (`announcement_attachments`, migración 073, de solo agregado), que se
+  carga al publicar y se sirve solo por la API con `no-store`: al vecino mientras el comunicado
+  está publicado, a la administración siempre.
 - Auditoría: toda acción que se audita tiene su entrada en `src/audit/audit-catalog.ts` (área y
   nombre en castellano). Una prueba recorre `src` y falla si falta alguna. Lo mismo cada dato del
   detalle: su nombre y cómo se lee están en `src/audit/audit-detail.ts` (`DETAIL_KEYS`), y la API
@@ -498,7 +501,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   avisos con el teléfono bloqueado ya están (Web Push, solo con HTTPS), sin correo.
 - Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
   HTTPS no hay cámara, ni avisos con el teléfono bloqueado, ni puesto que se abra sin conexión.
-- Comunicados por correo, y adjuntos.
+- Comunicados por correo.
 - Límite de intentos por conexión: rige solo en el servidor con Caddy. En la PC de pruebas (sin
   proxy) sigue el freno por correo solo, y quien conoce un correo puede frenarle el ingreso.
   Copias de la base fuera del servidor: hoy se bajan a mano.

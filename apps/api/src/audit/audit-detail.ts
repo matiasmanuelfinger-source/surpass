@@ -30,6 +30,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   personId: ref('Persona', 'person'),
   headPersonId: ref('Grupo familiar de', 'person'),
   allowed: plain('Habilitado'),
+  attachment: plain('Adjunto'),
   duplicateId: ref('Persona duplicada', 'person'),
   answeredByPersonId: ref('Respondió', 'person'),
   calledByPersonId: ref('Avisó por teléfono', 'person'),

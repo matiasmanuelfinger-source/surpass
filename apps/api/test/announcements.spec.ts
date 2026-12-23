@@ -109,6 +109,7 @@ describe('comunicados', () => {
         state: 'published',
         withdrawn: null,
         reads: 0,
+        attachment: null,
       });
       expect(idsOf(await feed('ana'))).toContain(res.body.id);
     });
@@ -199,6 +200,7 @@ describe('comunicados', () => {
         body: NOTICE.body,
         publishedAt: recent.publishAt,
         readAt: null,
+        attachment: null,
       });
     });
 

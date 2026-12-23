@@ -176,6 +176,7 @@ describe('integridad entre barrios', () => {
     'announcements',
     'announcement_reads',
     'announcement_withdrawals',
+    'announcement_attachments',
     'block_list_entries',
     'block_list_lifts',
     'emergencies',
