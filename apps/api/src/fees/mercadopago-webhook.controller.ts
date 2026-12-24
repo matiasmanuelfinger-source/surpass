@@ -12,7 +12,7 @@ import {
 import { Public } from '../auth/current-user';
 import { Database } from '../db/database';
 import { MercadoPagoClient, validSignature } from './mercadopago';
-import { creditIntent, intentOf, reverseOnlinePayment } from './online-credit';
+import { creditIntent, intentOf, refundOnlinePayment, reverseOnlinePayment } from './online-credit';
 import { settingsOf } from './online-payments.controller';
 import { PaymentSecrets } from './payment-secrets';
 
@@ -88,6 +88,8 @@ export class MercadoPagoWebhookController {
         externalPaymentId: payment.id,
         actorUserId: null,
       });
+      // Una devolución parcial: el pago sigue aprobado y lo devuelto vuelve a la deuda.
+      if (payment.refunded > 0) await refundOnlinePayment(tx, communityId, payment.id, payment.refunded);
     });
     return { received: true };
   }

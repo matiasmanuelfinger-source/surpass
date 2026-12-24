@@ -103,7 +103,8 @@ const ENTRY_SELECT = `
          to_char(e.due_date, 'YYYY-MM-DD') as "dueDate", e.method, e.reference,
          to_char(e.paid_on, 'YYYY-MM-DD') as "paidOn", e.reverses_id as reverses, e.reason,
          e.infraction_id as "infractionId", e.booking_id as "bookingId", e.created_by_name as "createdByName", e.created_at as "createdAt",
-         r.id as "reversedBy", (r.id is not null and r.amount + e.amount <> 0) as "partlyReversed"
+         r.id as "reversedBy", (r.id is not null and r.amount + e.amount <> 0) as "partlyReversed",
+         coalesce((select sum(f.amount) from ledger_entries f where f.refund_of = e.id), 0)::float8 as refunded
     from ledger_entries e
     left join ledger_entries r on r.reverses_id = e.id`;
 
@@ -347,7 +348,14 @@ export class FeesController {
       if (original.kind === 'booking') {
         throw new ConflictException('El cargo de una reserva se anula cancelando la reserva.');
       }
+      if (original.kind === 'refund') {
+        throw new ConflictException('Una devolución de Mercado Pago no se anula a mano.');
+      }
       if (original.reversedBy) throw new ConflictException('Ese movimiento ya está anulado.');
+      const { rows: refunded } = await tx.query('select 1 from ledger_entries where refund_of = $1 limit 1', [entryId]);
+      if (refunded.length > 0) {
+        throw new ConflictException('Ese pago tiene devoluciones de Mercado Pago: no se anula a mano.');
+      }
       const { rows } = await tx.query<{ id: string }>(
         `insert into ledger_entries (community_id, lot_id, kind, amount, concept, reverses_id, reason, created_by, created_by_name)
          values ($1, $2, 'reversal', $3, $4, $5, $6, $7, $8) returning id`,
@@ -407,12 +415,14 @@ export class FeesController {
 interface EntryRow {
   id: string;
   lotId: string;
-  kind: 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking';
+  kind: 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking' | 'refund';
   amount: number;
   concept: string;
   reversedBy: string | null;
   /** Si la anulación devolvió solo una parte (una reserva cancelada tarde con porcentaje). */
   partlyReversed: boolean;
+  /** Lo que Mercado Pago devolvió de este pago (cero si nada). */
+  refunded: number;
 }
 
 async function entryOf(tx: Tx, id: string): Promise<EntryRow | undefined> {

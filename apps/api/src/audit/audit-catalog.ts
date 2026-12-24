@@ -102,6 +102,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'poll.minutes': { area: 'polls', label: 'Abrió el acta de una votación' },
   'fee.issue': { area: 'fees', label: 'Liquidó las expensas de un mes' },
   'fee.payment': { area: 'fees', label: 'Registró un pago de expensas' },
+  'fee.online_refund': { area: 'fees', label: 'Mercado Pago devolvió un pago' },
   'fee.reverse': { area: 'fees', label: 'Anuló un movimiento de la cuenta de una UF' },
   'fee.shares': { area: 'fees', label: 'Cargó el coeficiente de expensas de las UF' },
   'fee.fine': { area: 'fees', label: 'Pasó una multa a la cuenta de la UF' },

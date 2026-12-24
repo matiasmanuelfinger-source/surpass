@@ -58,7 +58,7 @@ export function AccountCard({
                   <td>
                     <strong>{e.concept}</strong>
                     <small className="apagado">
-                      {[LEDGER_KIND_LABEL[e.kind], detailOf(e), e.reversedBy ? (e.partlyReversed ? 'Devuelto en parte' : 'Anulado') : null]
+                      {[LEDGER_KIND_LABEL[e.kind], detailOf(e), e.reversedBy ? (e.partlyReversed ? 'Devuelto en parte' : 'Anulado') : e.refunded > 0 ? 'Devuelto en parte' : null]
                         .filter(Boolean)
                         .join(' · ')}
                     </small>

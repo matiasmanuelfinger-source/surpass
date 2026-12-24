@@ -692,6 +692,7 @@ export const LEDGER_KIND_LABEL: Record<LedgerKind, string> = {
   interest: 'Interés por mora',
   transfer: 'Pase de saldo entre UF',
   booking: 'Reserva',
+  refund: 'Devolución de Mercado Pago',
 };
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   transfer: 'Transferencia',
