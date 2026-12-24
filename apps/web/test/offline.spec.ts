@@ -158,6 +158,7 @@ const pkg = (): OfflinePackage => ({
       lotCode: '41',
       plate: null,
       vehicle: null,
+      ridesWithPlate: null,
       companions: 0,
       since: '2026-12-18T11:00:00.000Z',
       minutesInside: 60,
