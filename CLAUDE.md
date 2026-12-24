@@ -137,7 +137,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   sin librerías: ZIP con `DecompressionStream` y XML, con tope de 20 MB descomprimido) y le manda a
   la API el mismo CSV con `;` de siempre. Las fechas de Excel pasan a dd/mm/aaaa. El .xls viejo no se lee.
 - Reglas de acceso del barrio: se leen y se escriben solo por `src/platform/access-rules.ts`
-  (valores de fábrica, mínimos y máximos). Viven en `communities.settings`.
+  (valores de fábrica, mínimos y máximos). Viven en `communities.settings`. Decisión de Matías: lo
+  que es regla del barrio se elige, no queda fijo en el código. Además de las de la consulta, las
+  invitaciones y las permanencias: cuánto dura un rechazo (`rejectionHours`, 1 a 72, 12 de fábrica),
+  cuántos días ve el vecino sus paquetes retirados (`parcelHistoryDays`, 7 a 365, 30) y con cuánta
+  anticipación avisa un seguro por vencer (`insuranceNoticeDays`, 1 a 90, 15); las tres las lee la
+  base con `ruleSql`.
 - Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
   como texto lo que empieza con `=`, `+`, `-` o `@`. Toda descarga se audita.
 - Reportes: movimientos, rechazos, permanencias excedidas, toque de queda y totales, en pestañas de `/reportes`.

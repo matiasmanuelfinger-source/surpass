@@ -155,14 +155,14 @@ describe('seguros por vencer', () => {
     expect(card).toEqual({
       title: 'Seguros por vencer',
       value: '3',
-      detail: '1 vencido y 2 por vencer en 15 días.',
+      detail: '1 vencido y 2 por vencer.',
       href: `${base}/inicio#seguros`,
       attention: true,
     });
   });
 
   test('sin vencidos lo dice solo con los que vencen', () => {
-    expect(staffCards(base, { insurance: [item(false, 1)] })[0].detail).toBe('1 por vencer en 15 días.');
+    expect(staffCards(base, { insurance: [item(false, 1)] })[0].detail).toBe('1 por vencer.');
     expect(staffCards(base, { insurance: [item(true, -1), item(true, -9)] })[0].detail).toBe('2 vencidos.');
   });
 });

@@ -809,6 +809,28 @@ describe('puesto de guardia', () => {
       });
       expect(res.status).toBe(201);
     });
+
+    test('un rechazo dura las horas que eligió el barrio', async () => {
+      const { lotId, ownerId } = await freshLot();
+      const shift = await sql(barrioA, 'select id from shifts where user_id = $1 and ended_at is null', [users.guardA.id]);
+      await sql(
+        barrioA,
+        `insert into consultations (community_id, lot_id, visitor_name, outcome, answered_by_person_id, answered_by_name,
+                                    shift_id, guard_user_id, created_at)
+         values ($1, $2, 'Visita de la Tarde', 'rejected', $3, 'Titular', $4, $5, now() - interval '3 hours') returning id`,
+        [barrioA, lotId, ownerId, shift[0].id, users.guardA.id],
+      );
+      const attempt = () =>
+        enter('guardA', { visitor: { fullName: 'Visita de la Tarde' }, lotId, approval: { answeredByPersonId: ownerId } });
+      // Con las 12 horas de fábrica, un rechazo de hace 3 horas frena.
+      expect((await attempt()).status).toBe(409);
+      await db.query(`update communities set settings = settings || '{"rejectionHours": 2}' where id = $1`, [barrioA]);
+      try {
+        expect((await attempt()).status).toBe(201);
+      } finally {
+        await db.query(`update communities set settings = settings - 'rejectionHours' where id = $1`, [barrioA]);
+      }
+    });
   });
 
   describe('egresos', () => {

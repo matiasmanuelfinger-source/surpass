@@ -23,6 +23,12 @@ export const ACCESS_RULES = {
   approvalValidMinutes: { min: 5, max: 240, factory: 30 },
   /** Cuánto antes del comienzo de un evento el puesto deja entrar a sus invitados. */
   eventEarlyEntryMinutes: { min: 0, max: 240, factory: 60 },
+  /** Cuántas horas frena un rechazo de la UF a la misma visita. */
+  rejectionHours: { min: 1, max: 72, factory: 12 },
+  /** Cuántos días ve el vecino en el portal los paquetes que ya salieron de la guardia. */
+  parcelHistoryDays: { min: 7, max: 365, factory: 30 },
+  /** Con cuántos días de anticipación avisa un seguro o ART por vencer. */
+  insuranceNoticeDays: { min: 1, max: 90, factory: 15 },
 } as const;
 
 export type AccessRuleKey = keyof typeof ACCESS_RULES;
@@ -61,6 +67,9 @@ export function withAccessRules(settings: unknown, rules: AccessRules): Settings
     consultationAnswerMinutes: rules.consultationAnswerMinutes,
     approvalValidMinutes: rules.approvalValidMinutes,
     eventEarlyEntryMinutes: rules.eventEarlyEntryMinutes,
+    rejectionHours: rules.rejectionHours,
+    parcelHistoryDays: rules.parcelHistoryDays,
+    insuranceNoticeDays: rules.insuranceNoticeDays,
     stayLimits: { ...asObject(stored.stayLimits), delivery: rules.deliveryStayMinutes, service: rules.serviceStayMinutes },
   };
 }
@@ -74,7 +83,13 @@ export const withRequireInsurance = (settings: unknown, value: boolean): Setting
 });
 
 /** Reglas que la base lee sola, dentro de una consulta: viven en el primer nivel de los ajustes. */
-type SqlRule = 'consultationAnswerMinutes' | 'approvalValidMinutes' | 'eventEarlyEntryMinutes';
+type SqlRule =
+  | 'consultationAnswerMinutes'
+  | 'approvalValidMinutes'
+  | 'eventEarlyEntryMinutes'
+  | 'rejectionHours'
+  | 'parcelHistoryDays'
+  | 'insuranceNoticeDays';
 
 /**
  * La regla `key` del barrio `community` (una expresión SQL que da su id), leída en la misma

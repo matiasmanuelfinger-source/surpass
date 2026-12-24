@@ -30,6 +30,9 @@ describe('reglas de acceso del barrio', () => {
     consultationAnswerMinutes: 10,
     approvalValidMinutes: 30,
     eventEarlyEntryMinutes: 60,
+    rejectionHours: 12,
+    parcelHistoryDays: 30,
+    insuranceNoticeDays: 15,
   };
   const settingsOf = async (barrio: string) =>
     (await db.query<{ settings: Record<string, unknown> }>('select settings from communities where id = $1', [barrio])).rows[0].settings;
@@ -97,6 +100,9 @@ describe('reglas de acceso del barrio', () => {
           consultationAnswerMinutes: { min: 2, max: 60 },
           approvalValidMinutes: { min: 5, max: 240 },
           eventEarlyEntryMinutes: { min: 0, max: 240 },
+          rejectionHours: { min: 1, max: 72 },
+          parcelHistoryDays: { min: 7, max: 365 },
+          insuranceNoticeDays: { min: 1, max: 90 },
         },
         curfew: { visit: null, delivery: null, service: null, provider: null, employee: null },
         requireInsurance: false,
@@ -145,6 +151,9 @@ describe('reglas de acceso del barrio', () => {
       consultationAnswerMinutes: 20,
       approvalValidMinutes: 90,
       eventEarlyEntryMinutes: 15,
+      rejectionHours: 6,
+      parcelHistoryDays: 45,
+      insuranceNoticeDays: 20,
     };
 
     test('la administración cambia las reglas y quedan guardadas', async () => {
@@ -169,6 +178,19 @@ describe('reglas de acceso del barrio', () => {
           [barrio],
         );
         expect(rows[0]).toEqual({ approval: 90, early: 15 });
+      });
+    });
+
+    test('cuánto dura un rechazo, cuánto ve el vecino sus paquetes y cuándo avisa un seguro se leen como los eligió el barrio', async () => {
+      const { barrio, save } = await freshCommunity();
+      await save({ ...FACTORY, rejectionHours: 2, parcelHistoryDays: 60, insuranceNoticeDays: 30 }).expect(200);
+      await db.withCommunity(barrio, async (tx) => {
+        const { rows } = await tx.query<{ rejection: number; parcels: number; insurance: number }>(
+          `select ${ruleSql('rejectionHours', '$1::uuid')} as rejection, ${ruleSql('parcelHistoryDays', '$1::uuid')} as parcels,
+                  ${ruleSql('insuranceNoticeDays', '$1::uuid')} as insurance`,
+          [barrio],
+        );
+        expect(rows[0]).toEqual({ rejection: 2, parcels: 60, insurance: 30 });
       });
     });
 
@@ -227,6 +249,9 @@ describe('reglas de acceso del barrio', () => {
         consultationAnswerMinutes: 20,
         approvalValidMinutes: 90,
         eventEarlyEntryMinutes: 15,
+        rejectionHours: 6,
+        parcelHistoryDays: 45,
+        insuranceNoticeDays: 20,
         stayLimits: { delivery: 45, service: 480, otro: 7 },
         curfew: { visit: null, delivery: null, service: null, provider: null, employee: null },
         requireInsurance: false,
@@ -272,6 +297,10 @@ describe('reglas de acceso del barrio', () => {
       ['un minuto para responder la consulta', { consultationAnswerMinutes: 1 }],
       ['una aprobación de 4 horas y un minuto', { approvalValidMinutes: 241 }],
       ['dejar entrar a un evento 5 horas antes', { eventEarlyEntryMinutes: 300 }],
+      ['un rechazo que no dura ni una hora', { rejectionHours: 0 }],
+      ['un rechazo de más de 3 días', { rejectionHours: 73 }],
+      ['paquetes a la vista menos de una semana', { parcelHistoryDays: 6 }],
+      ['avisar un seguro con más de 90 días', { insuranceNoticeDays: 91 }],
       ['un número escrito como texto', { maxInvitationDays: '30' }],
       ['un ajuste que no existe', { horarioDeVisitas: 8 }],
     ])('rechaza %s y no guarda nada', async (_caso, change) => {

@@ -238,7 +238,7 @@ test('el inicio de la administración avisa los seguros vencidos y los que está
   await nav(page).getByRole('link', { name: 'Inicio' }).click();
   const card = page.getByRole('link', { name: /Seguros por vencer/ });
   await expect(card).toContainText('2');
-  await expect(card).toContainText('1 vencido y 1 por vencer en 15 días.');
+  await expect(card).toContainText('1 vencido y 1 por vencer.');
 
   const list = page.getByRole('region', { name: 'Seguros por vencer (2)' });
   const items = list.getByRole('listitem');

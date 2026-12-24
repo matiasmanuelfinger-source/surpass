@@ -258,7 +258,7 @@ export function staffCards(
     const soon = data.insurance.length - expired;
     const parts = [
       ...(expired > 0 ? [`${expired} ${expired === 1 ? 'vencido' : 'vencidos'}`] : []),
-      ...(soon > 0 ? [`${soon} por vencer en 15 días`] : []),
+      ...(soon > 0 ? [`${soon} por vencer`] : []),
     ];
     cards.push({
       title: 'Seguros por vencer',

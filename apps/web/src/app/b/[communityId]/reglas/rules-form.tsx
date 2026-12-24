@@ -63,6 +63,27 @@ const FIELDS: { key: AccessRuleKey; group: string; label: string; unit: string; 
     unit: 'minutos',
     help: 'Desde cuánto antes del comienzo el puesto deja entrar a los invitados de la lista. Con 0, recién a la hora del evento.',
   },
+  {
+    key: 'rejectionHours',
+    group: 'Consulta a la UF',
+    label: 'Cuánto dura un rechazo',
+    unit: 'horas',
+    help: 'Durante ese tiempo, la misma visita rechazada por la UF no entra sin que el supervisor lo pase por alto.',
+  },
+  {
+    key: 'parcelHistoryDays',
+    group: 'Paquetes y seguros',
+    label: 'Paquetes retirados a la vista del vecino',
+    unit: 'días',
+    help: 'Cuántos días ve el vecino en el portal los paquetes que ya salieron de la guardia.',
+  },
+  {
+    key: 'insuranceNoticeDays',
+    group: 'Paquetes y seguros',
+    label: 'Aviso de un seguro o ART por vencer',
+    unit: 'días',
+    help: 'Con cuántos días de anticipación el inicio y el teléfono avisan que un seguro está por vencer.',
+  },
 ];
 const GROUPS = [...new Set(FIELDS.map((field) => field.group))];
 
