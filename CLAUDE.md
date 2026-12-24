@@ -367,6 +367,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`free_cancel_hours`, migración 074, la reserva lo copia): si quien reservó la cancela después, el
   cargo queda (`lateCancel` en `booking-rules.ts`, `keptCharge` en la auditoría); si la cancela la
   administración, se anula igual. Aunque el horario pase a la lista de espera, el cargo queda.
+  El espacio puede cobrar solo una parte al cancelar tarde (`late_cancel_percent`, migración 078, de
+  1 a 100, solo con plazo; vacío es el precio entero; la reserva lo copia): el resto vuelve con un
+  `reversal` por esa parte (`refundBooking` con `keptPercent`) y Expensas lo muestra «Devuelto en
+  parte» (`partlyReversed`).
 - Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
@@ -449,7 +453,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`splitByShare`). El interés por mora es opcional al liquidar (hasta 20 %): un movimiento
   `interest` por UF sobre lo vencido (saldo menos expensas e intereses que todavía no vencieron),
   atado al mes y con su vencimiento (`chargeLateInterest`, migración 045). El total del mes cuenta
-  solo las expensas.
+  solo las expensas. Al liquidar se elige cómo se cuenta (`lateInterestMode`): de una vez (de
+  fábrica) o por día de atraso, hasta 1 % por día (`chargeDailyInterest`): lo pagado cancela primero
+  lo más viejo y cada cargo impago suma desde su vencimiento o desde el último interés de la UF, así
+  los mismos días no se cobran dos veces.
 - Cobro en línea: cada barrio cobra con su cuenta de Mercado Pago (Checkout Pro), con el token y
   la clave de los avisos cifrados (`PaymentSecrets`, AES-256-GCM, clave derivada de `JWT_SECRET`).
   El aviso (`public/payments/mercadopago/:barrio`, sin sesión) vale solo firmado; la API pregunta
@@ -530,6 +537,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`movements/inside/export`, la guardia también) se audita. Historial de visitas
   (`movements/history`, `movements.view_all`, `/movimientos/historial`): por documento o por
   patente, de toda la vida del barrio, con los rechazos por documento; se llega tocando un nombre.
+- Errores de validación en el panel: se muestran solo los mensajes de la API, sin el nombre del campo
+  (`messageOf` en `lib/client.ts`). Cada mensaje propio tiene que decir qué falta por sí solo.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
@@ -564,8 +573,7 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
-- Reservas: el precio va a las expensas; no hay seña ni cobro aparte. El cargo por cancelar tarde es
-  el precio entero (no hay porcentaje).
+- Reservas: el precio va a las expensas; no hay seña ni cobro aparte.
 - Votaciones: sin voto ponderado por superficie (sí por coeficiente).
 - Cobro en línea: solo Mercado Pago (sin otras pasarelas); con Mercado Pago real hace falta la nube
   (dirección pública con HTTPS). Una devolución parcial no se descuenta sola: la administración la
@@ -573,8 +581,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Facturación de SurPass: sin factura electrónica de ARCA (se hace aparte con los montos de la
   consola), sin módulos activados por plan (hoy el plan es solo un precio), sin ajuste automático
   por IPC ni cobro en línea al barrio.
-- Expensas: sin interés diario ni punitorio automático (la mora se aplica al liquidar cada mes),
-  sin aviso por correo. Las multas resueltas antes de la migración 027 no se
+- Expensas: el interés se carga al liquidar cada mes (de una vez o por día de atraso); no se suma
+  solo cada día. Sin aviso por correo. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
 - Seguros y ART: un archivo cargado por error se retira pero no se borra, el aviso de
   vencimiento no va por correo.

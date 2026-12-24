@@ -1213,6 +1213,7 @@ export interface Amenity {
   price: number | null;
   /** Hasta cuántas horas antes el vecino cancela sin cargo. Nulo: el cargo siempre se anula. */
   freeCancelHours: number | null;
+  lateCancelPercent: number | null;
 }
 
 export type BookingState = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
@@ -1245,6 +1246,7 @@ export interface Booking {
   price: number | null;
   /** Plazo del momento para cancelar sin cargo, y hasta cuándo corre. */
   freeCancelHours: number | null;
+  lateCancelPercent: number | null;
   freeCancelUntil: string | null;
   /** Cancelarla ahora (o cuando se canceló) deja el cargo en las expensas. */
   lateCancel: boolean;
@@ -1603,6 +1605,7 @@ export interface LedgerEntry {
   createdByName: string;
   createdAt: string;
   reversedBy: string | null;
+  partlyReversed: boolean;
 }
 export interface FeeAccount {
   lotId: string;

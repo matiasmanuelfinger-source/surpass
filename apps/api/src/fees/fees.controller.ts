@@ -22,7 +22,7 @@ import { AccessService } from '../authz/access.service';
 import { optionalText } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
-import { LOT_RETIRED, RESIDENT_KINDS, TODAY, linkIsCurrent } from '../guard/guard-data';
+import { LOT_RETIRED, RESIDENT_KINDS, TIME_ZONE, TODAY, linkIsCurrent } from '../guard/guard-data';
 import { lock } from '../guard/visit-data';
 import { toCsv } from '../reports/csv';
 
@@ -34,6 +34,8 @@ const money = z.number().positive('El monto tiene que ser mayor que cero.').max(
 
 /** Tope del interés por mora de un mes, en porcentaje sobre lo vencido. */
 export const MAX_LATE_INTEREST_PERCENT = 20;
+/** Tope del interés diario, en % por día de atraso. */
+export const MAX_DAILY_INTEREST_PERCENT = 1;
 
 const periodSchema = z
   .object({
@@ -48,8 +50,14 @@ const periodSchema = z
       .optional(),
     total: money.optional(),
     lateInterestPercent: z.number().min(0).max(MAX_LATE_INTEREST_PERCENT).optional(),
+    // De una vez sobre lo vencido (de fábrica) o por cada día de atraso.
+    lateInterestMode: z.enum(['monthly', 'daily']).default('monthly'),
   })
   .strict()
+  .refine((v) => v.lateInterestMode !== 'daily' || (v.lateInterestPercent ?? 0) <= MAX_DAILY_INTEREST_PERCENT, {
+    path: ['lateInterestPercent'],
+    message: `Por día, el interés puede ser hasta ${MAX_DAILY_INTEREST_PERCENT} %.`,
+  })
   .refine((v) => !(v.items && v.total !== undefined), {
     path: ['total'],
     message: 'Cargá el monto de cada UF o el total a repartir, no los dos.',
@@ -95,7 +103,7 @@ const ENTRY_SELECT = `
          to_char(e.due_date, 'YYYY-MM-DD') as "dueDate", e.method, e.reference,
          to_char(e.paid_on, 'YYYY-MM-DD') as "paidOn", e.reverses_id as reverses, e.reason,
          e.infraction_id as "infractionId", e.booking_id as "bookingId", e.created_by_name as "createdByName", e.created_at as "createdAt",
-         r.id as "reversedBy"
+         r.id as "reversedBy", (r.id is not null and r.amount + e.amount <> 0) as "partlyReversed"
     from ledger_entries e
     left join ledger_entries r on r.reverses_id = e.id`;
 
@@ -162,7 +170,9 @@ export class FeesController {
       );
       const total = round(items.reduce((sum, i) => sum + round(i.amount), 0));
       const interest = input.lateInterestPercent
-        ? await chargeLateInterest(tx, user, periodId, input.period, input.dueDate, input.lateInterestPercent)
+        ? input.lateInterestMode === 'daily'
+          ? await chargeDailyInterest(tx, user, periodId, input.period, input.dueDate, input.lateInterestPercent)
+          : await chargeLateInterest(tx, user, periodId, input.period, input.dueDate, input.lateInterestPercent)
         : 0;
       this.push.notifyAfter(tx, await residentUsers(tx, communityId, ids), {
         title: `Expensas ${monthText(input.period)}`,
@@ -183,7 +193,9 @@ export class FeesController {
           units: ids.length,
           total,
           ...(input.total !== undefined ? { byShare: true } : {}),
-          ...(input.lateInterestPercent ? { lateInterestPercent: input.lateInterestPercent, interest } : {}),
+          ...(input.lateInterestPercent
+            ? { lateInterestPercent: input.lateInterestPercent, lateInterestMode: input.lateInterestMode, interest }
+            : {}),
         },
       });
       return { ...(await periods(tx, periodId))[0], interest };
@@ -399,6 +411,8 @@ interface EntryRow {
   amount: number;
   concept: string;
   reversedBy: string | null;
+  /** Si la anulación devolvió solo una parte (una reserva cancelada tarde con porcentaje). */
+  partlyReversed: boolean;
 }
 
 async function entryOf(tx: Tx, id: string): Promise<EntryRow | undefined> {
@@ -508,6 +522,63 @@ async function chargeLateInterest(
     const amount = round((overdue * percent) / 100);
     if (overdue <= 0 || amount <= 0) continue;
     const concept = `Interés por mora ${monthText(period)}: ${percent.toLocaleString('es-AR')} % sobre ${pesos(round(overdue))} vencidos`;
+    await tx.query(
+      `insert into ledger_entries (community_id, lot_id, kind, amount, concept, period_id, due_date, created_by, created_by_name)
+       select community_id, $1, 'interest', $2, $3, $4, $5, $6, $7 from fee_periods where id = $4`,
+      [lotId, amount, concept, periodId, dueDate, user.id, user.fullName],
+    );
+    total = round(total + amount);
+  }
+  return total;
+}
+
+/**
+ * Interés diario: a cada UF le suma el porcentaje por cada día de atraso de lo que debe vencido.
+ * Lo pagado cancela primero lo más viejo; cada cargo que sigue sin pagar suma desde su vencimiento,
+ * o desde el último interés que se le cargó a la UF, así los mismos días no se cobran dos veces.
+ * Lo que no tiene vencimiento cuenta desde el día en que se cargó. Devuelve el total cargado.
+ */
+async function chargeDailyInterest(
+  tx: Tx,
+  user: AuthUser,
+  periodId: string,
+  period: string,
+  dueDate: string,
+  percent: number,
+): Promise<number> {
+  // Cada movimiento con su anulación ya descontada. Lo que suma es deuda; lo que resta, pago.
+  const { rows } = await tx.query<{ lotId: string; amount: number; days: number }>(
+    `select e.lot_id as "lotId", (e.amount + coalesce(r.amount, 0))::float8 as amount,
+            (${TODAY} - greatest(coalesce(e.due_date, (e.created_at at time zone '${TIME_ZONE}')::date),
+                                 coalesce(last.at, '-infinity'::date))) as days
+       from ledger_entries e
+       join lots l on l.id = e.lot_id and l.retired_at is null
+       left join ledger_entries r on r.reverses_id = e.id
+       left join lateral (select max((i.created_at at time zone '${TIME_ZONE}')::date) as at from ledger_entries i
+                           where i.lot_id = e.lot_id and i.kind = 'interest' and i.period_id <> $1) last on true
+      where e.kind <> 'reversal' and e.period_id is distinct from $1
+      order by e.lot_id, coalesce(e.due_date, (e.created_at at time zone '${TIME_ZONE}')::date), e.created_at`,
+    [periodId],
+  );
+  const byLot = new Map<string, typeof rows>();
+  for (const row of rows) byLot.set(row.lotId, [...(byLot.get(row.lotId) ?? []), row]);
+  let total = 0;
+  for (const [lotId, entries] of byLot) {
+    let credit = -entries.filter((e) => e.amount < 0).reduce((sum, e) => sum + e.amount, 0);
+    let overdue = 0;
+    let amount = 0;
+    for (const e of entries) {
+      if (e.amount <= 0) continue;
+      const covered = Math.min(credit, e.amount);
+      credit -= covered;
+      const unpaid = e.amount - covered;
+      if (unpaid <= 0 || e.days <= 0) continue;
+      overdue += unpaid;
+      amount += (unpaid * percent * e.days) / 100;
+    }
+    amount = round(amount);
+    if (amount <= 0) continue;
+    const concept = `Interés por mora ${monthText(period)}: ${percent.toLocaleString('es-AR')} % por día de atraso sobre ${pesos(round(overdue))} vencidos`;
     await tx.query(
       `insert into ledger_entries (community_id, lot_id, kind, amount, concept, period_id, due_date, created_by, created_by_name)
        select community_id, $1, 'interest', $2, $3, $4, $5, $6, $7 from fee_periods where id = $4`,

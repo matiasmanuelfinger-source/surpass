@@ -266,6 +266,59 @@ describe('reservas con cargo a las expensas', () => {
       expect(audit.detail).toMatchObject({ keptCharge: false });
     });
 
+    test('con un porcentaje elegido, cancelar tarde cobra solo esa parte: el resto se devuelve', async () => {
+      const res = await api()
+        .post(`${base()}/amenities`)
+        .set(as('adminA'))
+        .send({
+          name: 'Pileta ' + unique('p'),
+          opensAt: '09:00',
+          closesAt: '23:00',
+          maxUpcomingPerLot: 10,
+          price: 9000,
+          freeCancelHours: 48,
+          lateCancelPercent: 30,
+        });
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ freeCancelHours: 48, lateCancelPercent: 30 });
+      const b = (await booked('owner12', res.body.id, uf12, tomorrow(), '10:00', '12:00')) as Booking & Body;
+      expect(b).toMatchObject({ lateCancel: true, lateCancelPercent: 30 });
+      const before = await balance(uf12);
+      await cancel('owner12', b.id).expect(201);
+      const rows = await charges(b.id);
+      expect(rows.map((c) => [c.kind, Number(c.amount)])).toEqual([
+        ['booking', 9000],
+        ['reversal', -6300],
+      ]);
+      expect(rows[1].reason).toBe('Canceló tarde: se cobra el 30 % de la reserva.');
+      expect(await balance(uf12)).toBe(before - 6300);
+      const [audit] = (await auditOf('booking.cancel')).filter((a) => a.detail.bookingId === b.id);
+      expect(audit.detail).toMatchObject({ keptCharge: true, keptPercent: 30 });
+      // En Expensas el cargo figura anulado en parte, no entero.
+      const account = (await api().get(`${base()}/fees/lots/${uf12}`).set(as('adminA')).expect(200)).body;
+      const charge = account.entries.find((e: Body) => e.kind === 'booking' && Number(e.amount) === 9000 && e.reversedBy);
+      expect(charge).toMatchObject({ partlyReversed: true });
+    });
+
+    test('el porcentaje va de 1 a 100 y solo con plazo para cancelar', async () => {
+      const send = (extra: Body) =>
+        api()
+          .post(`${base()}/amenities`)
+          .set(as('adminA'))
+          .send({ name: 'Cancha ' + unique('c'), opensAt: '09:00', closesAt: '20:00', price: 100, ...extra });
+      const noTerm = await send({ lateCancelPercent: 50 });
+      expect(noTerm.status).toBe(400);
+      expect(noTerm.body.errors[0]).toMatchObject({
+        field: 'lateCancelPercent',
+        message: 'El porcentaje por cancelar tarde va con un plazo para cancelar sin cargo.',
+      });
+      expect((await send({ freeCancelHours: 24, lateCancelPercent: 0 })).status).toBe(400);
+      expect((await send({ freeCancelHours: 24, lateCancelPercent: 101 })).status).toBe(400);
+      // Sin porcentaje, cancelar tarde cobra el precio entero, como hasta ahora.
+      const whole = await send({ freeCancelHours: 24 });
+      expect(whole.body).toMatchObject({ lateCancelPercent: null });
+    });
+
     test('cambiar el plazo después no toca las reservas hechas; sin precio no hay plazo', async () => {
       const b = (await booked('ownerA', parrilla, uf10, tomorrow(), '09:00', '11:00')) as Booking & Body;
       await api()

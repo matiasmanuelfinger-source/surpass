@@ -339,3 +339,41 @@ test('con plazo para cancelar sin cargo, el vecino que cancela tarde paga igual 
   await expect(account).not.toContainText('Anulación: Reserva: Parrilla');
   await expect(account).toContainText('Debe $ 6.000,00');
 });
+
+test('con un porcentaje elegido, el vecino que cancela tarde paga solo esa parte', async () => {
+  const { page } = ada;
+  await nav(page).getByRole('link', { name: 'Espacios comunes' }).click();
+  await openNew(page, 'Dar de alta un espacio');
+  const form = page.getByRole('form', { name: 'Dar de alta un espacio' });
+  await form.getByLabel('Nombre').fill('Pileta');
+  await form.getByLabel('Abre').fill('10:00');
+  await form.getByLabel('Cierra').fill('22:00');
+  await form.getByLabel('Precio por reserva (opcional)').fill('4.000');
+  await form.getByLabel('Cancelar sin cargo hasta (horas antes)').fill('168');
+  await form.getByLabel('Se cobra al cancelar tarde (%)').fill('25');
+  await form.getByRole('button', { name: 'Dar de alta el espacio' }).click();
+  await expect(page.getByRole('article', { name: 'Espacio Pileta' })).toContainText(
+    'Se cancela sin cargo hasta 168 horas antes; después se cobra el 25 %.',
+  );
+
+  await nav(rosa.page).getByRole('link', { name: 'Reservas' }).click();
+  await rosa.page.getByRole('form', { name: 'Reservar' }).getByLabel('Espacio').selectOption({ label: 'Pileta' });
+  await expect(
+    rosa.page.getByText('si la cancelás hasta 168 horas antes, se anula; después, se cobra el 25 %.', { exact: false }),
+  ).toBeVisible();
+  await reserve(rosa.page, '16:00', '18:00');
+  await expect(rosa.page.getByRole('status')).toContainText('Reservaste Pileta');
+  const booking = rosa.page.getByRole('article', { name: /^Reserva de Pileta/ });
+  await expect(booking).toContainText('si la cancelás, se cobra el 25 % en las expensas.');
+  await booking.getByRole('button', { name: 'Cancelar' }).click();
+  await booking.getByRole('button', { name: 'Cancelar la reserva' }).click();
+  await expect(rosa.page.getByRole('status')).toContainText('Cancelaste la reserva de Pileta');
+
+  await nav(rosa.page).getByRole('link', { name: 'Expensas' }).click();
+  const account = rosa.page.getByRole('article', { name: 'Cuenta de la UF 81' });
+  await expect(account).toContainText('Devolución del 75 %: Reserva: Pileta');
+  await expect(account).toContainText('Devuelto en parte');
+  // 6.000 de la parrilla y 1.000 de la pileta.
+  await expect(account).toContainText('Debe $ 7.000,00');
+  await shot(rosa.page, '08-reserva-cancelar-tarde-con-porcentaje');
+});

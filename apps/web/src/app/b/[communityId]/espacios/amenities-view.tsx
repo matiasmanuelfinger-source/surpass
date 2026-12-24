@@ -100,6 +100,22 @@ function SettingsFields({ prefix, amenity }: { prefix: string; amenity?: Amenity
           Solo con precio. Si el vecino cancela más tarde, el cargo queda; si cancela la administración, se anula.
         </small>
       </div>
+      <div className="campo angosto">
+        <label htmlFor={`${prefix}-porcentaje`}>Se cobra al cancelar tarde (%)</label>
+        <input
+          id={`${prefix}-porcentaje`}
+          name="lateCancelPercent"
+          type="number"
+          min={1}
+          max={100}
+          placeholder="100"
+          defaultValue={amenity?.lateCancelPercent ?? ''}
+          aria-describedby={`${prefix}-porcentaje-ayuda`}
+        />
+        <small id={`${prefix}-porcentaje-ayuda`}>
+          Solo con plazo. Vacío cobra el precio entero; con un porcentaje, el resto vuelve a la cuenta de la UF.
+        </small>
+      </div>
       <label className="casilla">
         <input type="checkbox" name="requiresApproval" defaultChecked={amenity?.requiresApproval ?? false} /> Cada
         reserva la aprueba la administración
@@ -118,6 +134,7 @@ const settingsOf = (data: FormData) => ({
   requiresApproval: data.get('requiresApproval') === 'on',
   price: parseMoney(text(data, 'price')),
   freeCancelHours: text(data, 'freeCancelHours') ? number(data, 'freeCancelHours') : null,
+  lateCancelPercent: text(data, 'lateCancelPercent') ? number(data, 'lateCancelPercent') : null,
 });
 
 export function AmenitiesView({
@@ -319,7 +336,9 @@ function AmenityCard({ amenity, base, onNotice }: { amenity: Amenity; base: stri
             {amenity.requiresApproval && ' Cada reserva la aprueba la administración.'}
             {amenity.price !== null && ` Cada reserva cuesta ${formatMoney(amenity.price)}.`}
             {amenity.freeCancelHours !== null &&
-              ` Se cancela sin cargo hasta ${amenity.freeCancelHours} ${amenity.freeCancelHours === 1 ? 'hora' : 'horas'} antes.`}
+              ` Se cancela sin cargo hasta ${amenity.freeCancelHours} ${amenity.freeCancelHours === 1 ? 'hora' : 'horas'} antes${
+                amenity.lateCancelPercent !== null ? `; después se cobra el ${amenity.lateCancelPercent} %` : ''
+              }.`}
           </p>
         </div>
         {amenity.retiredAt && <span className="etiqueta">Dado de baja</span>}

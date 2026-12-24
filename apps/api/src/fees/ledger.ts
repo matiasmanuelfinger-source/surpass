@@ -91,6 +91,7 @@ export async function refundBooking(
   communityId: string,
   bookingId: string,
   reason: string,
+  keptPercent = 0,
 ): Promise<void> {
   const { rows } = await tx.query<{ id: string; lotId: string; amount: number; concept: string }>(
     `select e.id, e.lot_id as "lotId", e.amount::float8 as amount, e.concept from ledger_entries e
@@ -99,11 +100,14 @@ export async function refundBooking(
   );
   const charge = rows[0];
   if (!charge) return;
+  // Con una parte que queda (cancelar tarde con porcentaje), se devuelve el resto, en centavos.
+  const back = keptPercent > 0 ? Math.round(charge.amount * (100 - keptPercent)) / 100 : charge.amount;
+  const concept = keptPercent > 0 ? `Devolución del ${100 - keptPercent} %: ${charge.concept}` : `Anulación: ${charge.concept}`;
   const { rows: made } = await tx.query<{ id: string }>(
     `insert into ledger_entries (community_id, lot_id, kind, amount, concept, reverses_id, reason, created_by, created_by_name)
      select $1, $2, 'reversal', $3, left($4, 200), $5, left($6, 500), u.id, u.full_name from users u where u.id = $7
      returning id`,
-    [communityId, charge.lotId, -charge.amount, `Anulación: ${charge.concept}`, charge.id, reason, actorUserId],
+    [communityId, charge.lotId, -back, concept, charge.id, reason, actorUserId],
   );
   await writeAudit(tx, {
     actorUserId,
@@ -111,6 +115,6 @@ export async function refundBooking(
     action: 'fee.reverse',
     entity: 'ledger_entry',
     entityId: charge.id,
-    detail: { entryId: charge.id, reversalId: made[0].id, lotId: charge.lotId, amount: charge.amount, reason },
+    detail: { entryId: charge.id, reversalId: made[0].id, lotId: charge.lotId, amount: back, reason },
   });
 }

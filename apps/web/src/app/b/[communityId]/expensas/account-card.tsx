@@ -53,12 +53,12 @@ export function AccountCard({
             </thead>
             <tbody>
               {account.entries.map((e) => (
-                <tr key={e.id} className={e.reversedBy ? 'anulado' : undefined}>
+                <tr key={e.id} className={e.reversedBy && !e.partlyReversed ? 'anulado' : undefined}>
                   <td>{formatDayTime(e.createdAt)}</td>
                   <td>
                     <strong>{e.concept}</strong>
                     <small className="apagado">
-                      {[LEDGER_KIND_LABEL[e.kind], detailOf(e), e.reversedBy ? 'Anulado' : null]
+                      {[LEDGER_KIND_LABEL[e.kind], detailOf(e), e.reversedBy ? (e.partlyReversed ? 'Devuelto en parte' : 'Anulado') : null]
                         .filter(Boolean)
                         .join(' · ')}
                     </small>

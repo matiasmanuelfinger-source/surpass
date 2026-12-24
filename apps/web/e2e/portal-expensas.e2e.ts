@@ -236,6 +236,29 @@ test('carga el coeficiente de cada UF y liquida un total con interés por mora',
   await expect(account(page, '8')).toContainText('3 % sobre $ 10.000,00 vencidos');
 });
 
+test('la administración elige cobrar el interés por día de atraso', async () => {
+  const { page } = ada;
+  await openFees(page);
+  await tab(page, 'Liquidar un mes');
+  const form = page.getByRole('form', { name: 'Liquidar un mes' });
+  const [year, month] = (await form.getByLabel('Mes', { exact: true }).inputValue()).split('-').map(Number);
+  // Dos meses después del que muestra: el siguiente ya lo liquidó la prueba anterior.
+  const after = new Date(Date.UTC(year, month + 1, 1));
+  const next = `${after.getUTCFullYear()}-${String(after.getUTCMonth() + 1).padStart(2, '0')}`;
+  await form.getByLabel('Mes', { exact: true }).fill(next);
+  await form.getByLabel('Un total repartido por coeficiente').check();
+  await form.getByLabel('Total del mes').fill('200.000');
+  await form.getByLabel('Cómo se cuenta el interés').selectOption({ label: 'Por día de atraso' });
+  await expect(form).toContainText('Por cada día de atraso de lo vencido, hasta 1 % por día.');
+  await form.getByLabel('Interés por mora (%)').fill('2');
+  await form.getByRole('button', { name: 'Liquidar el mes' }).click();
+  await expect(form.getByRole('alert')).toContainText('Por día, el interés puede ser hasta 1 %.');
+  await form.getByLabel('Interés por mora (%)').fill('0,1');
+  await shot(page, '05-liquidar-con-interes-diario');
+  await form.getByRole('button', { name: 'Liquidar el mes' }).click();
+  await expect(form.getByRole('status').filter({ hasText: 'Liquidaste' })).toContainText('2 UF por $ 200.000,00.');
+});
+
 test('la guardia no ve expensas', async () => {
   await expect(nav(gus.page).getByRole('link', { name: 'Expensas' })).toHaveCount(0);
 });
