@@ -544,6 +544,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   en una sola transacción; si uno no puede, no entra ni sale nadie y el error lleva `index`. En el
   puesto se arma con «Entran varios juntos» (`group-entry.tsx`) y la patente va con el primero,
   que maneja; la salida se elige con «Junto» en Adentro ahora.
+  Con patente en el primero, el ingreso de cada acompañante apunta al suyo (`movements.rides_with`,
+  migración 081; `ridesWithPlate` en Adentro ahora y en la búsqueda): buscando la patente en el
+  puesto aparecen todos los del vehículo y salen juntos («Salen los N del vehículo»,
+  `vehicleGroups` en `lib/inside.ts`). La cámara de salida registra solo al que maneja: los
+  acompañantes pueden quedarse.
 - «Asistir» una lectura de equipo (`device_read_assists`, migración 048): la que quedó para la
   guardia (`decision = 'guard'`) se completa desde el puesto con un ingreso o egreso normal que
   lleva `deviceReadId`. Solo con turno abierto en el puesto del equipo, en el mismo sentido, una
@@ -575,8 +580,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   computadora de la red la foto se elige como archivo.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
   residente comparte el enlace desde su propio WhatsApp.
-- Registrar la salida leyendo el QR funciona mientras la persona figura adentro; la salida por
-  patente sigue siendo por búsqueda.
+- Registrar la salida leyendo el QR funciona mientras la persona figura adentro. La salida por
+  patente junta a los del vehículo solo si entraron juntos con «Entran varios juntos» (no sin
+  conexión).
 - El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo

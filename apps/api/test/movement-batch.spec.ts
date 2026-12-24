@@ -98,6 +98,47 @@ describe('ingreso y salida de varios juntos', () => {
     ]);
   });
 
+  test('los que llegan en el auto quedan atados al que maneja, y buscando la patente salen todos juntos', async () => {
+    const lotId = await newLot();
+    const driver = await newPerson('Rita Volante');
+    const kid = await newPerson('Iván Asiento');
+    const other = await newPerson('Otto Aparte');
+    for (const id of [driver, kid, other]) await link(lotId, id, 'employee');
+    const [first, second] = (
+      await enterMany([
+        { personId: driver, lotId, plate: 'AE777RV', vehicle: 'Peugeot 208 rojo' },
+        { personId: kid, lotId },
+      ]).expect(201)
+    ).body as Row[];
+    await api().post(`${base()}/movements/entries`).set(as('guardA')).send({ personId: other, lotId }).expect(201);
+    // Adentro ahora dice con qué vehículo llegó el acompañante.
+    const inside = (await api().get(`${base()}/movements/inside`).set(as('guardA')).expect(200)).body as Row[];
+    expect(inside.find((e) => e.entryId === second.id)).toMatchObject({ plate: null, ridesWithPlate: 'AE777RV' });
+    expect(inside.find((e) => e.entryId === first.id)).toMatchObject({ plate: 'AE777RV', ridesWithPlate: null });
+    // Buscando la patente aparecen el que maneja y los que vinieron con él, no el que entró aparte.
+    const found = (await api().post(`${base()}/guard/lookup`).set(as('guardA')).send({ query: 'AE777RV' }).expect(200)).body;
+    expect(found.inside.map((e: Row) => e.fullName)).toEqual(['Rita Volante', 'Iván Asiento']);
+    expect(found.inside[1]).toMatchObject({ ridesWithPlate: 'AE777RV' });
+    await exitMany(found.inside.map((e: Row) => ({ entryId: e.entryId }))).expect(201);
+    expect((await movementsOf(lotId)).filter((m) => m.direction === 'exit').map((m) => m.full_name).sort()).toEqual([
+      'Iván Asiento',
+      'Rita Volante',
+    ]);
+  });
+
+  test('sin patente en el primero, nadie queda atado a un vehículo', async () => {
+    const lotId = await newLot();
+    const a = await newPerson('Ana Pie');
+    const b = await newPerson('Bea Pie');
+    await link(lotId, a, 'employee');
+    await link(lotId, b, 'employee');
+    const res = await enterMany([{ personId: a, lotId }, { personId: b, lotId }]).expect(201);
+    const rows = await sql<{ rides_with: string | null }>(barrioA, 'select rides_with from movements where id = any($1::uuid[])', [
+      res.body.map((m: Row) => m.id),
+    ]);
+    expect(rows.map((r) => r.rides_with)).toEqual([null, null]);
+  });
+
   test('una cuadrilla de empleados de la UF entra junta', async () => {
     const lotId = await newLot();
     const ids = [];

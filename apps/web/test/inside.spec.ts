@@ -1,4 +1,4 @@
-import { filterInside, insideCategories } from '../src/lib/inside';
+import { filterInside, insideCategories, vehicleGroups } from '../src/lib/inside';
 import type { InsideEntry } from '../src/lib/types';
 
 const entry = (over: Partial<InsideEntry>) =>
@@ -53,5 +53,24 @@ describe('filtros de «Adentro ahora»', () => {
 
   test('ofrece solo los tipos que hay adentro, en el orden de siempre', () => {
     expect(insideCategories(inside)).toEqual(['employee', 'provider', 'visit']);
+  });
+});
+
+describe('vehículos con varios adentro', () => {
+  const car = [
+    entry({ fullName: 'Rita Volante', plate: 'AE777RV', ridesWithPlate: null }),
+    entry({ fullName: 'Iván Asiento', plate: null, ridesWithPlate: 'AE777RV' }),
+    entry({ fullName: 'Solo Auto', plate: 'ZZ999ZZ', ridesWithPlate: null }),
+    entry({ fullName: 'A Pie', plate: null, ridesWithPlate: null }),
+  ];
+
+  test('junta al que maneja con los que llegaron con él; uno solo no forma grupo', () => {
+    expect(vehicleGroups(car).map((g) => [g.plate, names(g.entries)])).toEqual([
+      ['AE777RV', ['Rita Volante', 'Iván Asiento']],
+    ]);
+  });
+
+  test('buscando la patente aparecen también los que llegaron en ese vehículo', () => {
+    expect(names(filterInside(car, { text: 'ae777' }))).toEqual(['Rita Volante', 'Iván Asiento']);
   });
 });

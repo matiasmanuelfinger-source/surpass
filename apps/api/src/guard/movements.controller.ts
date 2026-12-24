@@ -223,9 +223,12 @@ export class MovementsController {
       : false;
     return this.db.withCommunity(communityId, async (tx) => {
       const ids: string[] = [];
+      // Con patente en el primero, el resto llegó en su vehículo: cada uno apunta a su ingreso.
+      const driverPlate = entries[0].plate ?? null;
       for (const [index, input] of entries.entries()) {
         const photo = input.photo === undefined ? null : parsePhoto(input.photo);
-        ids.push(await inBatch(index, () => this.enter(tx, user, communityId, input, photo, mayOverride)));
+        const ridesWith = index > 0 && driverPlate && !input.plate ? ids[0] : null;
+        ids.push(await inBatch(index, () => this.enter(tx, user, communityId, input, photo, mayOverride, ridesWith)));
       }
       const movements = [];
       for (const id of ids) movements.push(await movementById(tx, id));
@@ -261,6 +264,7 @@ export class MovementsController {
     input: z.infer<typeof entrySchema>,
     photo: Buffer | null,
     mayOverride: boolean,
+    ridesWith: string | null = null,
   ): Promise<string> {
     const shift = await requireOpenShift(tx, user.id);
     const assist = input.deviceReadId ? await assistableRead(tx, input.deviceReadId, shift, 'entry') : null;
@@ -373,9 +377,9 @@ export class MovementsController {
        insert into movements (id, origin_id, community_id, direction, shift_id, guard_post_id, guard_user_id, method,
                               category, person_id, full_name, document_number, lot_id, plate, companions, notes,
                               basis, consultation_id, override_reason, max_stay_minutes, authorization_id,
-                              review_flags, work_worker_id, event_guest_id, vehicle, curfew_at)
+                              review_flags, work_worker_id, event_guest_id, vehicle, curfew_at, rides_with)
        select id, id, $1, 'entry', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-              $23
+              $23, $24
          from fresh
        returning id`,
       [
@@ -402,6 +406,7 @@ export class MovementsController {
         eventGuest?.id ?? null,
         input.vehicle ?? null,
         curfew,
+        ridesWith,
       ],
     );
     const id = rows[0].id;
