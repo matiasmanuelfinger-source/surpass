@@ -338,7 +338,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   Nunca lo protegido (`PROTECTED_ACTIONS`: configurar, usuarios, equipos, auditoría, plataforma) ni
   los roles de administración y de vecinos. Se guarda en `communities.settings.permissions` y se lee
   solo con `adjustmentsOf`; `can()` lo aplica a los roles de barrio. Un registro de auditoría por rol
-  que cambió, con cómo quedó.
+  que cambió, con cómo quedó. Los avisos y las listas que salen por permiso (a quién se le asigna un
+  pedido, quién recibe el aviso de uno atrasado, de un turno o una ronda que no empezó, o de un
+  seguro por vencer) usan los mismos ajustes: `rolesWith` (`src/authz/community-roles.ts`) da los
+  roles del barrio que tienen la acción. Quién es de la guardia (`GUARD_ROLES`) sigue siendo por rol.
 - Ajustes del barrio (`/ajustes`): nombre, tipo, dirección y teléfono de la guardia
   (`communities/:id/profile`), más los enlaces a cada pantalla de configuración. El invitado ve
   la dirección y el teléfono de la guardia.
@@ -569,8 +572,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
   hace la administración).
-- Permisos ajustados: los avisos al teléfono y las listas por rol («quién atiende pedidos», a quién se
-  asigna) siguen mirando el rol, no los permisos ajustados del barrio.
 - Puesto sin internet: en la PC de pruebas desde otra computadora (sin HTTPS) la página no se
   vuelve a abrir sin conexión; las reglas de horario se
   miran al subir, y un ingreso en regla puede quedar marcado para revisar.

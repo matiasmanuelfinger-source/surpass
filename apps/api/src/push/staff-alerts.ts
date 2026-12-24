@@ -5,6 +5,8 @@ import { DayPatrol, ScheduledRoute, slotsOfDay } from '../patrols/patrol-schedul
 import { TOLERANCE_MINUTES } from '../attendance/attendance';
 import { ANSWERED_AT_SQL, DUE_AT_SQL } from '../requests/response-deadlines';
 import { EXPIRING_PERSONS, EXPIRING_WORKERS } from '../insurance/insurance-documents.controller';
+import { rolesWith } from '../authz/community-roles';
+import { Action } from '../authz/permissions';
 import { PushService } from './push.service';
 
 /** Cada cuánto se mira. */
@@ -12,11 +14,11 @@ const SWEEP_MS = 60_000;
 /** Lo que pasó hace más que esto ya no avisa (la API estuvo apagada). */
 const STALE_HOURS = 12;
 /** Quienes reciben estos avisos: arman el cuadrante y las rondas del barrio. */
-const BOSS_ROLES = ['community_admin', 'security_chief'];
+const BOSS_ACTIONS: Action[] = ['attendance.manage', 'patrols.manage'];
 /** Quienes atienden pedidos: reciben el aviso de uno atrasado que nadie tiene asignado. */
-const REQUEST_ROLES = ['community_admin', 'community_staff', 'maintenance'];
+const REQUEST_ACTIONS: Action[] = ['requests.manage'];
 /** Quienes manejan obras y el padrón: reciben los avisos de seguros. */
-const OFFICE_ROLES = ['community_admin', 'community_staff'];
+const OFFICE_ACTIONS: Action[] = ['works.manage', 'registry.manage'];
 
 /**
  * Avisos al teléfono de quien manda en la guardia: alguien del cuadrante no tomó su turno a los 10
@@ -158,7 +160,7 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
       const when = row.expired
         ? `Venció el ${row.shown}.`
         : `Vence el ${row.shown} (${row.daysLeft === 0 ? 'hoy' : row.daysLeft === 1 ? 'mañana' : `en ${row.daysLeft} días`}).`;
-      this.push.notifyAfter(tx, await usersWithRoles(tx, communityId, OFFICE_ROLES), {
+      this.push.notifyAfter(tx, await usersWith(tx, communityId, OFFICE_ACTIONS), {
         title: `${row.expired ? 'Seguro vencido' : 'Seguro por vencer'}: ${row.fullName}`,
         body: where ? `${when} ${where}.` : when,
         url: `/b/${communityId}/inicio`,
@@ -186,7 +188,7 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
     );
     for (const row of rows) {
       if (!(await this.firstTime(tx, communityId, 'request_overdue', row.id))) continue;
-      const to = row.assignee ? [row.assignee] : await usersWithRoles(tx, communityId, REQUEST_ROLES);
+      const to = row.assignee ? [row.assignee] : await usersWith(tx, communityId, REQUEST_ACTIONS);
       this.push.notifyAfter(tx, to, {
         title: `Pedido sin responder: UF ${row.lotCode}`,
         body: `«${row.title}» pasó el plazo de respuesta.`,
@@ -207,10 +209,12 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
   }
 }
 
-/** La administración y el jefe de seguridad del barrio, con la cuenta activa. */
-const bossesOf = (tx: Tx, communityId: string) => usersWithRoles(tx, communityId, BOSS_ROLES);
+/** Quienes arman el cuadrante o las rondas del barrio (de fábrica, la administración y el jefe), con la cuenta activa. */
+const bossesOf = (tx: Tx, communityId: string) => usersWith(tx, communityId, BOSS_ACTIONS);
 
-async function usersWithRoles(tx: Tx, communityId: string, roles: string[]): Promise<string[]> {
+/** Las cuentas activas con un rol del barrio que tiene alguna de esas acciones, con los ajustes del barrio. */
+async function usersWith(tx: Tx, communityId: string, actions: Action[]): Promise<string[]> {
+  const roles = await rolesWith(tx, communityId, actions);
   const { rows } = await tx.query<{ id: string }>(
     `select distinct u.id from role_assignments ra join users u on u.id = ra.user_id
       where ra.community_id = $1 and ra.role = any($2::text[]) and u.is_active`,

@@ -23,6 +23,7 @@ import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { residentLink } from '../authorizations/authorization-data';
 import { AccessService } from '../authz/access.service';
+import { rolesWith } from '../authz/community-roles';
 import { checkPosition, insertPhotos, parsePhotos, photoAt, photoCount, photosField } from '../common/attached-photos';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
@@ -89,7 +90,6 @@ const deadlinesSchema = z
   .strict();
 
 /** Los roles del barrio que atienden pedidos: a ellos se les puede asignar uno. */
-const ASSIGNABLE_ROLES = ['community_admin', 'community_staff', 'maintenance'];
 
 const listSchema = z.object({ status: z.enum(['pending', 'all']).default('pending') }).strict();
 
@@ -467,12 +467,14 @@ export class RequestsController {
 
 /** Las cuentas activas con un rol del barrio que atiende pedidos. */
 async function assignableIn(db: Database, communityId: string) {
+  // Quien tiene «Atender pedidos» en este barrio, con los permisos que ajustó el barrio.
+  const roles = await rolesWith(db, communityId, ['requests.manage']);
   const { rows } = await db.query<{ id: string; fullName: string; role: string }>(
     `select distinct on (u.id) u.id, u.full_name as "fullName", ra.role
        from role_assignments ra join users u on u.id = ra.user_id
       where ra.community_id = $1 and ra.role = any($2::text[]) and u.is_active
       order by u.id, array_position($2::text[], ra.role::text)`,
-    [communityId, ASSIGNABLE_ROLES],
+    [communityId, roles],
   );
   return rows;
 }

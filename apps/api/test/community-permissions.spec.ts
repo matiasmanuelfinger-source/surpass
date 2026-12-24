@@ -101,6 +101,18 @@ describe('permisos del barrio', () => {
     await save({ owner: { granted: [], revoked: ['invitations.create'] } }).expect(400);
   });
 
+  test('a quien le sacan «Atender pedidos» deja de figurar para asignarle pedidos; a quien se la dan, figura', async () => {
+    const assignees = async () =>
+      ((await api().get(`/communities/${barrioA}/requests/assignees`).set(as('adminA')).expect(200)).body as { id: string }[]).map(
+        (p) => p.id,
+      );
+    expect(await assignees()).toContain(users.staffA.id);
+    await save({ community_staff: { granted: [], revoked: ['requests.manage'] } }).expect(200);
+    expect(await assignees()).not.toContain(users.staffA.id);
+    await save({}).expect(200);
+    expect(await assignees()).toContain(users.staffA.id);
+  });
+
   test('sin ajustes vuelve a lo de fábrica', async () => {
     await save({}).expect(200);
     const actions = await actionsOf('guardA');
