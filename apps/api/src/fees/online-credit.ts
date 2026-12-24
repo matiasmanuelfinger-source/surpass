@@ -97,6 +97,11 @@ export async function reverseOnlinePayment(tx: Tx, communityId: string, paymentI
   );
   const payment = rows[0];
   if (!payment) return;
+  // Si ya hubo devoluciones parciales, lo que falta vuelve como una devolución más, no como anulación.
+  if ((await refundedSoFar(tx, payment.id)) > 0) {
+    await refundOnlinePayment(tx, communityId, paymentId, -payment.amount, reason);
+    return;
+  }
   const { rows: made } = await tx.query<{ id: string }>(
     `insert into ledger_entries (community_id, lot_id, kind, amount, concept, reverses_id, reason, created_by, created_by_name)
      values ($1, $2, 'reversal', $3, left($4, 200), $5, $6, $7, 'Mercado Pago') returning id`,
@@ -109,5 +114,56 @@ export async function reverseOnlinePayment(tx: Tx, communityId: string, paymentI
     entity: 'ledger_entry',
     entityId: payment.id,
     detail: { entryId: payment.id, reversalId: made[0].id, lotId: payment.lotId, amount: payment.amount, reason, paymentId },
+  });
+}
+
+const centsOf = (amount: number) => Math.round(amount * 100);
+
+async function refundedSoFar(tx: Tx, paymentEntryId: string): Promise<number> {
+  const { rows } = await tx.query<{ total: number }>(
+    'select coalesce(sum(amount), 0)::float8 as total from ledger_entries where refund_of = $1',
+    [paymentEntryId],
+  );
+  return rows[0].total;
+}
+
+/**
+ * Devolución de Mercado Pago, entera o en partes: `refundedTotal` es lo que Mercado Pago dice que
+ * devolvió en total. Vuelve a sumar a la deuda de la UF solo lo que todavía no se anotó, con un
+ * movimiento `refund` que apunta al pago; repetir el aviso no suma nada. Entre todas no pasan el
+ * pago. Si el pago nunca entró o se anuló, no hace nada.
+ */
+export async function refundOnlinePayment(
+  tx: Tx,
+  communityId: string,
+  paymentId: string,
+  refundedTotal: number,
+  reason = 'Mercado Pago devolvió una parte del pago.',
+): Promise<void> {
+  await lock(tx, `mp-payment:${paymentId}`);
+  const { rows } = await tx.query<{ id: string; lotId: string; amount: number; createdBy: string }>(
+    `select e.id, e.lot_id as "lotId", (-e.amount)::float8 as amount, e.created_by as "createdBy"
+       from ledger_entries e
+      where e.external_payment_id = $1 and e.kind = 'payment'
+        and not exists (select 1 from ledger_entries r where r.reverses_id = e.id)`,
+    [paymentId],
+  );
+  const payment = rows[0];
+  if (!payment) return;
+  const pending = centsOf(Math.min(refundedTotal, payment.amount)) - centsOf(await refundedSoFar(tx, payment.id));
+  if (pending <= 0) return;
+  const amount = pending / 100;
+  const { rows: made } = await tx.query<{ id: string }>(
+    `insert into ledger_entries (community_id, lot_id, kind, amount, concept, refund_of, reason, created_by, created_by_name)
+     values ($1, $2, 'refund', $3, $4, $5, $6, $7, 'Mercado Pago') returning id`,
+    [communityId, payment.lotId, amount, `Devolución de Mercado Pago del pago ${paymentId}`, payment.id, reason, payment.createdBy],
+  );
+  await writeAudit(tx, {
+    actorUserId: null,
+    communityId,
+    action: 'fee.online_refund',
+    entity: 'ledger_entry',
+    entityId: made[0].id,
+    detail: { entryId: made[0].id, lotId: payment.lotId, amount, paymentId, reason },
   });
 }

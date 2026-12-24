@@ -1532,7 +1532,7 @@ export interface Poll {
   myLots?: { lotId: string; code: string; voted: boolean }[] | null;
 }
 
-export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking';
+export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking' | 'refund';
 export type PaymentMethod = 'transfer' | 'cash' | 'check' | 'other' | 'mercadopago';
 /** Cómo cobra el barrio en línea: su cuenta de Mercado Pago o, para probar, el cobro simulado. */
 export type OnlineProvider = 'mercadopago' | 'simulator';
@@ -1609,6 +1609,7 @@ export interface LedgerEntry {
   createdAt: string;
   reversedBy: string | null;
   partlyReversed: boolean;
+  refunded: number;
 }
 export interface FeeAccount {
   lotId: string;
