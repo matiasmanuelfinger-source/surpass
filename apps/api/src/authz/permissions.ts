@@ -360,6 +360,14 @@ function grants(role: Role, action: Action, adjustments: PermissionAdjustments |
   return GRANTS[role].includes(action) || (own?.granted.includes(action) ?? false);
 }
 
+/**
+ * Los roles del barrio que tienen `action` con sus ajustes, en el orden de `ROLES`. Con esto salen
+ * los avisos y las listas («a quién se le asigna un pedido»), así un ajuste rige también ahí.
+ */
+export function communityRolesWith(action: Action, adjustments: PermissionAdjustments): Role[] {
+  return ROLES.filter((role) => SCOPE_OF_ROLE[role] === 'community' && grants(role, action, adjustments));
+}
+
 /** Roles que deben ingresar con doble factor (decisión de matt): los que administran. */
 const SECOND_FACTOR_ROLES: readonly Role[] = ['super_admin', 'org_admin', 'community_admin'];
 

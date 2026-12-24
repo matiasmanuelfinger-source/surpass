@@ -6,6 +6,7 @@ import {
   Role,
   adjustableActions,
   adjustmentsOf,
+  communityRolesWith,
   can,
   needsSecondFactor,
   scopeOfRole,
@@ -239,6 +240,13 @@ describe('permisos ajustados por barrio', () => {
     const target = withAdjustments({ guard: { granted: ['blocklist.manage'] } });
     expect(can([guardIn(BARRIO_A)], 'blocklist.manage', target)).toBe(true);
     expect(can([guardIn(BARRIO_A)], 'blocklist.manage', targetA)).toBe(false);
+  });
+
+  test('qué roles del barrio tienen una acción, con los ajustes: así salen los avisos y las listas', () => {
+    expect(communityRolesWith('requests.manage', {})).toEqual(['community_admin', 'community_staff', 'maintenance']);
+    const adjusted = adjustmentsOf({ community_staff: { revoked: ['requests.manage'] }, guard: { granted: ['attendance.manage'] } });
+    expect(communityRolesWith('requests.manage', adjusted)).toEqual(['community_admin', 'maintenance']);
+    expect(communityRolesWith('attendance.manage', adjusted)).toEqual(['community_admin', 'security_chief', 'guard']);
   });
 
   test('lo que administra el barrio no se da ni se saca', () => {
