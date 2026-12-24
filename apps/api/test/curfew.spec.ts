@@ -358,6 +358,21 @@ describe('toque de queda', () => {
       expect(res.body.curfewAt).toBe(await expectedCurfew(res.body.id, '17:00'));
     });
 
+    /**
+     * Una hora de toque de queda que todavía no llegó esta noche, así el evento puede seguir en pie y
+     * terminar antes o después. Con una hora fija (20:00) las pruebas fallaban de noche: el toque ya
+     * había pasado y el evento también. Entre las 05:00 y las 06:00 no queda ninguna por llegar.
+     */
+    const curfewAhead = async () => {
+      const [row] = await sql<{ at: string | null }>(
+        barrioA,
+        `select t.at from unnest(array['20:00', '23:30', '02:00', '04:59']) with ordinality as t (at, n)
+          where curfew_start(now(), t.at::time) > now() + interval '5 minutes' order by t.n limit 1`,
+      );
+      expect(row.at).not.toBeNull();
+      return row.at as string;
+    };
+
     /** Evento en la UF, armado por su titular, que termina a la hora que diga `endsSql` (SQL sobre la base). */
     const eventGuest = async (endsSql: string) => {
       const { lotId, ownerId } = await freshLot();
@@ -377,8 +392,9 @@ describe('toque de queda', () => {
     };
 
     test('un invitado a un evento no tiene toque de queda hasta que el evento termina', async () => {
-      await saveCurfew({ visit: '20:00' }).expect(200);
-      const g = await eventGuest(`curfew_start(now(), '20:00'::time) + interval '3 hours'`);
+      const at = await curfewAhead();
+      await saveCurfew({ visit: at }).expect(200);
+      const g = await eventGuest(`curfew_start(now(), '${at}'::time) + interval '3 hours'`);
       const res = await enter({
         visitor: { fullName: 'Invitada Al Cumple', documentNumber: g.documentNumber },
         lotId: g.lotId,
@@ -390,15 +406,16 @@ describe('toque de queda', () => {
     });
 
     test('si el evento termina antes, rige el toque de queda de siempre', async () => {
-      await saveCurfew({ visit: '20:00' }).expect(200);
-      const g = await eventGuest(`least(curfew_start(now(), '20:00'::time) - interval '1 minute', now() + interval '1 hour')`);
+      const at = await curfewAhead();
+      await saveCurfew({ visit: at }).expect(200);
+      const g = await eventGuest(`least(curfew_start(now(), '${at}'::time) - interval '1 minute', now() + interval '1 hour')`);
       const res = await enter({
         visitor: { fullName: 'Invitada Al Cumple', documentNumber: g.documentNumber },
         lotId: g.lotId,
         eventGuestId: g.guestId,
       });
       expect(res.status).toBe(201);
-      expect(res.body.curfewAt).toBe(await expectedCurfew(res.body.id, '20:00'));
+      expect(res.body.curfewAt).toBe(await expectedCurfew(res.body.id, at));
     });
 
     test('un residente nunca tiene toque de queda, aunque tenga hora propia', async () => {
@@ -496,8 +513,9 @@ describe('toque de queda', () => {
     });
 
     test('sin conexión, el invitado a un evento también queda con la hora del final del evento', async () => {
-      await saveCurfew({ visit: '20:00' }).expect(200);
-      const g = await eventGuest(`curfew_start(now(), '20:00'::time) + interval '2 hours'`);
+      const at = await curfewAhead();
+      await saveCurfew({ visit: at }).expect(200);
+      const g = await eventGuest(`curfew_start(now(), '${at}'::time) + interval '2 hours'`);
       const res = await api()
         .post(`${base()}/movements/offline`)
         .set(as('guardA'))

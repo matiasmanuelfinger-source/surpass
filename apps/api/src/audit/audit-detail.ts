@@ -104,6 +104,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   partial: plain('Pagó una parte del saldo'),
   curfewTime: plain('Toque de queda propio'),
   freeCancelHours: plain('Horas para cancelar sin cargo'),
+  lateCancelPercent: plain('Porcentaje por cancelar tarde'),
+  keptPercent: plain('Porcentaje que se cobró'),
   category: enumerated('Tipo'),
   changed: { label: 'Qué cambió', as: 'fields' },
   closesAt: plain('Cierra'),
@@ -178,6 +180,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   byShare: null,
   interest: money('Interés por mora'),
   lateInterestPercent: plain('Interés por mora (%)'),
+  lateInterestMode: enumerated('Cómo se cuenta el interés'),
   until: plain('Hasta'),
   validFrom: plain('Desde'),
   validUntil: plain('Hasta'),
@@ -302,6 +305,8 @@ const REPORT_LABEL: Record<string, string> = {
 
 /** Valores de las listas cerradas, dichos como en las pantallas. */
 const VALUE_LABEL: Record<string, string> = {
+  monthly: 'De una vez sobre lo vencido',
+  daily: 'Por día de atraso',
   // Planes de SurPass.
   accesos: 'Accesos',
   guardia: 'Accesos y guardia',

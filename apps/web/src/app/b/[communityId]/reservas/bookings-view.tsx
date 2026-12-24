@@ -149,7 +149,9 @@ export function BookingsView({
                 }; ${
                   amenity.freeCancelHours === null
                     ? 'si la cancelás, se anula'
-                    : `si la cancelás hasta ${amenity.freeCancelHours} ${amenity.freeCancelHours === 1 ? 'hora' : 'horas'} antes, se anula; después, queda`
+                    : `si la cancelás hasta ${amenity.freeCancelHours} ${amenity.freeCancelHours === 1 ? 'hora' : 'horas'} antes, se anula; después, ${
+                        amenity.lateCancelPercent !== null ? `se cobra el ${amenity.lateCancelPercent} %` : 'queda'
+                      }`
                 }.`}
             </p>
           )}
@@ -355,7 +357,9 @@ function MyBooking({ booking, base, onDone }: { booking: Booking; base: string; 
       {booking.price !== null && booking.freeCancelUntil && (
         <p className={booking.lateCancel ? 'aviso nota' : 'apagado'}>
           {booking.lateCancel
-            ? 'Ya pasó el plazo para cancelar sin cargo: si la cancelás, el cargo queda en las expensas.'
+            ? booking.lateCancelPercent !== null
+              ? `Ya pasó el plazo para cancelar sin cargo: si la cancelás, se cobra el ${booking.lateCancelPercent} % en las expensas.`
+              : 'Ya pasó el plazo para cancelar sin cargo: si la cancelás, el cargo queda en las expensas.'
             : `Se cancela sin cargo hasta el ${formatDayTime(booking.freeCancelUntil)}.`}
         </p>
       )}
