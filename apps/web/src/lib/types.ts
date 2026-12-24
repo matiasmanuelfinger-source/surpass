@@ -477,7 +477,7 @@ export interface LookupEventGuest {
   place?: string | null;
 }
 /** Obra de una UF, como la ve la administración. */
-/** Un seguro vencido o por vencer (15 días), de un obrero o de alguien del padrón. */
+/** Un seguro vencido o por vencer (con la anticipación del barrio), de un obrero o de alguien del padrón. */
 export interface ExpiringInsurance {
   kind: 'worker' | 'person';
   id: string;
@@ -1040,6 +1040,9 @@ export type AccessRuleKey =
   | 'consultationAnswerMinutes'
   | 'approvalValidMinutes'
   | 'eventEarlyEntryMinutes'
+  | 'rejectionHours'
+  | 'parcelHistoryDays'
+  | 'insuranceNoticeDays'
   | 'invitationMarginHours'
   | 'maxInvitationDays'
   | 'deliveryStayMinutes'

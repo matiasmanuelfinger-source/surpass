@@ -220,10 +220,10 @@ test('el guardia anota quién lo retira y deja de figurar en la guardia', async 
 
   await paz.page.reload();
   await expect(paz.page.getByText('No tenés paquetes en la guardia')).toBeVisible();
-  await expect(paz.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText('lo retiró Rita Vecina');
-  await expect(paz.page.getByRole('region', { name: 'Últimos 30 días' })).toContainText('Retirado');
+  await expect(paz.page.getByRole('region', { name: 'Ya retirados' })).toContainText('lo retiró Rita Vecina');
+  await expect(paz.page.getByRole('region', { name: 'Ya retirados' })).toContainText('Retirado');
   // La vecina ve la firma de quien lo retiró.
-  const signature = paz.page.getByRole('region', { name: 'Últimos 30 días' }).getByRole('link', { name: 'Ver la firma' });
+  const signature = paz.page.getByRole('region', { name: 'Ya retirados' }).getByRole('link', { name: 'Ver la firma' });
   const href = await signature.getAttribute('href');
   const res = await paz.page.request.get(href!);
   expect(res.status()).toBe(200);

@@ -1,3 +1,4 @@
+import { ruleSql } from '../platform/access-rules';
 import { PushService } from '../push/push.service';
 import { residentUsers } from '../push/recipients';
 import {
@@ -68,8 +69,8 @@ const handOffSchema = z.discriminatedUnion('outcome', [
 
 const listSchema = z.object({ state: z.enum(['waiting', 'all']).default('waiting') }).strict();
 
-/** Cuánto tiempo ve el vecino lo que ya salió de la guardia. */
-const RESIDENT_HISTORY = "interval '30 days'";
+/** Cuánto tiempo ve el vecino lo que ya salió de la guardia: los días que eligió el barrio. */
+const RESIDENT_HISTORY = `make_interval(days => ${ruleSql('parcelHistoryDays', 'p.community_id')})`;
 
 const PARCEL_SELECT = `
   select p.id, p.lot_id as "lotId", l.code as "lotCode", p.recipient_name as "recipientName", p.carrier,
@@ -194,7 +195,7 @@ export class ParcelsController {
     });
   }
 
-  /** Los paquetes de sus UF: lo que espera en la guardia y lo que salió en los últimos 30 días. */
+  /** Los paquetes de sus UF: lo que espera en la guardia y lo que salió en los últimos días que eligió el barrio. */
   @Get('mine')
   async mine(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assert(user, 'parcels.view_own_lot', communityId);

@@ -20,6 +20,7 @@ import { optionalText } from '../common/fields';
 import { parseBody, pgErrorCode } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { TODAY, linkIsCurrent } from '../guard/guard-data';
+import { ruleSql } from '../platform/access-rules';
 import { READ, WRITE } from '../registry/registry.controller';
 import { workState } from '../works/work-data';
 import { lockOpenWork, requireActiveWorker } from '../works/works.controller';
@@ -90,11 +91,8 @@ const ORDER = 'order by d.valid_until desc, d.uploaded_at desc, d.id';
 
 type Subject = { workerId: string } | { personId: string };
 
-/** Días antes del vencimiento en que un seguro empieza a figurar como por vencer. */
-export const INSURANCE_NOTICE_DAYS = 15;
-
 /**
- * Seguros vencidos o por vencer de quienes todavía pueden entrar: obreros de una obra en curso o
+ * Seguros vencidos o por vencer (con los días de anticipación que eligió el barrio) de quienes todavía pueden entrar: obreros de una obra en curso o
  * por empezar, y personas del padrón con un vínculo vigente con una UF activa. Primero los
  * vencidos, cada grupo por fecha.
  */
@@ -106,7 +104,7 @@ export const EXPIRING_WORKERS = `
     join works w on w.id = k.work_id
     join lots l on l.id = w.lot_id
    where k.removed_at is null and ${workState('w')} in ('active', 'upcoming')
-     and k.insurance_until <= ${TODAY} + $1::int`;
+     and k.insurance_until <= ${TODAY} + ${ruleSql('insuranceNoticeDays', 'l.community_id')}`;
 export const EXPIRING_PERSONS = `
   select 'person' as kind, p.id, null::uuid as "workId", p.id as "personId", p.full_name as "fullName",
          json_agg(distinct jsonb_build_object('id', l.id, 'code', l.code)) as lots, null as "workDescription",
@@ -116,7 +114,7 @@ export const EXPIRING_PERSONS = `
            where d.person_id is not null and ${NOT_WITHDRAWN('d')} group by 1) s on s.person_id = p.id
     join lot_links k on k.person_id = p.id and ${linkIsCurrent('k')}
     join lots l on l.id = k.lot_id and l.retired_at is null
-   where s.until <= ${TODAY} + $1::int
+   where s.until <= ${TODAY} + ${ruleSql('insuranceNoticeDays', 'l.community_id')}
    group by p.id, p.full_name, s.until`;
 
 /**
@@ -146,7 +144,6 @@ export class InsuranceDocumentsController {
                 (e.until - ${TODAY})::int as "daysLeft"
            from (${parts.join(' union all ')}) e
           order by e.until < ${TODAY} desc, e.until, e."fullName", e.id`,
-        [INSURANCE_NOTICE_DAYS],
       );
       return rows;
     });

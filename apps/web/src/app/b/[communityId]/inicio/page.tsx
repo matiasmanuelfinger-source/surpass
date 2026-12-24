@@ -165,7 +165,7 @@ export default async function HomePage({ params }: { params: Promise<{ community
         <section className="seccion" aria-labelledby="seguros-titulo" id="seguros">
           <h2 id="seguros-titulo">Seguros por vencer ({insurance.length})</h2>
           <p className="apagado">
-            Los vencidos y los que vencen en los próximos 15 días. Un obrero con el seguro vencido no entra.
+            Los vencidos y los que vencen pronto (la anticipación se elige en Reglas de acceso). Un obrero con el seguro vencido no entra.
           </p>
           <ul className="adentro seguros">
             {insurance.map((item) => (

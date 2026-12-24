@@ -334,6 +334,9 @@ test('la administración cambia una regla de acceso y queda en la auditoría', a
   await expect(form.getByLabel('Largo máximo de una invitación por varios días')).toHaveValue('30');
   await expect(form.getByLabel('Permanencia máxima de un delivery')).toHaveValue('60');
   await expect(form.getByLabel('Permanencia máxima de un servicio')).toHaveValue('240');
+  await expect(form.getByLabel('Cuánto dura un rechazo')).toHaveValue('12');
+  await expect(form.getByLabel('Paquetes retirados a la vista del vecino')).toHaveValue('30');
+  await expect(form.getByLabel('Aviso de un seguro o ART por vencer')).toHaveValue('15');
   await expect(save).toBeDisabled();
   await shot(page, '14-reglas-de-acceso');
 
@@ -345,6 +348,7 @@ test('la administración cambia una regla de acceso y queda en la auditoría', a
 
   await wait.fill('90');
   await form.getByLabel('Permanencia máxima de un delivery').fill('30');
+  await form.getByLabel('Cuánto dura un rechazo').fill('6');
   await save.click();
   await expect(form.getByRole('status')).toHaveText(
     'Reglas guardadas. Rigen desde ahora, para lo que se registre de acá en adelante.',
@@ -355,6 +359,7 @@ test('la administración cambia una regla de acceso y queda en la auditoría', a
   await page.reload();
   await expect(rules(page).getByLabel('Espera antes de llamar por teléfono')).toHaveValue('90');
   await expect(rules(page).getByLabel('Permanencia máxima de un delivery')).toHaveValue('30');
+  await expect(rules(page).getByLabel('Cuánto dura un rechazo')).toHaveValue('6');
 
   await page.goto(`/b/${communityId}/auditoria?area=settings`);
   const changed = rows(page).filter({ hasText: 'Cambió las reglas de acceso del barrio' });
@@ -362,6 +367,7 @@ test('la administración cambia una regla de acceso y queda en la auditoría', a
   await expect(changed).toContainText('Abel Administrador');
   await expect(changed).toContainText('Espera antes de llamar por teléfono (segundos): de 60 a 90');
   await expect(changed).toContainText('Permanencia máxima de un delivery (minutos): de 60 a 30');
+  await expect(changed).toContainText('Cuánto dura un rechazo (horas): de 12 a 6');
 });
 
 test('un valor fuera de rango no se guarda y la pantalla dice entre cuánto y cuánto', async () => {

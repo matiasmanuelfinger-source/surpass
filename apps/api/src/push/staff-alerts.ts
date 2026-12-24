@@ -4,7 +4,7 @@ import { TIME_ZONE, TODAY } from '../guard/guard-data';
 import { DayPatrol, ScheduledRoute, slotsOfDay } from '../patrols/patrol-schedule';
 import { TOLERANCE_MINUTES } from '../attendance/attendance';
 import { ANSWERED_AT_SQL, DUE_AT_SQL } from '../requests/response-deadlines';
-import { EXPIRING_PERSONS, EXPIRING_WORKERS, INSURANCE_NOTICE_DAYS } from '../insurance/insurance-documents.controller';
+import { EXPIRING_PERSONS, EXPIRING_WORKERS } from '../insurance/insurance-documents.controller';
 import { PushService } from './push.service';
 
 /** Cada cuánto se mira. */
@@ -126,7 +126,7 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
   }
 
   /**
-   * Seguros y ART de quienes todavía pueden entrar: uno avisa al entrar en los 15 días antes de
+   * Seguros y ART de quienes todavía pueden entrar: uno avisa al entrar en los días de anticipación que eligió el barrio antes de
    * vencer y otra vez al vencer. Renovado, la fecha nueva vuelve a contar.
    */
   private async insurance(tx: Tx, communityId: string) {
@@ -145,7 +145,6 @@ export class StaffAlerts implements OnApplicationBootstrap, OnApplicationShutdow
               to_char(e.until, 'DD/MM') as shown, e.until < ${TODAY} as expired, (e.until - ${TODAY})::int as "daysLeft"
          from (${EXPIRING_WORKERS} union all ${EXPIRING_PERSONS}) e
         order by e.until, e."fullName"`,
-      [INSURANCE_NOTICE_DAYS],
     );
     for (const row of rows) {
       const ref = `${row.kind}:${row.id}:${row.untilDate}:${row.expired ? 'expired' : 'soon'}`;
