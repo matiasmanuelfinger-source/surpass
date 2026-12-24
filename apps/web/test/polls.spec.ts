@@ -35,6 +35,15 @@ describe('cómo se dice el resultado de una votación', () => {
     expect(participationText(poll({ votes: 1 }))).toBe('Votó 1 UF de 4 habilitadas');
   });
 
+  test('por superficie, los m² que votaron y los de cada opción', () => {
+    const p = poll({ weighting: 'area', eligibleShare: 2000, participation: { units: 2, share: 1500 } });
+    expect(participationText(p)).toBe('Votaron 3 UF de 4 habilitadas, 1.500 de 2.000 m²');
+    expect(optionText(p, 1, 1200)).toBe('1 voto · 1.200 m² (80 %)');
+    expect(majorityRule(poll({ weighting: 'area', majority: 'absolute' }))).toBe(
+      'Más de la mitad de los votos emitidos (por superficie)',
+    );
+  });
+
   test('por coeficiente, también cuánto coeficiente votó', () => {
     const p = poll({ weighting: 'share', eligibleShare: 90, participation: { units: 3, share: 62.5 } });
     expect(participationText(p)).toBe('Votaron 3 UF de 4 habilitadas, 62,5 de 90 de coeficiente');

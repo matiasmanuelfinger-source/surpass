@@ -648,6 +648,7 @@ export const POLL_WEIGHTING_LABEL: Record<PollWeighting, string> = {
   unit: 'Un voto por UF',
   share: 'Por coeficiente de expensas de la UF',
   both: 'Por UF y por coeficiente a la vez (doble exigencia)',
+  area: 'Por superficie de la UF (m²)',
 };
 
 /** Un coeficiente como se escribe acá: hasta dos decimales, con coma. */
@@ -656,8 +657,8 @@ export function formatWeight(value: number): string {
 }
 
 /** Cuánto coeficiente sacó una opción, y qué parte de lo votado. */
-export function shareOfVotes(weight: number, total: number): string {
-  const share = `${formatWeight(weight)} de coeficiente`;
+export function shareOfVotes(weight: number, total: number, unit = 'de coeficiente'): string {
+  const share = `${formatWeight(weight)} ${unit}`;
   return total === 0 ? share : `${share} (${Math.round((weight / total) * 100)} %)`;
 }
 

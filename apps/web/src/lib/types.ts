@@ -73,6 +73,8 @@ export interface Lot {
   notes: string | null;
   /** Hora propia de toque de queda para las visitas de la UF (HH:MM), si tiene. */
   curfewTime: string | null;
+  /** Superficie en m², si se cargó. Sirve para votar por superficie. */
+  areaM2: number | null;
   /** Null mientras la UF está en uso. Dada de baja no se le carga nada nuevo. */
   retiredAt: string | null;
   retiredReason: string | null;
@@ -1483,7 +1485,7 @@ export interface Infraction {
 
 export type PollKind = 'per_person' | 'per_unit';
 /** Cómo cuenta cada voto de una votación por UF: uno por UF, o el coeficiente de expensas de la UF. */
-export type PollWeighting = 'unit' | 'share' | 'both';
+export type PollWeighting = 'unit' | 'share' | 'both' | 'area';
 export interface PollResult {
   optionId: string;
   label: string;

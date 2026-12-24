@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PrintButton } from '@/components/print-button';
 import { POLL_KIND_LABEL, POLL_WEIGHTING_LABEL, can, formatDayTime, formatWeight } from '@/lib/labels';
-import { countsText, majorityRule, majorityText, optionText, participationText, quorumText } from '@/lib/polls';
+import { countsText, majorityRule, majorityText, optionText, participationText, quorumText, weightUnit } from '@/lib/polls';
 import type { PollMinutes } from '@/lib/types';
 import { apiGet, getCommunity } from '@/server/api';
 
@@ -83,7 +83,7 @@ export default async function PollMinutesPage({
               <dd>
                 {poll.eligibleUnits}
                 {poll.weighting !== 'unit' && poll.eligibleShare !== null
-                  ? `, con ${formatWeight(poll.eligibleShare)} de coeficiente`
+                  ? `, con ${formatWeight(poll.eligibleShare)} ${weightUnit(poll)}`
                   : ''}
               </dd>
             </div>

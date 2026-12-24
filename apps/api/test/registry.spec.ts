@@ -62,6 +62,7 @@ describe('padrón de un barrio', () => {
         status: 'occupied',
         notes: null,
         curfewTime: null,
+        areaM2: null,
         retiredAt: null,
         retiredReason: null,
         mergedInto: null,
