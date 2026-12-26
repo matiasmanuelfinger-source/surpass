@@ -20,7 +20,7 @@ import { GUARD_EVENT_WINDOW, GUARD_GUEST_SELECT } from '../events/event-data';
 import { GUARD_WORKER_SELECT } from '../works/work-data';
 import { parseDniScan } from './dni-scan';
 import { GUARD_BLOCK_COLUMNS, blockIsActive } from './block-list';
-import { RESIDENT_KINDS, TODAY, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
+import { RESIDENT_KINDS, RIDES_WITH_PLATE, TODAY, isOpenStay, linkIsCurrent, orderByKind, requireLot } from './guard-data';
 import { effectivePerson } from '../registry/person-merge';
 import { PERSON_BEHAVIOR, PERSON_PAPERS } from '../registry/third-party';
 
@@ -33,7 +33,7 @@ const MIN_PLATE_PREFIX = 3;
 
 const INSIDE_COLUMNS = `
   select m.id as "entryId", m.full_name as "fullName", m.document_number as "documentNumber", m.plate,
-         m.category, l.code as "lotCode", m.occurred_at as since
+         m.category, l.code as "lotCode", m.occurred_at as since, ${RIDES_WITH_PLATE}
     from movements m join lots l on l.id = m.lot_id`;
 
 /**
@@ -148,8 +148,9 @@ export class LookupController {
             and (   ($1 <> '' and position(search_text($1) in search_text(m.full_name)) > 0)
                  or ($2 <> '' and m.document_number like $2 || '%')
                  or ($3 <> '' and m.document_number = $3)
-                 or ($4 <> '' and m.plate like $4 || '%'))
-          order by m.occurred_at limit 20`,
+                 or ($4 <> '' and m.plate like $4 || '%')
+                 or ($4 <> '' and exists (select 1 from movements d where d.id = m.rides_with and d.plate like $4 || '%')))
+          order by m.occurred_at, m.rides_with is not null, m.id limit 20`,
         [name, documentPrefix, exactDocument, platePrefix],
       );
 

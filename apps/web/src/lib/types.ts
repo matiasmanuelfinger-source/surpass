@@ -334,6 +334,8 @@ export interface InsideEntry {
   lotCode: string;
   plate: string | null;
   vehicle: string | null;
+  /** Si llegó como acompañante en un vehículo, la patente del que manejaba. */
+  ridesWithPlate: string | null;
   companions: number;
   since: string;
   minutesInside: number;
@@ -586,6 +588,8 @@ export interface LookupResult {
     fullName: string;
     documentNumber: string | null;
     plate: string | null;
+    /** Si llegó como acompañante en un vehículo, la patente del que manejaba. */
+    ridesWithPlate: string | null;
     category: MovementCategory;
     lotCode: string;
     since: string;

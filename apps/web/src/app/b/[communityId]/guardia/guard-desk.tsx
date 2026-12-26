@@ -3,7 +3,7 @@
 import { CameraScan } from '@/components/camera-scan';
 import { InsideFilters } from '@/components/inside-filters';
 import { beep } from '@/lib/beep';
-import { filterInside, type InsideFilter } from '@/lib/inside';
+import { filterInside, vehicleGroups, type InsideFilter } from '@/lib/inside';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '@/components/ui';
@@ -340,11 +340,11 @@ export function GuardDesk({
       }),
     );
 
-  /** Salen juntos los elegidos en «Adentro ahora»: todos o ninguno. */
-  const registerGroupExit = () =>
+  /** Salen juntos los elegidos en «Adentro ahora» o los de un vehículo: todos o ninguno. */
+  const registerGroupExit = (picked?: { entryId: string; fullName: string }[]) =>
     action.run(() =>
       guard(async () => {
-        const chosen = inside.data.filter((entry) => leaving.includes(entry.entryId));
+        const chosen = picked ?? inside.data.filter((entry) => leaving.includes(entry.entryId));
         try {
           await api<Movement[]>('POST', `${base}/movements/exits/batch`, {
             exits: chosen.map((entry) => ({ entryId: entry.entryId })),
@@ -699,6 +699,7 @@ export function GuardDesk({
                   onWorkerEntry={(worker) => void registerWorker(worker)}
                   onEventGuestEntry={(guest, document) => void registerEventGuest(guest, document)}
                   onExitEntry={(entryId, who) => registerExit({ entryId }, who)}
+                  onVehicleExit={(entries) => void registerGroupExit(entries)}
                   onResidentExit={(person, lotId) =>
                     registerExit({ personId: person.personId, lotId, plate: plateFromSearch }, person.fullName)
                   }
@@ -813,7 +814,7 @@ export function GuardDesk({
             {inside.data.length > 0 && (
               <p className="como-llegaron">
                 <span>
-                  A pie <strong>{inside.data.filter((entry) => !entry.plate).length}</strong>
+                  A pie <strong>{inside.data.filter((entry) => !entry.plate && !entry.ridesWithPlate).length}</strong>
                 </span>
                 <span>
                   En vehículo <strong>{inside.data.filter((entry) => entry.plate).length}</strong>
@@ -829,7 +830,7 @@ export function GuardDesk({
               </p>
             )}
             {leaving.filter((id) => inside.data.some((e) => e.entryId === id)).length > 1 && (
-              <button type="button" className="boton dorado" disabled={action.pending} onClick={registerGroupExit}>
+              <button type="button" className="boton dorado" disabled={action.pending} onClick={() => registerGroupExit()}>
                 Registrar salida de {leaving.filter((id) => inside.data.some((e) => e.entryId === id)).length} juntos
               </button>
             )}
@@ -871,6 +872,10 @@ export function GuardDesk({
                         <span>
                           <span className="patente">{entry.plate}</span>
                           {entry.vehicle && <span className="apagado"> {entry.vehicle}</span>}
+                        </span>
+                      ) : entry.ridesWithPlate ? (
+                        <span className="apagado">
+                          Llegó en el vehículo <span className="patente">{entry.ridesWithPlate}</span>
                         </span>
                       ) : (
                         <span className="apagado">A pie</span>
@@ -954,6 +959,7 @@ function Results({
   onWorkerEntry,
   onEventGuestEntry,
   onExitEntry,
+  onVehicleExit,
   onResidentExit,
   onVisit,
   group,
@@ -968,6 +974,8 @@ function Results({
   onWorkerEntry: (worker: LookupWorker) => void;
   onEventGuestEntry: (guest: LookupEventGuest, shownDocument: string | null) => void;
   onExitEntry: (entryId: string, who: string) => void;
+  /** Salen juntos los que llegaron en un mismo vehículo. */
+  onVehicleExit: (entries: { entryId: string; fullName: string }[]) => void;
   onResidentExit: (person: LookupPerson, lotId: string) => void;
   onVisit: (lot: { lotId: string; code: string } | null) => void;
   /** Grupo que se arma para entrar juntos, si hay uno. */
@@ -1039,6 +1047,29 @@ function Results({
         </p>
       )}
 
+      {vehicleGroups(result.inside).map((group) => (
+        <article
+          key={group.plate}
+          className="resultado adentro-ahora"
+          aria-label={`Vehículo ${group.plate}: ${group.entries.length} adentro`}
+        >
+          <div>
+            <h3>
+              <span className="patente">{group.plate}</span> {group.entries.length} adentro
+            </h3>
+            <p className="apagado">Llegaron juntos: {group.entries.map((e) => e.fullName).join(', ')}.</p>
+          </div>
+          <button
+            type="button"
+            className="boton"
+            disabled={pending}
+            onClick={() => onVehicleExit(group.entries)}
+          >
+            Salen los {group.entries.length} del vehículo
+          </button>
+        </article>
+      ))}
+
       {result.inside.map((entry) => (
         <article key={entry.entryId} className="resultado adentro-ahora">
           <div>
@@ -1048,6 +1079,11 @@ function Results({
               {CATEGORY_LABEL[entry.category]} · adentro desde las {formatTime(entry.since)} · UF {entry.lotCode}
             </p>
             {entry.plate && <span className="patente">{entry.plate}</span>}
+            {entry.ridesWithPlate && (
+              <span className="apagado">
+                Llegó en el vehículo <span className="patente">{entry.ridesWithPlate}</span>
+              </span>
+            )}
           </div>
           <button
             type="button"

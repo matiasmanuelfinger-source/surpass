@@ -7,7 +7,8 @@ import { apiToken } from './second-factor';
  * Ingreso y salida de varios juntos, como el «ingreso múltiple» de OpenKey: la guardia arma el
  * grupo buscando a cada uno (del padrón, con invitación o de una obra), carga la patente del que
  * maneja y registra a todos de una vez. Si uno no puede, no entra ninguno y el puesto dice quién.
- * Desde «Adentro ahora» elige varios y registra la salida de todos.
+ * Desde «Adentro ahora» elige varios y registra la salida de todos. Los que llegaron en un vehículo
+ * salen juntos buscando la patente.
  *
  * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
  * plataforma sin ningún barrio.
@@ -43,6 +44,8 @@ async function seed(api: APIRequestContext) {
       '81;Carmen Limpieza;29881333;empleado;',
       '81;Rosa Limpieza;29881444;empleado;',
       '82;Valeria Otra;28882555;propietario;',
+      '83;Pablo Pintor;30883111;proveedor;',
+      '83;Lucas Pintor;30883222;proveedor;',
     ].join('\n'),
   });
   const member = await post(`${base}/members`, { email: LUIS.email, fullName: LUIS.name, role: 'guard' });
@@ -176,4 +179,32 @@ test('un grupo con alguien que ya salió no sale: dice quién', async () => {
   expect(out.ok()).toBe(true);
   await inside.getByRole('button', { name: 'Registrar salida de 2 juntos' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'No salió nadie' })).toContainText('No salió nadie. Rosa Limpieza: Ese ingreso ya tiene registrada la salida.');
+});
+
+test('los pintores llegan en una camioneta y salen juntos buscando la patente', async () => {
+  const { page } = luis;
+  await page.getByRole('button', { name: 'Entran varios juntos' }).click();
+  const tray = page.getByRole('region', { name: /Entran juntos/ });
+  await search(page, 'pablo pintor');
+  await page.getByRole('button', { name: 'Sumar a Pablo Pintor al grupo' }).click();
+  await search(page, 'lucas pintor');
+  await page.getByRole('button', { name: 'Sumar a Lucas Pintor al grupo' }).click();
+  await tray.getByLabel('En un vehículo').check();
+  await tray.getByLabel('Patente').fill('af456pt');
+  await tray.getByRole('button', { name: 'Registrar ingreso de 2 juntos' }).click();
+  await expect(page.getByRole('status')).toHaveText('Ingreso registrado de 2 juntos: Pablo Pintor, Lucas Pintor.');
+
+  // En Adentro ahora, el acompañante dice en qué vehículo llegó.
+  const inside = page.getByRole('region', { name: /Adentro ahora/ });
+  await expect(inside.getByRole('listitem').filter({ hasText: 'Lucas Pintor' })).toContainText(
+    'Llegó en el vehículo AF456PT',
+  );
+
+  await search(page, 'af456pt');
+  const vehicle = page.getByRole('article', { name: 'Vehículo AF456PT: 2 adentro' });
+  await expect(vehicle).toContainText('Llegaron juntos: Pablo Pintor, Lucas Pintor.');
+  await shot(page, '05-salen-del-vehiculo');
+  await vehicle.getByRole('button', { name: 'Salen los 2 del vehículo' }).click();
+  await expect(page.getByRole('status')).toHaveText('Salida registrada de 2 juntos: Pablo Pintor, Lucas Pintor.');
+  await expect(inside).not.toContainText('Pintor');
 });
