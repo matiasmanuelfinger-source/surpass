@@ -354,6 +354,7 @@ describe('puesto de guardia', () => {
           fullName: visit.fullName,
           documentNumber: visit.documentNumber,
           plate: 'ZZ111ZZ',
+          ridesWithPlate: null,
           category: 'visit',
           lotCode: expect.any(String),
           since: expect.any(String),
@@ -930,6 +931,7 @@ describe('puesto de guardia', () => {
         pastCurfew: false,
         minutesPastCurfew: null,
         hasPhoto: false,
+        ridesWithPlate: null,
       });
       expect(now.map((i) => i.entryId)).not.toContain(resident.body.id);
     });

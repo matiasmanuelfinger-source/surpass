@@ -111,7 +111,7 @@ export function PollForm({ communityId }: { communityId: string }) {
               <label htmlFor={`${id}-quorum`}>Quórum en % (opcional)</label>
               <input id={`${id}-quorum`} name="quorumPercent" inputMode="decimal" placeholder="50" />
               <small className="apagado">
-                Qué parte de las UF (o del coeficiente) tiene que votar para que el resultado valga.
+                Qué parte de las UF (o del coeficiente o la superficie) tiene que votar para que el resultado valga.
               </small>
             </div>
             <div className="ficha-fila">

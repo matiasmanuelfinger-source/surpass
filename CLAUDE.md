@@ -451,6 +451,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   Doble exigencia (`weighting = 'both'`, migración 069): se cuenta por UF y por coeficiente a la vez;
   votan solo las UF con coeficiente (las habilitadas son esas), el quórum y la mayoría se piden de
   las dos maneras y gana solo si es la más votada de las dos (`countsAgree`).
+  Por superficie (`weighting = 'area'`, migración 080): cada voto cuenta los m² de la UF
+  (`lots.area_m2`, se carga en la ficha de la UF del padrón, `registry.manage`), con las mismas
+  reglas que por coeficiente (`weightColumn` en `polls.controller.ts`); la UF sin superficie no vota.
+  Al unir dos UF, la que queda suma las dos superficies.
 - Expensas: la cuenta de cada UF es `ledger_entries`, de solo agregado; el saldo es la suma (lo
   que se debe suma, lo pagado resta). Un mes se liquida una vez (`fee_periods`); un error se anula
   con un movimiento `reversal` que apunta al original, una sola vez. Liquida y cobra
@@ -540,6 +544,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   en una sola transacción; si uno no puede, no entra ni sale nadie y el error lleva `index`. En el
   puesto se arma con «Entran varios juntos» (`group-entry.tsx`) y la patente va con el primero,
   que maneja; la salida se elige con «Junto» en Adentro ahora.
+  Con patente en el primero, el ingreso de cada acompañante apunta al suyo (`movements.rides_with`,
+  migración 081; `ridesWithPlate` en Adentro ahora y en la búsqueda): buscando la patente en el
+  puesto aparecen todos los del vehículo y salen juntos («Salen los N del vehículo»,
+  `vehicleGroups` en `lib/inside.ts`). La cámara de salida registra solo al que maneja: los
+  acompañantes pueden quedarse.
 - «Asistir» una lectura de equipo (`device_read_assists`, migración 048): la que quedó para la
   guardia (`decision = 'guard'`) se completa desde el puesto con un ingreso o egreso normal que
   lleva `deviceReadId`. Solo con turno abierto en el puesto del equipo, en el mismo sentido, una
@@ -571,8 +580,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   computadora de la red la foto se elige como archivo.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
   residente comparte el enlace desde su propio WhatsApp.
-- Registrar la salida leyendo el QR funciona mientras la persona figura adentro; la salida por
-  patente sigue siendo por búsqueda.
+- Registrar la salida leyendo el QR funciona mientras la persona figura adentro. La salida por
+  patente junta a los del vehículo solo si entraron juntos con «Entran varios juntos» (no sin
+  conexión).
 - El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
@@ -585,7 +595,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
 - Reservas: el precio va a las expensas; no hay seña ni cobro aparte.
-- Votaciones: sin voto ponderado por superficie (sí por coeficiente).
 - Cobro en línea: solo Mercado Pago (sin otras pasarelas); con Mercado Pago real hace falta la nube
   (dirección pública con HTTPS).
 - Facturación de SurPass: sin factura electrónica de ARCA (se hace aparte con los montos de la

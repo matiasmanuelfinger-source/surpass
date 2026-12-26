@@ -174,6 +174,17 @@ describe('unir dos UF', () => {
       expect(old.fee_share).toBeNull();
     });
 
+    test('la que queda suma la superficie de las dos', async () => {
+      const { keep, absorbed } = await pair();
+      await sql('update lots set area_m2 = 800 where id = $1', [keep.id]);
+      await sql('update lots set area_m2 = 450.5 where id = $1', [absorbed.id]);
+      await merge(keep.id, absorbed.id).expect(201);
+      const [row] = await sql<{ area_m2: string | null }>('select area_m2 from lots where id = $1', [keep.id]);
+      expect(Number(row.area_m2)).toBe(1250.5);
+      const [old] = await sql<{ area_m2: string | null }>('select area_m2 from lots where id = $1', [absorbed.id]);
+      expect(old.area_m2).toBeNull();
+    });
+
     test('sin saldo no anota movimientos de cuenta, y sin coeficientes queda sin coeficiente', async () => {
       const { keep, absorbed } = await pair();
       await merge(keep.id, absorbed.id).expect(201);
