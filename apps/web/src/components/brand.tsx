@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 /** Isotipo de SurPass: el poste y el brazo de una barrera, levantado. */
 export function Mark({ size = 28 }: { size?: number }) {
   return (
@@ -41,7 +43,9 @@ export function Portada({ children, brand }: { children: React.ReactNode; brand?
         )}
         {children}
       </main>
-      <footer className="portada-pie">SurPass, de Sistemas Informáticos del Sur</footer>
+      <footer className="portada-pie">
+        SurPass, de Sistemas Informáticos del Sur · <Link href="/privacidad">Política de privacidad</Link>
+      </footer>
     </div>
   );
 }

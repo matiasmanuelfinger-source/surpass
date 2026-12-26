@@ -321,6 +321,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   suya desde el portal solo la primera vez (`faces/mine`); cambiarla es de la administración. La
   API pide al menos 320 px de lado (`jpegSize`) y el panel revisa luz, nitidez y la cara
   (`lib/face-check.ts`) antes de mandarla.
+  Ley 25.326: es un dato biométrico y se guarda solo con `consent: true` (el vecino lo acepta; la
+  administración declara que la persona firmó el suyo). Cada foto deja su constancia en
+  `face_consents` (migración 083, de solo agregado, con `PRIVACY_POLICY_VERSION`), que queda aunque
+  la foto se borre. El vecino borra la suya cuando quiere (`DELETE faces/mine`) y puede volver a
+  cargarla. La política de privacidad está en `/privacidad`, sin sesión, enlazada desde la portada;
+  si cambia el texto, cambia la versión en la API.
 - Sectores (gimnasio, sauna, playroom, SUM): los arma la administración (`sectors.manage`) con
   quiénes entran, días y horario; un equipo va en un puesto o en un sector, uno de los dos. Un
   equipo de sector decide solo, sin guardia ni movimiento (`decideSectorRead` en

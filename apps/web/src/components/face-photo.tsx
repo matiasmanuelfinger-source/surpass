@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
@@ -28,14 +29,18 @@ function FacePhotoPicker({
   label,
   disabled,
   allowOverride,
+  consentLabel,
   onReady,
 }: {
   who: string;
   label: string;
   disabled: boolean;
   allowOverride: boolean;
+  /** Lo que se acepta antes de elegir la foto: es un dato biométrico (Ley 25.326). */
+  consentLabel: React.ReactNode;
   onReady: (dataUrl: string) => void;
 }) {
+  const [consent, setConsent] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [checking, setChecking] = useState(false);
   const [rejected, setRejected] = useState<{ dataUrl: string; problems: string[] } | null>(null);
@@ -46,6 +51,10 @@ function FacePhotoPicker({
     setRejected(null);
     if (input.current) input.current.value = '';
     if (!file) return;
+    if (!consent) {
+      setPickError('Primero marcá la casilla del consentimiento: sin eso la foto no se guarda.');
+      return;
+    }
     setChecking(true);
     try {
       const prepared = await prepareFacePhoto(file);
@@ -60,11 +69,15 @@ function FacePhotoPicker({
 
   return (
     <>
+      <label className="casilla">
+        <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+        <span>{consentLabel}</span>
+      </label>
       <div className="acciones">
         <button
           type="button"
           className="boton chico secundario"
-          disabled={disabled || checking}
+          disabled={disabled || checking || !consent}
           onClick={() => input.current?.click()}
         >
           {checking ? 'Revisando la foto…' : label}
@@ -148,7 +161,7 @@ export function FacePhoto({
   function upload(dataUrl: string) {
     setNotice(null);
     void save.run(async () => {
-      await api('POST', `${path}/photo`, { photo: dataUrl });
+      await api('POST', `${path}/photo`, { photo: dataUrl, consent: true });
       await refresh();
       setNotice('Foto guardada. Los faciales la cargan en la próxima pasada del agente.');
     });
@@ -192,6 +205,7 @@ export function FacePhoto({
             label={photo ? 'Cambiar la foto' : 'Cargar la foto'}
             disabled={save.pending}
             allowOverride
+            consentLabel={`${person.fullName} firmó su consentimiento para que el barrio use su foto en los faciales.`}
             onReady={upload}
           />
           {photo && (
@@ -229,15 +243,25 @@ export function OwnFacePhoto({ communityId, initial }: { communityId: string; in
   function upload(dataUrl: string) {
     setNotice(null);
     void save.run(async () => {
-      await api('POST', path, { photo: dataUrl });
+      await api('POST', path, { photo: dataUrl, consent: true });
       setState(await api<OwnFacePhotoState>('GET', path));
       setNotice('¡Listo! Tu foto quedó guardada. En un rato los faciales del barrio te van a reconocer.');
+    });
+  }
+
+  function remove() {
+    setNotice(null);
+    void save.run(async () => {
+      await api('DELETE', path);
+      setState(await api<OwnFacePhotoState>('GET', path));
+      setNotice('Tu foto quedó borrada. Los faciales la quitan en la próxima pasada; mientras, entrás por la guardia.');
     });
   }
 
   return (
     <section className="ficha pila" aria-label="Mi foto para el facial" style={{ gap: '0.75rem' }}>
       {state.photo ? (
+        <>
         <div className="foto-fila">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`/api/backend${path}/photo?v=${state.photo.id}`} alt="Mi foto para el facial" className="foto-vista" />
@@ -247,6 +271,15 @@ export function OwnFacePhoto({ communityId, initial }: { communityId: string; in
             <span className="apagado">Para cambiarla, pedíselo a la administración.</span>
           </div>
         </div>
+        <div className="acciones">
+          <ConfirmButton
+            label="Borrar mi foto"
+            confirmLabel="Sí, borrar mi foto"
+            disabled={save.pending}
+            onConfirm={remove}
+          />
+        </div>
+        </>
       ) : (
         <>
           <p>
@@ -265,6 +298,12 @@ export function OwnFacePhoto({ communityId, initial }: { communityId: string; in
             label="Sacar o elegir mi foto"
             disabled={save.pending}
             allowOverride={false}
+            consentLabel={
+              <>
+                Acepto que el barrio use esta foto solo para reconocerme en los faciales del acceso. Puedo
+                borrarla cuando quiera desde acá. <Link href="/privacidad">Política de privacidad</Link>
+              </>
+            }
             onReady={upload}
           />
         </>

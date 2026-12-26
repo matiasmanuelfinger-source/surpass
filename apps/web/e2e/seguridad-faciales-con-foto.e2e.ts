@@ -110,6 +110,9 @@ test('la administración carga la foto de una vecina desde su UF', async () => {
   await openRosa(page);
   const panel = photoPanel(page);
   await expect(panel).toContainText('Sin foto: los faciales no la reconocen.');
+  // Es un dato biométrico: sin el consentimiento no se elige la foto.
+  await expect(panel.getByRole('button', { name: 'Cargar la foto' })).toBeDisabled();
+  await panel.getByLabel('Rosa Facial firmó su consentimiento para que el barrio use su foto en los faciales.').check();
   await panel.getByLabel('Archivo de la foto de Rosa Facial').setInputFiles({
     name: 'rosa.png',
     mimeType: 'image/png',
@@ -175,6 +178,11 @@ test('el vecino ve en su inicio que le falta la foto, la carga desde el portal y
   await expect(mine).toContainText('Sin gorra, capucha ni anteojos de sol.');
 
   const file = mine.getByLabel('Archivo de la foto de vos');
+  // Sin aceptar el consentimiento la foto no se toma.
+  await expect(mine.getByRole('button', { name: 'Sacar o elegir mi foto' })).toBeDisabled();
+  await file.setInputFiles({ name: 'teo.png', mimeType: 'image/png', buffer: face() });
+  await expect(mine.getByRole('alert')).toContainText('Primero marcá la casilla del consentimiento');
+  await mine.getByLabel(/Acepto que el barrio use esta foto/).check();
   await file.setInputFiles({ name: 'oscura.png', mimeType: 'image/png', buffer: dark() });
   const problem = mine.getByRole('alert');
   await expect(problem).toContainText('Esta foto no sirve para el facial');
@@ -193,10 +201,37 @@ test('el vecino ve en su inicio que le falta la foto, la carga desde el portal y
   await expect(page.getByText('Cargá tu foto para entrar con el facial')).toHaveCount(0);
 });
 
+test('el vecino borra su foto cuando quiere y puede volver a cargarla', async () => {
+  const { page } = teo;
+  await page.goto(`/b/${communityId}/mi-foto`);
+  const mine = page.getByRole('region', { name: 'Mi foto para el facial' });
+  await mine.getByRole('button', { name: 'Borrar mi foto' }).click();
+  await mine.getByRole('button', { name: 'Sí, borrar mi foto' }).click();
+  await expect(mine.getByRole('status')).toContainText('Tu foto quedó borrada');
+  await expect(mine.getByRole('img', { name: 'Mi foto para el facial' })).toHaveCount(0);
+  await expect(mine.getByRole('button', { name: 'Sacar o elegir mi foto' })).toBeVisible();
+  await mine.getByLabel(/Acepto que el barrio use esta foto/).check();
+  await mine.getByLabel('Archivo de la foto de vos').setInputFiles({ name: 'teo.png', mimeType: 'image/png', buffer: face() });
+  await expect(mine.getByRole('status')).toContainText('Tu foto quedó guardada');
+});
+
+test('la política de privacidad se lee sin sesión, desde el ingreso', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto('/ingresar');
+  await page.getByRole('link', { name: 'Política de privacidad' }).click();
+  await expect(page.getByRole('heading', { name: 'Política de privacidad', level: 1 })).toBeVisible();
+  await expect(page.getByText('Ley 25.326').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tus derechos' })).toBeVisible();
+  await shot(page, '06-politica-de-privacidad');
+  await context.close();
+});
+
 test('la administración puede guardar igual una foto que no pasa la revisión', async () => {
   const { page } = ada;
   await openRosa(page);
   const panel = photoPanel(page);
+  await panel.getByLabel('Rosa Facial firmó su consentimiento para que el barrio use su foto en los faciales.').check();
   await panel.getByLabel('Archivo de la foto de Rosa Facial').setInputFiles({
     name: 'oscura.png',
     mimeType: 'image/png',

@@ -609,6 +609,9 @@ textarea:focus-visible {
   color: #9a9a9a;
   text-align: center;
 }
+.portada-pie a {
+  color: inherit;
+}
 
 /* La pantalla de ingreso de un barrio con su marca: el logo arriba del nombre. */
 .portada-logo {
