@@ -278,8 +278,11 @@ describe('doble factor', () => {
       const again = await loginWith(user, codeOf(secret));
       expect(again.status).toBe(401);
       expect(again.body.message).toBe(BAD_CODE);
-      expect((await loginWith(user, codeOf(secret, 1))).status).toBe(200);
-      expect((await loginWith(user, codeOf(secret, 1))).status).toBe(401);
+      // El mismo código las dos veces: si se calculara de nuevo y justo cambia el período de 30 s,
+      // sería otro código, válido.
+      const next = codeOf(secret, 1);
+      expect((await loginWith(user, next)).status).toBe(200);
+      expect((await loginWith(user, next)).status).toBe(401);
     });
 
     test('un código inventado no entra', async () => {
