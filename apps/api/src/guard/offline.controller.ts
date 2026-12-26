@@ -1,3 +1,5 @@
+import { insuranceRefusal } from '../insurance/insurance-rule';
+import { CredentialCodes } from '../authorizations/credential-codes';
 import { bookingConfirmed } from '../amenities/booking-rules';
 import { GUARD_BOOKING_SELECT } from '../amenities/guard-bookings.controller';
 import { Body, Controller, Get, Header, HttpException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
@@ -150,6 +152,7 @@ export class OfflineController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly codes: CredentialCodes,
   ) {}
 
   @Get('guard/offline-package')
@@ -186,8 +189,8 @@ export class OfflineController {
       const live = candidates.rows
         .map((row) => toGuardView(row, stateOf(row, rules)))
         .filter((a) => a.state === 'valid' || a.state === 'upcoming' || a.state === 'out_of_schedule');
-      // Sin conexión, el QR se reconoce por su credencial. La firma no se puede verificar en el
-      // puesto: lo registrado con un QR se verifica igual que una invitación al subirlo.
+      // Sin conexión, el QR se reconoce por su credencial y el puesto verifica la firma con la clave
+      // pública que va en el paquete. Lo registrado con un QR se verifica igual al subirlo.
       const credentials = await tx.query<{ id: string; authorizationId: string }>(
         'select id, authorization_id as "authorizationId" from credentials where authorization_id = any($1::uuid[]) order by created_at',
         [live.map((a) => a.authorizationId)],
@@ -214,6 +217,8 @@ export class OfflineController {
       );
       const body = {
         generatedAt: new Date().toISOString(),
+        communityId,
+        qrPublicKey: this.codes.qrPublicKey(),
         lots: lots.rows,
         persons: persons.rows,
         vehicles: vehicles.rows,
@@ -348,6 +353,8 @@ export class OfflineController {
         const kind = r.personId ? await currentLinkKind(tx, r.personId, lot.id) : null;
         if (!kind) throw new Rejected(`No figura como residente vigente de la UF ${lot.code}.`);
         category = RESIDENT_KINDS.includes(kind) ? 'resident' : kind;
+        const uninsured = await insuranceRefusal(tx, communityId, r.personId!, kind);
+        if (uninsured) throw new Rejected(uninsured);
       } else if (r.basis === 'authorization') {
         const authorization = await usableAuthorization(tx, communityId, r.authorizationId!, lot.id);
         ids.authorizationId = authorization.id;
@@ -398,7 +405,11 @@ export class OfflineController {
 
     const maxStay = await stayLimit(tx, communityId, category);
     // El toque de queda se cuenta desde la hora en que entró, no desde que se subió.
-    const curfew = await curfewAt(tx, communityId, category, who.personId, lot.id, r.occurredAt);
+    const curfew = await curfewAt(tx, communityId, category, who.personId, lot.id, {
+      enteredAt: r.occurredAt,
+      eventGuestId: ids.eventGuestId,
+      authorizationId: ids.authorizationId,
+    });
     const { rows } = await tx.query<{ id: string }>(
       `with fresh as (select gen_random_uuid() as id)
        insert into movements (id, origin_id, community_id, direction, occurred_at, shift_id, guard_post_id, guard_user_id,

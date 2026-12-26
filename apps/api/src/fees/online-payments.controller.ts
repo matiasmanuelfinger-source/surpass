@@ -53,6 +53,12 @@ const checkoutSchema = z
       .string()
       .max(300)
       .refine((v) => /^https?:\/\//.test(v) && URL.canParse(v), 'Esa dirección del panel no es válida.'),
+    // Cuánto paga: una parte del saldo, hasta el saldo. Sin monto, paga el saldo completo.
+    amount: z
+      .number({ message: 'Escribí el monto como un número.' })
+      .positive('El monto tiene que ser mayor que cero.')
+      .refine((v) => Math.round(v * 100) === v * 100, 'El monto va con hasta dos decimales.')
+      .optional(),
   })
   .strict();
 
@@ -188,6 +194,10 @@ export class OnlinePaymentsController {
         [input.lotId],
       );
       if (rows[0].balance <= 0) throw new ConflictException('Tu UF no tiene saldo para pagar.');
+      if (input.amount !== undefined && input.amount > rows[0].balance) {
+        const money = rows[0].balance.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        throw new ConflictException(`No podés pagar más que el saldo de tu UF ($ ${money}).`);
+      }
       let accessToken: string | null = null;
       if (settings.provider === 'mercadopago') {
         accessToken = this.secrets.open(communityId, settings.access_token_enc!);
@@ -197,7 +207,8 @@ export class OnlinePaymentsController {
           );
         }
       }
-      return { provider: settings.provider, accessToken, code: rows[0].code, amount: rows[0].balance };
+      const amount = input.amount ?? rows[0].balance;
+      return { provider: settings.provider, accessToken, code: rows[0].code, amount, partial: amount < rows[0].balance };
     });
 
     const intentId = randomUUID();
@@ -206,7 +217,7 @@ export class OnlinePaymentsController {
       const origin = new URL(input.returnTo).origin;
       ({ checkoutUrl } = await this.mercadoPago.createPreference(ready.accessToken!, {
         intentId,
-        title: `Expensas de la UF ${ready.code}`,
+        title: `${ready.partial ? 'Pago a cuenta de las expensas' : 'Expensas'} de la UF ${ready.code}`,
         amount: ready.amount,
         notificationUrl: `${this.config.publicApiUrl}${webhookPath(communityId)}`,
         backUrl: `${origin}/b/${communityId}/expensas?pago=${intentId}`,
@@ -224,7 +235,7 @@ export class OnlinePaymentsController {
         action: 'fee.checkout',
         entity: 'payment_intent',
         entityId: intentId,
-        detail: { intentId, lotId: input.lotId, amount: ready.amount, provider: ready.provider },
+        detail: { intentId, lotId: input.lotId, amount: ready.amount, provider: ready.provider, partial: ready.partial },
       });
     });
     return { intentId, amount: ready.amount, checkoutUrl };

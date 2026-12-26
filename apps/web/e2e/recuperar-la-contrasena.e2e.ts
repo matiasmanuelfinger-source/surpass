@@ -100,9 +100,22 @@ test.afterAll(async () => {
   await ines?.context.close();
 });
 
-test('la pantalla de ingreso dice qué hacer si te olvidaste la contraseña', async ({ page }) => {
+test('desde el ingreso se avisa a la administración que te olvidaste la contraseña', async ({ page }) => {
   await page.goto('/ingresar');
-  await expect(page.getByText('Si te olvidaste la contraseña, pedile a la administración de tu barrio un enlace para cambiarla.')).toBeVisible();
+  await page.getByRole('button', { name: 'Olvidé mi contraseña' }).click();
+  const form = page.getByRole('form', { name: 'Olvidé mi contraseña' });
+  await form.getByLabel('Correo').fill(RAUL.email);
+  await form.getByRole('button', { name: 'Avisar a la administración' }).click();
+  await expect(form.getByRole('status')).toHaveText(
+    'Si ese correo tiene una cuenta, la administración de tu barrio ya sabe que pediste cambiar la contraseña. Te va a mandar un enlace.',
+  );
+  await shot(page, '00-olvide-mi-contrasena');
+  // Un correo sin cuenta recibe lo mismo: no se puede averiguar quién tiene cuenta.
+  await page.getByRole('button', { name: 'Volver a ingresar' }).click();
+  await page.getByRole('button', { name: 'Olvidé mi contraseña' }).click();
+  await form.getByLabel('Correo').fill('nadie.tiene.este@example.com');
+  await form.getByRole('button', { name: 'Avisar a la administración' }).click();
+  await expect(form.getByRole('status')).toContainText('Si ese correo tiene una cuenta');
 });
 
 test('el guardia que olvidó su contraseña queda frenado y la administración le genera un enlace', async ({ browser }) => {
@@ -119,6 +132,9 @@ test('el guardia que olvidó su contraseña queda frenado y la administración l
   await nav(page).getByRole('link', { name: 'Usuarios' }).click();
   const row = page.getByRole('row', { name: new RegExp(RAUL.name) });
   await expect(row).toContainText('Activa');
+  await expect(row).toContainText('Pidió una contraseña nueva');
+  await expect(page.getByRole('status').filter({ hasText: `${RAUL.name} pidió desde el ingreso cambiar su contraseña.` })).toBeVisible();
+  await shot(page, '00-usuarios-pedido-de-clave');
   // Nadie genera el enlace de su propia cuenta.
   await expect(
     page.getByRole('row', { name: new RegExp(INES.name) }).getByRole('button', { name: /cambiar la contraseña/ }),
@@ -130,6 +146,8 @@ test('el guardia que olvidó su contraseña queda frenado y la administración l
   await expect(section).toContainText('Sirve una sola vez');
   await expect(section).toContainText('Hasta que lo use, su contraseña actual sigue sirviendo.');
   resetUrl = (await section.locator('code').textContent()) ?? '';
+  // Con el enlace generado, el pedido queda atendido.
+  await expect(row).not.toContainText('Pidió una contraseña nueva');
   expect(resetUrl).toMatch(/\/cambiar-clave\?token=[A-Za-z0-9_-]{43}$/);
   await shot(page, '01-usuarios-enlace-clave');
 });

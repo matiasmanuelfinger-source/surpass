@@ -141,6 +141,7 @@ describe('seguros y ART con archivo', () => {
         uploadedBy: 'Usuario de Prueba',
         uploadedAt: expect.any(String),
         state: 'valid',
+        withdrawal: null,
       });
     });
 
@@ -439,6 +440,94 @@ describe('seguros y ART con archivo', () => {
 
     test('cada barrio ve solo lo suyo', async () => {
       expect(await api().get(`${base(barrioB)}/insurance/expiring`).set(as('adminB')).expect(200)).toHaveProperty('body', []);
+    });
+  });
+
+  describe('retirar un archivo cargado por error', () => {
+    const withdraw = (who: string, id: string, body: Body = { reason: 'Era de otra persona' }) =>
+      api().post(`${base()}/insurance-documents/${id}/withdraw`).set(as(who)).send(body);
+
+    test('se retira con motivo: queda guardado y figura retirado', async () => {
+      const personId = await newEmployee();
+      const doc = (await upload('adminA', personPath(personId), docBody()).expect(201)).body as Doc;
+      const res = await withdraw('adminA', doc.id);
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        id: doc.id,
+        state: 'withdrawn',
+        withdrawal: { reason: 'Era de otra persona', byName: 'Usuario de Prueba', at: expect.any(String) },
+      });
+      const list = (await api().get(personPath(personId)).set(as('adminA')).expect(200)).body as Doc[];
+      expect(list.map((d) => [d.id, d.state])).toEqual([[doc.id, 'withdrawn']]);
+      expect(await sql(barrioA, 'select id from insurance_documents where id = $1', [doc.id])).toHaveLength(1);
+      // Sigue guardado para la administración, que puede abrirlo para ver qué se había cargado.
+      await api().get(`${base()}/insurance-documents/${doc.id}/file`).set(as('adminA')).expect(200);
+    });
+
+    test('un retirado no cuenta para el vencimiento de la persona ni para los avisos', async () => {
+      const personId = await newEmployee();
+      await upload('adminA', personPath(personId), docBody({ validUntil: addDays(today, 5) })).expect(201);
+      const wrong = (await upload('adminA', personPath(personId), docBody({ validUntil: addDays(today, 3000) })).expect(201))
+        .body as Doc;
+      let person = await api().get(`${base()}/persons/${personId}`).set(as('adminA')).expect(200);
+      expect(person.body.insuranceUntil).toBe(addDays(today, 3000));
+      await withdraw('adminA', wrong.id).expect(201);
+      person = await api().get(`${base()}/persons/${personId}`).set(as('adminA')).expect(200);
+      expect(person.body.insuranceUntil).toBe(addDays(today, 5));
+      const expiring = (await api().get(`${base()}/insurance/expiring`).set(as('adminA')).expect(200)).body as Doc[];
+      expect(expiring.map((e) => e.id)).toContain(personId);
+    });
+
+    test('el del obrero vuelve al seguro que queda cargado; sin otro, queda vencido hasta cargar el bueno', async () => {
+      const worker = await newWorker();
+      await upload('adminA', workerPath(worker), docBody({ validUntil: addDays(today, 40) })).expect(201);
+      const wrong = (await upload('adminA', workerPath(worker), docBody({ validUntil: addDays(today, 900) })).expect(201))
+        .body as Doc;
+      expect(await insuranceOf(worker.workerId)).toBe(addDays(today, 900));
+      await withdraw('staffA', wrong.id).expect(201);
+      expect(await insuranceOf(worker.workerId)).toBe(addDays(today, 40));
+
+      const alone = await newWorker();
+      const only = (await upload('adminA', workerPath(alone), docBody({ validUntil: addDays(today, 500) })).expect(201))
+        .body as Doc;
+      await withdraw('adminA', only.id).expect(201);
+      expect(await insuranceOf(alone.workerId)).toBe(addDays(today, -1));
+    });
+
+    test('pide motivo, se retira una sola vez y solo quien lo carga', async () => {
+      const worker = await newWorker();
+      const doc = (await upload('adminA', workerPath(worker), docBody()).expect(201)).body as Doc;
+      const noReason = await withdraw('adminA', doc.id, {});
+      expect(noReason.status).toBe(400);
+      expect(noReason.body.errors[0]).toMatchObject({ field: 'reason', message: 'Escribí por qué lo retirás.' });
+      await withdraw('guardA', doc.id).expect(403);
+      await withdraw('ownerA', doc.id).expect(403);
+      await withdraw('adminA', doc.id).expect(201);
+      const again = await withdraw('adminA', doc.id);
+      expect(again.status).toBe(409);
+      expect(again.body.message).toBe('Ese archivo ya estaba retirado.');
+      await api().post(`${base(barrioB)}/insurance-documents/${doc.id}/withdraw`).set(as('adminB')).send({ reason: 'x' }).expect(404);
+    });
+
+    test('la guardia no ve los retirados de una persona del padrón', async () => {
+      const personId = await newEmployee();
+      const doc = (await upload('adminA', personPath(personId), docBody()).expect(201)).body as Doc;
+      await withdraw('adminA', doc.id).expect(201);
+      const seen = (await api().get(personPath(personId)).set(as('guardA')).expect(200)).body as Doc[];
+      expect(seen).toEqual([]);
+      await api().get(`${base()}/insurance-documents/${doc.id}/file`).set(as('guardA')).expect(404);
+    });
+
+    test('queda en la auditoría con el motivo', async () => {
+      const personId = await newEmployee();
+      const doc = (await upload('adminA', personPath(personId), docBody()).expect(201)).body as Doc;
+      await withdraw('adminA', doc.id, { reason: 'Póliza vieja' }).expect(201);
+      const [audit] = await sql<{ entity_id: string; detail: Body }>(
+        barrioA,
+        "select entity_id, detail from audit_log where action = 'insurance.withdraw' and detail->>'documentId' = $1",
+        [doc.id],
+      );
+      expect(audit).toMatchObject({ entity_id: personId, detail: { documentId: doc.id, personId, reason: 'Póliza vieja' } });
     });
   });
 });

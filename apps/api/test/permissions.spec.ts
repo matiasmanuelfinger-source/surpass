@@ -4,6 +4,9 @@ import {
   Assignment,
   ROLES,
   Role,
+  adjustableActions,
+  adjustmentsOf,
+  communityRolesWith,
   can,
   needsSecondFactor,
   scopeOfRole,
@@ -53,6 +56,11 @@ const MATRIX: Record<Action, Role[]> = {
   'works.manage': ['super_admin', 'org_admin', 'community_admin', 'community_staff'],
   'works.view_own_lot': ['owner', 'cohabitant', 'tenant'],
   'events.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],
+  // Las invitaciones y autorizaciones de todo el barrio: las ve la administración, su personal y el
+  // jefe de seguridad; las anula con motivo y les pone hora propia de toque de queda la
+  // administración y el jefe de seguridad.
+  'invitations.view_all': ['super_admin', 'org_admin', 'community_admin', 'community_staff', 'security_chief'],
+  'invitations.manage': ['super_admin', 'org_admin', 'community_admin', 'security_chief'],
   // Dar de alta y configurar equipos es tarea de soporte (decisión de Matías). La administración
   // los ve y asigna los TAG, que es del día a día.
   'devices.manage': ['super_admin'],
@@ -208,5 +216,78 @@ describe('doble factor obligatorio', () => {
 
   test('sin roles no se exige', () => {
     expect(needsSecondFactor([])).toBe(false);
+  });
+});
+
+/**
+ * Cada barrio puede ajustar lo que hace su personal y su guardia: sacarle a un rol una acción de
+ * fábrica o darle una de su mismo grupo. Lo que administra el barrio no se ajusta nunca, ni los
+ * roles de la administración ni los de los vecinos.
+ */
+describe('permisos ajustados por barrio', () => {
+  const guardIn = (communityId: string): Assignment => ({ role: 'guard', scope: 'community', organizationId: null, communityId });
+  const withAdjustments = (raw: unknown) => ({ ...targetA, adjustments: adjustmentsOf(raw) });
+
+  test('sacarle una acción a un rol rige solo en ese barrio y solo para ese rol', () => {
+    const target = withAdjustments({ guard: { revoked: ['parcels.receive'] } });
+    expect(can([guardIn(BARRIO_A)], 'parcels.receive', target)).toBe(false);
+    expect(can([guardIn(BARRIO_A)], 'movements.register', target)).toBe(true);
+    expect(can([assignmentInA('shift_supervisor')], 'parcels.receive', target)).toBe(true);
+    expect(can([guardIn(BARRIO_B)], 'parcels.receive', targetB)).toBe(true);
+  });
+
+  test('darle a un rol una acción de su grupo', () => {
+    const target = withAdjustments({ guard: { granted: ['blocklist.manage'] } });
+    expect(can([guardIn(BARRIO_A)], 'blocklist.manage', target)).toBe(true);
+    expect(can([guardIn(BARRIO_A)], 'blocklist.manage', targetA)).toBe(false);
+  });
+
+  test('qué roles del barrio tienen una acción, con los ajustes: así salen los avisos y las listas', () => {
+    expect(communityRolesWith('requests.manage', {})).toEqual(['community_admin', 'community_staff', 'maintenance']);
+    const adjusted = adjustmentsOf({ community_staff: { revoked: ['requests.manage'] }, guard: { granted: ['attendance.manage'] } });
+    expect(communityRolesWith('requests.manage', adjusted)).toEqual(['community_admin', 'maintenance']);
+    expect(communityRolesWith('attendance.manage', adjusted)).toEqual(['community_admin', 'security_chief', 'guard']);
+  });
+
+  test('lo que administra el barrio no se da ni se saca', () => {
+    const target = withAdjustments({
+      guard: { granted: ['community.configure', 'users.manage', 'audit.view', 'fees.manage'] },
+      community_admin: { revoked: ['registry.manage'] },
+      owner: { revoked: ['invitations.create'] },
+      security_chief: { revoked: ['users.manage_guards'] },
+    });
+    expect(can([guardIn(BARRIO_A)], 'community.configure', target)).toBe(false);
+    expect(can([guardIn(BARRIO_A)], 'users.manage', target)).toBe(false);
+    expect(can([guardIn(BARRIO_A)], 'audit.view', target)).toBe(false);
+    // Una acción de la administración no pasa a la guardia.
+    expect(can([guardIn(BARRIO_A)], 'fees.manage', target)).toBe(false);
+    expect(can([assignmentInA('community_admin')], 'registry.manage', target)).toBe(true);
+    expect(can([assignmentInA('owner')], 'invitations.create', target)).toBe(true);
+    expect(can([assignmentInA('security_chief')], 'users.manage_guards', target)).toBe(true);
+  });
+
+  test('a la administración de la organización no le toca', () => {
+    const target = withAdjustments({ community_staff: { revoked: ['registry.manage'] } });
+    expect(can([assignmentInA('org_admin')], 'registry.manage', target)).toBe(true);
+    expect(can([assignmentInA('community_staff')], 'registry.manage', target)).toBe(false);
+  });
+
+  test('un ajuste mal guardado no da nada', () => {
+    expect(adjustmentsOf('cualquier cosa')).toEqual({});
+    expect(adjustmentsOf({ guard: { granted: ['no.existe', 42] } })).toEqual({ guard: { granted: [], revoked: [] } });
+  });
+
+  test('qué se puede ajustar de cada rol', () => {
+    expect(adjustableActions('community_admin')).toEqual([]);
+    expect(adjustableActions('owner')).toEqual([]);
+    expect(adjustableActions('guard')).toEqual(expect.arrayContaining(['parcels.receive', 'blocklist.manage']));
+    expect(adjustableActions('guard')).not.toContain('fees.manage');
+    expect(adjustableActions('community_staff')).toEqual(expect.arrayContaining(['fees.manage', 'registry.manage']));
+    expect(adjustableActions('community_staff')).not.toContain('movements.register');
+    for (const role of ROLES) {
+      for (const action of ['platform.manage', 'community.configure', 'users.manage', 'users.manage_guards', 'devices.manage', 'audit.view'] as Action[]) {
+        expect(adjustableActions(role)).not.toContain(action);
+      }
+    }
   });
 });

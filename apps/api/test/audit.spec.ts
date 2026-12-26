@@ -278,6 +278,18 @@ describe('registro de auditoría', () => {
       otherPerson = await one(barrioB, `insert into persons (community_id, full_name) values ($1, 'Persona de Otro Barrio') returning id`, [barrioB]);
     });
 
+    test('los permisos ajustados se leen con el nombre de cada acción, y lo vacío dice «Nada»', async () => {
+      const facts = await factsOf(
+        { role: 'guard', granted: ['blocklist.manage'], revoked: [] },
+        'community.permissions_update',
+      );
+      expect(facts).toEqual([
+        { label: 'Rol', value: 'Guardia' },
+        { label: 'Le da además', value: 'Cargar y levantar bloqueos' },
+        { label: 'Le saca', value: 'Nada' },
+      ]);
+    });
+
     test('las referencias se leen con el nombre: UF, persona, cuenta, puesto y acceso', async () => {
       const facts = await factsOf({ lotId: lot, personId: person, userId: users.guardA.id, guardPostId: post, gateId: gate });
       expect(facts).toEqual([

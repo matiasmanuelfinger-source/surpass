@@ -8,6 +8,54 @@ export function LoginForm({ notice }: { notice: string | null }) {
   const { pending, error, run, setError } = useSubmit();
   /** Con doble factor, después de la contraseña se pide el código de la app. */
   const [askCode, setAskCode] = useState(false);
+  /** «Olvidé mi contraseña»: se escribe el correo y se le avisa a la administración. */
+  const [forgot, setForgot] = useState(false);
+  const [helpSent, setHelpSent] = useState<string | null>(null);
+
+  function submitHelp(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    void run(async () => {
+      const res = await panel<{ message: string }>('POST', '/api/password-help', { email: data.get('email') });
+      setHelpSent(res?.message ?? null);
+    });
+  }
+
+  if (forgot) {
+    return (
+      <form key="olvide" className="portada-formulario" onSubmit={submitHelp} aria-label="Olvidé mi contraseña">
+        <h1>Olvidé mi contraseña</h1>
+        {helpSent ? (
+          <p className="aviso exito" role="status">
+            {helpSent}
+          </p>
+        ) : (
+          <>
+            <p>Escribí tu correo. Le avisamos a la administración de tu barrio para que te mande un enlace y elijas una contraseña nueva.</p>
+            <label className="campo">
+              <span>Correo</span>
+              <input name="email" type="email" autoComplete="username" required autoFocus />
+            </label>
+            <ErrorNote message={error} />
+            <button className="boton" disabled={pending}>
+              {pending ? 'Avisando…' : 'Avisar a la administración'}
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className="enlace-boton"
+          onClick={() => {
+            setError(null);
+            setHelpSent(null);
+            setForgot(false);
+          }}
+        >
+          Volver a ingresar
+        </button>
+      </form>
+    );
+  }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -94,9 +142,16 @@ export function LoginForm({ notice }: { notice: string | null }) {
       <p className="apagado" style={{ fontSize: '0.8125rem' }}>
         Si todavía no tenés contraseña, pedile el enlace de activación a la administración de tu barrio.
       </p>
-      <p className="apagado" style={{ fontSize: '0.8125rem' }}>
-        Si te olvidaste la contraseña, pedile a la administración de tu barrio un enlace para cambiarla.
-      </p>
+      <button
+        type="button"
+        className="enlace-boton"
+        onClick={() => {
+          setError(null);
+          setForgot(true);
+        }}
+      >
+        Olvidé mi contraseña
+      </button>
     </form>
   );
 }

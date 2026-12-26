@@ -150,6 +150,9 @@ export async function movementById(tx: Tx, id: string): Promise<Record<string, u
   return rows[0];
 }
 
+/** La patente del vehículo en que llegó un acompañante (la del ingreso del que manejaba). */
+export const RIDES_WITH_PLATE = `(select d.plate from movements d where d.id = m.rides_with) as "ridesWithPlate"`;
+
 /** Quién está adentro: ingresos vigentes sin salida. */
 export const INSIDE_SELECT = `
   select m.id as "entryId", m.full_name as "fullName", m.document_number as "documentNumber", m.category,
@@ -161,7 +164,8 @@ export const INSIDE_SELECT = `
          coalesce(now() >= m.curfew_at, false) as "pastCurfew",
          case when now() >= m.curfew_at then floor(extract(epoch from (now() - m.curfew_at)) / 60)::int end
            as "minutesPastCurfew",
-         exists (select 1 from movement_photos ph where ph.movement_id = m.origin_id) as "hasPhoto"
+         exists (select 1 from movement_photos ph where ph.movement_id = m.origin_id) as "hasPhoto",
+         ${RIDES_WITH_PLATE}
     from movements m
     join lots l on l.id = m.lot_id
    where ${isOpenStay('m')}`;

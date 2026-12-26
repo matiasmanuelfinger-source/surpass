@@ -73,6 +73,8 @@ export interface Lot {
   notes: string | null;
   /** Hora propia de toque de queda para las visitas de la UF (HH:MM), si tiene. */
   curfewTime: string | null;
+  /** Superficie en m², si se cargó. Sirve para votar por superficie. */
+  areaM2: number | null;
   /** Null mientras la UF está en uso. Dada de baja no se le carga nada nuevo. */
   retiredAt: string | null;
   retiredReason: string | null;
@@ -193,6 +195,8 @@ export interface Member {
   role: Role;
   activated: boolean;
   secondFactor: boolean;
+  /** Pidió desde el ingreso cambiar la contraseña y todavía no se le generó el enlace. */
+  passwordHelpAt: string | null;
 }
 export interface Gate {
   id: string;
@@ -330,6 +334,8 @@ export interface InsideEntry {
   lotCode: string;
   plate: string | null;
   vehicle: string | null;
+  /** Si llegó como acompañante en un vehículo, la patente del que manejaba. */
+  ridesWithPlate: string | null;
   companions: number;
   since: string;
   minutesInside: number;
@@ -475,7 +481,7 @@ export interface LookupEventGuest {
   place?: string | null;
 }
 /** Obra de una UF, como la ve la administración. */
-/** Un seguro vencido o por vencer (15 días), de un obrero o de alguien del padrón. */
+/** Un seguro vencido o por vencer (con la anticipación del barrio), de un obrero o de alguien del padrón. */
 export interface ExpiringInsurance {
   kind: 'worker' | 'person';
   id: string;
@@ -559,6 +565,8 @@ export interface Block extends GuardBlock {
 }
 export interface LookupResult {
   scan: { fullName: string; documentNumber: string; birthDate: string | null } | null;
+  /** El barrio no deja entrar a empleados y proveedores del padrón sin seguro al día. Falta al leer un QR. */
+  insuranceRequired?: boolean;
   /** Bloqueos vigentes que coinciden con lo buscado. */
   blocks: GuardBlock[];
   /** Personal de obras que coincide, con lo que dice su obra hoy. */
@@ -580,6 +588,8 @@ export interface LookupResult {
     fullName: string;
     documentNumber: string | null;
     plate: string | null;
+    /** Si llegó como acompañante en un vehículo, la patente del que manejaba. */
+    ridesWithPlate: string | null;
     category: MovementCategory;
     lotCode: string;
     since: string;
@@ -633,12 +643,34 @@ export interface Authorization extends AuthorizationTerms {
   channel: AuthorizationChannel;
   createdAt: string;
   revokedAt: string | null;
+  /** Motivo, si la anuló la administración o el jefe de seguridad. */
+  revokeReason: string | null;
   uses: number;
   lastEntryAt: string | null;
   insideSince: string | null;
   /** Parte final del enlace que se le comparte al invitado. */
   link: string;
   canRevoke: boolean;
+}
+
+/** Autorización de cualquier UF, como la ve la administración en Invitaciones del barrio. */
+export interface CommunityAuthorization extends AuthorizationTerms {
+  id: string;
+  lotId: string;
+  lotCode: string;
+  guestDocument: string | null;
+  createdByName: string;
+  channel: AuthorizationChannel;
+  createdAt: string;
+  revokedAt: string | null;
+  revokedByName: string | null;
+  revokeReason: string | null;
+  /** Hora propia de toque de queda que le puso la administración. */
+  curfewTime: string | null;
+  hostCurrent: boolean;
+  uses: number;
+  lastEntryAt: string | null;
+  insideSince: string | null;
 }
 
 /** Autorización como la ve la guardia al buscar. */
@@ -1014,6 +1046,9 @@ export type AccessRuleKey =
   | 'consultationAnswerMinutes'
   | 'approvalValidMinutes'
   | 'eventEarlyEntryMinutes'
+  | 'rejectionHours'
+  | 'parcelHistoryDays'
+  | 'insuranceNoticeDays'
   | 'invitationMarginHours'
   | 'maxInvitationDays'
   | 'deliveryStayMinutes'
@@ -1024,6 +1059,8 @@ export interface AccessRulesView {
   factory: AccessRules;
   limits: Record<AccessRuleKey, { min: number; max: number }>;
   curfew: CurfewRules;
+  /** Empleados y proveedores del padrón sin seguro o ART al día no entran. */
+  requireInsurance: boolean;
 }
 
 /** Tipos de visita que pueden tener toque de queda, con la hora desde la que no pueden seguir adentro. */
@@ -1183,6 +1220,9 @@ export interface Amenity {
   retiredAt: string | null;
   /** Precio por reserva, que pasa a las expensas de la UF. Nulo si es sin cargo. */
   price: number | null;
+  /** Hasta cuántas horas antes el vecino cancela sin cargo. Nulo: el cargo siempre se anula. */
+  freeCancelHours: number | null;
+  lateCancelPercent: number | null;
 }
 
 export type BookingState = 'pending' | 'confirmed' | 'rejected' | 'cancelled';
@@ -1213,6 +1253,12 @@ export interface Booking {
   reviewedByName: string | null;
   /** Precio del momento en que se reservó, si el espacio tiene cargo. */
   price: number | null;
+  /** Plazo del momento para cancelar sin cargo, y hasta cuándo corre. */
+  freeCancelHours: number | null;
+  lateCancelPercent: number | null;
+  freeCancelUntil: string | null;
+  /** Cancelarla ahora (o cuando se canceló) deja el cargo en las expensas. */
+  lateCancel: boolean;
 }
 
 /** Anotación en la lista de espera de un horario ocupado. */
@@ -1443,7 +1489,7 @@ export interface Infraction {
 
 export type PollKind = 'per_person' | 'per_unit';
 /** Cómo cuenta cada voto de una votación por UF: uno por UF, o el coeficiente de expensas de la UF. */
-export type PollWeighting = 'unit' | 'share' | 'both';
+export type PollWeighting = 'unit' | 'share' | 'both' | 'area';
 export interface PollResult {
   optionId: string;
   label: string;
@@ -1492,7 +1538,7 @@ export interface Poll {
   myLots?: { lotId: string; code: string; voted: boolean }[] | null;
 }
 
-export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking';
+export type LedgerKind = 'fee' | 'fine' | 'payment' | 'reversal' | 'interest' | 'transfer' | 'booking' | 'refund';
 export type PaymentMethod = 'transfer' | 'cash' | 'check' | 'other' | 'mercadopago';
 /** Cómo cobra el barrio en línea: su cuenta de Mercado Pago o, para probar, el cobro simulado. */
 export type OnlineProvider = 'mercadopago' | 'simulator';
@@ -1568,6 +1614,8 @@ export interface LedgerEntry {
   createdByName: string;
   createdAt: string;
   reversedBy: string | null;
+  partlyReversed: boolean;
+  refunded: number;
 }
 export interface FeeAccount {
   lotId: string;
@@ -1605,7 +1653,9 @@ export interface InsuranceDocument {
   size: number;
   uploadedBy: string;
   uploadedAt: string;
-  state: 'valid' | 'expired';
+  /** Retirado: se cargó por error, no cuenta para el vencimiento. */
+  state: 'valid' | 'expired' | 'withdrawn';
+  withdrawal: { reason: string; byName: string; at: string } | null;
 }
 
 // ---- Sectores del barrio ----
@@ -1690,4 +1740,10 @@ export interface CommunityDocument {
   withdrawnReason: string | null;
   withdrawnBy: string | null;
   withdrawnAt: string | null;
+}
+
+/** Lo que un rol del personal o de la guardia puede hacer en el barrio, acción por acción. */
+export interface PermissionsView {
+  roles: { role: Role; actions: { action: string; factory: boolean; allowed: boolean }[] }[];
+  labels: Record<string, string>;
 }

@@ -35,7 +35,9 @@ export function PollCard({ poll, children }: { poll: Poll; children?: React.Reac
               {formatWeight(poll.quorumPercent)} %{' '}
               {poll.weighting === 'share'
                 ? 'del coeficiente'
-                : poll.weighting === 'both'
+                : poll.weighting === 'area'
+                  ? 'de la superficie'
+                  : poll.weighting === 'both'
                   ? `de las ${poll.eligibleUnits ?? 0} UF habilitadas y del coeficiente`
                   : `de las ${poll.eligibleUnits ?? 0} UF habilitadas`}
             </dd>
@@ -71,7 +73,7 @@ export function PollCard({ poll, children }: { poll: Poll; children?: React.Reac
 
 function Results({ poll }: { poll: Poll }) {
   const results = poll.results ?? [];
-  const byShare = poll.weighting === 'share';
+  const byShare = poll.weighting === 'share' || poll.weighting === 'area';
   const total = byShare ? (poll.participation?.share ?? 0) : (poll.votes ?? 0);
   const leader = poll.winnerOptionId;
   const quorum = quorumText(poll);
@@ -199,7 +201,9 @@ export function VoteForm({ communityId, poll }: { communityId: string; poll: Pol
                   Votás por la UF {pending[0].code}
                   {poll.weighting === 'share'
                     ? ': tu voto cuenta el coeficiente de expensas de la UF.'
-                    : poll.weighting === 'both'
+                    : poll.weighting === 'area'
+                      ? ': tu voto cuenta la superficie de la UF, en m².'
+                      : poll.weighting === 'both'
                       ? ': se cuenta por UF y por coeficiente de expensas, y para ganar hay que ganar de las dos maneras.'
                       : ': vale un voto por UF.'}
                 </p>

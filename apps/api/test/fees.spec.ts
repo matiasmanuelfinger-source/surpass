@@ -1,3 +1,4 @@
+import { addDays, localToday } from '../src/authorizations/validity';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { Database } from '../src/db/database';
@@ -503,6 +504,64 @@ describe('expensas', () => {
         );
         expect(interest).toEqual([]);
       }
+    });
+
+    test('con interés diario, cada peso vencido suma el porcentaje por cada día de atraso, sin cobrar dos veces los mismos días', async () => {
+      const uf9 = await newLot('9', barrioC);
+      // 1.000 que vencieron hace 10 días; paga 400 y quedan 600 vencidos.
+      await postC('adminC', 'fees/periods', {
+        period: '2032-01',
+        dueDate: addDays(localToday(), -10),
+        items: [{ lotId: uf9, amount: 1000 }],
+      }).expect(201);
+      await postC('adminC', 'fees/payments', { lotId: uf9, amount: 400, method: 'cash', paidOn: localToday() }).expect(201);
+      const res = await postC('adminC', 'fees/periods', {
+        period: '2032-02',
+        dueDate: '2099-02-10',
+        items: [{ lotId: uf9, amount: 100 }],
+        lateInterestPercent: 0.1,
+        lateInterestMode: 'daily',
+      });
+      expect(res.status).toBe(201);
+      const interest = (await accountC(uf9)).entries.filter((e) => e.kind === 'interest');
+      // 600 × 0,1 % × 10 días.
+      expect(interest).toEqual([
+        expect.objectContaining({
+          amount: 6,
+          concept: 'Interés por mora 02/2032: 0,1 % por día de atraso sobre $ 600,00 vencidos',
+        }),
+      ]);
+      expect((await auditC('fee.issue')).at(-1)?.detail).toMatchObject({ lateInterestMode: 'daily', lateInterestPercent: 0.1 });
+
+      // Liquidar de nuevo el mismo día no vuelve a cobrar esos 10 días.
+      await postC('adminC', 'fees/periods', {
+        period: '2032-03',
+        dueDate: '2099-03-10',
+        items: [{ lotId: uf9, amount: 100 }],
+        lateInterestPercent: 0.1,
+        lateInterestMode: 'daily',
+      }).expect(201);
+      expect((await accountC(uf9)).entries.filter((e) => e.kind === 'interest')).toHaveLength(1);
+    });
+
+    test('el interés diario puede ser hasta 1 % por día', async () => {
+      const res = await postC('adminC', 'fees/periods', {
+        period: '2032-04',
+        dueDate: '2099-04-10',
+        total: 1,
+        lateInterestPercent: 2,
+        lateInterestMode: 'daily',
+      });
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).toContain('Por día, el interés puede ser hasta 1 %.');
+      const unknown = await postC('adminC', 'fees/periods', {
+        period: '2032-04',
+        dueDate: '2099-04-10',
+        total: 1,
+        lateInterestPercent: 1,
+        lateInterestMode: 'weekly',
+      });
+      expect(unknown.status).toBe(400);
     });
 
     test.each([[-1], [21], ['3']])('rechaza un interés de %j', async (lateInterestPercent) => {

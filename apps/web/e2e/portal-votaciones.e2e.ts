@@ -9,7 +9,9 @@ import { apiToken, passSecondFactor } from './second-factor';
  * la UF 7 y el de la UF 8 votan desde el portal sin ver el resultado; la administradora ve el
  * conteo en vivo y la cierra antes. Al cerrar, los vecinos ven el resultado con la ganadora.
  * Después publica una votación por coeficiente de expensas con quórum: gana la opción con más
- * coeficiente aunque empaten en UF, y el acta sale para imprimir. La guardia no ve votaciones.
+ * coeficiente aunque empaten en UF, y el acta sale para imprimir. También una por superficie: la
+ * administradora carga los m² de cada UF en el padrón y cada voto cuenta esos m². La guardia no ve
+ * votaciones.
  *
  * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
  * plataforma sin ningún barrio.
@@ -32,6 +34,8 @@ let pia: Session;
 let omar: Session;
 let ada: Session;
 let gus: Session;
+let communityId = '';
+const lotIds: Record<string, string> = {};
 
 async function seed(api: APIRequestContext) {
   const token = await apiToken(api, SUPER_ADMIN);
@@ -45,7 +49,7 @@ async function seed(api: APIRequestContext) {
     const link = await post(`${base}/members/${userId}/activation-link`, {});
     await post('/auth/activate', { token: link.token, password: PASSWORD });
   };
-  const communityId = (await post('/communities', { name: 'Los Robles de la Asamblea' })).id;
+  communityId = (await post('/communities', { name: 'Los Robles de la Asamblea' })).id;
   const base = `/communities/${communityId}`;
   const gate = await post(`${base}/gates`, { name: 'Acceso principal' });
   await post(`${base}/gates/${gate.id}/posts`, { name: 'Garita 1' });
@@ -60,6 +64,7 @@ async function seed(api: APIRequestContext) {
   // Coeficientes de expensas: 60, 15 y 25 (suman 100).
   const lots = (await (await api.get(`${base}/lots`, { headers })).json()) as { id: string; code: string }[];
   const share: Record<string, number> = { '7': 60, '8': 15, '9': 25 };
+  for (const l of lots) lotIds[l.code] = l.id;
   await post(`${base}/fees/shares`, {
     shares: lots.map((l) => ({ lotId: l.id, share: share[l.code] ?? null })),
   });
@@ -313,6 +318,54 @@ test('con doble exigencia, si por UF y por coeficiente no gana la misma, no gana
   );
   await expect(double(page).getByText('Ganó', { exact: true })).toHaveCount(0);
   await shot(page, '10-doble-exigencia');
+});
+
+const AREA = '¿Ampliamos el club house?';
+const byArea = (page: Page) => page.getByRole('article', { name: AREA });
+
+test('carga los m² de cada UF en el padrón y una votación por superficie cuenta esos m²', async () => {
+  const { page } = ada;
+  for (const [uf, area] of [
+    ['7', '800'],
+    ['8', '1.200'],
+  ] as const) {
+    await page.goto(`/b/${communityId}/padron/lotes/${lotIds[uf]}`);
+    const data = page.getByRole('form', { name: 'Datos de la UF' });
+    await data.getByLabel('Superficie en m²').fill(area);
+    await data.getByRole('button', { name: 'Guardar cambios' }).click();
+    await expect(data.getByRole('status')).toHaveText('Cambios guardados');
+    await expect(page.getByText(`${area} m²`, { exact: true })).toBeVisible();
+  }
+  await shot(page, '11-superficie-de-la-uf');
+
+  await openPolls(page);
+  const form = page.getByRole('form', { name: 'Publicar una votación' });
+  await form.getByLabel('Pregunta').fill(AREA);
+  await form.getByRole('radio', { name: 'Por superficie de la UF (m²)' }).check();
+  await form.getByRole('button', { name: 'Publicar la votación' }).click();
+  await expect(form.getByRole('status')).toContainText(`Publicaste «${AREA}»`);
+  await expect(byArea(page)).toContainText('Por superficie de la UF (m²)');
+
+  for (const [who, option, uf] of [
+    [pia, 'Sí', '7'],
+    [omar, 'No', '8'],
+  ] as const) {
+    await who.page.reload();
+    const poll = byArea(who.page);
+    await expect(poll).toContainText(`Votás por la UF ${uf}: tu voto cuenta la superficie de la UF, en m².`);
+    await poll.getByRole('radio', { name: option, exact: true }).check();
+    await poll.getByRole('button', { name: 'Votar' }).click();
+    await expect(poll.getByRole('status')).toContainText(`Votaste por la UF ${uf}.`);
+  }
+
+  await page.reload();
+  await expect(byArea(page)).toContainText('Votaron 2 UF de 3 habilitadas, 2.000 de 2.000 m² hasta ahora');
+  await byArea(page).getByRole('button', { name: 'Cerrar ahora' }).click();
+  await byArea(page).getByRole('button', { name: 'Sí, cerrar la votación' }).click();
+  const winner = byArea(page).getByRole('listitem').filter({ hasText: 'Ganó' });
+  await expect(winner).toContainText('No');
+  await expect(winner).toContainText('1 voto · 1.200 m² (60 %)');
+  await shot(page, '12-resultado-por-superficie');
 });
 
 test('los vecinos no tienen acta', async () => {

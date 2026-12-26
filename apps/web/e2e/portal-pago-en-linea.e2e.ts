@@ -115,24 +115,44 @@ test('la administradora elige el cobro simulado: Mercado Pago pide SurPass publi
   await shot(page, '01-cobro-en-linea');
 });
 
+test('la propietaria paga una parte del saldo y le queda el resto', async () => {
+  const { page } = paz;
+  await page.reload();
+  const mine = account(page, '3');
+  await mine.getByRole('button', { name: 'Pagar una parte' }).click();
+  const form = mine.getByRole('form', { name: 'Pagar una parte del saldo' });
+  await form.getByLabel('Monto a pagar').fill('200.000');
+  await expect(form.getByRole('button', { name: 'Pagar $ 200.000,00 (simulado)' })).toBeDisabled();
+  await form.getByLabel('Monto a pagar').fill('20.000');
+  await shot(page, '02b-pagar-una-parte');
+  await form.getByRole('button', { name: 'Pagar $ 20.000,00 (simulado)' }).click();
+  const summary = page.getByRole('region', { name: 'Lo que vas a pagar' });
+  await expect(summary).toContainText('$ 20.000,00');
+  await summary.getByRole('button', { name: 'Aprobar el pago' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Tu pago de $ 20.000,00 entró a la cuenta de la UF 3.' }),
+  ).toBeVisible();
+  await expect(mine).toContainText('Debe $ 100.000,00');
+});
+
 test('la propietaria paga el saldo de su UF y vuelve con la cuenta al día', async () => {
   const { page } = paz;
   await page.reload();
   const mine = account(page, '3');
   await expect(page.getByText('Podés pagar tu saldo en línea.')).toBeVisible();
   await shot(page, '02-pagar-desde-el-portal');
-  await mine.getByRole('button', { name: 'Pagar $ 120.000,00 (simulado)' }).click();
+  await mine.getByRole('button', { name: 'Pagar $ 100.000,00 (simulado)' }).click();
 
   await expect(page.getByRole('heading', { name: 'Pago simulado', level: 1 })).toBeVisible();
   const summary = page.getByRole('region', { name: 'Lo que vas a pagar' });
   await expect(summary).toContainText('Expensas de la UF 3');
-  await expect(summary).toContainText('$ 120.000,00');
+  await expect(summary).toContainText('$ 100.000,00');
   await shot(page, '03-pago-simulado');
   await summary.getByRole('button', { name: 'Aprobar el pago' }).click();
 
   await expect(page.getByRole('heading', { name: 'Expensas', level: 1 })).toBeVisible();
   await expect(
-    page.getByRole('status').filter({ hasText: 'Tu pago de $ 120.000,00 entró a la cuenta de la UF 3.' }),
+    page.getByRole('status').filter({ hasText: 'Tu pago de $ 100.000,00 entró a la cuenta de la UF 3.' }),
   ).toBeVisible();
   await expect(mine).toContainText('Al día');
   await expect(mine).toContainText('Pago en línea');
@@ -148,7 +168,7 @@ test('la administradora ve la UF al día y el pago en su cuenta', async () => {
   await expect(row(page, '3')).toContainText('Al día');
   await expect(row(page, '4')).toContainText('Debe $ 120.000,00');
   await row(page, '3').getByRole('link', { name: 'UF 3' }).click();
-  const payment = account(page, '3').getByRole('row').filter({ hasText: 'Pago en línea' });
+  const payment = account(page, '3').getByRole('row').filter({ hasText: 'Pago en línea' }).first();
   await expect(payment).toContainText('Pago simulado');
   await expect(page.getByRole('form', { name: 'Registrar un pago' }).getByLabel('Medio')).not.toContainText(
     'Mercado Pago',

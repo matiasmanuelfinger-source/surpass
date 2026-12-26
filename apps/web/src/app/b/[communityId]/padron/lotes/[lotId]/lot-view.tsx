@@ -8,7 +8,7 @@ import { InsuranceDocuments } from '@/components/insurance-documents';
 import { BehaviorNotes, PersonPapers } from '@/components/third-party-file';
 import { ConfirmButton, CopyableLink, ErrorNote, HourInput } from '@/components/ui';
 import { ApiError, api, useSubmit } from '@/lib/client';
-import { KIND_LABEL, STATUS_LABEL, TRADES, TRADE_LABEL, formatDate, formatDayTime, formatTaxId } from '@/lib/labels';
+import { KIND_LABEL, STATUS_LABEL, TRADES, TRADE_LABEL, formatDate, formatDayTime, formatTaxId, formatWeight, parseMoney } from '@/lib/labels';
 import type { LinkKind, LotDetail, Person, Pet, Resident, Vehicle } from '@/lib/types';
 import { linkMessage, whatsappLink } from '@/lib/whatsapp';
 
@@ -154,6 +154,7 @@ export function LotView({
             {lot.notes ? `. ${lot.notes}` : ''}
           </p>
           {lot.curfewTime && <span className="etiqueta dorada">Toque de queda de sus visitas {lot.curfewTime}</span>}
+          {lot.areaM2 !== null && <span className="etiqueta">{formatWeight(lot.areaM2)} m²</span>}
         </div>
       </div>
 
@@ -671,10 +672,13 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
       notes: lot.notes ?? '',
       curfewTime: lot.curfewTime ?? '',
     };
-    const changes = Object.fromEntries(
+    const changes: Record<string, unknown> = Object.fromEntries(
       (Object.keys(now) as (keyof typeof now)[]).filter((key) => now[key] !== before[key]).map((key) => [key, now[key]]),
     );
+    const area = parseMoney(text(data, 'areaM2'));
+    if (area !== lot.areaM2) changes.areaM2 = area;
     void run(async () => {
+      if (area !== null && !Number.isFinite(area)) throw new ApiError(400, 'Escribí la superficie en m², como 1.200 o 850,5.', null);
       if (Object.keys(changes).length === 0) throw new ApiError(400, 'No cambiaste ningún dato.', null);
       await api('PATCH', `/communities/${communityId}/lots/${lot.id}`, changes);
       setSaved(true);
@@ -708,6 +712,16 @@ function LotDataForm({ communityId, lot }: { communityId: string; lot: LotDetail
         <span>Toque de queda de sus visitas</span>
         <HourInput name="curfewTime" defaultValue={lot.curfewTime ?? ''} aria-describedby="toque-de-la-uf" />
         <small id="toque-de-la-uf">Vacío: rige la del barrio. Nunca para quienes viven en la UF.</small>
+      </label>
+      <label className="campo angosto">
+        <span>Superficie en m²</span>
+        <input
+          name="areaM2"
+          inputMode="decimal"
+          defaultValue={lot.areaM2 === null ? '' : formatWeight(lot.areaM2)}
+          aria-describedby="superficie-de-la-uf"
+        />
+        <small id="superficie-de-la-uf">Para las votaciones por superficie. Vacío si no se usa.</small>
       </label>
       <button className="boton secundario" disabled={pending}>
         {pending ? 'Guardando…' : 'Guardar cambios'}

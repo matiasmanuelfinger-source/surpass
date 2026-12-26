@@ -12,6 +12,7 @@ import {
   handleLogoutEverywhere,
   handleProxy,
   handleResetPassword,
+  handlePasswordHelp,
 } from '../src/server/bff';
 
 const ORIGIN = 'https://panel.surpass.test';
@@ -378,6 +379,22 @@ describe('activación de la cuenta desde el panel', () => {
     );
     expect(res.status).toBe(403);
     expect(api.calls).toEqual([]);
+  });
+});
+
+describe('olvidé mi contraseña desde el ingreso', () => {
+  test('manda el correo a la API sin la sesión del navegador y devuelve su respuesta', async () => {
+    const api = fakeApi(202, { message: 'Si ese correo tiene una cuenta…' });
+    const res = await handlePasswordHelp(
+      browserRequest('/api/password-help', { method: 'POST', body: { email: 'ana@example.com' }, cookie: sessionCookie }),
+      config(api.fetchFn),
+    );
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ message: 'Si ese correo tiene una cuenta…' });
+    expect(api.calls).toEqual([
+      expect.objectContaining({ url: `${API}/auth/password-help`, method: 'POST', body: JSON.stringify({ email: 'ana@example.com' }) }),
+    ]);
+    expect(api.calls[0].headers.get('authorization')).toBeNull();
   });
 });
 

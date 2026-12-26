@@ -32,6 +32,7 @@ export function IssueForm({ communityId, lots }: { communityId: string; lots: Fe
   const [mode, setMode] = useState<Mode>(() => (lots.some((l) => l.share !== null) ? 'byShare' : 'byUnit'));
   const [total, setTotal] = useState('');
   const [interest, setInterest] = useState('');
+  const [interestMode, setInterestMode] = useState<'monthly' | 'daily'>('monthly');
   const [shares, setShares] = useState<Record<string, string>>(() =>
     Object.fromEntries(lots.map((l) => [l.lotId, l.share === null ? '' : String(l.share).replace('.', ',')])),
   );
@@ -62,7 +63,7 @@ export function IssueForm({ communityId, lots }: { communityId: string; lots: Fe
         period,
         dueDate: due,
         ...(mode === 'byShare' ? { total: parseMoney(total) } : { items }),
-        ...(percent ? { lateInterestPercent: percent } : {}),
+        ...(percent ? { lateInterestPercent: percent, lateInterestMode: interestMode } : {}),
       });
       setNotice(
         `Liquidaste ${monthLabel(made.period)}: ${made.units} UF por ${formatMoney(made.total)}. ` +
@@ -115,8 +116,21 @@ export function IssueForm({ communityId, lots }: { communityId: string; lots: Fe
               onChange={(e) => setInterest(e.target.value)}
             />
             <small id={`${id}-mora-ayuda`} className="apagado">
-              Sobre lo vencido de cada UF, hasta 20 %.
+              {interestMode === 'daily'
+                ? 'Por cada día de atraso de lo vencido, hasta 1 % por día.'
+                : 'Sobre lo vencido de cada UF, hasta 20 %.'}
             </small>
+          </div>
+          <div className="campo">
+            <label htmlFor={`${id}-mora-como`}>Cómo se cuenta el interés</label>
+            <select
+              id={`${id}-mora-como`}
+              value={interestMode}
+              onChange={(e) => setInterestMode(e.target.value as 'monthly' | 'daily')}
+            >
+              <option value="monthly">De una vez sobre lo vencido</option>
+              <option value="daily">Por día de atraso</option>
+            </select>
           </div>
         </div>
         <fieldset className="opciones fichas">

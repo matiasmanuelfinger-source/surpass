@@ -9,7 +9,7 @@ import { PickupForm } from './pickup-form';
 
 export const metadata: Metadata = { title: 'Mis paquetes' };
 
-/** Portal del vecino: lo que lo espera en la guardia y lo que retiró en los últimos 30 días. */
+/** Portal del vecino: lo que lo espera en la guardia y lo que retiró en los últimos días (los que elige el barrio). */
 export default async function OwnParcelsPage({ params }: { params: Promise<{ communityId: string }> }) {
   const { communityId } = await params;
   const community = await getCommunity(communityId);
@@ -58,7 +58,7 @@ export default async function OwnParcelsPage({ params }: { params: Promise<{ com
 
       {done.length > 0 && (
         <section className="seccion" aria-labelledby="paquetes-retirados">
-          <h2 id="paquetes-retirados">Últimos 30 días</h2>
+          <h2 id="paquetes-retirados">Ya retirados</h2>
           <ul className="adentro">
             {done.map((parcel) => (
               <li key={parcel.id}>

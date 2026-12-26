@@ -137,12 +137,22 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   sin librerías: ZIP con `DecompressionStream` y XML, con tope de 20 MB descomprimido) y le manda a
   la API el mismo CSV con `;` de siempre. Las fechas de Excel pasan a dd/mm/aaaa. El .xls viejo no se lee.
 - Reglas de acceso del barrio: se leen y se escriben solo por `src/platform/access-rules.ts`
-  (valores de fábrica, mínimos y máximos). Viven en `communities.settings`.
+  (valores de fábrica, mínimos y máximos). Viven en `communities.settings`. Decisión de Matías: lo
+  que es regla del barrio se elige, no queda fijo en el código. Además de las de la consulta, las
+  invitaciones y las permanencias: cuánto dura un rechazo (`rejectionHours`, 1 a 72, 12 de fábrica),
+  cuántos días ve el vecino sus paquetes retirados (`parcelHistoryDays`, 7 a 365, 30) y con cuánta
+  anticipación avisa un seguro por vencer (`insuranceNoticeDays`, 1 a 90, 15); las tres las lee la
+  base con `ruleSql`.
 - Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
   como texto lo que empieza con `=`, `+`, `-` o `@`. Toda descarga se audita.
 - Reportes: movimientos, rechazos, permanencias excedidas, toque de queda y totales, en pestañas de `/reportes`.
   El período y su validación viven en `src/reports/period.ts`. Los frenados por la lista de
   bloqueo salen de la auditoría (`block.hit`); el resto, de las tablas del puesto.
+- Política de contenido estricta (`src/proxy.ts`, `src/server/csp.ts`): cada página sale con un
+  número de un solo uso y solo corren los scripts del panel que lo llevan (`'strict-dynamic'`); nada
+  de otros sitios, sin manejadores en atributos. Los estilos en línea se permiten. No fuerza HTTPS
+  (la PC de pruebas anda sin certificado). Toda página se arma al pedirla (`dynamic` en el layout).
+  `e2e/seguridad-politica-de-contenido.e2e.ts` mete un script en el HTML y verifica que no corre.
 - El BFF rechaza también las lecturas que el navegador marca como pedidas desde otro sitio
   (`Sec-Fetch-Site`) y responde `no-store` salvo que la API diga otra cosa.
 - Los mensajes que zod arma solo salen en castellano (`z.config` en `src/common/http.ts`). Los
@@ -178,6 +188,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Contraseña olvidada: el administrador genera un enlace de un solo uso (24 h, `purpose =
   'password_reset'`), nunca para su propia cuenta. Usarlo sube `users.session_version`, que va en
   el token (`sv`), y cierra todas las sesiones de la persona. Un token sin `sv` vale como versión 0.
+  La persona lo pide sola desde el ingreso («Olvidé mi contraseña», `auth/password-help`, sin
+  sesión): la respuesta es la misma exista o no la cuenta, y la administración de cada barrio donde
+  tiene un rol lo ve en Usuarios (`passwordHelpAt`, `password_help_requests`, migración 077, de solo
+  agregado). El pedido sigue abierto 72 horas o hasta que se le genera el enlace; repetirlo en 15
+  minutos no suma otro.
 - Cerrar sesiones: la administración cierra todas las de una persona (mismos límites que el enlace
   de contraseña) y cada uno las suyas desde Mi cuenta, subiendo `session_version`. Cerrar el turno
   cierra la sesión con la que se cerró (`revokeSessionIn`, misma transacción); el teléfono sigue.
@@ -279,7 +294,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Puesto sin internet: con el turno abierto el puesto guarda el paquete del puesto en
   `localStorage` y, sin conexión, busca y anota ahí (`src/lib/offline.ts`). Al volver sube lo
   anotado a `movements/offline`; la API verifica cada registro y lo que no puede verificar lo
-  registra igual con `basis = 'offline'` y una revisión, nunca lo pierde. Reintentar no duplica
+  registra igual con `basis = 'offline'` y una revisión, nunca lo pierde. El paquete lleva la clave
+  pública del QR (`qrPublicKey`): sin conexión el puesto verifica la firma Ed25519 y el barrio con
+  WebCrypto (`checkQr`); un paquete viejo o un navegador sin Ed25519 lo toman sin verificar. Reintentar no duplica
   (`offline_client_id`). Las reglas que se comparten con el puesto en línea viven en
   `src/guard/movement-rules.ts`. El paquete lleva también las reservas confirmadas de las próximas 24 horas
   (`bookingsAt` en el panel les pone el estado sin conexión). La página del puesto se vuelve a abrir sin conexión (recargar o abrir
@@ -314,6 +331,17 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   ingreso propia, en **Marca del barrio** (`community.configure`). Los colores pisan `--negro` y
   `--dorado` solo en el lateral y en la portada; la API exige contraste (`src/platform/brand.ts`)
   para que el texto claro se lea encima. Sin marca, el barrio usa la de SurPass.
+- Permisos del barrio (`/permisos`, `communities/:id/permissions`, `community.configure`): la
+  administración ajusta solo los roles del personal (administrativo, intendencia) y de la guardia
+  (jefe, supervisor, guardia, rondín): les saca una acción de fábrica o les da una que tenga otro
+  rol de su mismo grupo (`ADJUSTABLE_GROUPS`, `adjustableActions` en `src/authz/permissions.ts`).
+  Nunca lo protegido (`PROTECTED_ACTIONS`: configurar, usuarios, equipos, auditoría, plataforma) ni
+  los roles de administración y de vecinos. Se guarda en `communities.settings.permissions` y se lee
+  solo con `adjustmentsOf`; `can()` lo aplica a los roles de barrio. Un registro de auditoría por rol
+  que cambió, con cómo quedó. Los avisos y las listas que salen por permiso (a quién se le asigna un
+  pedido, quién recibe el aviso de uno atrasado, de un turno o una ronda que no empezó, o de un
+  seguro por vencer) usan los mismos ajustes: `rolesWith` (`src/authz/community-roles.ts`) da los
+  roles del barrio que tienen la acción. Quién es de la guardia (`GUARD_ROLES`) sigue siendo por rol.
 - Ajustes del barrio (`/ajustes`): nombre, tipo, dirección y teléfono de la guardia
   (`communities/:id/profile`), más los enlaces a cada pantalla de configuración. El invitado ve
   la dirección y el teléfono de la guardia.
@@ -343,7 +371,14 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   al quedar confirmada (al reservar, al aprobarla o al pasarle el horario de la lista de espera),
   `chargeBooking` (`src/fees/ledger.ts`) lo anota en la cuenta de la UF (`kind = 'booking'`, uno por
   reserva). Cancelarla o rechazarla lo anula con un `reversal` (`refundBooking`); desde Expensas no
-  se anula a mano.
+  se anula a mano. Un espacio con precio puede fijar hasta cuántas horas antes se cancela sin cargo
+  (`free_cancel_hours`, migración 074, la reserva lo copia): si quien reservó la cancela después, el
+  cargo queda (`lateCancel` en `booking-rules.ts`, `keptCharge` en la auditoría); si la cancela la
+  administración, se anula igual. Aunque el horario pase a la lista de espera, el cargo queda.
+  El espacio puede cobrar solo una parte al cancelar tarde (`late_cancel_percent`, migración 078, de
+  1 a 100, solo con plazo; vacío es el precio entero; la reserva lo copia): el resto vuelve con un
+  `reversal` por esa parte (`refundBooking` con `keptPercent`) y Expensas lo muestra «Devuelto en
+  parte» (`partlyReversed`).
 - Pedidos y reclamos: escribe un residente vigente de la UF (`residentLink`); atienden la
   administración, su personal y la intendencia (`requests.manage`). Pedido y mensajes son de solo
   agregado y el estado sale del último mensaje que lo cambió. Cerrado (resuelto o rechazado) no
@@ -416,6 +451,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   Doble exigencia (`weighting = 'both'`, migración 069): se cuenta por UF y por coeficiente a la vez;
   votan solo las UF con coeficiente (las habilitadas son esas), el quórum y la mayoría se piden de
   las dos maneras y gana solo si es la más votada de las dos (`countsAgree`).
+  Por superficie (`weighting = 'area'`, migración 080): cada voto cuenta los m² de la UF
+  (`lots.area_m2`, se carga en la ficha de la UF del padrón, `registry.manage`), con las mismas
+  reglas que por coeficiente (`weightColumn` en `polls.controller.ts`); la UF sin superficie no vota.
+  Al unir dos UF, la que queda suma las dos superficies.
 - Expensas: la cuenta de cada UF es `ledger_entries`, de solo agregado; el saldo es la suma (lo
   que se debe suma, lo pagado resta). Un mes se liquida una vez (`fee_periods`); un error se anula
   con un movimiento `reversal` que apunta al original, una sola vez. Liquida y cobra
@@ -426,14 +465,24 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`splitByShare`). El interés por mora es opcional al liquidar (hasta 20 %): un movimiento
   `interest` por UF sobre lo vencido (saldo menos expensas e intereses que todavía no vencieron),
   atado al mes y con su vencimiento (`chargeLateInterest`, migración 045). El total del mes cuenta
-  solo las expensas.
+  solo las expensas. Al liquidar se elige cómo se cuenta (`lateInterestMode`): de una vez (de
+  fábrica) o por día de atraso, hasta 1 % por día (`chargeDailyInterest`): lo pagado cancela primero
+  lo más viejo y cada cargo impago suma desde su vencimiento o desde el último interés de la UF, así
+  los mismos días no se cobran dos veces.
 - Cobro en línea: cada barrio cobra con su cuenta de Mercado Pago (Checkout Pro), con el token y
   la clave de los avisos cifrados (`PaymentSecrets`, AES-256-GCM, clave derivada de `JWT_SECRET`).
   El aviso (`public/payments/mercadopago/:barrio`, sin sesión) vale solo firmado; la API pregunta
   el pago a Mercado Pago y anota solo uno aprobado, del barrio y por el monto exacto, una vez por
   pago de Mercado Pago (`creditIntent` en `src/fees/online-credit.ts`). Paga el residente vigente
-  el saldo completo. Sin `PUBLIC_API_URL` no hay Mercado Pago; con `PAYMENTS_SIMULATOR=1` (la PC
+  el saldo completo o una parte (`amount` en `fees/checkout`, hasta el saldo; «Pagar una parte» en el panel). Sin `PUBLIC_API_URL` no hay Mercado Pago; con `PAYMENTS_SIMULATOR=1` (la PC
   de pruebas y el e2e) hay cobro simulado, aprobado desde una pantalla del panel.
+  Si Mercado Pago avisa que un pago entrado se devolvió (`refunded`) o tuvo contracargo
+  (`charged_back`), se anula solo con un `reversal` y su motivo, una vez (`reverseOnlinePayment`).
+  Una devolución parcial (el pago sigue aprobado, con `transaction_amount_refunded`) vuelve a sumar
+  a la deuda solo lo devuelto que falta anotar, con un movimiento `refund` que apunta al pago
+  (`refund_of`, migración 079, `refundOnlinePayment`); puede haber varias y entre todas no pasan el
+  pago. Si después lo devuelve entero, lo que falta entra como otra devolución. Ni la devolución ni
+  un pago con devoluciones se anulan a mano.
 - Pago informado (`fees/payment-reports`, migración 049): un residente vigente de la UF informa una
   transferencia, un depósito o un cheque con el comprobante (PDF o JPEG de hasta 2 MB, servido solo
   por la API con `no-store`). No toca el saldo hasta que `fees.manage` lo acepta: aceptar anota el
@@ -454,10 +503,17 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   invitación de un día (`channel = 'guard_companion'`, `companion_of` apunta a la de origen) y su
   propio ingreso. Sin llamar, hasta los acompañantes que declaró quien invitó; para más, un
   residente vigente de la UF los autoriza y la invitación va a su nombre.
+- Invitaciones del barrio (`/invitaciones-del-barrio`, `GET authorizations`, migración 076): las de
+  todas las UF para quien tiene `invitations.view_all` (administración, su personal, jefe de
+  seguridad); sin búsqueda, las que todavía sirven, y con `estado=todas` también anuladas y vencidas.
+  Con `invitations.manage` (administración y jefe de seguridad) se anula una con motivo
+  (`revoke_reason`, el vecino lo ve) y se le pone hora propia de toque de queda
+  (`authorizations.curfew_time`), que manda sobre la de la persona, la UF y el tipo.
 - Toque de queda: hora por tipo de visita en `communities.settings.curfew` (vía
   `src/platform/access-rules.ts`, de fábrica ninguna), hora de una UF para sus visitas
   (`lots.curfew_time`, migración 066, manda sobre la del tipo) y hora propia de una persona del padrón
-  (`persons.curfew_time`), que manda sobre todas (`curfewAt`). Nunca para residentes. Empieza entre 12:00 y 05:00 y corre
+  (`persons.curfew_time`), que manda sobre todas (`curfewAt`). Nunca para residentes. Un invitado a
+  un evento no lo tiene antes de que el evento termine (el mayor de los dos). Empieza entre 12:00 y 05:00 y corre
   hasta las 6 (`curfew_start` en la base). Queda fija al entrar en `movements.curfew_at` (online, sin
   conexión y equipos); "Adentro ahora" calcula si ya pasó con el reloj de la base. El puesto
   pita una vez por persona que lo pasa (`beep` en `lib/beep.ts`) y Reportes tiene la pestaña «Toque
@@ -467,7 +523,14 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   base, de solo agregado, vencidos y vigentes), de un obrero (`works.manage`) o de un empleado o
   proveedor del padrón (`registry.manage`). Se sirven solo por la API con `Cache-Control: private,
   no-store`. Uno que vence después renueva `work_workers.insurance_until`; al del padrón el puesto
-  lo muestra pero no lo frena. Los vencidos y los que vencen en 15 días (`insurance/expiring`, de quienes todavía
+  lo muestra y no lo frena, salvo que el barrio pida seguro al día (`requireInsurance` en
+  `communities.settings`, casilla en Reglas de acceso, de fábrica no): entonces un empleado o
+  proveedor del padrón sin seguro vigente no entra (`refuseIfUninsured` en
+  `src/insurance/insurance-rule.ts`, 409 `insurance_required`), y un equipo no le abre solo (decide
+  el guardia); sin conexión se registra igual, para revisar. Uno cargado por error se retira con motivo
+  (`insurance_document_withdrawals`, migración 075, de solo agregado): queda guardado y a la vista
+  de quien carga seguros, pero no cuenta para vencimientos ni avisos y la guardia no lo ve. Si daba el
+  seguro del obrero, vuelve al mejor que queda o, sin otro, queda vencido desde ayer. Los vencidos y los que vencen en 15 días (`insurance/expiring`, de quienes todavía
   pueden entrar) se avisan en el inicio de quien maneja obras o el padrón.
 - Ficha de terceros (empleados y proveedores del padrón, como en OpenKey): tarea de una lista fija
   (`TRADES` en `src/registry/trades.ts`, nombres en `TRADE_LABEL` del panel), empresa y CUIT en
@@ -481,6 +544,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   en una sola transacción; si uno no puede, no entra ni sale nadie y el error lleva `index`. En el
   puesto se arma con «Entran varios juntos» (`group-entry.tsx`) y la patente va con el primero,
   que maneja; la salida se elige con «Junto» en Adentro ahora.
+  Con patente en el primero, el ingreso de cada acompañante apunta al suyo (`movements.rides_with`,
+  migración 081; `ridesWithPlate` en Adentro ahora y en la búsqueda): buscando la patente en el
+  puesto aparecen todos los del vehículo y salen juntos («Salen los N del vehículo»,
+  `vehicleGroups` en `lib/inside.ts`). La cámara de salida registra solo al que maneja: los
+  acompañantes pueden quedarse.
 - «Asistir» una lectura de equipo (`device_read_assists`, migración 048): la que quedó para la
   guardia (`decision = 'guard'`) se completa desde el puesto con un ingreso o egreso normal que
   lleva `deviceReadId`. Solo con turno abierto en el puesto del equipo, en el mismo sentido, una
@@ -491,12 +559,15 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`movements/inside/export`, la guardia también) se audita. Historial de visitas
   (`movements/history`, `movements.view_all`, `/movimientos/historial`): por documento o por
   patente, de toda la vida del barrio, con los rechazos por documento; se llega tocando un nombre.
+- Errores de validación en el panel: se muestran solo los mensajes de la API, sin el nombre del campo
+  (`messageOf` en `lib/client.ts`). Cada mensaje propio tiene que decir qué falta por sí solo.
 - Montos en el panel: se escriben como en Argentina («85.000», «1.234,50») y se leen con
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
 
 - Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
-  WhatsApp de quien los genera), y que la persona pida el suyo sola desde la pantalla de ingreso.
+  WhatsApp de quien los genera). La persona ya avisa sola desde el ingreso, pero el enlace lo
+  genera la administración.
 - Segunda parte de la entrega 5: app de tiendas para iOS y Android y consulta por WhatsApp. Los
   avisos con el teléfono bloqueado ya están (Web Push, solo con HTTPS), sin correo.
 - Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
@@ -509,34 +580,30 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   computadora de la red la foto se elige como archivo.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el
   residente comparte el enlace desde su propio WhatsApp.
-- Registrar la salida leyendo el QR funciona mientras la persona figura adentro; la salida por
-  patente sigue siendo por búsqueda.
+- Registrar la salida leyendo el QR funciona mientras la persona figura adentro. La salida por
+  patente junta a los del vehículo solo si entraron juntos con «Entran varios juntos» (no sin
+  conexión).
 - El enlace del invitado usa la dirección con la que el residente abrió el panel. En la PC de
   pruebas solo abre dentro de la misma red; con la nube pasa a ser una dirección pública.
 - Obras: el propietario ve la obra de su UF en el portal pero no la carga ni suma personal (lo
   hace la administración).
-- Política de contenido (CSP) estricta en el panel.
-- Permisos ajustables por barrio (hoy rige la matriz de fábrica).
 - Puesto sin internet: en la PC de pruebas desde otra computadora (sin HTTPS) la página no se
-  vuelve a abrir sin conexión; el QR se reconoce sin verificar la firma; las reglas de horario se
+  vuelve a abrir sin conexión; las reglas de horario se
   miran al subir, y un ingreso en regla puede quedar marcado para revisar.
 - Equipos: falta el agente real del barrio (mini PC) que traduce Hikvision ISAPI, Dahua ITC y
   ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
-- Reservas: el precio va a las expensas; no hay seña ni cobro aparte, ni cargo por cancelar tarde.
-- Votaciones: sin voto ponderado por superficie (sí por coeficiente).
-- Cobro en línea: solo Mercado Pago y solo el saldo completo (sin pagos parciales ni otras
-  pasarelas); con Mercado Pago real hace falta la nube (dirección pública con HTTPS). Un pago que
-  Mercado Pago devuelve o contracarga no se descuenta solo: la administración lo anula a mano.
+- Reservas: el precio va a las expensas; no hay seña ni cobro aparte.
+- Cobro en línea: solo Mercado Pago (sin otras pasarelas); con Mercado Pago real hace falta la nube
+  (dirección pública con HTTPS).
 - Facturación de SurPass: sin factura electrónica de ARCA (se hace aparte con los montos de la
   consola), sin módulos activados por plan (hoy el plan es solo un precio), sin ajuste automático
   por IPC ni cobro en línea al barrio.
-- Expensas: sin interés diario ni punitorio automático (la mora se aplica al liquidar cada mes),
-  sin aviso por correo. Las multas resueltas antes de la migración 027 no se
+- Expensas: el interés se carga al liquidar cada mes (de una vez o por día de atraso); no se suma
+  solo cada día. Sin aviso por correo. Las multas resueltas antes de la migración 027 no se
   pasaron a la cuenta.
-- Toque de queda: no hay hora propia para un visitante que no está en el padrón.
-- Seguros y ART: no se borra un archivo cargado por error (se carga el bueno encima), el aviso de
-  vencimiento no va por correo y un seguro vencido de alguien del padrón no le frena la entrada.
+- Seguros y ART: un archivo cargado por error se retira pero no se borra, el aviso de
+  vencimiento no va por correo.
 - Lectura del QR con la cámara: solo donde el navegador trae lector de códigos (Chrome en Android,
   Safari reciente) y con HTTPS; en Chrome de computadora y en Firefox se escribe o se usa el lector.

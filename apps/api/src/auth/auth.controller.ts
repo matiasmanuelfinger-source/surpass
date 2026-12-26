@@ -47,6 +47,13 @@ import { Session, signAccessToken } from './tokens';
 import { UsersRepository } from './users.repository';
 
 // Los máximos evitan gastar una verificación, que es cara, en algo que no puede ser una cuenta.
+const passwordHelpSchema = z.object({
+  email: z.string().trim().max(320).email('Escribí el correo con el que entrás'),
+});
+/** Minutos en los que un segundo pedido del mismo correo no suma otro. */
+const PASSWORD_HELP_REPEAT_MINUTES = 15;
+const PASSWORD_HELP_SENT =
+  'Si ese correo tiene una cuenta, la administración de tu barrio ya sabe que pediste cambiar la contraseña. Te va a mandar un enlace.';
 const loginSchema = z.object({ email: z.string().min(1).max(320), password: z.string().min(1).max(200) });
 const activateSchema = z.object({
   token: z.string().min(1).max(200),
@@ -316,6 +323,50 @@ export class AuthController {
    * administra a esa persona. Cierra todas sus sesiones abiertas y levanta el freno por intentos
    * fallidos, que suele ser el motivo por el que se pide.
    */
+  /**
+   * «Olvidé mi contraseña» desde el ingreso. Le avisa a la administración de cada barrio donde la
+   * persona tiene un rol, que lo ve en Usuarios y le genera el enlace. Responde siempre lo mismo,
+   * exista o no la cuenta. Un pedido repetido en 15 minutos no suma otro.
+   */
+  @Public()
+  @Post('auth/password-help')
+  @HttpCode(202)
+  async passwordHelp(@Body() body: unknown) {
+    const { email } = parseBody(passwordHelpSchema, body);
+    const { rows } = await this.db.query<{ id: string; communities: string[] }>(
+      `select u.id, array_agg(distinct ra.community_id) as communities
+         from users u join role_assignments ra on ra.user_id = u.id
+        where lower(u.email) = lower($1) and u.password_hash is not null and u.is_active and ra.community_id is not null
+        group by u.id`,
+      [email],
+    );
+    for (const account of rows) {
+      for (const communityId of account.communities) {
+        await this.db.withCommunity(communityId, async (tx) => {
+          await tx.query('select pg_advisory_xact_lock(hashtext($1))', [`password-help:${account.id}`]);
+          const recent = await tx.query(
+            `select 1 from password_help_requests
+              where user_id = $1 and created_at > now() - make_interval(mins => $2)`,
+            [account.id, PASSWORD_HELP_REPEAT_MINUTES],
+          );
+          if (recent.rows[0]) return;
+          await tx.query('insert into password_help_requests (community_id, user_id) values ($1, $2)', [
+            communityId,
+            account.id,
+          ]);
+          await writeAudit(tx, {
+            actorUserId: null,
+            communityId,
+            action: 'account.password_help',
+            entity: 'user',
+            entityId: account.id,
+          });
+        });
+      }
+    }
+    return { message: PASSWORD_HELP_SENT };
+  }
+
   @Public()
   @Post('auth/reset-password')
   @HttpCode(200)

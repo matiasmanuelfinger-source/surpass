@@ -43,6 +43,8 @@ export const ACTIONS = [
   'works.manage',
   'works.view_own_lot',
   'events.view_all',
+  'invitations.view_all',
+  'invitations.manage',
   'devices.manage',
   'devices.view',
   'tags.manage',
@@ -92,7 +94,12 @@ export interface Assignment {
 export interface Target {
   communityId: string;
   organizationId: string | null;
+  /** Lo que el barrio le sacó o le dio a cada rol de su personal y su guardia. */
+  adjustments?: PermissionAdjustments;
 }
+
+/** Por rol, las acciones que el barrio le dio además de las de fábrica y las que le sacó. */
+export type PermissionAdjustments = Partial<Record<Role, { granted: Action[]; revoked: Action[] }>>;
 
 const SCOPE_OF_ROLE: Record<Role, Scope> = {
   super_admin: 'platform',
@@ -144,6 +151,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'users.manage',
     'users.manage_guards',
     'events.view_all',
+    'invitations.view_all',
+    'invitations.manage',
     'movements.view_all',
     'blocklist.manage',
     'works.manage',
@@ -177,6 +186,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'users.manage',
     'users.manage_guards',
     'events.view_all',
+    'invitations.view_all',
+    'invitations.manage',
     'movements.view_all',
     'announcements.publish',
     'blocklist.manage',
@@ -216,6 +227,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
     'users.manage',
     'users.manage_guards',
     'events.view_all',
+    'invitations.view_all',
+    'invitations.manage',
     'movements.view_all',
     'household.manage',
     'announcements.publish',
@@ -237,6 +250,7 @@ const GRANTS: Record<Role, readonly Action[]> = {
   community_staff: [
     'registry.manage',
     'events.view_all',
+    'invitations.view_all',
     'movements.view_all',
     'household.manage',
     'announcements.publish',
@@ -255,6 +269,8 @@ const GRANTS: Record<Role, readonly Action[]> = {
   maintenance: ['requests.manage', 'documents.view'],
   security_chief: [
     'events.view_all',
+    'invitations.view_all',
+    'invitations.manage',
     ...SUPERVISION,
     'users.manage_guards',
     'movements.view_all',
@@ -278,6 +294,79 @@ const GRANTS: Record<Role, readonly Action[]> = {
   // El inquilino arma el grupo familiar de la UF mientras dura su contrato.
   tenant: [...RESIDENT, 'household.manage'],
 };
+
+/**
+ * Lo que administra el barrio: no se da ni se saca nunca por barrio. Así nadie del personal puede
+ * quedarse con la configuración ni con las cuentas.
+ */
+const PROTECTED_ACTIONS: readonly Action[] = [
+  'platform.manage',
+  'community.configure',
+  'users.manage',
+  'users.manage_guards',
+  'devices.manage',
+  'audit.view',
+];
+
+/**
+ * Roles que cada barrio ajusta, en dos grupos: el personal de la administración y la guardia. A un
+ * rol se le puede dar una acción que tenga de fábrica algún rol de su grupo; nunca una del otro.
+ * La administración y los vecinos no se ajustan.
+ */
+const ADJUSTABLE_GROUPS: readonly (readonly Role[])[] = [
+  ['community_staff', 'maintenance'],
+  ['security_chief', 'shift_supervisor', 'guard', 'patrol_guard'],
+];
+
+/** Acciones de un rol que el barrio puede dar o sacar, en el orden de `ACTIONS`. */
+export function adjustableActions(role: Role): Action[] {
+  const group = ADJUSTABLE_GROUPS.find((g) => g.includes(role));
+  if (!group) return [];
+  const pool = new Set(group.flatMap((r) => GRANTS[r]));
+  return ACTIONS.filter((a) => pool.has(a) && !PROTECTED_ACTIONS.includes(a));
+}
+
+/** Acciones de fábrica de un rol. */
+export function factoryGrants(role: Role): readonly Action[] {
+  return GRANTS[role];
+}
+
+/**
+ * Lee los ajustes guardados en el barrio. Lo que no se puede ajustar, o no es una acción, se
+ * descarta: un dato mal guardado nunca da un permiso.
+ */
+export function adjustmentsOf(raw: unknown): PermissionAdjustments {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return {};
+  const result: PermissionAdjustments = {};
+  for (const role of ROLES) {
+    const entry = (raw as Record<string, unknown>)[role];
+    const allowed = adjustableActions(role);
+    if (allowed.length === 0 || typeof entry !== 'object' || entry === null) continue;
+    const pick = (list: unknown) =>
+      Array.isArray(list) ? allowed.filter((a) => list.includes(a)) : [];
+    const { granted, revoked } = entry as { granted?: unknown; revoked?: unknown };
+    result[role] = {
+      granted: pick(granted).filter((a) => !GRANTS[role].includes(a)),
+      revoked: pick(revoked).filter((a) => GRANTS[role].includes(a)),
+    };
+  }
+  return result;
+}
+
+/** ¿El rol tiene la acción en ese barrio, con sus ajustes? */
+function grants(role: Role, action: Action, adjustments: PermissionAdjustments | undefined): boolean {
+  const own = adjustments?.[role];
+  if (own?.revoked.includes(action)) return false;
+  return GRANTS[role].includes(action) || (own?.granted.includes(action) ?? false);
+}
+
+/**
+ * Los roles del barrio que tienen `action` con sus ajustes, en el orden de `ROLES`. Con esto salen
+ * los avisos y las listas («a quién se le asigna un pedido»), así un ajuste rige también ahí.
+ */
+export function communityRolesWith(action: Action, adjustments: PermissionAdjustments): Role[] {
+  return ROLES.filter((role) => SCOPE_OF_ROLE[role] === 'community' && grants(role, action, adjustments));
+}
 
 /** Roles que deben ingresar con doble factor (decisión de matt): los que administran. */
 const SECOND_FACTOR_ROLES: readonly Role[] = ['super_admin', 'org_admin', 'community_admin'];
@@ -309,5 +398,8 @@ function covers(assignment: Assignment, target: Target | undefined): boolean {
  */
 export function can(assignments: readonly Assignment[], action: Action, target?: Target): boolean {
   if (action !== 'platform.manage' && target === undefined) return false;
-  return assignments.some((a) => GRANTS[a.role].includes(action) && covers(a, target));
+  return assignments.some((a) =>
+    // Los ajustes del barrio rigen solo para los roles del barrio; `adjustmentsOf` ya descartó el resto.
+    covers(a, target) && (a.scope === 'community' ? grants(a.role, action, target?.adjustments) : GRANTS[a.role].includes(action)),
+  );
 }

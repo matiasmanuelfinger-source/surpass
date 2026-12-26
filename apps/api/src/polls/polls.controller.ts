@@ -28,7 +28,10 @@ import { samePersonAs } from '../registry/person-merge';
 
 export const POLL_KINDS = ['per_person', 'per_unit'] as const;
 /** Cómo cuenta cada voto de una votación por UF: uno por UF, o el coeficiente de expensas de la UF. */
-export const POLL_WEIGHTINGS = ['unit', 'share', 'both'] as const;
+export const POLL_WEIGHTINGS = ['unit', 'share', 'both', 'area'] as const;
+type Weighting = (typeof POLL_WEIGHTINGS)[number];
+/** La columna de la UF con que cuenta cada voto: el coeficiente o la superficie. */
+const weightColumn = (weighting: Weighting) => (weighting === 'area' ? 'area_m2' : 'fee_share');
 /** Qué hace falta para ganar: la más votada, más de la mitad, dos tercios o todos. */
 export const POLL_MAJORITIES = ['plurality', 'absolute', 'two_thirds', 'unanimous'] as const;
 /** Sobre qué se cuenta la mayoría: lo votado o todo lo habilitado al publicar. */
@@ -81,7 +84,10 @@ const createSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['weighting'],
-        message: 'Por coeficiente se vota solo en una votación por UF.',
+        message:
+          poll.weighting === 'area'
+            ? 'Por superficie se vota solo en una votación por UF.'
+            : 'Por coeficiente se vota solo en una votación por UF.',
       });
     }
     if (poll.quorumPercent !== null) {
@@ -135,7 +141,7 @@ type Count = 'unit' | 'share';
 
 /** De qué maneras se cuenta: por UF, por coeficiente o las dos a la vez (doble exigencia). */
 const countsOf = (poll: PollRow): Count[] =>
-  poll.weighting === 'both' ? ['unit', 'share'] : [poll.weighting === 'share' ? 'share' : 'unit'];
+  poll.weighting === 'both' ? ['unit', 'share'] : [poll.weighting === 'unit' ? 'unit' : 'share'];
 
 /**
  * Si se llegó al quórum: lo que votó (UF o coeficiente) contra la parte pedida de lo habilitado al
@@ -244,12 +250,13 @@ export class PollsController {
       if (when[0].past) throw new BadRequestException('El cierre tiene que ser más adelante.');
       if (when[0].far) throw new BadRequestException(`La votación puede durar hasta ${MAX_DAYS} días.`);
       // Las UF habilitadas (activas y con un residente vigente) y su coeficiente quedan fijas al publicar.
+      const column = weightColumn(input.weighting);
       const eligible =
         input.kind === 'per_unit'
           ? (
               await tx.query<{ units: number; unitsWithShare: number; share: number }>(
-                `select count(*)::int as units, (count(*) filter (where l.fee_share > 0))::int as "unitsWithShare",
-                        coalesce(sum(l.fee_share) filter (where l.fee_share > 0), 0)::float8 as share
+                `select count(*)::int as units, (count(*) filter (where l.${column} > 0))::int as "unitsWithShare",
+                        coalesce(sum(l.${column}) filter (where l.${column} > 0), 0)::float8 as share
                    from lots l
                   where l.retired_at is null
                     and exists (select 1 from lot_links k
@@ -259,7 +266,11 @@ export class PollsController {
             ).rows[0]
           : null;
       if (input.weighting !== 'unit' && !(eligible && eligible.share > 0)) {
-        throw new BadRequestException('Cargá el coeficiente de las UF en Expensas antes de votar por coeficiente.');
+        throw new BadRequestException(
+          input.weighting === 'area'
+            ? 'Cargá la superficie de las UF en el padrón antes de votar por superficie.'
+            : 'Cargá el coeficiente de las UF en Expensas antes de votar por coeficiente.',
+        );
       }
       const { rows } = await tx.query<{ id: string }>(
         `insert into polls (community_id, title, description, kind, closes_at, created_by, created_by_name,
@@ -378,12 +389,14 @@ export class PollsController {
         lotId = input.lotId;
         if (poll.weighting !== 'unit') {
           const { rows: lot } = await tx.query<{ code: string; share: number | null }>(
-            'select code, fee_share::float8 as share from lots where id = $1',
+            `select code, ${weightColumn(poll.weighting)}::float8 as share from lots where id = $1`,
             [lotId],
           );
           if (!(lot[0]?.share && lot[0].share > 0)) {
             throw new BadRequestException(
-              `La UF ${lot[0]?.code} no tiene coeficiente cargado: no vota en una votación por coeficiente.`,
+              poll.weighting === 'area'
+                ? `La UF ${lot[0]?.code} no tiene la superficie cargada: no vota en una votación por superficie.`
+                : `La UF ${lot[0]?.code} no tiene coeficiente cargado: no vota en una votación por coeficiente.`,
             );
           }
           weight = lot[0].share;

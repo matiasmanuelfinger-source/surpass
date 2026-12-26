@@ -12,12 +12,16 @@ export class ApiError extends Error {
   }
 }
 
-function messageOf(status: number, body: unknown): string {
+export function messageOf(status: number, body: unknown): string {
   const b = (body ?? {}) as { message?: unknown; errors?: { field?: string; message?: string }[] };
   const base = typeof b.message === 'string' ? b.message : Array.isArray(b.message) ? b.message.join('. ') : null;
   if (Array.isArray(b.errors) && b.errors.length > 0 && b.errors.every((e) => 'field' in e)) {
-    const fields = b.errors.map((e) => `${e.field}: ${e.message}`).join('. ');
-    return `${base ?? 'Datos inválidos'}. ${fields}`;
+    // Los mensajes de la API ya dicen qué falta; el nombre del campo es del código, no del vecino.
+    return b.errors
+      .map((e) => String(e.message ?? '').trim())
+      .filter(Boolean)
+      .map((m) => (/[.!?]$/.test(m) ? m : `${m}.`))
+      .join(' ');
   }
   if (base) return base;
   if (status === 403) return 'No tenés permiso para hacer esto.';

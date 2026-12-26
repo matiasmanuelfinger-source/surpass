@@ -326,6 +326,8 @@ export const can = {
   /** Cargar su propia foto para los faciales desde el portal. */
   ownFacePhoto: (actions: string[]) => actions.includes('faces.upload_own'),
   allEvents: (actions: string[]) => actions.includes('events.view_all'),
+  allInvitations: (actions: string[]) => actions.includes('invitations.view_all'),
+  manageInvitations: (actions: string[]) => actions.includes('invitations.manage'),
   /** Dar de alta los espacios comunes y ver todas las reservas. */
   manageAmenities: (actions: string[]) => actions.includes('amenities.manage'),
   /** Reservar un espacio común desde el portal. */
@@ -646,6 +648,7 @@ export const POLL_WEIGHTING_LABEL: Record<PollWeighting, string> = {
   unit: 'Un voto por UF',
   share: 'Por coeficiente de expensas de la UF',
   both: 'Por UF y por coeficiente a la vez (doble exigencia)',
+  area: 'Por superficie de la UF (m²)',
 };
 
 /** Un coeficiente como se escribe acá: hasta dos decimales, con coma. */
@@ -654,8 +657,8 @@ export function formatWeight(value: number): string {
 }
 
 /** Cuánto coeficiente sacó una opción, y qué parte de lo votado. */
-export function shareOfVotes(weight: number, total: number): string {
-  const share = `${formatWeight(weight)} de coeficiente`;
+export function shareOfVotes(weight: number, total: number, unit = 'de coeficiente'): string {
+  const share = `${formatWeight(weight)} ${unit}`;
   return total === 0 ? share : `${share} (${Math.round((weight / total) * 100)} %)`;
 }
 
@@ -690,6 +693,7 @@ export const LEDGER_KIND_LABEL: Record<LedgerKind, string> = {
   interest: 'Interés por mora',
   transfer: 'Pase de saldo entre UF',
   booking: 'Reserva',
+  refund: 'Devolución de Mercado Pago',
 };
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   transfer: 'Transferencia',

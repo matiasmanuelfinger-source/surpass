@@ -14,7 +14,7 @@ import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { AuthUser, CurrentUser } from '../auth/current-user';
 import { AccessService } from '../authz/access.service';
-import { ACTIONS, can, scopeOfRole } from '../authz/permissions';
+import { ACTIONS, adjustmentsOf, can, scopeOfRole } from '../authz/permissions';
 import { PG_FOREIGN_KEY_VIOLATION, PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database } from '../db/database';
 
@@ -99,9 +99,15 @@ export class CommunitiesController {
     const organizationIds = valid.filter((a) => a.scope === 'organization').map((a) => a.organizationId);
     const communityIds = valid.filter((a) => a.scope === 'community').map((a) => a.communityId);
     const { rows } = await this.db.query<
-      CommunityRow & { brand_color: string | null; accent_color: string | null; logo_version: string | null }
+      CommunityRow & {
+        brand_color: string | null;
+        accent_color: string | null;
+        logo_version: string | null;
+        permissions: unknown;
+      }
     >(
-      `select id, name, kind, organization_id, brand_color, accent_color, logo_version from communities
+      `select id, name, kind, organization_id, brand_color, accent_color, logo_version,
+              settings->'permissions' as permissions from communities
         where $1::boolean or id = any($2::uuid[]) or organization_id = any($3::uuid[])
         order by name`,
       [everything, communityIds, organizationIds],
@@ -119,7 +125,11 @@ export class CommunitiesController {
       actions: ACTIONS.filter(
         (action) =>
           action !== 'platform.manage' &&
-          can(user.assignments, action, { communityId: row.id, organizationId: row.organization_id }),
+          can(user.assignments, action, {
+            communityId: row.id,
+            organizationId: row.organization_id,
+            adjustments: adjustmentsOf(row.permissions),
+          }),
       ),
     }));
   }

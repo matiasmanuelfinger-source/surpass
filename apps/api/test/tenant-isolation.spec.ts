@@ -220,6 +220,8 @@ describe('integridad entre barrios', () => {
     'online_payment_settings',
     'payment_intents',
     'insurance_documents',
+    'insurance_document_withdrawals',
+    'password_help_requests',
     'person_photos',
     'face_syncs',
     'sectors',

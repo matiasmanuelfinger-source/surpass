@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { createPublicKey, randomUUID, verify } from 'node:crypto';
+import { CredentialCodes } from '../src/authorizations/credential-codes';
 import request from 'supertest';
 import { addDays, localToday } from '../src/authorizations/validity';
 import { Database } from '../src/db/database';
@@ -46,6 +47,20 @@ describe('puesto sin internet', () => {
 
   let dniSeq = 0;
   const dni = () => String(32_000_000 + (Date.now() % 100_000) * 10 + (dniSeq++ % 1000)).slice(0, 8);
+  const fromBase32 = (text: string) => {
+    const out: number[] = [];
+    let bits = 0;
+    let value = 0;
+    for (const c of text) {
+      value = (value << 5) | 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c);
+      bits += 5;
+      if (bits >= 8) {
+        out.push((value >>> (bits - 8)) & 0xff);
+        bits -= 8;
+      }
+    }
+    return Buffer.from(out);
+  };
   const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
   type Body = Record<string, unknown>;
@@ -190,6 +205,13 @@ describe('puesto sin internet', () => {
       expect(body.authorizations.find((a: Body) => a.authorizationId === invitation.body.id).credentialIds).toEqual([
         credentials[0].id,
       ]);
+      // Con la clave pública el puesto verifica la firma del QR sin conexión.
+      const codes = app.get(CredentialCodes);
+      const qr = codes.qrText({ credentialId: credentials[0].id, communityId: barrioA, expiresAt: null });
+      const signed = fromBase32(qr.slice(3));
+      const key = createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: body.qrPublicKey }, format: 'jwk' });
+      expect(verify(null, Buffer.concat([Buffer.from('SP1'), signed.subarray(0, 36)]), key, signed.subarray(36))).toBe(true);
+      expect(body.communityId).toBe(barrioA);
       expect(body.blocks.map((b: Body) => b.documentNumber)).toContain(blocked);
       for (const key of ['workers', 'eventGuests', 'inside']) expect(Array.isArray(body[key])).toBe(true);
       expect((await auditOf('guard.offline_package')).at(-1)).toMatchObject({

@@ -119,12 +119,14 @@ export class LotMergeController {
       const balance = await moveBalance(tx, user, communityId, absorbed, keep);
       await tx.query(
         `update lots k set fee_share = case when k.fee_share is null and a.fee_share is null then null
-                                            else coalesce(k.fee_share, 0) + coalesce(a.fee_share, 0) end
+                                            else coalesce(k.fee_share, 0) + coalesce(a.fee_share, 0) end,
+                     area_m2 = case when k.area_m2 is null and a.area_m2 is null then null
+                                    else coalesce(k.area_m2, 0) + coalesce(a.area_m2, 0) end
            from lots a where k.id = $1 and a.id = $2`,
         [lotId, absorbedId],
       );
       await tx.query(
-        `update lots set fee_share = null, retired_at = now(), retired_reason = $2, merged_into = $3 where id = $1`,
+        `update lots set fee_share = null, area_m2 = null, retired_at = now(), retired_reason = $2, merged_into = $3 where id = $1`,
         [absorbedId, `Unida a la UF ${keep.code}`, lotId],
       );
 

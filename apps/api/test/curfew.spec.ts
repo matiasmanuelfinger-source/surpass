@@ -79,6 +79,9 @@ describe('toque de queda', () => {
     consultationAnswerMinutes: 10,
     approvalValidMinutes: 30,
     eventEarlyEntryMinutes: 60,
+    rejectionHours: 12,
+    parcelHistoryDays: 30,
+    insuranceNoticeDays: 15,
   };
   const NO_CURFEW = { visit: null, delivery: null, service: null, provider: null, employee: null };
   const saveCurfew = (curfew: Record<string, string | null>, who = 'adminA', barrio = barrioA) =>
@@ -358,6 +361,66 @@ describe('toque de queda', () => {
       expect(res.body.curfewAt).toBe(await expectedCurfew(res.body.id, '17:00'));
     });
 
+    /**
+     * Una hora de toque de queda que todavía no llegó esta noche, así el evento puede seguir en pie y
+     * terminar antes o después. Con una hora fija (20:00) las pruebas fallaban de noche: el toque ya
+     * había pasado y el evento también. Entre las 05:00 y las 06:00 no queda ninguna por llegar.
+     */
+    const curfewAhead = async () => {
+      const [row] = await sql<{ at: string | null }>(
+        barrioA,
+        `select t.at from unnest(array['20:00', '23:30', '02:00', '04:59']) with ordinality as t (at, n)
+          where curfew_start(now(), t.at::time) > now() + interval '5 minutes' order by t.n limit 1`,
+      );
+      expect(row.at).not.toBeNull();
+      return row.at as string;
+    };
+
+    /** Evento en la UF, armado por su titular, que termina a la hora que diga `endsSql` (SQL sobre la base). */
+    const eventGuest = async (endsSql: string) => {
+      const { lotId, ownerId } = await freshLot();
+      const [event] = await sql(
+        barrioA,
+        `insert into events (community_id, lot_id, title, starts_at, ends_at, created_by_user_id, created_by_person_id, created_by_name)
+         values ($1, $2, 'Cumpleaños', now() - interval '1 hour', ${endsSql}, $3, $4, 'Titular') returning id`,
+        [barrioA, lotId, users.adminA.id, ownerId],
+      );
+      const documentNumber = dni();
+      const [guest] = await sql(
+        barrioA,
+        'insert into event_guests (community_id, event_id, full_name, document_number, created_by) values ($1, $2, $3, $4, $5) returning id',
+        [barrioA, event.id, 'Invitada Al Cumple', documentNumber, users.adminA.id],
+      );
+      return { lotId, eventId: event.id, guestId: guest.id, documentNumber };
+    };
+
+    test('un invitado a un evento no tiene toque de queda hasta que el evento termina', async () => {
+      const at = await curfewAhead();
+      await saveCurfew({ visit: at }).expect(200);
+      const g = await eventGuest(`curfew_start(now(), '${at}'::time) + interval '3 hours'`);
+      const res = await enter({
+        visitor: { fullName: 'Invitada Al Cumple', documentNumber: g.documentNumber },
+        lotId: g.lotId,
+        eventGuestId: g.guestId,
+      });
+      expect(res.status).toBe(201);
+      const [event] = await sql<{ ends: Date }>(barrioA, 'select ends_at as ends from events where id = $1', [g.eventId]);
+      expect(res.body.curfewAt).toBe(event.ends.toISOString());
+    });
+
+    test('si el evento termina antes, rige el toque de queda de siempre', async () => {
+      const at = await curfewAhead();
+      await saveCurfew({ visit: at }).expect(200);
+      const g = await eventGuest(`least(curfew_start(now(), '${at}'::time) - interval '1 minute', now() + interval '1 hour')`);
+      const res = await enter({
+        visitor: { fullName: 'Invitada Al Cumple', documentNumber: g.documentNumber },
+        lotId: g.lotId,
+        eventGuestId: g.guestId,
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.curfewAt).toBe(await expectedCurfew(res.body.id, at));
+    });
+
     test('un residente nunca tiene toque de queda, aunque tenga hora propia', async () => {
       const lotId = await newLot();
       const personId = await newPerson('Residente Libre', dni());
@@ -450,6 +513,36 @@ describe('toque de queda', () => {
         movementId,
       ]);
       expect(row.curfew_at?.toISOString()).toBe(await expectedCurfew(movementId, '20:00'));
+    });
+
+    test('sin conexión, el invitado a un evento también queda con la hora del final del evento', async () => {
+      const at = await curfewAhead();
+      await saveCurfew({ visit: at }).expect(200);
+      const g = await eventGuest(`curfew_start(now(), '${at}'::time) + interval '2 hours'`);
+      const res = await api()
+        .post(`${base()}/movements/offline`)
+        .set(as('guardA'))
+        .send({
+          records: [
+            {
+              clientId: randomUUID(),
+              kind: 'entry',
+              occurredAt: new Date(Date.now() - 200).toISOString(),
+              lotId: g.lotId,
+              basis: 'event',
+              eventGuestId: g.guestId,
+              visitor: { fullName: 'Invitada Al Cumple', documentNumber: g.documentNumber },
+            },
+          ],
+        });
+      expect(res.status).toBe(201);
+      expect(res.body.results[0]).toMatchObject({ status: 'recorded' });
+      const [row] = await sql<{ curfew_at: Date; ends: Date }>(
+        barrioA,
+        'select m.curfew_at, e.ends_at as ends from movements m, events e where m.id = $1 and e.id = $2',
+        [res.body.results[0].movementId, g.eventId],
+      );
+      expect(row.curfew_at.toISOString()).toBe(row.ends.toISOString());
     });
 
     test('una corrección conserva la hora del ingreso', async () => {

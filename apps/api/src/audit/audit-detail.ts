@@ -1,3 +1,5 @@
+import { ACTION_LABEL } from '../authz/action-labels';
+import { Action } from '../authz/permissions';
 import { Tx } from '../db/database';
 import { TIME_ZONE } from '../guard/guard-data';
 
@@ -9,7 +11,7 @@ interface KeySpec {
   ref?: Ref;
   /** Valores de una lista cerrada, que se dicen con `VALUE_LABEL`. */
   enumerated?: boolean;
-  as?: 'money' | 'fields' | 'filters' | 'report' | 'month';
+  as?: 'money' | 'fields' | 'filters' | 'report' | 'month' | 'actions';
   /** Resumen de una planilla del padrón: cuántos eran nuevos y cuántos ya estaban. */
   tally?: 'f' | 'm';
 }
@@ -98,6 +100,12 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   bookings: plain('Reservas'),
   brand: enumerated('Marca'),
   byAdministration: plain('Lo hizo la administración'),
+  keptCharge: plain('Canceló tarde: el cargo quedó'),
+  partial: plain('Pagó una parte del saldo'),
+  curfewTime: plain('Toque de queda propio'),
+  freeCancelHours: plain('Horas para cancelar sin cargo'),
+  lateCancelPercent: plain('Porcentaje por cancelar tarde'),
+  keptPercent: plain('Porcentaje que se cobró'),
   category: enumerated('Tipo'),
   changed: { label: 'Qué cambió', as: 'fields' },
   closesAt: plain('Cierra'),
@@ -158,6 +166,8 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   reviewFlags: enumerated('Para revisar'),
   role: enumerated('Rol'),
   roles: enumerated('Roles'),
+  granted: { label: 'Le da además', as: 'actions' },
+  revoked: { label: 'Le saca', as: 'actions' },
   rows: plain('Filas'),
   setupFee: money('Puesta en marcha'),
   simulated: plain('Simulado'),
@@ -170,6 +180,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   byShare: null,
   interest: money('Interés por mora'),
   lateInterestPercent: plain('Interés por mora (%)'),
+  lateInterestMode: enumerated('Cómo se cuenta el interés'),
   until: plain('Hasta'),
   validFrom: plain('Desde'),
   validUntil: plain('Hasta'),
@@ -209,6 +220,7 @@ const FIELD_LABEL: Record<string, string> = {
   vehicle: 'Vehículo',
   email: 'Correo',
   curfewTime: 'Toque de queda propio',
+  areaM2: 'Superficie',
   model: 'Modelo',
   color: 'Color',
   brandColor: 'Color principal',
@@ -243,6 +255,9 @@ const RULE_LABEL: Record<string, string> = {
   consultationAnswerMinutes: 'Tiempo para responder la consulta (minutos)',
   approvalValidMinutes: 'Validez de una aprobación (minutos)',
   eventEarlyEntryMinutes: 'Entrada a un evento antes de que empiece (minutos)',
+  rejectionHours: 'Cuánto dura un rechazo (horas)',
+  parcelHistoryDays: 'Paquetes retirados a la vista del vecino (días)',
+  insuranceNoticeDays: 'Aviso de un seguro por vencer (días)',
   fine_noise: 'Multa por ruidos molestos ($)',
   fine_speeding: 'Multa por exceso de velocidad ($)',
   fine_pets: 'Multa por mascotas sueltas ($)',
@@ -294,6 +309,8 @@ const REPORT_LABEL: Record<string, string> = {
 
 /** Valores de las listas cerradas, dichos como en las pantallas. */
 const VALUE_LABEL: Record<string, string> = {
+  monthly: 'De una vez sobre lo vencido',
+  daily: 'Por día de atraso',
   // Planes de SurPass.
   accesos: 'Accesos',
   guardia: 'Accesos y guardia',
@@ -392,6 +409,7 @@ const VALUE_LABEL: Record<string, string> = {
   unit: 'Un voto por UF',
   share: 'Por coeficiente de la UF',
   both: 'Por UF y por coeficiente a la vez',
+  area: 'Por superficie de la UF',
   plurality: 'La más votada',
   absolute: 'Más de la mitad',
   two_thirds: 'Dos tercios',
@@ -502,6 +520,11 @@ function factOf(key: string, value: unknown, names: Names): Fact | null {
   if (spec?.ref) {
     const name = typeof value === 'string' ? names[spec.ref]?.get(value) : undefined;
     return name ? { label, value: name } : null;
+  }
+  if (spec?.as === 'actions' && Array.isArray(value)) {
+    // Una lista vacía también se dice: quedó como de fábrica.
+    const actions = value.map((a) => ACTION_LABEL[a as Action] ?? String(a));
+    return { label, value: actions.length > 0 ? actions.join(', ') : 'Nada' };
   }
   if (Array.isArray(value)) {
     const items = value

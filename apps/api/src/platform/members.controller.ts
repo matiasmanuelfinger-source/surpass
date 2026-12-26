@@ -49,20 +49,29 @@ export class MembersController {
   @Get()
   async list(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
     await this.access.assertAny(user, MANAGE, communityId);
-    const { rows } = await this.db.query<{
-      user_id: string;
-      email: string;
-      full_name: string;
-      role: Role;
-      activated: boolean;
-      second_factor: boolean;
-    }>(
-      `select u.id as user_id, u.email, u.full_name, ra.role, u.password_hash is not null as activated,
-              u.totp_enabled_at is not null as second_factor
-         from role_assignments ra join users u on u.id = ra.user_id
-        where ra.community_id = $1
-        order by u.email, ra.role`,
-      [communityId],
+    // Un pedido de «olvidé mi contraseña» sigue abierto 72 horas o hasta que se le genera el enlace.
+    const { rows } = await this.db.withCommunity(communityId, (tx) =>
+      tx.query<{
+        user_id: string;
+        email: string;
+        full_name: string;
+        role: Role;
+        activated: boolean;
+        second_factor: boolean;
+        password_help_at: Date | null;
+      }>(
+        `select u.id as user_id, u.email, u.full_name, ra.role, u.password_hash is not null as activated,
+                u.totp_enabled_at is not null as second_factor,
+                (select max(h.created_at) from password_help_requests h
+                  where h.user_id = u.id and h.created_at > now() - interval '72 hours'
+                    and not exists (select 1 from account_activations a
+                                     where a.user_id = u.id and a.purpose = 'password_reset'
+                                       and a.created_at >= h.created_at)) as password_help_at
+           from role_assignments ra join users u on u.id = ra.user_id
+          where ra.community_id = $1
+          order by u.email, ra.role`,
+        [communityId],
+      ),
     );
     return rows.map((r) => ({
       userId: r.user_id,
@@ -71,6 +80,7 @@ export class MembersController {
       role: r.role,
       activated: r.activated,
       secondFactor: r.second_factor,
+      passwordHelpAt: r.password_help_at?.toISOString() ?? null,
     }));
   }
 

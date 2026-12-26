@@ -390,6 +390,85 @@ describe('cobro de expensas en línea', () => {
       await put('adminA', 'fees/online', { provider: 'simulator' }, barrioS).expect(200);
     });
 
+    test('si Mercado Pago devuelve el pago o hay un contracargo, el pago se anula solo, una vez', async () => {
+      for (const [status, reason] of [
+        ['refunded', 'Mercado Pago devolvió el pago.'],
+        ['charged_back', 'Mercado Pago informó un contracargo.'],
+      ] as const) {
+        await owe(uf11, 3000);
+        const before = await balanceOf(uf11);
+        const { intentId, amount } = (await checkout('owner11', uf11).expect(201)).body;
+        const paymentId = mpPayment(intentId, amount);
+        await notify(paymentId).expect(200);
+        expect(await balanceOf(uf11)).toBe(before - amount);
+        payments.get(paymentId)!.status = status;
+        await notify(paymentId).expect(200);
+        await notify(paymentId).expect(200);
+        expect(await balanceOf(uf11)).toBe(before);
+        const entries = (await get('adminA', `fees/lots/${uf11}`).expect(200)).body.entries as Record<string, unknown>[];
+        const reversal = entries.find((e) => e.kind === 'reversal' && e.reason === reason);
+        expect(reversal).toMatchObject({ amount, concept: 'Anulación: Pago en línea' });
+        const audits = (await auditOf(barrioA, 'fee.reverse')).filter((a) => a.detail.reason === reason);
+        expect(audits).toHaveLength(1);
+        expect(audits[0].detail).toMatchObject({ lotId: uf11, amount: -amount, paymentId });
+      }
+    });
+
+    test('una devolución parcial vuelve a sumar a la deuda solo lo devuelto, y no se repite con cada aviso', async () => {
+      await owe(uf11, 5000);
+      const before = await balanceOf(uf11);
+      const { intentId, amount } = (await checkout('owner11', uf11).expect(201)).body;
+      const paymentId = mpPayment(intentId, amount);
+      await notify(paymentId).expect(200);
+      expect(await balanceOf(uf11)).toBe(before - amount);
+      // Mercado Pago devuelve 1.000: el pago sigue aprobado, con lo devuelto aparte.
+      payments.get(paymentId)!.transaction_amount_refunded = 1000;
+      await notify(paymentId).expect(200);
+      await notify(paymentId).expect(200);
+      expect(await balanceOf(uf11)).toBe(before - amount + 1000);
+      // Otra devolución, por 500 más: suma solo esos 500.
+      payments.get(paymentId)!.transaction_amount_refunded = 1500;
+      await notify(paymentId).expect(200);
+      expect(await balanceOf(uf11)).toBe(before - amount + 1500);
+      const entries = (await get('adminA', `fees/lots/${uf11}`).expect(200)).body.entries as Record<string, unknown>[];
+      const refunds = entries.filter((e) => e.kind === 'refund');
+      expect(refunds.map((e) => e.amount).sort()).toEqual([1000, 500].sort());
+      expect(refunds[0]).toMatchObject({ concept: `Devolución de Mercado Pago del pago ${paymentId}` });
+      // Al final lo devuelve entero: suma lo que faltaba, sin anular dos veces.
+      payments.get(paymentId)!.status = 'refunded';
+      payments.get(paymentId)!.transaction_amount_refunded = amount;
+      await notify(paymentId).expect(200);
+      expect(await balanceOf(uf11)).toBe(before);
+      const audits = (await auditOf(barrioA, 'fee.online_refund')).filter((a) => a.detail.paymentId === paymentId);
+      expect(audits.map((a) => a.detail.amount)).toEqual([1000, 500, amount - 1500]);
+    });
+
+    test('desde Expensas no se anula a mano una devolución ni un pago con devoluciones', async () => {
+      await owe(uf11, 2000);
+      const { intentId, amount } = (await checkout('owner11', uf11).expect(201)).body;
+      const paymentId = mpPayment(intentId, amount);
+      await notify(paymentId).expect(200);
+      payments.get(paymentId)!.transaction_amount_refunded = 300;
+      await notify(paymentId).expect(200);
+      const entries = (await get('adminA', `fees/lots/${uf11}`).expect(200)).body.entries as Record<string, unknown>[];
+      const refund = entries.find((e) => e.kind === 'refund' && e.concept === `Devolución de Mercado Pago del pago ${paymentId}`)!;
+      const payment = entries.find((e) => e.kind === 'payment' && e.reference === `Mercado Pago ${paymentId}`)!;
+      const r1 = await post('adminA', `fees/entries/${refund.id}/reverse`, { reason: 'Error' });
+      expect(r1.status).toBe(409);
+      expect(r1.body.message).toBe('Una devolución de Mercado Pago no se anula a mano.');
+      const r2 = await post('adminA', `fees/entries/${payment.id}/reverse`, { reason: 'Error' });
+      expect(r2.status).toBe(409);
+      expect(r2.body.message).toBe('Ese pago tiene devoluciones de Mercado Pago: no se anula a mano.');
+    });
+
+    test('un aviso de devolución de un pago que nunca entró no anota nada', async () => {
+      const before = await balanceOf(uf11);
+      const { intentId, amount } = (await checkout('owner11', uf11).expect(201)).body;
+      const paymentId = mpPayment(intentId, amount, 'refunded');
+      await notify(paymentId).expect(200);
+      expect(await balanceOf(uf11)).toBe(before);
+    });
+
     test('solo paga un residente de la UF, y solo si hay saldo', async () => {
       await checkout('owner11', uf10).expect(404);
       await checkout('adminA', uf10).expect(403);
@@ -415,6 +494,32 @@ describe('cobro de expensas en línea', () => {
       const again = await post('ownerS', `fees/checkout/${res.body.intentId}/simulate`, {}, barrioS);
       expect(again.status).toBe(409);
       expect(again.body.message).toBe('Ese pago ya entró.');
+    });
+
+    test('el vecino puede pagar una parte del saldo: entra eso y le queda el resto', async () => {
+      await owe(ufS, 10000, barrioS);
+      const before = await balanceOf(ufS, barrioS);
+      const res = await post('ownerS', 'fees/checkout', { lotId: ufS, returnTo: 'http://panel.local:3001', amount: 2500.5 }, barrioS);
+      expect(res.status).toBe(201);
+      expect(res.body.amount).toBe(2500.5);
+      await post('ownerS', `fees/checkout/${res.body.intentId}/simulate`, {}, barrioS).expect(201);
+      expect(await balanceOf(ufS, barrioS)).toBeCloseTo(before - 2500.5);
+      expect((await auditOf(barrioS, 'fee.checkout')).at(-1)?.detail).toMatchObject({ amount: 2500.5, partial: true });
+    });
+
+    test('no se paga más que el saldo, ni cero, ni con más de dos decimales', async () => {
+      const balance = await balanceOf(ufS, barrioS);
+      const pay = (amount: unknown) =>
+        post('ownerS', 'fees/checkout', { lotId: ufS, returnTo: 'http://panel.local:3001', amount }, barrioS);
+      const tooMuch = await pay(balance + 1);
+      expect(tooMuch.status).toBe(409);
+      expect(tooMuch.body.message).toBe(
+        `No podés pagar más que el saldo de tu UF ($ ${balance.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`,
+      );
+      for (const bad of [0, -5, 10.555, 'mil']) expect((await pay(bad)).status).toBe(400);
+      // Sin monto, paga el saldo completo, como siempre.
+      const full = await post('ownerS', 'fees/checkout', { lotId: ufS, returnTo: 'http://panel.local:3001' }, barrioS);
+      expect(full.body.amount).toBe(balance);
     });
 
     test('en un barrio que cobra con Mercado Pago el pago no se simula', async () => {

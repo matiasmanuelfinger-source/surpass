@@ -28,9 +28,28 @@ export function filterInside(inside: InsideEntry[], filter: InsideFilter): Insid
       fold(entry.fullName).includes(fold(text)) ||
       (entry.documentNumber !== null && typed.length >= 3 && entry.documentNumber.includes(typed)) ||
       (entry.plate !== null && typed.length >= 3 && entry.plate.includes(typed)) ||
+      (!!entry.ridesWithPlate && typed.length >= 3 && entry.ridesWithPlate.includes(typed)) ||
       compact(entry.lotCode) === typed
     );
   });
+}
+
+/**
+ * Los vehículos con más de uno adentro: el que maneja (su patente) y los que llegaron con él. Así el
+ * puesto los hace salir juntos de una vez. Uno solo en un vehículo no forma grupo.
+ */
+export function vehicleGroups<E extends { entryId: string; plate: string | null; ridesWithPlate: string | null }>(
+  entries: E[],
+): { plate: string; entries: E[] }[] {
+  const groups = new Map<string, E[]>();
+  for (const entry of entries) {
+    const plate = entry.plate ?? entry.ridesWithPlate;
+    if (!plate) continue;
+    groups.set(plate, [...(groups.get(plate) ?? []), entry]);
+  }
+  return [...groups]
+    .filter(([, list]) => list.length > 1)
+    .map(([plate, list]) => ({ plate, entries: list }));
 }
 
 /** Los tipos de ingreso que hay adentro, en el orden de la lista de tipos. */

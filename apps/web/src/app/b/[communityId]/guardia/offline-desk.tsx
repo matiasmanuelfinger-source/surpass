@@ -15,6 +15,7 @@ import {
   insideNow,
   newClientId,
   searchOffline,
+  checkQr,
 } from '@/lib/offline';
 import type { LookupEventGuest, LookupWorker } from '@/lib/types';
 import { TodayBookings } from './today-bookings';
@@ -155,13 +156,22 @@ export function OfflineDesk({
     );
   }
 
-  function search() {
+  async function search() {
     const text = query.trim();
     if (text === '') return;
     setNotice(null);
     setError(null);
     setVisit(null);
-    setResult(searchOffline(pkg, text));
+    const found = searchOffline(pkg, text);
+    if (found.qr !== null) {
+      // Sin conexión también se verifica que el QR lo firmó SurPass para este barrio.
+      const check = await checkQr(text, pkg.qrPublicKey, pkg.communityId);
+      if (check === 'invalid' || check === 'other_community') {
+        setResult({ ...found, qr: check, authorizations: [] });
+        return;
+      }
+    }
+    setResult(found);
   }
 
   function newVisit() {
@@ -216,7 +226,7 @@ export function OfflineDesk({
               role="search"
               onSubmit={(event) => {
                 event.preventDefault();
-                search();
+                void search();
               }}
             >
               <label htmlFor="buscar-sin-conexion">Quién entra o sale</label>
@@ -241,6 +251,17 @@ export function OfflineDesk({
 
             {result && (
               <div className="resultados" aria-live="polite">
+                {result.qr === 'invalid' && (
+                  <p className="aviso error" role="alert">
+                    Ese código no es una invitación de SurPass o está dañado. Pedile al invitado que abra de nuevo su
+                    enlace, o buscalo por nombre.
+                  </p>
+                )}
+                {result.qr === 'other_community' && (
+                  <p className="aviso error" role="alert">
+                    Ese código es de una invitación para otro barrio. Acá no sirve.
+                  </p>
+                )}
                 {result.qr === 'unknown' && (
                   <p className="aviso error" role="alert">
                     Ese QR no figura en los datos bajados. Buscá al invitado por nombre o DNI, o consultá a la UF por

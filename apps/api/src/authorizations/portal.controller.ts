@@ -396,6 +396,7 @@ export class PortalController {
       channel: row.channel,
       createdAt: row.createdAt,
       revokedAt: row.revokedAt,
+      revokeReason: row.revokeReason,
       state,
       uses: row.uses,
       lastEntryAt: row.lastEntryAt,

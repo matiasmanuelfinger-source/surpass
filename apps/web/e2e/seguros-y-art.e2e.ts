@@ -238,7 +238,7 @@ test('el inicio de la administración avisa los seguros vencidos y los que está
   await nav(page).getByRole('link', { name: 'Inicio' }).click();
   const card = page.getByRole('link', { name: /Seguros por vencer/ });
   await expect(card).toContainText('2');
-  await expect(card).toContainText('1 vencido y 1 por vencer en 15 días.');
+  await expect(card).toContainText('1 vencido y 1 por vencer.');
 
   const list = page.getByRole('region', { name: 'Seguros por vencer (2)' });
   const items = list.getByRole('listitem');
@@ -259,4 +259,54 @@ test('el inicio de la administración avisa los seguros vencidos y los que está
 test('la guardia no recibe ese aviso', async () => {
   const res = await luis.page.request.get(`/api/backend/communities/${communityId}/insurance/expiring`);
   expect(res.status()).toBe(403);
+});
+
+test('si el barrio pide seguro al día, la guardia ve que el proveedor vencido no puede entrar', async () => {
+  const { page } = nora;
+  await page.goto(`/b/${communityId}/reglas`);
+  const rule = page.getByLabel('Empleados y proveedores del padrón sin seguro o ART al día no entran');
+  await expect(rule).not.toBeChecked();
+  await rule.check();
+  await page.getByRole('button', { name: 'Guardar reglas' }).click();
+  await expect(page.getByRole('status')).toContainText('Reglas guardadas.');
+  await page.reload();
+  await expect(rule).toBeChecked();
+
+  const guard = luis.page;
+  await guard.getByLabel('Quién entra o sale').fill('julio');
+  await guard.getByLabel('Quién entra o sale').press('Enter');
+  const card = guard.getByRole('article').filter({ hasText: 'Julio Jardinero' });
+  await expect(card).toContainText(`Seguro o ART vencido el ${shown(dayInAr(-3))}: el barrio no lo deja entrar`);
+  await shot(guard, '06-seguro-vencido-no-entra');
+  // Y la API no lo deja entrar aunque se intente igual.
+  const julio = (await (
+    await guard.request.get(`/api/backend/communities/${communityId}/persons?search=29666222`)
+  ).json()) as { id: string }[];
+  const tried = await guard.request.post(`/api/backend/communities/${communityId}/movements/entries`, {
+    data: { personId: julio[0]?.id, lotId: uf61 },
+    headers: { Origin: new URL(guard.url()).origin },
+  });
+  expect(tried.status()).toBe(409);
+  expect(await tried.json()).toMatchObject({ code: 'insurance_required' });
+});
+
+test('un seguro cargado por error se retira con motivo: queda a la vista y el obrero vuelve al que queda', async () => {
+  const { page } = nora;
+  await nav(page).getByRole('link', { name: 'Obras' }).click();
+  const row = page.getByRole('table', { name: 'Personal de la obra de la UF 61' }).getByRole('row').filter({ hasText: '30.666.333' });
+  await row.getByRole('button', { name: 'Seguros y ART de Hernán Albañil' }).click();
+  const files = page.getByRole('region', { name: 'Seguros y ART de Hernán Albañil' });
+  const wrong = files.getByRole('listitem').filter({ hasText: shown(dayInAr(200)) });
+  await wrong.getByRole('button', { name: 'Retirar' }).click();
+  const form = files.getByRole('form', { name: `Retirar el seguro que vence el ${shown(dayInAr(200))}` });
+  await form.getByLabel('Por qué lo retirás').fill('Era la póliza de otra obra');
+  await form.getByRole('button', { name: 'Retirar el archivo' }).click();
+  await expect(files.getByRole('status')).toHaveText(`Retiraste el seguro que vencía el ${shown(dayInAr(200))}: ya no cuenta.`);
+  await expect(wrong).toContainText('Retirado');
+  await expect(wrong).toContainText('Lo retiró Nora Administradora');
+  await expect(wrong).toContainText('Era la póliza de otra obra');
+  await expect(wrong.getByRole('button', { name: 'Retirar' })).toHaveCount(0);
+  // El seguro del obrero vuelve al único que queda, que está vencido.
+  await expect(row).toContainText(shown(dayInAr(-60)));
+  await shot(page, '05-seguro-retirado');
 });

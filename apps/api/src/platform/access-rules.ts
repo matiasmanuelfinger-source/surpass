@@ -23,6 +23,12 @@ export const ACCESS_RULES = {
   approvalValidMinutes: { min: 5, max: 240, factory: 30 },
   /** Cuánto antes del comienzo de un evento el puesto deja entrar a sus invitados. */
   eventEarlyEntryMinutes: { min: 0, max: 240, factory: 60 },
+  /** Cuántas horas frena un rechazo de la UF a la misma visita. */
+  rejectionHours: { min: 1, max: 72, factory: 12 },
+  /** Cuántos días ve el vecino en el portal los paquetes que ya salieron de la guardia. */
+  parcelHistoryDays: { min: 7, max: 365, factory: 30 },
+  /** Con cuántos días de anticipación avisa un seguro o ART por vencer. */
+  insuranceNoticeDays: { min: 1, max: 90, factory: 15 },
 } as const;
 
 export type AccessRuleKey = keyof typeof ACCESS_RULES;
@@ -61,12 +67,29 @@ export function withAccessRules(settings: unknown, rules: AccessRules): Settings
     consultationAnswerMinutes: rules.consultationAnswerMinutes,
     approvalValidMinutes: rules.approvalValidMinutes,
     eventEarlyEntryMinutes: rules.eventEarlyEntryMinutes,
+    rejectionHours: rules.rejectionHours,
+    parcelHistoryDays: rules.parcelHistoryDays,
+    insuranceNoticeDays: rules.insuranceNoticeDays,
     stayLimits: { ...asObject(stored.stayLimits), delivery: rules.deliveryStayMinutes, service: rules.serviceStayMinutes },
   };
 }
 
+/** ¿El barrio pide seguro o ART al día para que entren empleados y proveedores del padrón? De fábrica, no. */
+export const requireInsuranceOf = (settings: unknown): boolean => asObject(settings).requireInsurance === true;
+
+export const withRequireInsurance = (settings: unknown, value: boolean): Settings => ({
+  ...asObject(settings),
+  requireInsurance: value,
+});
+
 /** Reglas que la base lee sola, dentro de una consulta: viven en el primer nivel de los ajustes. */
-type SqlRule = 'consultationAnswerMinutes' | 'approvalValidMinutes' | 'eventEarlyEntryMinutes';
+type SqlRule =
+  | 'consultationAnswerMinutes'
+  | 'approvalValidMinutes'
+  | 'eventEarlyEntryMinutes'
+  | 'rejectionHours'
+  | 'parcelHistoryDays'
+  | 'insuranceNoticeDays';
 
 /**
  * La regla `key` del barrio `community` (una expresión SQL que da su id), leída en la misma
@@ -134,9 +157,10 @@ export function withCurfewRules(settings: unknown, curfew: CurfewRules): Setting
 }
 
 /**
- * Cuándo empieza el toque de queda de quien entra: la hora propia de la persona del padrón; si no
+ * Cuándo empieza el toque de queda de quien entra: la hora propia de su invitación, que fija la
+ * administración; si no tiene, la hora propia de la persona del padrón; si no
  * tiene, la de la UF a la que va; si tampoco, la de su tipo de visita. Un residente no tiene.
- * `enteredAt` nulo es "ahora".
+ * `enteredAt` nulo es "ahora". Un invitado a un evento no la tiene antes de que el evento termine.
  */
 export async function curfewAt(
   tx: Tx,
@@ -144,21 +168,29 @@ export async function curfewAt(
   category: string,
   personId: string | null,
   lotId: string | null,
-  enteredAt: string | null = null,
+  visit: { enteredAt?: string | null; eventGuestId?: string | null; authorizationId?: string | null } = {},
 ): Promise<Date | null> {
   if (category === 'resident') return null;
-  const { rows } = await tx.query<{ settings: unknown; own: string | null; unit: string | null }>(
-    `select settings, (select to_char(curfew_time, 'HH24:MI') from persons where id = $2) as own,
+  const { enteredAt = null, eventGuestId = null, authorizationId = null } = visit;
+  const { rows } = await tx.query<{ settings: unknown; invitation: string | null; own: string | null; unit: string | null }>(
+    `select settings, (select to_char(curfew_time, 'HH24:MI') from authorizations where id = $4) as invitation,
+            (select to_char(curfew_time, 'HH24:MI') from persons where id = $2) as own,
             (select to_char(curfew_time, 'HH24:MI') from lots where id = $3) as unit
        from communities where id = $1`,
-    [communityId, personId, lotId],
+    [communityId, personId, lotId, authorizationId],
   );
   const start =
-    rows[0]?.own ?? rows[0]?.unit ?? curfewRulesOf(rows[0]?.settings)[category as CurfewCategory] ?? null;
+    rows[0]?.invitation ??
+    rows[0]?.own ??
+    rows[0]?.unit ??
+    curfewRulesOf(rows[0]?.settings)[category as CurfewCategory] ??
+    null;
   if (!start) return null;
-  const at = await tx.query<{ at: Date }>('select curfew_start(coalesce($1::timestamptz, now()), $2::time) as at', [
-    enteredAt,
-    start,
-  ]);
+  // Un invitado a un evento puede quedarse hasta que el evento termina, aunque sea más tarde.
+  const at = await tx.query<{ at: Date }>(
+    `select greatest(curfew_start(coalesce($1::timestamptz, now()), $2::time),
+                     (select e.ends_at from event_guests g join events e on e.id = g.event_id where g.id = $3)) as at`,
+    [enteredAt, start, eventGuestId],
+  );
   return at.rows[0].at;
 }

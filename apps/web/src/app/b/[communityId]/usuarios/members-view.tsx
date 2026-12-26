@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { ConfirmButton, ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
-import { GUARD_ROLES, ROLE_LABEL, STAFF_ROLES } from '@/lib/labels';
+import { GUARD_ROLES, ROLE_LABEL, STAFF_ROLES, formatDayTime } from '@/lib/labels';
 import type { Member, Role } from '@/lib/types';
 import { linkMessage, whatsappLink } from '@/lib/whatsapp';
 
@@ -14,6 +14,7 @@ interface Person {
   email: string;
   activated: boolean;
   secondFactor: boolean;
+  passwordHelpAt: string | null;
   roles: Role[];
 }
 
@@ -103,6 +104,8 @@ export function MembersView({
         url: `${window.location.origin}/${page}?token=${encodeURIComponent(result.token)}`,
         expiresAt: result.expiresAt,
       });
+      // Si la persona lo había pedido desde el ingreso, el pedido queda atendido.
+      router.refresh();
     });
   }
 
@@ -128,6 +131,17 @@ export function MembersView({
           </p>
         </div>
       </div>
+      {people.some((p) => p.passwordHelpAt) && (
+        <p className="aviso" role="status">
+          {(() => {
+            const asked = people.filter((p) => p.passwordHelpAt);
+            return asked.length === 1
+              ? `${asked[0].fullName} pidió desde el ingreso cambiar su contraseña.`
+              : `${asked.length} personas pidieron desde el ingreso cambiar su contraseña.`;
+          })()}{' '}
+          Antes de mandar el enlace, confirmá por teléfono que lo pidió esa persona.
+        </p>
+      )}
 
       {notice && (
         <p className="aviso exito" role="status">
@@ -181,6 +195,12 @@ export function MembersView({
                           <span className="etiqueta verde">Activa</span>
                           {person.secondFactor && <span className="etiqueta">Doble factor</span>}
                         </span>
+                        {person.passwordHelpAt && (
+                          <span className="pila" style={{ gap: '0.125rem' }}>
+                            <span className="etiqueta roja">Pidió una contraseña nueva</span>
+                            <small className="apagado">{formatDayTime(person.passwordHelpAt)}</small>
+                          </span>
+                        )}
                         {person.roles.every(canTouch) && person.userId !== myUserId && (
                           <details className="menu-acciones">
                             <summary>Acciones</summary>

@@ -11,6 +11,8 @@ export interface MercadoPagoPayment {
   externalReference: string | null;
   amount: number;
   currency: string | null;
+  /** Cuánto devolvió Mercado Pago de este pago, entre todas las devoluciones. Cero si nada. */
+  refunded: number;
 }
 
 export interface PreferenceInput {
@@ -68,6 +70,7 @@ export class MercadoPagoClient {
       externalReference: typeof body.external_reference === 'string' ? body.external_reference : null,
       amount: Number(body.transaction_amount),
       currency: typeof body.currency_id === 'string' ? body.currency_id : null,
+      refunded: Number(body.transaction_amount_refunded) > 0 ? Number(body.transaction_amount_refunded) : 0,
     };
   }
 

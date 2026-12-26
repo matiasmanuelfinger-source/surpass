@@ -39,6 +39,13 @@ export const sizeText = (bytes: number) =>
     ? `${Math.max(1, Math.round(bytes / 1000))} KB`
     : `${(bytes / 1_000_000).toFixed(1).replace('.', ',')} MB`;
 
+const STATE_LABEL: Record<InsuranceDocument['state'], string> = {
+  valid: 'Vigente',
+  expired: 'Vencido',
+  withdrawn: 'Retirado',
+};
+const STATE_CLASS: Record<InsuranceDocument['state'], string> = { valid: 'verde', expired: 'roja', withdrawn: '' };
+
 /**
  * Seguros y ART de un obrero o de una persona del padrón: todos los cargados, vencidos y vigentes,
  * con su archivo para abrir. Quien puede cargar ve además el formulario: un PDF o una foto, que en
@@ -64,6 +71,7 @@ export function InsuranceDocuments({
   const [file, setFile] = useState<{ dataUrl: string; name: string } | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [withdrawing, setWithdrawing] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const load = useSubmit();
   const save = useSubmit();
@@ -91,6 +99,18 @@ export function InsuranceDocuments({
     } catch {
       setFileError('Ese archivo no se puede usar. Subí un PDF o una foto.');
     }
+  }
+
+  function withdraw(event: React.FormEvent<HTMLFormElement>, doc: InsuranceDocument) {
+    event.preventDefault();
+    const reason = String(new FormData(event.currentTarget).get('reason') ?? '');
+    void save.run(async () => {
+      await api('POST', `${base}/insurance-documents/${doc.id}/withdraw`, { reason });
+      setDocs(await api<InsuranceDocument[]>('GET', `${base}/${path}`));
+      setWithdrawing(null);
+      setNotice(`Retiraste el seguro que vencía el ${formatDate(doc.validUntil)}: ya no cuenta.`);
+      onUploaded?.();
+    });
   }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -132,9 +152,7 @@ export function InsuranceDocuments({
             <li key={doc.id}>
               <div>
                 <strong>Vence el {formatDate(doc.validUntil)}</strong>{' '}
-                <span className={`etiqueta ${doc.state === 'valid' ? 'verde' : 'roja'}`}>
-                  {doc.state === 'valid' ? 'Vigente' : 'Vencido'}
-                </span>
+                <span className={`etiqueta ${STATE_CLASS[doc.state]}`}>{STATE_LABEL[doc.state]}</span>
                 <span className="apagado bloque">
                   {[doc.insurer, doc.policyNumber && `póliza ${doc.policyNumber}`].filter(Boolean).join(', ') ||
                     'Sin aseguradora cargada'}
@@ -142,15 +160,47 @@ export function InsuranceDocuments({
                 <span className="apagado bloque">
                   Lo cargó {doc.uploadedBy} el {formatDayTime(doc.uploadedAt)}
                 </span>
+                {doc.withdrawal && (
+                  <span className="apagado bloque">
+                    Lo retiró {doc.withdrawal.byName} el {formatDayTime(doc.withdrawal.at)}: {doc.withdrawal.reason}
+                  </span>
+                )}
+                {canUpload && withdrawing === doc.id && (
+                  <form
+                    className="ficha-fila obra-sumar"
+                    aria-label={`Retirar el seguro que vence el ${formatDate(doc.validUntil)}`}
+                    onSubmit={(event) => withdraw(event, doc)}
+                  >
+                    <div className="campo">
+                      <label htmlFor={`${id}-retiro-${doc.id}`}>Por qué lo retirás</label>
+                      <input id={`${id}-retiro-${doc.id}`} name="reason" required maxLength={300} />
+                    </div>
+                    <div className="campo angosto al-pie acciones">
+                      <button type="submit" className="boton chico peligro" disabled={save.pending}>
+                        Retirar el archivo
+                      </button>
+                      <button type="button" className="boton chico secundario" onClick={() => setWithdrawing(null)}>
+                        No, dejarlo
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
-              <a
-                className="boton chico secundario"
-                href={`/api/backend${base}/insurance-documents/${doc.id}/file`}
-                target="_blank"
-                rel="noopener"
-              >
-                Ver {doc.contentType === 'application/pdf' ? 'PDF' : 'foto'} ({sizeText(doc.size)})
-              </a>
+              <div className="seguro-acciones">
+                <a
+                  className="boton chico secundario"
+                  href={`/api/backend${base}/insurance-documents/${doc.id}/file`}
+                  target="_blank"
+                  rel="noopener"
+                >
+                  Ver {doc.contentType === 'application/pdf' ? 'PDF' : 'foto'} ({sizeText(doc.size)})
+                </a>
+                {canUpload && doc.state !== 'withdrawn' && withdrawing !== doc.id && (
+                  <button type="button" className="boton chico secundario" onClick={() => setWithdrawing(doc.id)}>
+                    Retirar
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
