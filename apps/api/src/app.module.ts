@@ -73,6 +73,7 @@ import { PushController } from './push/push.controller';
 import { PushService } from './push/push.service';
 import { AnnouncementNotices } from './push/announcement-notices';
 import { StaffAlerts } from './push/staff-alerts';
+import { RetentionSweep } from './platform/retention';
 import { DocumentsController } from './documents/documents.controller';
 import { PushKeys } from './push/web-push';
 
@@ -163,6 +164,7 @@ export class AppModule implements OnModuleDestroy {
         PushService,
         AnnouncementNotices,
         StaffAlerts,
+        RetentionSweep,
         MercadoPagoClient,
         UsersRepository,
         AccessService,

@@ -1049,6 +1049,7 @@ export type AccessRuleKey =
   | 'rejectionHours'
   | 'parcelHistoryDays'
   | 'insuranceNoticeDays'
+  | 'movementPhotoDays'
   | 'invitationMarginHours'
   | 'maxInvitationDays'
   | 'deliveryStayMinutes'

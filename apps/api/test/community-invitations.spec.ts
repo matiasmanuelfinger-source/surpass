@@ -188,6 +188,7 @@ describe('invitaciones del barrio', () => {
     rejectionHours: 12,
     parcelHistoryDays: 30,
     insuranceNoticeDays: 15,
+    movementPhotoDays: 3650,
           curfew: { visit: null, delivery: null, service: null, provider: null, employee: null, ...curfew },
         });
 

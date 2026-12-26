@@ -337,6 +337,7 @@ test('la administración cambia una regla de acceso y queda en la auditoría', a
   await expect(form.getByLabel('Cuánto dura un rechazo')).toHaveValue('12');
   await expect(form.getByLabel('Paquetes retirados a la vista del vecino')).toHaveValue('30');
   await expect(form.getByLabel('Aviso de un seguro o ART por vencer')).toHaveValue('15');
+  await expect(form.getByLabel('Fotos del puesto guardadas')).toHaveValue('3650');
   await expect(save).toBeDisabled();
   await shot(page, '14-reglas-de-acceso');
 

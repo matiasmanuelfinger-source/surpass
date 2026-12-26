@@ -33,6 +33,7 @@ describe('reglas de acceso del barrio', () => {
     rejectionHours: 12,
     parcelHistoryDays: 30,
     insuranceNoticeDays: 15,
+    movementPhotoDays: 3650,
   };
   const settingsOf = async (barrio: string) =>
     (await db.query<{ settings: Record<string, unknown> }>('select settings from communities where id = $1', [barrio])).rows[0].settings;
@@ -103,6 +104,7 @@ describe('reglas de acceso del barrio', () => {
           rejectionHours: { min: 1, max: 72 },
           parcelHistoryDays: { min: 7, max: 365 },
           insuranceNoticeDays: { min: 1, max: 90 },
+          movementPhotoDays: { min: 30, max: 3650 },
         },
         curfew: { visit: null, delivery: null, service: null, provider: null, employee: null },
         requireInsurance: false,
@@ -154,6 +156,7 @@ describe('reglas de acceso del barrio', () => {
       rejectionHours: 6,
       parcelHistoryDays: 45,
       insuranceNoticeDays: 20,
+      movementPhotoDays: 365,
     };
 
     test('la administración cambia las reglas y quedan guardadas', async () => {
@@ -252,6 +255,7 @@ describe('reglas de acceso del barrio', () => {
         rejectionHours: 6,
         parcelHistoryDays: 45,
         insuranceNoticeDays: 20,
+        movementPhotoDays: 365,
         stayLimits: { delivery: 45, service: 480, otro: 7 },
         curfew: { visit: null, delivery: null, service: null, provider: null, employee: null },
         requireInsurance: false,
@@ -301,6 +305,7 @@ describe('reglas de acceso del barrio', () => {
       ['un rechazo de más de 3 días', { rejectionHours: 73 }],
       ['paquetes a la vista menos de una semana', { parcelHistoryDays: 6 }],
       ['avisar un seguro con más de 90 días', { insuranceNoticeDays: 91 }],
+      ['guardar las fotos del puesto menos de 30 días', { movementPhotoDays: 29 }],
       ['un número escrito como texto', { maxInvitationDays: '30' }],
       ['un ajuste que no existe', { horarioDeVisitas: 8 }],
     ])('rechaza %s y no guarda nada', async (_caso, change) => {

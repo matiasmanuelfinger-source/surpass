@@ -29,6 +29,8 @@ export const ACCESS_RULES = {
   parcelHistoryDays: { min: 7, max: 365, factory: 30 },
   /** Con cuántos días de anticipación avisa un seguro o ART por vencer. */
   insuranceNoticeDays: { min: 1, max: 90, factory: 15 },
+  /** Cuántos días se guardan las fotos que saca el puesto al registrar un ingreso; después se borran. */
+  movementPhotoDays: { min: 30, max: 3650, factory: 3650 },
 } as const;
 
 export type AccessRuleKey = keyof typeof ACCESS_RULES;
@@ -70,6 +72,7 @@ export function withAccessRules(settings: unknown, rules: AccessRules): Settings
     rejectionHours: rules.rejectionHours,
     parcelHistoryDays: rules.parcelHistoryDays,
     insuranceNoticeDays: rules.insuranceNoticeDays,
+    movementPhotoDays: rules.movementPhotoDays,
     stayLimits: { ...asObject(stored.stayLimits), delivery: rules.deliveryStayMinutes, service: rules.serviceStayMinutes },
   };
 }
@@ -89,7 +92,8 @@ type SqlRule =
   | 'eventEarlyEntryMinutes'
   | 'rejectionHours'
   | 'parcelHistoryDays'
-  | 'insuranceNoticeDays';
+  | 'insuranceNoticeDays'
+  | 'movementPhotoDays';
 
 /**
  * La regla `key` del barrio `community` (una expresión SQL que da su id), leída en la misma

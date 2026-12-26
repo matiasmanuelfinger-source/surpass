@@ -258,6 +258,7 @@ const RULE_LABEL: Record<string, string> = {
   rejectionHours: 'Cuánto dura un rechazo (horas)',
   parcelHistoryDays: 'Paquetes retirados a la vista del vecino (días)',
   insuranceNoticeDays: 'Aviso de un seguro por vencer (días)',
+  movementPhotoDays: 'Fotos del puesto guardadas (días)',
   fine_noise: 'Multa por ruidos molestos ($)',
   fine_speeding: 'Multa por exceso de velocidad ($)',
   fine_pets: 'Multa por mascotas sueltas ($)',
