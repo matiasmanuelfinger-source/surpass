@@ -1,5 +1,5 @@
 import { insuranceRefusal } from '../insurance/insurance-rule';
-import { HttpException } from '@nestjs/common';
+import { ConflictException, HttpException } from '@nestjs/common';
 import { writeAudit } from '../audit/audit';
 import { Tx } from '../db/database';
 import { activeBlockFor } from '../guard/block-list';
@@ -10,8 +10,11 @@ import { curfewAt, stayLimit } from '../platform/access-rules';
 import { normalizeDocumentNumber, normalizePlate } from '../registry/normalize';
 import { usableWorker } from '../works/work-data';
 import { decideSectorRead } from '../sectors/sector-rules';
+import { NOT_A_READER, queueOpen } from './barrier-relay';
 
 export type DeviceKind = 'plate_camera' | 'face_terminal' | 'tag_reader';
+/** Todo lo que se da de alta en Equipos: los que leen y el relé que abre la barrera. */
+export type AnyDeviceKind = DeviceKind | 'barrier_relay';
 export type Decision = 'opened' | 'guard' | 'refused' | 'no_shift' | 'repeat';
 
 export interface DeviceRow {
@@ -232,6 +235,7 @@ export async function processRead(
   rawValue: string,
   options: { simulated: boolean },
 ): Promise<ReadResult> {
+  if ((device.kind as AnyDeviceKind) === 'barrier_relay') throw new ConflictException(NOT_A_READER);
   const communityId = device.community_id;
   const value = normalizeValue(device.kind, rawValue);
   await lock(tx, `device:${device.id}:${value}`);
@@ -258,12 +262,7 @@ export async function processRead(
       ],
     );
     if (decision === 'opened') {
-      await tx.query('insert into device_commands (community_id, device_id, reason, read_id) values ($1, $2, $3, $4)', [
-        communityId,
-        device.id,
-        reason,
-        rows[0].id,
-      ]);
+      await queueOpen(tx, { communityId, deviceId: device.id, reason, readId: rows[0].id });
     }
     return {
       readId: rows[0].id,

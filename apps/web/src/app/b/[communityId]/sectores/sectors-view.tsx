@@ -338,7 +338,7 @@ function SectorCard({
               : `Equipos: ${devices
                   .map(
                     (d) =>
-                      `${d.name} (${DEVICE_KIND_LABEL[d.kind]} ${DEVICE_BRAND_LABEL[d.brand]}, ${DIRECTION_LABEL[d.direction].toLowerCase()})`,
+                      `${d.name} (${DEVICE_KIND_LABEL[d.kind]} ${DEVICE_BRAND_LABEL[d.brand]}${d.direction ? `, ${DIRECTION_LABEL[d.direction].toLowerCase()}` : ''})`,
                   )
                   .join(', ')}`}
           </p>

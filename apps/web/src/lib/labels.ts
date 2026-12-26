@@ -13,6 +13,7 @@ import type {
   AuthorizationState,
   DeviceBrand,
   DeviceKind,
+  DeviceType,
   ReadDecision,
   EmergencyKind,
   EmergencyOutcome,
@@ -430,13 +431,28 @@ export const DEVICE_BRAND_LABEL: Record<DeviceBrand, string> = {
   zkteco: 'ZKTeco',
   dahua: 'Dahua',
   hikvision: 'Hikvision',
+  shelly: 'Shelly',
 };
 
-export const DEVICE_KIND_LABEL: Record<DeviceKind, string> = {
+export const DEVICE_KIND_LABEL: Record<DeviceType, string> = {
   plate_camera: 'Cámara de patentes',
   face_terminal: 'Terminal facial',
   tag_reader: 'Lector de TAG',
+  barrier_relay: 'Relé de barrera',
 };
+
+/** Los relés Shelly con red que se usan para las barreras, con cuántas barreras maneja cada uno. */
+export const RELAY_MODELS = [
+  { model: 'Shelly Pro 1', channels: 1 },
+  { model: 'Shelly Pro 2', channels: 2 },
+  { model: 'Shelly Pro 3', channels: 3 },
+] as const;
+
+/** Qué es cada equipo y hacia dónde mira, en pocas palabras. */
+export function deviceSummary(d: { kind: DeviceType; brand: DeviceBrand; direction: 'entry' | 'exit' | null }) {
+  const what = `${DEVICE_KIND_LABEL[d.kind]} ${DEVICE_BRAND_LABEL[d.brand]}`;
+  return d.direction ? `${what} · ${DIRECTION_LABEL[d.direction]}` : what;
+}
 
 /** Qué lee cada equipo, para pedirlo en el simulador. */
 export const DEVICE_VALUE_LABEL: Record<DeviceKind, string> = {
