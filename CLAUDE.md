@@ -214,6 +214,12 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   correo desde todas (50), en 15 minutos (`login_attempts.address_hash`, migración 055, huella con
   clave). Copia diaria con `pg_dump` como superusuario (las tablas fuerzan RLS), 14 días, en
   `servidor/copias`; `restaurar.sh` guarda antes cómo estaba.
+  `copias-afuera` (imagen de rclone, `servidor/copias-afuera.sh`) sube cada copia cifrada
+  (`COPIAS_AFUERA_CLAVE`, la genera `instalar.sh`) a un S3 aparte, 60 días, y avisa a un monitor
+  externo (`COPIAS_AVISO_URL`, al estilo healthchecks.io: una vez por día si está bien, `/fail` si
+  falta la copia, no subió o el disco pasó el 90 %); `traer-copia.sh` la baja de vuelta.
+  `/health` (y `/salud` por Caddy, para un monitor como UptimeRobot) da 503 si la base no contesta.
+  Los registros de Docker rotan (5 de 10 MB).
 
 - Avisos con el teléfono bloqueado (Web Push, sin librerías ni tiendas): `me/push` da la clave del
   servidor (VAPID, derivada de `JWT_SECRET` en `PushKeys`) y activa o apaga los avisos de un
@@ -575,7 +581,6 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Comunicados por correo.
 - Límite de intentos por conexión: rige solo en el servidor con Caddy. En la PC de pruebas (sin
   proxy) sigue el freno por correo solo, y quien conoce un correo puede frenarle el ingreso.
-  Copias de la base fuera del servidor: hoy se bajan a mano.
 - La cámara del navegador solo funciona en `localhost` o con HTTPS. En la PC de pruebas, desde otra
   computadora de la red la foto se elige como archivo.
 - Invitar por WhatsApp escribiendo al número del barrio (API oficial de Meta, entrega 5). Hoy el

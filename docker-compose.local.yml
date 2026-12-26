@@ -5,8 +5,15 @@
 # HTTP sin cifrar. No exponerla a internet tal como está.
 name: surpass
 
+# Lo que escribe cada servicio se guarda en archivos que rotan (5 de 10 MB), así no llena el disco.
+x-registros: &registros
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
 services:
   db:
+    <<: *registros
     image: postgres:16
     restart: unless-stopped
     environment:
@@ -24,6 +31,7 @@ services:
 
   # Aplica las migraciones pendientes con el dueño del esquema y termina.
   migrate:
+    <<: *registros
     build: { context: ., target: api, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
     image: surpass-api
     command: ["node", "dist/db/migrate-cli.js"]
@@ -33,6 +41,7 @@ services:
       db: { condition: service_healthy }
 
   api:
+    <<: *registros
     build: { context: ., target: api, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
     image: surpass-api
     restart: unless-stopped
@@ -54,6 +63,7 @@ services:
       retries: 40
 
   web:
+    <<: *registros
     build: { context: ., target: web, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
     image: surpass-web
     restart: unless-stopped

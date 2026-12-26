@@ -5,8 +5,16 @@
 # la red interna de Docker.
 name: surpass
 
+# Lo que escribe cada servicio se guarda en archivos que rotan (5 de 10 MB): sin tope, los
+# registros llenan el disco con los meses.
+x-registros: &registros
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
 services:
   db:
+    <<: *registros
     image: postgres:16
     restart: unless-stopped
     environment:
@@ -24,6 +32,7 @@ services:
 
   # Aplica las migraciones pendientes con el dueño del esquema y termina.
   migrate:
+    <<: *registros
     build: { context: .., target: api, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
     image: surpass-api
     command: ["node", "dist/db/migrate-cli.js"]
@@ -33,6 +42,7 @@ services:
       db: { condition: service_healthy }
 
   api:
+    <<: *registros
     build: { context: .., target: api, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
     image: surpass-api
     restart: unless-stopped
@@ -55,6 +65,7 @@ services:
       retries: 40
 
   web:
+    <<: *registros
     build: { context: .., target: web, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
     image: surpass-web
     restart: unless-stopped
@@ -72,6 +83,7 @@ services:
 
   # HTTPS: pide y renueva solo el certificado de Let's Encrypt para el dominio.
   caddy:
+    <<: *registros
     image: caddy:2
     restart: unless-stopped
     environment:
@@ -90,6 +102,7 @@ services:
 
   # Una copia de la base por día, a las 3 de la mañana de Argentina, en servidor/copias.
   copias:
+    <<: *registros
     image: postgres:16
     restart: unless-stopped
     entrypoint: ["sh", "/copias-diarias.sh"]
@@ -106,6 +119,32 @@ services:
       - ./copias:/copias
     depends_on:
       db: { condition: service_healthy }
+
+  # Sube las copias, cifradas, a un almacenamiento fuera de este servidor, y avisa a un monitor
+  # externo si falta la copia del día, no se pudo subir o el disco está casi lleno. Sin las
+  # variables COPIAS_AFUERA_* y COPIAS_AVISO_URL en servidor/.env, solo lo anota en su registro.
+  copias-afuera:
+    <<: *registros
+    image: rclone/rclone:1
+    restart: unless-stopped
+    entrypoint: ["sh", "/copias-afuera.sh"]
+    environment:
+      TZ: America/Argentina/Buenos_Aires
+      COPIAS_AFUERA_ENDPOINT: ${COPIAS_AFUERA_ENDPOINT:-}
+      COPIAS_AFUERA_PROVEEDOR: ${COPIAS_AFUERA_PROVEEDOR:-Other}
+      COPIAS_AFUERA_REGION: ${COPIAS_AFUERA_REGION:-auto}
+      COPIAS_AFUERA_BUCKET: ${COPIAS_AFUERA_BUCKET:-}
+      COPIAS_AFUERA_ID: ${COPIAS_AFUERA_ID:-}
+      COPIAS_AFUERA_SECRETO: ${COPIAS_AFUERA_SECRETO:-}
+      COPIAS_AFUERA_CLAVE: ${COPIAS_AFUERA_CLAVE:-}
+      COPIAS_AFUERA_DIAS: "${COPIAS_AFUERA_DIAS:-60}"
+      COPIAS_AVISO_URL: ${COPIAS_AVISO_URL:-}
+      DISCO_LIMITE: "${DISCO_LIMITE:-90}"
+    volumes:
+      - ./copias-afuera.sh:/copias-afuera.sh:ro
+      - ./copias:/copias:ro
+    depends_on:
+      copias: { condition: service_started }
 
 volumes:
   surpass-data:

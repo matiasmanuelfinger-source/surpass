@@ -20,6 +20,12 @@
 
 	# De la API se publica solo lo que llega de afuera sin pasar por el panel: los avisos de
 	# Mercado Pago y el agente de los equipos del barrio. Lo demás va por el panel.
+	# Para un monitor externo (UptimeRobot o similar): 200 si la API anda y la base contesta.
+	handle /salud {
+		rewrite * /health
+		reverse_proxy api:3000
+	}
+
 	@api path /public/payments/* /device-agent/*
 	handle @api {
 		reverse_proxy api:3000 {

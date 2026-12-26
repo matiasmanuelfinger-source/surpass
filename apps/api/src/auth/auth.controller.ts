@@ -10,8 +10,10 @@ import {
   HttpStatus,
   Inject,
   Post,
+  Res,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { writeAudit } from '../audit/audit';
 import { parseBody } from '../common/http';
@@ -83,10 +85,20 @@ export class AuthController {
     return createHmac('sha256', this.config.jwtSecret).update(`second-factor-attempt:${userId}`).digest('hex');
   }
 
+  /**
+   * Para un monitor externo (y el chequeo de Docker): 200 si la API anda y la base contesta, 503
+   * si no. No dice nada más.
+   */
   @Public()
   @Get('health')
-  health() {
-    return { status: 'ok' };
+  async health(@Res({ passthrough: true }) res: Response) {
+    try {
+      await this.db.query('select 1');
+      return { status: 'ok', database: 'ok' };
+    } catch {
+      res.status(503);
+      return { status: 'error', database: 'error' };
+    }
   }
 
   @Public()
