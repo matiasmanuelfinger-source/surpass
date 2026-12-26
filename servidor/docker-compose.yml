@@ -46,6 +46,10 @@ services:
       PAYMENTS_SIMULATOR: "${PAYMENTS_SIMULATOR:-0}"
       # Caddy informa la dirección de quien pide: la API la usa para frenar intentos de ingreso.
       TRUST_CLIENT_IP: "1"
+      # Correo saliente (opcional): con esto, los enlaces de activación y de contraseña salen solos.
+      SMTP_URL: "${SMTP_URL:-}"
+      MAIL_FROM: "${MAIL_FROM:-}"
+      PANEL_URL: https://${SURPASS_DOMAIN:?}
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:

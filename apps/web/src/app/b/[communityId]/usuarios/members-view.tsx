@@ -24,6 +24,8 @@ interface ActivationLink {
   userId: string;
   url: string;
   expiresAt: string;
+  /** A qué correo salió solo, si el servidor tiene correo configurado. */
+  emailedTo: string | null;
 }
 
 export function MembersView({
@@ -97,12 +99,13 @@ export function MembersView({
     void action.run(async () => {
       const route = kind === 'activation' ? 'activation-link' : 'password-reset-link';
       const page = kind === 'activation' ? 'activar' : 'cambiar-clave';
-      const result = await api<{ token: string; expiresAt: string }>('POST', `${base}/${userId}/${route}`);
+      const result = await api<{ token: string; expiresAt: string; emailedTo?: string | null }>('POST', `${base}/${userId}/${route}`);
       setLink({
         kind,
         userId,
         url: `${window.location.origin}/${page}?token=${encodeURIComponent(result.token)}`,
         expiresAt: result.expiresAt,
+        emailedTo: result.emailedTo ?? null,
       });
       // Si la persona lo había pedido desde el ingreso, el pedido queda atendido.
       router.refresh();
@@ -265,6 +268,11 @@ export function MembersView({
             {new Date(link.expiresAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', hour12: false })}{' '}
             h.
           </p>
+          {link.emailedTo && (
+            <p className="aviso exito" role="status">
+              Ya se lo mandamos por correo a {link.emailedTo}. Si no le llega, mandáselo por WhatsApp.
+            </p>
+          )}
           <code className="codigo-enlace">{link.url}</code>
           <div className="acciones">
             <button type="button" className="boton secundario" onClick={copyLink}>

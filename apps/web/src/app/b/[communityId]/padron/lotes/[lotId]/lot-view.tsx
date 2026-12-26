@@ -29,6 +29,8 @@ interface PortalLink {
   phone: string | null;
   url: string;
   expiresAt: string;
+  /** A qué correo salió solo, si el servidor tiene correo configurado. */
+  emailedTo: string | null;
 }
 
 export function LotView({
@@ -85,13 +87,14 @@ export function LotView({
   }
 
   async function activationLink(userId: string, fullName: string, phone: string | null) {
-    const result = await api<{ token: string; expiresAt: string }>('POST', `${base}/members/${userId}/activation-link`);
+    const result = await api<{ token: string; expiresAt: string; emailedTo?: string | null }>('POST', `${base}/members/${userId}/activation-link`);
     setPortalLink({
       kind: 'activation',
       fullName,
       phone,
       url: `${window.location.origin}/activar?token=${encodeURIComponent(result.token)}`,
       expiresAt: result.expiresAt,
+      emailedTo: result.emailedTo ?? null,
     });
   }
 
@@ -99,7 +102,7 @@ export function LotView({
   function passwordResetLink(resident: Resident) {
     setPortalLink(null);
     void portal.run(async () => {
-      const result = await api<{ token: string; expiresAt: string }>(
+      const result = await api<{ token: string; expiresAt: string; emailedTo?: string | null }>(
         'POST',
         `${base}/members/${resident.portal.userId}/password-reset-link`,
       );
@@ -109,6 +112,7 @@ export function LotView({
         phone: resident.phone,
         url: `${window.location.origin}/cambiar-clave?token=${encodeURIComponent(result.token)}`,
         expiresAt: result.expiresAt,
+        emailedTo: result.emailedTo ?? null,
       });
     });
   }
@@ -396,6 +400,11 @@ export function LotView({
                 {new Date(portalLink.expiresAt).toLocaleString('es-AR', { dateStyle: 'long', timeStyle: 'short', hour12: false })}{' '}
                 h.
               </p>
+              {portalLink.emailedTo && (
+                <p className="aviso exito" role="status">
+                  Ya se lo mandamos por correo a {portalLink.emailedTo}. Si no le llega, mandáselo por WhatsApp.
+                </p>
+              )}
               <CopyableLink url={portalLink.url}>
                 <a
                   className="boton dorado"

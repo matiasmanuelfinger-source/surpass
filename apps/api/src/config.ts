@@ -1,3 +1,4 @@
+import { MailConfig, mailFromEnv } from './mail/mail-config';
 export interface AppConfig {
   /** Conexión del rol sin privilegios de la API. */
   databaseUrl: string;
@@ -24,6 +25,8 @@ export interface AppConfig {
   trustClientIp?: boolean;
   /** Con qué se llama a los servicios de avisos (Web Push). Se cambia solo en pruebas. */
   pushFetch?: typeof fetch;
+  /** Correo saliente (SMTP). Sin esto, los enlaces se mandan a mano por WhatsApp. */
+  mail?: MailConfig;
 }
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -42,5 +45,6 @@ export function loadConfigFromEnv(env: NodeJS.ProcessEnv = process.env): AppConf
     mercadoPagoApiUrl: env.MERCADOPAGO_API_URL || undefined,
     paymentsSimulator: env.PAYMENTS_SIMULATOR === '1',
     trustClientIp: env.TRUST_CLIENT_IP === '1',
+    mail: mailFromEnv(env),
   };
 }
