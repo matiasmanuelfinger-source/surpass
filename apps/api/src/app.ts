@@ -13,5 +13,7 @@ export async function createApp(config: AppConfig): Promise<NestExpressApplicati
     config.logger === false ? { logger: false } : {},
   );
   app.useBodyParser('json', { limit: MAX_BODY_SIZE });
+  // Las rutas que se publican (avisos de pago, agente de los equipos) no dicen con qué está hecha la API.
+  app.disable('x-powered-by');
   return app;
 }
