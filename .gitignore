@@ -13,3 +13,7 @@ playwright-report/
 
 # Claves y copias de la base del servidor: nunca al repositorio.
 servidor/copias/
+
+# Claves de los equipos del acceso que usa el agente del barrio.
+local/agente/
+servidor/agente/

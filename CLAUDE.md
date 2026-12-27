@@ -16,6 +16,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Base local: `docker compose up -d`, o un PostgreSQL 16 con `apps/api/scripts/dev-db.sql` aplicado.
 - Sistema completo como lo prueba Matías: `pwsh local/iniciar.ps1` (ver `local/LEEME.md`).
 - Servidor con HTTPS (piloto y barrios): `sh servidor/instalar.sh` (ver `servidor/LEEME.md`).
+- En `apps/agent` (el agente del barrio): `pnpm test` (contra equipos y un SurPass de mentira) y
+  `pnpm dev` con `SURPASS_API_URL`. `apps/api/test/agent-end-to-end.spec.ts` lo prueba contra la API.
 - Prueba de carga (500 UF, un año de 300 ingresos diarios, base aparte `surpass_carga`):
   `pnpm ts-node scripts/prueba-de-carga.ts` en `apps/api`. Imprime cuánto tarda cada pantalla.
 
@@ -332,11 +334,29 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   y la guarda en `device_reads`, de solo agregado. La barrera se abre sola solo con un turno abierto
   en el puesto del equipo, y el movimiento va a nombre de ese guardia. El facial reconoce por DNI.
   Un agente del barrio traduce cada marca a `device-agent/*` con la clave del equipo (se ve una vez,
-  la base guarda su huella). Hoy el agente está simulado (`devices/:id/simulate`). Los equipos los
+  la base guarda su huella). El panel tiene además un simulador (`devices/:id/simulate`). Los equipos los
   da de alta y configura solo soporte, el super admin (`devices.manage`, decisión de Matías); la
   administración y el jefe de seguridad los ven (`devices.view`) y la administración asigna los TAG
   (`tags.manage`). La clave de cada aparato va cifrada (`DeviceSecrets`) y solo la recibe el agente
   (`device-agent/config`).
+- Agente del barrio (`apps/agent`, Node sin dependencias, imagen `agent` del `Dockerfile`, servicio
+  `agente` de los compose): corre en la PC del acceso al lado de SurPass (decisión de Matías: por
+  ahora todo en una PC). Lee las claves de los equipos de `local/agente/claves.txt` (las suma
+  `local/agregar-equipo`; las toma solo, sin reiniciar), baja cada equipo de `device-agent/config`
+  y escucha en el puerto 8090. Hikvision avisa a `/hikvision/<id>/<parte secreta>` (`pushToken`,
+  derivada de la clave del equipo; las direcciones quedan en `direcciones-para-los-equipos.txt`);
+  a Dahua se suscribe el agente (`eventManager.cgi?action=attach`); ZKTeco llama por PUSH
+  (`/iclock/*`) y se reconoce por el número de serie de Equipos. Pregunta las órdenes cada segundo:
+  a un relé le da el pulso con `Switch.Set` y `toggle_after` (digest SHA-256, usuario `admin`); sin
+  relé abre el propio equipo (barrierGate o RemoteControl de Hikvision, openStrobe u openDoor de
+  Dahua, `CONTROL DEVICE 01010105` de ZKTeco). Una lectura que no pudo subir en 20 segundos se
+  descarta (decisión mía: abrir tarde es peor que no abrir) y las marcas de ZKTeco de más de 5
+  minutos no se suben. Caras: compara `device-agent/faces` con lo que recuerda haber cargado
+  (`caras-<equipo>.json` en el volumen `agente-datos`), carga y quita por DNI y avisa a
+  `faces/report`; lo que falla se reintenta cada 5 minutos. Cada pedido del agente anota
+  `devices.agent_seen_at` (migración 085, a lo sumo cada 30 s): Equipos y el puesto muestran si el
+  equipo está conectado (`agentOnline`, menos de 2 minutos, reloj de la base). En `servidor/` el
+  agente va apagado (`COMPOSE_PROFILES=agente`) y escucha solo en `AGENTE_ESCUCHA`.
 - Fotos para los faciales: una por persona en `person_photos` (JPEG de hasta 200 KB); cambiarla
   reemplaza y quitarla borra, porque es un dato biométrico. Quién va a cada facial y cómo está
   salen de `src/devices/face-roster.ts` (`FACE_ROSTER`, `FACE_STATUS`): foto, DNI, vínculo
@@ -619,11 +639,11 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Puesto sin internet: en la PC de pruebas desde otra computadora (sin HTTPS) la página no se
   vuelve a abrir sin conexión; las reglas de horario se
   miran al subir, y un ingreso en regla puede quedar marcado para revisar.
-- Equipos: falta el agente real del barrio (mini PC) que traduce Hikvision ISAPI, Dahua ITC y
-  ZKTeco PUSH a `device-agent/*` y manda la orden de abrir (a un Shelly, por su API local:
-  `Switch.Set` con `toggle_after`); hoy se prueba con el simulador. Sin
-  guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
-  fotos de los faciales se cargan con el simulador hasta que esté el agente.
+- Equipos: el agente está probado con equipos simulados según los manuales de cada marca; falta
+  probarlo con un equipo real de cada modelo (lectura, apertura y carga de caras; en ZKTeco la carga
+  de caras depende del modelo). Los ZKTeco se reconocen solo por número de serie: la red de los
+  equipos tiene que ser aparte. Sin guardia de turno la barrera no se abre sola (habría que decidir
+  si algún barrio lo quiere). Los TAG no se cargan en los lectores: decide SurPass con cada lectura.
 - Reservas: el precio va a las expensas; no hay seña ni cobro aparte.
 - Cobro en línea: solo Mercado Pago (sin otras pasarelas); con Mercado Pago real hace falta la nube
   (dirección pública con HTTPS).

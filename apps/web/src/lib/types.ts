@@ -1106,6 +1106,9 @@ export interface Device {
   createdAt: string;
   retiredAt: string | null;
   lastRead: { value: string; decision: ReadDecision; readAt: string } | null;
+  /** Cuándo habló el agente del barrio con este equipo por última vez, y si fue hace menos de 2 minutos. */
+  agentSeenAt: string | null;
+  agentOnline: boolean;
   /** Solo la ve soporte, que configura los equipos. Nunca trae la clave del aparato. */
   connection?: DeviceConnection;
   key?: string;

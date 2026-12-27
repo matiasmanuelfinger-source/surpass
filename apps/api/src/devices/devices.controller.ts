@@ -148,12 +148,17 @@ const CONNECTION_JSON = `json_build_object('host', d.host, 'port', d.port, 'user
          'serialNumber', d.serial_number, 'hasPassword', d.password_sealed is not null)`;
 
 /** Equipo tal como lo ve la administración. Nunca lleva la clave del agente ni su huella. */
+/** Sin noticias del agente por más de esto, el equipo figura sin conexión. */
+const AGENT_OFFLINE_AFTER_SECONDS = 120;
+
 const DEVICE_SELECT = `
   select d.id, d.name, d.brand, d.kind, d.direction, d.guard_post_id as "guardPostId", gp.name as "guardPostName",
          g.name as "gateName", d.sector_id as "sectorId", s.name as "sectorName", d.created_at as "createdAt", d.retired_at as "retiredAt",
          (select json_build_object('value', r.value, 'decision', r.decision, 'readAt', r.read_at)
             from device_reads r where r.device_id = d.id order by r.read_at desc limit 1) as "lastRead",
          d.channel_names as "channelNames",
+         d.agent_seen_at as "agentSeenAt",
+         coalesce(d.agent_seen_at > now() - interval '${AGENT_OFFLINE_AFTER_SECONDS} seconds', false) as "agentOnline",
          case when d.relay_device_id is null then null
               else json_build_object('deviceId', rd.id, 'deviceName', rd.name, 'channel', d.relay_channel,
                                      'channelName', rd.channel_names[d.relay_channel]) end as relay,

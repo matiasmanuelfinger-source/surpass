@@ -11,6 +11,7 @@ import {
   READ_DECISION_LABEL,
   READ_DECISION_TAG,
   RELAY_MODELS,
+  agentStatus,
   deviceSummary,
   formatDayTime,
 } from '@/lib/labels';
@@ -235,6 +236,10 @@ export function DevicesView({
               barrera. En cada cámara, facial o lector se elige qué canal abre su barrera; sin relé, la abre el propio
               equipo.
             </p>
+            <p>
+              El agente del barrio es el programa que corre en la PC del acceso y habla con cada equipo. Cada equipo dice
+              si el agente está conectado; si no lo está, no abre solo y el guardia lo ve en su puesto.
+            </p>
           </details>
           {!canManage && <p>Los da de alta y los configura soporte de SurPass. Para sumar o cambiar uno, pedíselo.</p>}
         </div>
@@ -246,6 +251,7 @@ export function DevicesView({
             <p>
               Clave de <strong>{newKey.name}</strong> para el agente del barrio. Copiala ahora: no se vuelve a mostrar.
             </p>
+            <p>En la PC del barrio, abrí agregar-equipo (en la carpeta local de SurPass) y pegala ahí.</p>
             <code className="clave">{newKey.key}</code>
           </div>
           <button type="button" className="enlace-boton" onClick={() => setNewKey(null)}>
@@ -536,6 +542,7 @@ function DeviceCard({
     });
   }
 
+  const agent = agentStatus(device);
   return (
     <article className={`obra${device.retiredAt ? ' closed' : ''}`} aria-label={`Equipo ${device.name}`}>
       <div className="obra-cabeza">
@@ -566,7 +573,11 @@ function DeviceCard({
           )}
           {device.connection && <p className="apagado">Conexión: {connectionText(device.connection)}</p>}
         </div>
-        {device.retiredAt && <span className="etiqueta">Dado de baja</span>}
+        {device.retiredAt ? (
+          <span className="etiqueta">Dado de baja</span>
+        ) : (
+          <span className={`etiqueta ${agent.online ? 'verde' : 'roja'}`}>{agent.text}</span>
+        )}
       </div>
 
       {device.kind === 'face_terminal' && device.faces && (

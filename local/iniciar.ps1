@@ -1,4 +1,4 @@
-# Arranca SurPass en esta PC: base de datos, API y panel web.
+# Arranca SurPass en esta PC: base de datos, API, panel web y agente del barrio.
 # La primera vez genera las claves internas de la instalacion y tarda varios minutos.
 . (Join-Path $PSScriptRoot 'comun.ps1')
 
@@ -29,6 +29,14 @@ if (-not (Test-Path $EnvFile)) {
         Write-Host "No pude escribir $EnvFile. Revisa que la carpeta no sea de solo lectura."
         exit 1
     }
+}
+
+# El agente del barrio lee las claves de los equipos de esta carpeta.
+$agente = Join-Path $PSScriptRoot 'agente'
+if (-not (Test-Path $agente)) { New-Item -ItemType Directory -Path $agente | Out-Null }
+$claves = Join-Path $agente 'claves.txt'
+if (-not (Test-Path $claves)) {
+    [System.IO.File]::WriteAllLines($claves, @('# Claves de los equipos del acceso, una por renglon. Se cargan con agregar-equipo.'))
 }
 
 Write-Host 'Preparando y arrancando SurPass (la primera vez puede tardar varios minutos)...'

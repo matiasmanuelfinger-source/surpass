@@ -90,6 +90,9 @@ apps/web            Panel de administración (Next.js)
   src/app           Pantallas
   test/             Pruebas del lado servidor del panel
   e2e/              Recorrido completo en un navegador real (Playwright)
+apps/agent          Agente del barrio: habla con las cámaras, faciales, lectores y relés Shelly
+  src/drivers       Cada marca: Hikvision (ISAPI), Dahua (CGI), ZKTeco (PUSH) y Shelly (RPC)
+  test/             Pruebas contra equipos y un SurPass de mentira
 local/              Instalación en una PC propia con Docker
 ```
 
