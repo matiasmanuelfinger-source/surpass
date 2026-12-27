@@ -89,7 +89,7 @@ describe('fotos para los faciales', () => {
     api()
       .post(`${base(barrio)}/persons/${personId}/photo`)
       .set(as(who))
-      .send({ photo: typeof bytes === 'string' ? bytes : photoOf(bytes) });
+      .send({ photo: typeof bytes === 'string' ? bytes : photoOf(bytes), consent: true });
   const device = async (over: Body = {}) => {
     const res = await api()
       .post(`${base()}/devices`)
@@ -220,7 +220,7 @@ describe('fotos para los faciales', () => {
       const other = await api()
         .post(`${base(barrioB)}/persons/${id}/photo`)
         .set(as('adminB'))
-        .send({ photo: photoOf(JPEG) });
+        .send({ photo: photoOf(JPEG), consent: true });
       expect(other.status).toBe(404);
       await upload(id, JPEG).expect(201);
       // La guardia la ve, para reconocer a quien llega.
@@ -464,7 +464,7 @@ describe('fotos para los faciales', () => {
     let vecinoId: string;
     const mine = (who = 'vecino') => api().get(`${base()}/faces/mine`).set(as(who));
     const uploadMine = (bytes: Buffer, who = 'vecino') =>
-      api().post(`${base()}/faces/mine`).set(as(who)).send({ photo: photoOf(bytes) });
+      api().post(`${base()}/faces/mine`).set(as(who)).send({ photo: photoOf(bytes), consent: true });
 
     beforeAll(async () => {
       vecino = await createUser(db, { role: 'owner', communityId: barrioA });
@@ -518,6 +518,57 @@ describe('fotos para los faciales', () => {
       await sql(barrioA, "update lot_links set valid_until = '2020-01-01' where person_id = $1", [vecinoId]);
       expect((await mine()).body.personId).toBeNull();
       await sql(barrioA, 'update lot_links set valid_until = null where person_id = $1', [vecinoId]);
+    });
+
+    // Ley 25.326: la foto para el facial es un dato biométrico y pide consentimiento expreso.
+    const consentsOf = (personId: string) =>
+      sql<{ own: boolean; given_by: string; given_by_name: string; policy_version: string }>(
+        barrioA,
+        'select own, given_by, given_by_name, policy_version from face_consents where person_id = $1 order by given_at',
+        [personId],
+      );
+
+    test('sin aceptar el consentimiento no se guarda la foto, ni del portal ni del padrón', async () => {
+      await sql(barrioA, 'delete from person_photos where person_id = $1', [vecinoId]);
+      for (const consent of [undefined, false]) {
+        const own = await api().post(`${base()}/faces/mine`).set(as('vecino')).send({ photo: photoOf(JPEG), consent });
+        expect(own.status).toBe(400);
+        expect(own.body.message).toMatch(/consentimiento/);
+        const staff = await api()
+          .post(`${base()}/persons/${vecinoId}/photo`)
+          .set(as('adminA'))
+          .send({ photo: photoOf(JPEG), consent });
+        expect(staff.status).toBe(400);
+        expect(staff.body.message).toMatch(/consentimiento/);
+      }
+      expect((await mine()).body.photo).toBeNull();
+    });
+
+    test('cada foto guardada deja asentado quién dio el consentimiento, con la versión de la política', async () => {
+      const before = (await consentsOf(vecinoId)).length;
+      await uploadMine(JPEG).expect(201);
+      await api().delete(`${base()}/persons/${vecinoId}/photo`).set(as('adminA')).expect(200);
+      await upload(vecinoId, OTHER_JPEG).expect(201);
+      const after = await consentsOf(vecinoId);
+      expect(after).toHaveLength(before + 2);
+      expect(after.at(-2)).toMatchObject({ own: true, given_by: vecino.id, given_by_name: expect.any(String), policy_version: expect.any(String) });
+      expect(after.at(-1)).toMatchObject({ own: false, policy_version: expect.any(String) });
+      // El consentimiento queda aunque la foto se borre, y no se cambia ni se borra.
+      await expect(sql(barrioA, 'delete from face_consents where person_id = $1', [vecinoId])).rejects.toThrow();
+    });
+
+    test('el vecino borra su foto cuando quiere y se audita; después puede volver a cargarla', async () => {
+      await sql(barrioA, 'delete from person_photos where person_id = $1', [vecinoId]);
+      await api().delete(`${base()}/faces/mine`).set(as('vecino')).expect(404);
+      await uploadMine(JPEG).expect(201);
+      const res = await api().delete(`${base()}/faces/mine`).set(as('vecino'));
+      expect(res.status).toBe(200);
+      expect((await mine()).body).toMatchObject({ photo: null, canUpload: true });
+      expect((await auditOf('person.photo_remove')).at(-1)).toMatchObject({
+        entity_id: vecinoId,
+        detail: expect.objectContaining({ own: true }),
+      });
+      await api().delete(`${base()}/faces/mine`).set(as('guardA')).expect(403);
     });
   });
 });

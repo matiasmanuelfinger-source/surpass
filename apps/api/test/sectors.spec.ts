@@ -443,7 +443,7 @@ describe('sectores del barrio', () => {
       const empleado = await person('Elio Sector', uf20, 'employee');
       const bloqueada = await person('Bea Sector', uf20, 'cohabitant');
       for (const who of [vecina, empleado, bloqueada]) {
-        await api().post(`${base()}/persons/${who.id}/photo`).set(as('adminA')).send({ photo }).expect(201);
+        await api().post(`${base()}/persons/${who.id}/photo`).set(as('adminA')).send({ photo, consent: true }).expect(201);
       }
       await block(s.id, { personId: bloqueada.id, reason: 'Sanción' }).expect(201);
       const faces = await api().get('/device-agent/faces').set('x-device-key', d.key).expect(200);

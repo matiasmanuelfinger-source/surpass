@@ -224,6 +224,7 @@ describe('integridad entre barrios', () => {
     'password_help_requests',
     'person_photos',
     'face_syncs',
+    'face_consents',
     'sectors',
     'sector_blocks',
     'sector_block_lifts',

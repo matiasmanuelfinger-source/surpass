@@ -23,7 +23,21 @@ import { parsePhotoUpTo } from '../guard/photo';
 import { RESIDENT_KINDS, linkIsCurrent } from '../guard/guard-data';
 import { READ, WRITE } from './registry.controller';
 
-const photoSchema = z.object({ photo: z.string().max(400_000) }).strict();
+/** La versión de la política de privacidad del panel (`/privacidad`); cambia cuando cambia el texto. */
+export const PRIVACY_POLICY_VERSION = '2026-12-26';
+
+const consentMessage = (own: boolean) =>
+  own
+    ? 'Para guardar tu foto tenés que aceptar el consentimiento para usarla en los faciales.'
+    : 'Para guardar la foto confirmá que la persona dio su consentimiento para usarla en los faciales.';
+const photoSchema = z.object({ photo: z.string().max(400_000), consent: z.boolean().optional() }).strict();
+
+/** La foto del pedido, solo si viene con el consentimiento aceptado. */
+function photoWithConsent(body: unknown, own: boolean): string {
+  const { photo, consent } = parseBody(photoSchema, body);
+  if (consent !== true) throw new BadRequestException(consentMessage(own));
+  return photo;
+}
 
 const PERSON_NOT_FOUND = 'La persona no existe en este barrio';
 const NO_PHOTO = 'Esa persona no tiene foto cargada.';
@@ -61,6 +75,12 @@ export async function savePersonPhoto(
      returning id`,
     [communityId, personId, bytes, user.id],
   );
+  // La constancia del consentimiento, en la misma transacción que la foto.
+  await tx.query(
+    `insert into face_consents (community_id, person_id, own, given_by, given_by_name, policy_version)
+     select $1, $2, $3, u.id, u.full_name, $4 from users u where u.id = $5`,
+    [communityId, personId, own, PRIVACY_POLICY_VERSION, user.id],
+  );
   await writeAudit(tx, {
     actorUserId: user.id,
     communityId,
@@ -95,7 +115,7 @@ export class PersonPhotoController {
     @Body() body: unknown,
   ) {
     await this.access.assert(user, WRITE, communityId);
-    const { photo } = parseBody(photoSchema, body);
+    const photo = photoWithConsent(body, false);
     const bytes = parseFacePhoto(photo);
     return this.db.withCommunity(communityId, (tx) => savePersonPhoto(tx, communityId, user, personId, bytes, false));
   }
@@ -125,21 +145,24 @@ export class PersonPhotoController {
     @Param('personId', ParseUUIDPipe) personId: string,
   ) {
     await this.access.assert(user, WRITE, communityId);
-    return this.db.withCommunity(communityId, async (tx) => {
-      const fullName = await lockPerson(tx, personId);
-      const { rowCount } = await tx.query('delete from person_photos where person_id = $1', [personId]);
-      if (!rowCount) throw new NotFoundException(NO_PHOTO);
-      await writeAudit(tx, {
-        actorUserId: user.id,
-        communityId,
-        action: 'person.photo_remove',
-        entity: 'person',
-        entityId: personId,
-        detail: { fullName },
-      });
-      return { removed: true };
-    });
+    return this.db.withCommunity(communityId, (tx) => removePersonPhoto(tx, communityId, user, personId, false, NO_PHOTO));
   }
+}
+
+/** Borra la foto de una persona (es un dato biométrico: no queda guardada) y lo audita. */
+async function removePersonPhoto(tx: Tx, communityId: string, user: AuthUser, personId: string, own: boolean, missing: string) {
+  const fullName = await lockPerson(tx, personId);
+  const { rowCount } = await tx.query('delete from person_photos where person_id = $1', [personId]);
+  if (!rowCount) throw new NotFoundException(missing);
+  await writeAudit(tx, {
+    actorUserId: user.id,
+    communityId,
+    action: 'person.photo_remove',
+    entity: 'person',
+    entityId: personId,
+    detail: { fullName, ...(own ? { own: true } : {}) },
+  });
+  return { removed: true };
 }
 
 /** La persona, trabada para que dos cargas a la vez no dejen dos fotos. */
@@ -223,7 +246,7 @@ export class OwnFacePhotoController {
     @Body() body: unknown,
   ) {
     await this.access.assert(user, 'faces.upload_own', communityId);
-    const { photo } = parseBody(photoSchema, body);
+    const photo = photoWithConsent(body, true);
     const bytes = parseFacePhoto(photo);
     return this.db.withCommunity(communityId, async (tx) => {
       const personId = await this.ownPerson(tx, user.id);
@@ -234,6 +257,15 @@ export class OwnFacePhotoController {
       }
       return savePersonPhoto(tx, communityId, user, personId, bytes, true);
     });
+  }
+
+  /** El vecino retira su consentimiento cuando quiere: la foto se borra y deja de ir a los faciales. */
+  @Delete()
+  async remove(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
+    await this.access.assert(user, 'faces.upload_own', communityId);
+    return this.db.withCommunity(communityId, async (tx) =>
+      removePersonPhoto(tx, communityId, user, await this.ownPerson(tx, user.id), true, 'No tenés una foto cargada.'),
+    );
   }
 
   @Get('photo')

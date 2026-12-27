@@ -208,7 +208,7 @@ export const DETAIL_KEYS: Record<string, KeySpec | null> = {
   days: plain('Días'),
   replaced: plain('Reemplazó la foto anterior'),
   replacedLogo: plain('Reemplazó el logo anterior'),
-  own: plain('La cargó la persona desde el portal'),
+  own: plain('Lo hizo la propia persona desde el portal'),
   facesRemoved: plain('Fotos quitadas'),
   serialNumber: plain('Número de serie'),
   passwordChanged: plain('Cambió la clave del equipo'),
