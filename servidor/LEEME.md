@@ -4,7 +4,7 @@ Con esta carpeta SurPass corre en un servidor propio, publicado en internet con 
 HTTPS. Es la instalación para el piloto y para los barrios: la guardia, la administración y los
 vecinos entran desde cualquier lado, y la cámara del teléfono y el panel instalado funcionan.
 
-Adentro del servidor corren seis piezas, todas con Docker:
+Adentro del servidor corren siete piezas, todas con Docker:
 
 | Pieza | Qué hace |
 |---|---|
@@ -14,6 +14,7 @@ Adentro del servidor corren seis piezas, todas con Docker:
 | Base de datos | PostgreSQL. No se publica a internet. |
 | Migraciones | Pone la base al día cada vez que arranca una versión nueva, y termina. |
 | Copias | Una copia de la base por día, a las 3 de la mañana, en `servidor/copias`. |
+| Copias afuera | Sube cada copia, cifrada, fuera del servidor, y avisa si algo falla. |
 
 ## Qué hace falta
 
@@ -124,20 +125,59 @@ Microsoft Authenticator, y guardá los códigos de recuperación).
 - Todos los días a las 3 de la mañana (hora de Argentina) queda una copia en `servidor/copias`.
   Se guardan las de los últimos 14 días (se cambia con `COPIAS_DIAS` en `servidor/.env`).
   `actualizar.sh` y `restaurar.sh` hacen además una copia antes de cambiar nada.
-- **Las copias están en el mismo servidor:** si el servidor se pierde, se pierden con él. Bajá
-  una cada tanto a tu PC. Desde PowerShell en Windows:
-
-  ```powershell
-  scp root@IP-DEL-SERVIDOR:/opt/surpass/servidor/copias/surpass-2027-01-15.dump .
-  ```
-
-  Si el proveedor ofrece copias automáticas del disco entero ("snapshots" o "backups"),
-  activarlas suma una segunda protección.
+- **Copias fuera del servidor:** si el servidor se pierde, las copias de `servidor/copias` se
+  pierden con él. Por eso SurPass sube cada copia, cifrada, a un almacenamiento aparte, apenas se
+  configura (ver abajo). Allá se guardan las de los últimos 60 días (`COPIAS_AFUERA_DIAS`).
+  La clave que las cifra es `COPIAS_AFUERA_CLAVE`, en `servidor/.env`: **sin ella no se pueden
+  abrir**, así que ese archivo tiene que estar guardado también fuera del servidor.
 - **Recuperar una copia** vuelve toda la base a ese momento: lo cargado después se pierde.
   `restaurar.sh` pide escribir `si` para seguir y antes guarda cómo estaba.
 - **Mudarse a otro servidor:** instalá SurPass en el nuevo con el mismo `servidor/.env` (copialo
   antes de correr `instalar.sh`), pasá la última copia y recuperala con `restaurar.sh`. Después
   cambiá el registro A del dominio a la IP nueva.
+
+### Configurar las copias afuera
+
+Sirve cualquier almacenamiento compatible con S3. Cloudflare R2 no cobra hasta 10 GB y alcanza de
+sobra para un año de copias de varios barrios:
+
+1. En [dash.cloudflare.com](https://dash.cloudflare.com), **R2** › **Create bucket**, con un nombre
+   como `surpass-copias`.
+2. **R2** › **Manage API tokens** › **Create API token**, con permiso **Object Read & Write** solo
+   para ese bucket. Anotá el *Access Key ID*, el *Secret Access Key* y el *endpoint*
+   (`https://<cuenta>.r2.cloudflarestorage.com`).
+3. En el servidor, agregá al final de `servidor/.env`:
+
+   ```sh
+   COPIAS_AFUERA_ENDPOINT=https://<cuenta>.r2.cloudflarestorage.com
+   COPIAS_AFUERA_BUCKET=surpass-copias
+   COPIAS_AFUERA_ID=<Access Key ID>
+   COPIAS_AFUERA_SECRETO=<Secret Access Key>
+   ```
+
+   Con Backblaze B2 o AWS va igual, sumando `COPIAS_AFUERA_REGION` (por ejemplo `us-west-004`).
+4. Corré `sh servidor/instalar.sh`. A los pocos minutos
+   `docker compose -f servidor/docker-compose.yml logs copias-afuera` dice a dónde sube.
+
+**Traer una copia de afuera** (por ejemplo, en un servidor nuevo con el mismo `servidor/.env`):
+`sh servidor/traer-copia.sh` muestra las que hay, y `sh servidor/traer-copia.sh
+surpass-2027-01-15.dump` la baja a `servidor/copias`, lista para `restaurar.sh`.
+
+### Enterarse si algo falla
+
+Dos servicios gratis, con un correo cada uno:
+
+- **Que el sistema anda:** en [uptimerobot.com](https://uptimerobot.com), un monitor *HTTP(s)* a
+  `https://TU-DOMINIO/salud` cada 5 minutos. Responde bien solo si la API anda y la base contesta;
+  si no, te llega un correo.
+- **Que la copia diaria se hizo y subió:** en [healthchecks.io](https://healthchecks.io), un
+  *check* con período de 1 día y gracia de 2 horas. Copiá su dirección de *ping* y agregala a
+  `servidor/.env` como `COPIAS_AVISO_URL=https://hc-ping.com/...`; corré `instalar.sh`. SurPass
+  avisa una vez por día que está todo bien, y avisa al toque si falta la copia, no se pudo subir o
+  el disco pasó el 90 % (`DISCO_LIMITE`). Si un día no llega el aviso bueno, healthchecks.io te
+  manda un correo.
+
+Los registros de cada servicio rotan solos (cinco archivos de 10 MB), así que no llenan el disco.
 
 ## Lo que cambia respecto de la PC de pruebas
 

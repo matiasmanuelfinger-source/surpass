@@ -42,6 +42,15 @@ COPIAS_DIAS=14
 FIN
   echo "Claves generadas en $ENV_FILE. Guardá una copia de ese archivo fuera del servidor."
 fi
+# La clave que cifra las copias que salen del servidor (las instalaciones de antes no la tienen).
+if ! grep -q '^COPIAS_AFUERA_CLAVE=' "$ENV_FILE"; then
+  umask 077
+  {
+    echo '# Clave que cifra las copias guardadas fuera del servidor. Sin ella no se pueden abrir.'
+    echo "COPIAS_AFUERA_CLAVE=$(nuevo_secreto)"
+  } >> "$ENV_FILE"
+  echo "Se agregó a $ENV_FILE la clave de las copias de afuera. Guardá de nuevo una copia de ese archivo fuera del servidor."
+fi
 mkdir -p "$SERVIDOR/copias"
 
 dominio=$(sed -n 's/^SURPASS_DOMAIN=//p' "$ENV_FILE")

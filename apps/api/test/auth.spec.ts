@@ -127,9 +127,20 @@ describe('ingreso al sistema', () => {
     expect(res.status).toBe(401);
   });
 
-  test('/health responde sin token', async () => {
+  test('/health responde sin token y dice si la base contesta', async () => {
     const res = await request(app.getHttpServer()).get('/health');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok' });
+    expect(res.body).toEqual({ status: 'ok', database: 'ok' });
+  });
+
+  test('/health responde 503 si la base no contesta, así un monitor externo se entera', async () => {
+    const spy = jest.spyOn(app.get(Database), 'query').mockRejectedValueOnce(new Error('sin conexión'));
+    try {
+      const res = await request(app.getHttpServer()).get('/health');
+      expect(res.status).toBe(503);
+      expect(res.body).toEqual({ status: 'error', database: 'error' });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
