@@ -81,7 +81,7 @@ describe('recuperación de la contraseña', () => {
       const before = Date.now();
       const res = await linkFor(admin, guard.id);
       expect(res.status).toBe(201);
-      expect(res.body).toEqual({ token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), expiresAt: expect.any(String) });
+      expect(res.body).toEqual({ token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), expiresAt: expect.any(String), emailedTo: null });
       const hours = (new Date(res.body.expiresAt).getTime() - before) / 3_600_000;
       expect(hours).toBeGreaterThan(23.9);
       expect(hours).toBeLessThan(24.1);

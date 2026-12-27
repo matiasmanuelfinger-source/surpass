@@ -20,6 +20,7 @@ import { AccessService } from '../authz/access.service';
 import { Action, ROLES, Role, can, scopeOfRole } from '../authz/permissions';
 import { PG_UNIQUE_VIOLATION, parseBody, pgErrorCode } from '../common/http';
 import { Database } from '../db/database';
+import { Mailer } from '../mail/mailer';
 import { RESIDENT_KINDS, linkIsCurrent, orderByKind } from '../guard/guard-data';
 
 const addMemberSchema = z.object({
@@ -44,7 +45,44 @@ export class MembersController {
   constructor(
     private readonly db: Database,
     private readonly access: AccessService,
+    private readonly mailer: Mailer,
   ) {}
+
+  /**
+   * Manda el enlace al correo de la persona, si hay correo configurado. Devuelve a qué dirección
+   * salió, o null: entonces quien lo generó lo manda a mano.
+   */
+  private async mailLink(
+    communityId: string,
+    userId: string,
+    token: string,
+    kind: 'activation' | 'password_reset',
+  ): Promise<string | null> {
+    const page = kind === 'activation' ? '/activar' : '/cambiar-clave';
+    const link = this.mailer.panelLink(`${page}?token=${encodeURIComponent(token)}`);
+    if (!link) return null;
+    const { rows } = await this.db.query<{ email: string; full_name: string; community: string }>(
+      `select u.email, u.full_name, c.name as community from users u, communities c where u.id = $1 and c.id = $2`,
+      [userId, communityId],
+    );
+    const person = rows[0];
+    if (!person) return null;
+    const [subject, text] =
+      kind === 'activation'
+        ? [
+            `Activá tu cuenta de SurPass en ${person.community}`,
+            `Hola, ${person.full_name}:\n\nLa administración de ${person.community} te dio una cuenta en SurPass. ` +
+              `Para elegir tu contraseña y entrar, abrí este enlace:\n\n${link}\n\n` +
+              `Vale ${ACTIVATION_TTL_HOURS} horas y sirve una sola vez. Si no esperabas este correo, ignoralo.\n`,
+          ]
+        : [
+            `Cambiá tu contraseña de SurPass`,
+            `Hola, ${person.full_name}:\n\nLa administración de ${person.community} generó un enlace para que elijas ` +
+              `una contraseña nueva:\n\n${link}\n\nVale ${PASSWORD_RESET_TTL_HOURS} horas y sirve una sola vez. ` +
+              `Tu contraseña actual sigue sirviendo hasta que lo uses. Si no lo pediste, avisale a la administración.\n`,
+          ];
+    return (await this.mailer.send(person.email, subject, text)) ? person.email : null;
+  }
 
   @Get()
   async list(@CurrentUser() user: AuthUser, @Param('communityId', ParseUUIDPipe) communityId: string) {
@@ -277,7 +315,7 @@ export class MembersController {
     }
 
     const token = newActivationToken();
-    return this.db.withCommunity(communityId, async (tx) => {
+    const expiresAt = await this.db.withCommunity(communityId, async (tx) => {
       await tx.query('delete from account_activations where user_id = $1 and used_at is null', [userId]);
       const { rows } = await tx.query<{ expires_at: Date }>(
         `insert into account_activations (user_id, token_hash, created_by, expires_at)
@@ -291,8 +329,9 @@ export class MembersController {
         entity: 'user',
         entityId: userId,
       });
-      return { token, expiresAt: rows[0].expires_at.toISOString() };
+      return rows[0].expires_at.toISOString();
     });
+    return { token, expiresAt, emailedTo: await this.mailLink(communityId, userId, token, 'activation') };
   }
 
   /**
@@ -334,7 +373,7 @@ export class MembersController {
     }
 
     const token = newActivationToken();
-    return this.db.withCommunity(communityId, async (tx) => {
+    const expiresAt = await this.db.withCommunity(communityId, async (tx) => {
       await tx.query('delete from account_activations where user_id = $1 and used_at is null', [userId]);
       const { rows } = await tx.query<{ expires_at: Date }>(
         `insert into account_activations (user_id, token_hash, created_by, expires_at, purpose)
@@ -348,8 +387,9 @@ export class MembersController {
         entity: 'user',
         entityId: userId,
       });
-      return { token, expiresAt: rows[0].expires_at.toISOString() };
+      return rows[0].expires_at.toISOString();
     });
+    return { token, expiresAt, emailedTo: await this.mailLink(communityId, userId, token, 'password_reset') };
   }
 
   /**

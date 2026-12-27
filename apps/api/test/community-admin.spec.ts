@@ -247,7 +247,7 @@ describe('administración de un barrio', () => {
       const member = await addMember('guard');
       const link = await activationLink(member.userId);
       expect(link.status).toBe(201);
-      expect(link.body).toEqual({ token: expect.any(String), expiresAt: expect.any(String) });
+      expect(link.body).toEqual({ token: expect.any(String), expiresAt: expect.any(String), emailedTo: null });
       const hours = (new Date(link.body.expiresAt).getTime() - Date.now()) / 3_600_000;
       expect(hours).toBeGreaterThan(71);
       expect(hours).toBeLessThanOrEqual(72);

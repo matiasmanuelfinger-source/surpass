@@ -186,6 +186,18 @@ Los registros de cada servicio rotan solos (cinco archivos de 10 MB), así que n
   cobro simulado está apagado; para prenderlo (solo para probar), agregá `PAYMENTS_SIMULATOR=1`
   en `servidor/.env` y corré `instalar.sh` de nuevo.
 - **Agente de los equipos:** se conecta a `https://TU-DOMINIO` con la clave de cada equipo.
+- **Correo para los enlaces (opcional):** con una cuenta de correo que mande por SMTP (la de tu
+  dominio, Gmail con una contraseña de aplicación, Brevo, Amazon SES…), agregá a `servidor/.env`
+
+  ```
+  SMTP_URL=smtps://USUARIO:CLAVE@smtp.tu-proveedor.com:465
+  MAIL_FROM=SurPass <avisos@TU-DOMINIO>
+  ```
+
+  y corré `instalar.sh` de nuevo. Desde ahí, los enlaces de activación y de cambio de contraseña
+  que genera la administración salen solos al correo de la persona (el panel dice a qué
+  dirección); igual se pueden mandar por WhatsApp. Si el usuario o la clave tienen símbolos,
+  escribilos con `%` (por ejemplo `@` es `%40`). Sin estas líneas, todo sigue como antes.
 - **Límite de intentos de ingreso por conexión:** además del freno por correo, una conexión que
   junta 20 contraseñas mal en 15 minutos queda frenada, y el freno de un correo vale solo para la
   conexión que insistió: quien conoce el correo de alguien ya no le bloquea el ingreso.

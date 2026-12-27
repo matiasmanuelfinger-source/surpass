@@ -197,6 +197,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   Textos de pantalla en español rioplatense, botones que dicen lo que hacen.
 - Un administrador activa cuentas con un enlace de un solo uso (72 h) que él mismo hace llegar.
   Solo para cuentas sin contraseña y sin roles fuera de su barrio.
+- Correo saliente (opcional, `SMTP_URL`, `MAIL_FROM`, `PANEL_URL`; `src/mail/`, con nodemailer): los
+  enlaces de activación y de contraseña que genera la administración salen solos al correo de la
+  persona y la respuesta dice a dónde (`emailedTo`). Si el correo falla, el enlace sale igual para
+  mandarlo a mano. Las pruebas cambian el envío con `mail` en `createTestApp`.
 - Contraseña olvidada: el administrador genera un enlace de un solo uso (24 h, `purpose =
   'password_reset'`), nunca para su propia cuenta. Usarlo sube `users.session_version`, que va en
   el token (`sv`), y cierra todas las sesiones de la persona. Un token sin `sv` vale como versión 0.
@@ -589,9 +593,9 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   `parseMoney` de `lib/labels.ts`.
 ## Pendiente conocido de esta base
 
-- Envío automático de los enlaces de activación y de cambio de contraseña (hoy se mandan desde el
-  WhatsApp de quien los genera). La persona ya avisa sola desde el ingreso, pero el enlace lo
-  genera la administración.
+- Con correo configurado, el enlace sale solo, pero lo sigue generando la administración: la persona
+  no se manda sola un enlace para cambiar su contraseña (el correo cargado puede no estar
+  verificado). Los enlaces del grupo familiar siguen yendo solo por WhatsApp.
 - Segunda parte de la entrega 5: app de tiendas para iOS y Android y consulta por WhatsApp. Los
   avisos con el teléfono bloqueado ya están (Web Push, solo con HTTPS), sin correo.
 - Guardia en el teléfono: es el mismo panel instalado en la pantalla de inicio (sin tiendas). Sin
