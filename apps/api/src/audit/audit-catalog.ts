@@ -222,6 +222,7 @@ export const AUDIT_CATALOG: Record<string, { area: AuditArea | null; label: stri
   'gate.update': { area: 'settings', label: 'Cambió un acceso: nombre, baja o reactivación' },
   'guard_post.update': { area: 'settings', label: 'Cambió un puesto de guardia: nombre, baja o reactivación' },
   'community.permissions_update': { area: 'settings', label: 'Ajustó los permisos de un rol' },
+  'retention.purge': { area: 'settings', label: 'Borró las fotos del puesto que pasaron el plazo del barrio' },
   'community.rules_update': { area: 'settings', label: 'Cambió las reglas de acceso del barrio' },
   'community.profile_update': { area: 'settings', label: 'Cambió los datos del barrio: nombre, tipo, dirección o teléfono de la guardia' },
   'community.brand_update': { area: 'settings', label: 'Cambió la marca del barrio: colores o dirección de ingreso' },

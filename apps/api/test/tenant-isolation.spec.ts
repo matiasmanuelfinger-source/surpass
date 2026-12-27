@@ -395,7 +395,6 @@ describe('puesto de guardia: integridad y registros que no se tocan', () => {
     ['movements', 'update movements set full_name = $2 where id = $1'],
     ['movements', 'delete from movements where id = $1 and $2 <> $2'],
     ['consultations', "update consultations set outcome = 'approved' where id = $1 and $2 = $2"],
-    ['movement_photos', 'delete from movement_photos where movement_id = $1 and $2 = $2'],
   ])('la API no tiene permiso para cambiar ni borrar en %s', async (table, sql) => {
     const id = table === 'consultations' ? a.consultationId : a.movementId;
     await expect(db.withCommunity(barrioA, (tx) => tx.query(sql, [id, 'Otro Nombre']))).rejects.toThrow(
@@ -409,10 +408,16 @@ describe('puesto de guardia: integridad y registros que no se tocan', () => {
     ['consultations', "update consultations set outcome = 'approved' where id = $1 and $2 = $2"],
     ['consultations', 'delete from consultations where id = $1 and $2 = $2'],
     ['movement_photos', 'update movement_photos set content = $2::bytea where movement_id = $1'],
-    ['movement_photos', 'delete from movement_photos where movement_id = $1 and $2 = $2'],
   ])('ni el dueño del esquema puede cambiar o borrar una fila de %s', async (table, sql) => {
     const id = table === 'consultations' ? a.consultationId : a.movementId;
     await expect(asOwnerIn(barrioA, sql, [id, 'Otro Nombre'])).rejects.toThrow(/solo agregado/);
+  });
+
+  // Una foto del puesto se borra solo pasado el plazo del barrio (test/retention.spec.ts).
+  test('una foto del puesto dentro del plazo no la borra la API ni el dueño del esquema', async () => {
+    const sql = 'delete from movement_photos where movement_id = $1';
+    await expect(db.withCommunity(barrioA, (tx) => tx.query(sql, [a.movementId]))).rejects.toThrow(/dentro del plazo/);
+    await expect(asOwnerIn(barrioA, sql, [a.movementId])).rejects.toThrow(/dentro del plazo/);
   });
 
   test.each(['movements', 'consultations', 'movement_photos'])('%s no se puede vaciar de un golpe', async (table) => {

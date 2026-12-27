@@ -143,6 +143,10 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   cuántos días ve el vecino sus paquetes retirados (`parcelHistoryDays`, 7 a 365, 30) y con cuánta
   anticipación avisa un seguro por vencer (`insuranceNoticeDays`, 1 a 90, 15); las tres las lee la
   base con `ruleSql`.
+  Cuántos días se guardan las fotos del puesto (`movementPhotoDays`, 30 a 3650, 3650 de fábrica,
+  migración 082): `RetentionSweep` (`src/platform/retention.ts`) borra cada hora las vencidas y
+  anota `retention.purge` en la auditoría; la base no deja borrar una que sigue dentro del plazo
+  (`movement_photo_only_expired`) y la foto sigue sin poder cambiarse. El ingreso queda, sin foto.
 - Planillas para descargar: CSV con `;`, BOM y CRLF, armado con `src/reports/csv.ts`, que escribe
   como texto lo que empieza con `=`, `+`, `-` o `@`. Toda descarga se audita.
 - Reportes: movimientos, rechazos, permanencias excedidas, toque de queda y totales, en pestañas de `/reportes`.

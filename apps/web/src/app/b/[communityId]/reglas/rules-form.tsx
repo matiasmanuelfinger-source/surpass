@@ -84,6 +84,13 @@ const FIELDS: { key: AccessRuleKey; group: string; label: string; unit: string; 
     unit: 'días',
     help: 'Con cuántos días de anticipación el inicio y el teléfono avisan que un seguro está por vencer.',
   },
+  {
+    key: 'movementPhotoDays',
+    group: 'Datos guardados',
+    label: 'Fotos del puesto guardadas',
+    unit: 'días',
+    help: 'Cuántos días se guardan las fotos que saca la guardia al registrar un ingreso. Después se borran solas; el ingreso queda, sin la foto.',
+  },
 ];
 const GROUPS = [...new Set(FIELDS.map((field) => field.group))];
 

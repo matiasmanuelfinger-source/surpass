@@ -58,6 +58,7 @@ describe('seguro al día para entrar', () => {
     rejectionHours: 12,
     parcelHistoryDays: 30,
     insuranceNoticeDays: 15,
+    movementPhotoDays: 3650,
   };
   const saveRules = (extra: Record<string, unknown>, who = 'adminA') =>
     api()

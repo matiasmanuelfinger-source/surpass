@@ -82,6 +82,7 @@ describe('toque de queda', () => {
     rejectionHours: 12,
     parcelHistoryDays: 30,
     insuranceNoticeDays: 15,
+    movementPhotoDays: 3650,
   };
   const NO_CURFEW = { visit: null, delivery: null, service: null, provider: null, employee: null };
   const saveCurfew = (curfew: Record<string, string | null>, who = 'adminA', barrio = barrioA) =>
