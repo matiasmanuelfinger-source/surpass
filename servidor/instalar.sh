@@ -52,6 +52,12 @@ if ! grep -q '^COPIAS_AFUERA_CLAVE=' "$ENV_FILE"; then
   echo "Se agregó a $ENV_FILE la clave de las copias de afuera. Guardá de nuevo una copia de ese archivo fuera del servidor."
 fi
 mkdir -p "$SERVIDOR/copias"
+# El agente del barrio lee las claves de los equipos de servidor/agente/claves.txt.
+mkdir -p "$SERVIDOR/agente"
+if [ ! -f "$SERVIDOR/agente/claves.txt" ]; then
+  (umask 077; echo '# Claves de los equipos del acceso, una por renglón. Se cargan con servidor/agregar-equipo.sh.' > "$SERVIDOR/agente/claves.txt")
+  chmod 644 "$SERVIDOR/agente/claves.txt"
+fi
 
 dominio=$(sed -n 's/^SURPASS_DOMAIN=//p' "$ENV_FILE")
 echo 'Preparando y arrancando SurPass (la primera vez puede tardar 10 minutos o más)...'

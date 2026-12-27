@@ -327,6 +327,66 @@ Con la cuenta de la administración.
 6. Para los TAG: en **Equipos**, **Asignar un TAG** con la patente y el número. Dale de alta un
    lector de TAG y simulá ese número.
 
+## Conectar los equipos reales (agente del barrio)
+
+El agente del barrio es el programa que habla con los equipos del acceso. Arranca solo con
+SurPass, en esta misma PC, y escucha en el puerto 8090. Hace tres cosas: le pasa a SurPass lo que
+leen las cámaras, faciales y lectores; abre las barreras con los relés Shelly cuando SurPass lo
+ordena; y mantiene cargadas las caras de cada facial.
+
+**Antes de empezar**
+
+- Esta PC y los equipos tienen que estar en la misma red, con IP fija cada equipo (se configura en
+  el equipo o en el router).
+- La primera vez que arranca, Windows puede preguntar si deja que Docker reciba conexiones: decí
+  que sí en las redes privadas. Sin eso, las cámaras no le pueden avisar al agente.
+- Anotá la IP de esta PC: en una ventana de comandos, `ipconfig`, la «Dirección IPv4».
+
+**Para cada equipo**
+
+1. Con soporte, en **Equipos**, dalo de alta con su IP, puerto, usuario, clave, modelo y número
+   de serie. Aparece la clave del equipo: copiala.
+2. Doble clic en `agregar-equipo.bat` (en la carpeta `local`), pegá la clave y apretá Enter. El
+   agente la toma solo en unos segundos. Al final la ventana muestra las direcciones para las
+   cámaras Hikvision.
+3. En **Equipos**, la tarjeta del equipo pasa a decir **Conectado con el agente del barrio**. Si
+   dice **Sin conexión**, el agente no está andando o no tiene esa clave.
+4. Configurá el equipo según la marca:
+   - **Relé Shelly (Pro 1, Pro 2 o Pro 3):** desde su página (entrá con la IP en el navegador),
+     poné una clave en Settings › Authentication y cargala en **Equipos** (el usuario es siempre
+     `admin`). Cada canal se cablea en seco a la entrada de pulsador de su barrera: el agente le
+     da un pulso de 1 segundo. En la cámara, facial o lector, elegí en **Equipos** qué canal abre
+     su barrera.
+   - **Hikvision (cámara de patentes o facial):** en el equipo, en Configuración › Red ›
+     Avanzado › HTTP Listening (en los faciales, «Alarm host» o «HTTP host»), cargá la dirección
+     que mostró `agregar-equipo` para ese equipo. Lleva una parte secreta: no la compartas.
+   - **Dahua:** no hay que configurar nada en el equipo. El agente se conecta solo con la IP, el
+     usuario y la clave cargados en **Equipos**.
+   - **ZKTeco:** en el equipo, en Comunicación › Servidor en la nube (ADMS), poné la IP de esta PC
+     y el puerto 8090, sin HTTPS. El agente lo reconoce por el número de serie: tiene que ser el
+     mismo que cargaste en **Equipos** (está en el menú Info del sistema del equipo).
+5. Probalo: pasá con una patente cargada en el padrón, o la cara o el TAG de un vecino, con un
+   guardia de turno. En el puesto se ve la lectura y la barrera se abre.
+
+**Importante en los faciales y cámaras:** si la barrera se abre con un Shelly, no cablees el relé
+propio del equipo a la barrera. Así la decide SurPass (con sus reglas, bloqueos y horarios) y no el
+equipo solo.
+
+**La red de los equipos:** los ZKTeco se reconocen solo por su número de serie (su protocolo no
+trae clave), así que alguien conectado a esa red que lo sepa podría mandar marcas falsas. Conviene
+que las cámaras, faciales, lectores, relés y esta PC estén en una red aparte de la de los vecinos y
+el wifi de invitados (una VLAN del router), y no abrir el puerto 8090 hacia internet.
+
+**Para ver qué está haciendo el agente:** en Docker Desktop, sección **Containers**, abrí
+`surpass-agente-1` y mirá **Logs**: dice cada lectura, qué decidió SurPass y cada barrera que
+abrió. También responde en `http://localhost:8090/salud`, con el estado de cada equipo.
+
+**Lo que hay que probar con cada modelo:** el agente está probado con equipos simulados que
+hablan como dicen los manuales de cada marca. Cada modelo tiene sus diferencias de firmware, así
+que la primera vez con un modelo nuevo hay que probar las tres cosas: que la lectura llegue, que la
+barrera abra y, en los faciales, que la cara quede cargada. En los ZKTeco, la carga de caras
+depende del modelo (los que reconocen con foto común, «visible light»).
+
 ## Probar las fotos para los faciales
 
 1. Con soporte, dale de alta un **Terminal facial** en un puesto (como en la sección de arriba).
@@ -522,6 +582,7 @@ barrio** y se pegan las dos claves de la cuenta de Mercado Pago del barrio.
 1. Descargá de nuevo el ZIP desde GitHub.
 2. Copiá el archivo `local\.env` de la carpeta vieja a la carpeta `local` de la nueva.
    Ese archivo tiene las claves internas de tu instalación: sin él no se puede abrir la base.
+   Copiá también la carpeta `local\agente`, que tiene las claves de los equipos del acceso.
 3. Doble clic en `iniciar.bat` de la carpeta nueva. Aplica solo los cambios y conserva los datos.
 
 ## Si algo falla
@@ -529,7 +590,9 @@ barrio** y se pegan las dos claves de la cuenta de Mercado Pago del barrio.
 - **"Docker no esta andando":** abrí Docker Desktop y esperá a que diga "Engine running".
 - **"SurPass no pudo arrancar":** copiá todo el texto de la ventana y envialo a soporte.
 - **El puerto 8080 está ocupado por otro programa:** abrí `local\.env` con el Bloc de notas,
-  cambiá `SURPASS_PORT=8080` por otro número (por ejemplo `8090`) y volvé a iniciar.
+  cambiá `SURPASS_PORT=8080` por otro número (por ejemplo `8081`) y volvé a iniciar.
+- **El puerto 8090 (el del agente) está ocupado:** agregá `AGENTE_PORT=8091` a `local\.env` y
+  volvé a iniciar. En los ZKTeco y en las direcciones de las cámaras Hikvision va ese puerto.
 
 ## Empezar de cero
 
@@ -540,6 +603,8 @@ Esto elimina el padrón y los usuarios cargados y no se puede deshacer.
 ## Para quien administra el equipo
 
 - Todo se define en `docker-compose.local.yml`, en la raíz del repositorio.
+- Las claves de los equipos que usa el agente van en `local/agente/claves.txt`, una por renglón. Lo
+  que recuerda el agente (qué caras cargó en cada facial) va en el volumen `surpass_agente-datos`.
 - `iniciar.ps1` genera `local/.env` con claves aleatorias para PostgreSQL y para firmar sesiones.
 - La API se conecta a la base con el rol sin privilegios `surpass_api`; las migraciones corren
   aparte, con el dueño del esquema, cada vez que se inicia.

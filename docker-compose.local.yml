@@ -1,4 +1,4 @@
-# SurPass completo en una sola PC: base de datos, API y panel web.
+# SurPass completo en una sola PC: base de datos, API, panel web y agente del barrio.
 # Se arranca con local/iniciar.ps1 (en Windows, doble clic en local\iniciar.bat). Ver local/LEEME.md.
 #
 # Es una instalación de prueba para usar dentro de una red de confianza: el panel se sirve por
@@ -81,5 +81,33 @@ services:
       timeout: 3s
       retries: 40
 
+  # El agente del barrio: recibe lo que leen las cámaras, faciales y lectores de la red del acceso,
+  # se lo pasa a la API y abre las barreras con los relés Shelly. Las claves de los equipos van en
+  # local/agente/claves.txt (se cargan con local/agregar-equipo). Las cámaras Hikvision y los
+  # ZKTeco llaman a esta PC al puerto del agente.
+  agente:
+    <<: *registros
+    build: { context: ., target: agent, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
+    image: surpass-agent
+    restart: unless-stopped
+    environment:
+      SURPASS_API_URL: http://api:3000
+      AGENTE_CLAVES: /claves/claves.txt
+      AGENTE_DATOS: /datos
+      TZ: America/Argentina/Buenos_Aires
+    volumes:
+      - ./local/agente:/claves:ro
+      - agente-datos:/datos
+    ports:
+      - "${AGENTE_PORT:-8090}:8090"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8090/salud').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   surpass-data:
+  agente-datos:

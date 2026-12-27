@@ -675,3 +675,28 @@ describe('horarios de las rondas', () => {
     expect(patrolScheduleText([1, 2, 3, 4, 5, 6, 7], [])).toBe('Sin horarios: se hace cuando haga falta');
   });
 });
+
+describe('si el agente del barrio está hablando con el equipo', () => {
+  const { agentStatus } = require('../src/lib/labels') as typeof import('../src/lib/labels');
+
+  test('conectado', () => {
+    expect(agentStatus({ agentOnline: true, agentSeenAt: '2026-12-27T19:00:00Z' })).toEqual({
+      online: true,
+      text: 'Conectado con el agente del barrio',
+    });
+  });
+
+  test('sin conexión, con la última vez en hora de Argentina', () => {
+    expect(agentStatus({ agentOnline: false, agentSeenAt: '2026-12-27T19:05:00Z' })).toEqual({
+      online: false,
+      text: 'Sin conexión con el agente desde el 27/12/2026 16:05',
+    });
+  });
+
+  test('nunca se conectó', () => {
+    expect(agentStatus({ agentOnline: false, agentSeenAt: null })).toEqual({
+      online: false,
+      text: 'El agente del barrio todavía no se conectó',
+    });
+  });
+});

@@ -26,6 +26,8 @@ import { FACE_ROSTER, saveFaceSyncs } from './face-roster';
 const readSchema = z.object({ value: z.string().trim().min(1).max(64) });
 
 const INVALID_KEY = 'Clave de equipo inválida';
+/** Cada cuánto se anota que el agente está hablando con un equipo. */
+const AGENT_SEEN_EVERY_SECONDS = 30;
 const NOT_A_FACE_TERMINAL = 'Este equipo no es un terminal facial: no lleva fotos.';
 
 const reportSchema = z
@@ -76,6 +78,12 @@ export class DeviceAgentController {
       );
       const device = rows[0];
       if (!device || !sameHash(device.key_hash, keyHash(parsed.key))) throw new UnauthorizedException(INVALID_KEY);
+      // El agente está hablando con este equipo: se anota a lo sumo una vez cada 30 segundos.
+      await tx.query(
+        `update devices set agent_seen_at = now()
+          where id = $1 and (agent_seen_at is null or agent_seen_at < now() - interval '${AGENT_SEEN_EVERY_SECONDS} seconds')`,
+        [device.id],
+      );
       return fn(tx, device);
     });
   }

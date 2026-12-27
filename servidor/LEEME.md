@@ -185,7 +185,20 @@ Los registros de cada servicio rotan solos (cinco archivos de 10 MB), así que n
   avisos de pago, así que cada barrio puede cargar su cuenta en Expensas › Cobro en línea. El
   cobro simulado está apagado; para prenderlo (solo para probar), agregá `PAYMENTS_SIMULATOR=1`
   en `servidor/.env` y corré `instalar.sh` de nuevo.
-- **Agente de los equipos:** se conecta a `https://TU-DOMINIO` con la clave de cada equipo.
+- **Agente de los equipos:** si el servidor está en el barrio, en la misma red que los equipos,
+  agregá a `servidor/.env`
+
+  ```
+  COMPOSE_PROFILES=agente
+  AGENTE_ESCUCHA=192.168.1.10
+  ```
+
+  (en lugar de `192.168.1.10`, la IP del servidor en la red de los equipos) y corré `instalar.sh`
+  de nuevo: el agente arranca con SurPass y escucha solo en esa dirección, puerto 8090. Ojo:
+  Docker abre ese puerto por delante del cortafuegos, así que nunca pongas ahí una dirección
+  pública. Cada equipo se suma con `sh servidor/agregar-equipo.sh` y la clave que da **Equipos**. Cómo se configura cada marca está en `local/LEEME.md`, «Conectar los equipos reales».
+  Si el servidor está en la nube, el agente corre en una PC del barrio con
+  `SURPASS_API_URL=https://TU-DOMINIO` (la imagen `agent` del `Dockerfile`).
 - **Correo para los enlaces (opcional):** con una cuenta de correo que mande por SMTP (la de tu
   dominio, Gmail con una contraseña de aplicación, Brevo, Amazon SES…), agregá a `servidor/.env`
 

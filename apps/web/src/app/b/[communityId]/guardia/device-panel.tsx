@@ -98,6 +98,9 @@ export function DevicePanel({
                   {DEVICE_KIND_LABEL[device.kind]}
                   {device.relay && ` · abre ${device.relay.channelName}`}
                 </span>
+                {!device.agentOnline && (
+                  <span className="etiqueta roja">Sin conexión con el agente: no abre solo</span>
+                )}
                 {last ? (
                   <span>
                     <span className={`etiqueta ${READ_DECISION_TAG[last.decision]}`}>{READ_DECISION_LABEL[last.decision]}</span>{' '}
@@ -129,6 +132,9 @@ export function DevicePanel({
               <span className="apagado">
                 Barrera · {b.device.name}, canal {b.channel}
               </span>
+              {!b.device.agentOnline && (
+                <span className="etiqueta roja">Sin conexión con el agente: no se puede abrir desde acá</span>
+              )}
             </div>
             {!(opening?.device.id === b.device.id && opening.channel === b.channel) && (
               <button

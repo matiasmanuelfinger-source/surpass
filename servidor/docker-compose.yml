@@ -150,7 +150,39 @@ services:
     depends_on:
       copias: { condition: service_started }
 
+  # El agente del barrio (cuando el servidor está en el barrio, en la misma red que los equipos): recibe lo que leen las cámaras, faciales y lectores de la red del acceso,
+  # se lo pasa a la API y abre las barreras con los relés Shelly. Las claves de los equipos van en
+  # servidor/agente/claves.txt (se cargan con servidor/agregar-equipo.sh). Las cámaras Hikvision y los
+  # ZKTeco llaman a este servidor al puerto del agente.
+  # Va apagado: se prende con COMPOSE_PROFILES=agente en servidor/.env, y AGENTE_ESCUCHA con la IP
+  # del servidor en la red de los equipos (Docker publica el puerto por delante del cortafuegos,
+  # así que nunca se deja escuchando en todas las direcciones de un servidor con internet).
+  agente:
+    profiles: ["agente"]
+    <<: *registros
+    build: { context: .., target: agent, args: { NODE_IMAGE: "${NODE_IMAGE:-node:22-slim}" } }
+    image: surpass-agent
+    restart: unless-stopped
+    environment:
+      SURPASS_API_URL: http://api:3000
+      AGENTE_CLAVES: /claves/claves.txt
+      AGENTE_DATOS: /datos
+      TZ: America/Argentina/Buenos_Aires
+    volumes:
+      - ./agente:/claves:ro
+      - agente-datos:/datos
+    ports:
+      - "${AGENTE_ESCUCHA:-127.0.0.1}:${AGENTE_PORT:-8090}:8090"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:8090/salud').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   surpass-data:
   caddy-data:
   caddy-config:
+  agente-datos:

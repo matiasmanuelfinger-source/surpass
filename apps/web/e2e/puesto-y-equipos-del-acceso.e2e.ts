@@ -307,6 +307,7 @@ test('soporte da de alta un relé Shelly con el nombre de cada barrera', async (
   await form.getByRole('button', { name: 'Dar de alta el equipo' }).click();
   const key = page.getByRole('status', { name: 'Clave del equipo' });
   await expect(key).toContainText('Shelly de la garita');
+  await expect(key).toContainText('abrí agregar-equipo');
   relayKey = (await key.locator('code').textContent()) ?? '';
   expect(relayKey).toMatch(/^sp\./);
   await page.getByRole('button', { name: 'Ya la copié' }).click();
@@ -355,4 +356,24 @@ test('el guardia ve las barreras del relé y abre la salida a mano, con motivo',
   const orders = await agent.get('/device-agent/commands', { headers: { 'x-device-key': relayKey } });
   expect(await orders.json()).toEqual([expect.objectContaining({ channel: 2, reason: 'Camión de residuos' })]);
   await agent.dispose();
+});
+
+test('cada equipo dice si el agente del barrio está conectado, y el guardia ve cuál no abre solo', async () => {
+  // El relé ya habló con SurPass (se buscaron sus órdenes con su clave); la cámara, nunca.
+  const { page } = sop;
+  await page.reload();
+  await expect(card(page, 'Shelly de la garita')).toContainText('Conectado con el agente del barrio');
+  await expect(card(page, 'Cámara entrada')).toContainText('El agente del barrio todavía no se conectó');
+  await shot(page, '09-equipos-con-el-agente');
+
+  const guard = nico.page;
+  await guard.reload();
+  const lanes = guard.getByRole('region', { name: 'Carriles y faciales' }).getByRole('list', { name: 'Equipos del puesto' });
+  await expect(lanes.getByRole('listitem').filter({ hasText: 'Cámara entrada' })).toContainText(
+    'Sin conexión con el agente: no abre solo',
+  );
+  await expect(lanes.getByRole('listitem').filter({ hasText: 'Barrera · Shelly de la garita, canal 2' })).not.toContainText(
+    'Sin conexión',
+  );
+  await shot(guard, '10-puesto-sin-agente');
 });

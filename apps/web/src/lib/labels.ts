@@ -454,6 +454,13 @@ export function deviceSummary(d: { kind: DeviceType; brand: DeviceBrand; directi
   return d.direction ? `${what} · ${DIRECTION_LABEL[d.direction]}` : what;
 }
 
+/** Si el agente del barrio está hablando con el equipo, según lo que anotó la API. */
+export function agentStatus(d: { agentOnline: boolean; agentSeenAt: string | null }): { online: boolean; text: string } {
+  if (d.agentOnline) return { online: true, text: 'Conectado con el agente del barrio' };
+  if (!d.agentSeenAt) return { online: false, text: 'El agente del barrio todavía no se conectó' };
+  return { online: false, text: `Sin conexión con el agente desde el ${formatDayTime(d.agentSeenAt)}` };
+}
+
 /** Qué lee cada equipo, para pedirlo en el simulador. */
 export const DEVICE_VALUE_LABEL: Record<DeviceKind, string> = {
   plate_camera: 'Patente',
