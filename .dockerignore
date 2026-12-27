@@ -5,3 +5,6 @@
 **/playwright-report
 .git
 local/.env
+# Secretos y copias del servidor: nunca viajan al armar las imágenes.
+**/.env
+servidor/copias

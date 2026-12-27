@@ -42,6 +42,11 @@ describe('ingreso al sistema', () => {
     await db.close();
   });
 
+  test('la API no dice con qué está hecha', async () => {
+    const res = await request(app.getHttpServer()).get('/health');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
   test('con correo y contraseña correctos devuelve un token', async () => {
     const res = await request(app.getHttpServer())
       .post('/auth/login')
