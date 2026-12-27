@@ -8,9 +8,10 @@ import {
   DEVICE_BRAND_LABEL,
   DEVICE_KIND_LABEL,
   DEVICE_VALUE_LABEL,
-  DIRECTION_LABEL,
   READ_DECISION_LABEL,
   READ_DECISION_TAG,
+  RELAY_MODELS,
+  deviceSummary,
   formatDayTime,
 } from '@/lib/labels';
 import type {
@@ -18,6 +19,7 @@ import type {
   DeviceBrand,
   DeviceConnection,
   DeviceKind,
+  DeviceType,
   FaceState,
   FaceStatus,
   FaceSummary,
@@ -43,7 +45,7 @@ function connectionOf(data: FormData, keepPassword: boolean) {
 }
 
 /** Campos de la conexión del equipo: dónde está en la red del barrio y cómo se entra. */
-function ConnectionFields({ connection }: { connection?: DeviceConnection }) {
+function ConnectionFields({ connection, relay = false }: { connection?: DeviceConnection; relay?: boolean }) {
   const id = useId();
   return (
     <>
@@ -95,6 +97,9 @@ function ConnectionFields({ connection }: { connection?: DeviceConnection }) {
         </div>
       </div>
       <div className="ficha-fila">
+        {relay ? (
+          connection?.model && <input type="hidden" name="model" value={connection.model} />
+        ) : (
         <div className="campo">
           <label htmlFor={`${id}-modelo`}>Modelo</label>
           <input
@@ -105,6 +110,7 @@ function ConnectionFields({ connection }: { connection?: DeviceConnection }) {
             placeholder="DS-K1T671M"
           />
         </div>
+        )}
         <div className="campo">
           <label htmlFor={`${id}-serie`}>Número de serie</label>
           <input id={`${id}-serie`} name="serialNumber" maxLength={80} defaultValue={connection?.serialNumber ?? ''} />
@@ -162,7 +168,10 @@ export function DevicesView({
   const [notice, setNotice] = useState<string | null>(null);
   const [newKey, setNewKey] = useState<{ name: string; key: string } | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [kind, setKind] = useState<DeviceType>('plate_camera');
+  const [relayModel, setRelayModel] = useState<(typeof RELAY_MODELS)[number]>(RELAY_MODELS[0]);
   const active = devices.filter((d) => !d.retiredAt);
+  const relays = active.filter((d) => d.kind === 'barrier_relay');
   const retired = devices.filter((d) => d.retiredAt);
 
   function create(event: React.FormEvent<HTMLFormElement>) {
@@ -178,11 +187,17 @@ export function DevicesView({
         name: text(data, 'name'),
         brand: text(data, 'brand'),
         kind: text(data, 'kind'),
-        direction: text(data, 'direction'),
         ...connectionOf(data, false),
+        ...(kind === 'barrier_relay'
+          ? {
+              model: relayModel.model,
+              channelNames: Array.from({ length: relayModel.channels }, (_, i) => text(data, `channel${i + 1}`)),
+            }
+          : { direction: text(data, 'direction') }),
       });
       setNewKey({ name: made.name, key: made.key ?? '' });
       setFormKey((k) => k + 1);
+      setKind('plate_camera');
       router.refresh();
     });
   }
@@ -207,13 +222,18 @@ export function DevicesView({
       <div className="encabezado">
         <div>
           <h1>Equipos</h1>
-          <p>Cámaras de patentes, terminales faciales y lectores de TAG de cada puesto.</p>
+          <p>Cámaras de patentes, terminales faciales, lectores de TAG y relés de barrera de cada puesto.</p>
           <details className="como-funciona">
             <summary>Cómo funciona</summary>
             <p>
               Abren la barrera solos a residentes, invitados con su patente y personal de obra en regla, siempre que
               haya un guardia de turno en ese puesto. Lo demás lo decide el guardia. Los equipos de un sector (gimnasio,
               sauna, SUM) abren solos según las reglas del sector, sin guardia.
+            </p>
+            <p>
+              Si la barrera no tiene red, un relé Shelly (Pro 1, Pro 2 o Pro 3) se cablea a su pulsador, un canal por
+              barrera. En cada cámara, facial o lector se elige qué canal abre su barrera; sin relé, la abre el propio
+              equipo.
             </p>
           </details>
           {!canManage && <p>Los da de alta y los configura soporte de SurPass. Para sumar o cambiar uno, pedíselo.</p>}
@@ -277,33 +297,80 @@ export function DevicesView({
               <div className="ficha-fila">
                 <div className="campo">
                   <label htmlFor={`${id}-tipo`}>Tipo</label>
-                  <select id={`${id}-tipo`} name="kind" required defaultValue="plate_camera">
-                    {(Object.keys(DEVICE_KIND_LABEL) as DeviceKind[]).map((k) => (
+                  <select
+                    id={`${id}-tipo`}
+                    name="kind"
+                    required
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value as DeviceType)}
+                  >
+                    {(Object.keys(DEVICE_KIND_LABEL) as DeviceType[]).map((k) => (
                       <option key={k} value={k}>
                         {DEVICE_KIND_LABEL[k]}
                       </option>
                     ))}
                   </select>
                 </div>
-                <div className="campo angosto">
-                  <label htmlFor={`${id}-marca`}>Marca</label>
-                  <select id={`${id}-marca`} name="brand" required defaultValue="hikvision">
-                    {(Object.keys(DEVICE_BRAND_LABEL) as DeviceBrand[]).map((b) => (
-                      <option key={b} value={b}>
-                        {DEVICE_BRAND_LABEL[b]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="campo angosto">
-                  <label htmlFor={`${id}-sentido`}>Sentido</label>
-                  <select id={`${id}-sentido`} name="direction" required defaultValue="entry">
-                    <option value="entry">Entrada</option>
-                    <option value="exit">Salida</option>
-                  </select>
-                </div>
+                {kind === 'barrier_relay' ? (
+                  <>
+                    <input type="hidden" name="brand" value="shelly" />
+                    <div className="campo">
+                      <label htmlFor={`${id}-modelo-rele`}>Modelo</label>
+                      <select
+                        id={`${id}-modelo-rele`}
+                        value={relayModel.model}
+                        onChange={(e) => setRelayModel(RELAY_MODELS.find((m) => m.model === e.target.value) ?? RELAY_MODELS[0])}
+                      >
+                        {RELAY_MODELS.map((m) => (
+                          <option key={m.model} value={m.model}>
+                            {m.model} ({m.channels} {m.channels === 1 ? 'barrera' : 'barreras'})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="campo angosto">
+                      <label htmlFor={`${id}-marca`}>Marca</label>
+                      <select id={`${id}-marca`} name="brand" required defaultValue="hikvision">
+                        {(Object.keys(DEVICE_BRAND_LABEL) as DeviceBrand[])
+                          .filter((b) => b !== 'shelly')
+                          .map((b) => (
+                            <option key={b} value={b}>
+                              {DEVICE_BRAND_LABEL[b]}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div className="campo angosto">
+                      <label htmlFor={`${id}-sentido`}>Sentido</label>
+                      <select id={`${id}-sentido`} name="direction" required defaultValue="entry">
+                        <option value="entry">Entrada</option>
+                        <option value="exit">Salida</option>
+                      </select>
+                    </div>
+                  </>
+                )}
               </div>
-              <ConnectionFields />
+              {kind === 'barrier_relay' && (
+                <fieldset className="ficha-fila">
+                  <legend>Qué barrera abre cada canal</legend>
+                  {Array.from({ length: relayModel.channels }, (_, i) => (
+                    <div className="campo" key={`${relayModel.model}-${i}`}>
+                      <label htmlFor={`${id}-canal-${i + 1}`}>Canal {i + 1}</label>
+                      <input
+                        id={`${id}-canal-${i + 1}`}
+                        name={`channel${i + 1}`}
+                        maxLength={40}
+                        required
+                        placeholder={['Entrada propietarios', 'Entrada visitas', 'Salida'][i]}
+                      />
+                    </div>
+                  ))}
+                </fieldset>
+              )}
+              <ConnectionFields relay={kind === 'barrier_relay'} />
               <ErrorNote message={form.error} />
               <div className="acciones">
                 <button type="submit" className="boton grande" disabled={form.pending || posts.length === 0}>
@@ -334,6 +401,7 @@ export function DevicesView({
               device={device}
               base={base}
               canManage={canManage}
+              relays={relays}
               onNotice={setNotice}
               onKey={setNewKey}
             />
@@ -405,6 +473,7 @@ export function DevicesView({
               device={device}
               base={base}
               canManage={canManage}
+              relays={relays}
               onNotice={setNotice}
               onKey={setNewKey}
             />
@@ -419,12 +488,15 @@ function DeviceCard({
   device,
   base,
   canManage,
+  relays,
   onNotice,
   onKey,
 }: {
   device: Device;
   base: string;
   canManage: boolean;
+  /** Los relés en servicio del barrio: se ofrecen los del mismo puesto o sector. */
+  relays: Device[];
   onNotice: (text: string) => void;
   onKey: (key: { name: string; key: string }) => void;
 }) {
@@ -470,9 +542,22 @@ function DeviceCard({
         <div>
           <h3>{device.name}</h3>
           <p>
-            {DEVICE_KIND_LABEL[device.kind]} {DEVICE_BRAND_LABEL[device.brand]} · {DIRECTION_LABEL[device.direction]} ·{' '}
+            {deviceSummary(device)} ·{' '}
             {device.sectorName ? `Sector ${device.sectorName}` : `${device.guardPostName}, ${device.gateName}`}
           </p>
+          {device.channelNames && (
+            <p>
+              Barreras:{' '}
+              {device.channelNames.map((name, i) => `${i + 1}. ${name}`).join(' · ')}
+            </p>
+          )}
+          {device.kind !== 'barrier_relay' && (
+            <p>
+              {device.relay
+                ? `Abre la barrera con ${device.relay.deviceName}, canal ${device.relay.channel} (${device.relay.channelName}).`
+                : 'Abre la barrera con su propio relé.'}
+            </p>
+          )}
           {device.lastRead && (
             <p className="apagado">
               Última lectura: {device.lastRead.value}, {formatDayTime(device.lastRead.readAt)} (
@@ -503,14 +588,18 @@ function DeviceCard({
         </form>
       )}
 
-      {canManage && !device.retiredAt && (
+      {canManage && !device.retiredAt && device.kind !== 'barrier_relay' && (
+        <RelayChoice device={device} path={path} relays={relays} onNotice={onNotice} />
+      )}
+
+      {canManage && !device.retiredAt && device.kind !== 'barrier_relay' && (
         <form
           className="ficha-fila obra-sumar"
           aria-label={`Simular una lectura en ${device.name}`}
           onSubmit={simulate}
         >
           <div className="campo">
-            <label htmlFor={`${id}-valor`}>{DEVICE_VALUE_LABEL[device.kind]}</label>
+            <label htmlFor={`${id}-valor`}>{DEVICE_VALUE_LABEL[device.kind as DeviceKind]}</label>
             <input id={`${id}-valor`} name="value" maxLength={64} required />
           </div>
           <div className="campo angosto al-pie">
@@ -579,6 +668,68 @@ function DeviceCard({
         </div>
       )}
     </article>
+  );
+}
+
+/** Elegir qué canal de qué relé abre la barrera de un equipo: solo los relés de su mismo lugar. */
+function RelayChoice({
+  device,
+  path,
+  relays,
+  onNotice,
+}: {
+  device: Device;
+  path: string;
+  relays: Device[];
+  onNotice: (text: string) => void;
+}) {
+  const id = useId();
+  const router = useRouter();
+  const save = useSubmit();
+  const near = relays.filter((r) => r.guardPostId === device.guardPostId && r.sectorId === device.sectorId);
+  const current = device.relay ? `${device.relay.deviceId}:${device.relay.channel}` : '';
+  if (near.length === 0 && !device.relay) return null;
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const [relayDeviceId, channel] = text(new FormData(event.currentTarget), 'relay').split(':');
+    void save.run(async () => {
+      const saved = await api<Device>(
+        'POST',
+        `${path}/relay`,
+        relayDeviceId ? { relayDeviceId, relayChannel: Number(channel) } : { relayDeviceId: null },
+      );
+      onNotice(
+        saved.relay
+          ? `${device.name} abre la barrera con ${saved.relay.deviceName}, canal ${saved.relay.channel}.`
+          : `${device.name} abre la barrera con su propio relé.`,
+      );
+      router.refresh();
+    });
+  }
+
+  return (
+    <form className="ficha-fila obra-sumar" aria-label={`Qué barrera abre ${device.name}`} onSubmit={submit}>
+      <div className="campo">
+        <label htmlFor={`${id}-rele`}>Abre la barrera con</label>
+        <select id={`${id}-rele`} name="relay" defaultValue={current}>
+          <option value="">Su propio relé</option>
+          {near.flatMap((r) =>
+            (r.channelNames ?? []).map((name, i) => (
+              <option key={`${r.id}:${i + 1}`} value={`${r.id}:${i + 1}`}>
+                {r.name}, canal {i + 1} ({name})
+              </option>
+            )),
+          )}
+        </select>
+      </div>
+      <div className="campo angosto al-pie">
+        <button type="submit" className="boton secundario" disabled={save.pending}>
+          Guardar la barrera
+        </button>
+      </div>
+      <ErrorNote message={save.error} />
+    </form>
   );
 }
 

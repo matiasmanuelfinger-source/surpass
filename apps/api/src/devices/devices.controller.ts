@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -16,10 +17,25 @@ import { optionalText, plate } from '../common/fields';
 import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { requireOpenShift } from '../guard/guard-data';
+import { NOT_A_READER, queueOpen, requireChannel } from './barrier-relay';
 import { newDeviceKey } from './device-keys';
 import { DeviceSecrets } from './device-secrets';
-import { DeviceRow, processRead } from './device-reads';
+import { AnyDeviceKind, DeviceRow, processRead } from './device-reads';
 import { FACE_STATUS, FaceStatusRow, FaceSummary, saveFaceSyncs, summarize } from './face-roster';
+
+/** El equipo como está en la base. */
+type StoredDevice = Omit<DeviceRow, 'kind' | 'direction'> & {
+  kind: AnyDeviceKind;
+  direction: 'entry' | 'exit' | null;
+  channel_names: string[] | null;
+  retired_at: Date | null;
+};
+
+/** Un equipo que lee: una cámara, un facial o un lector. El relé no lee. */
+function asReader(device: StoredDevice): DeviceRow {
+  if (device.kind === 'barrier_relay' || device.direction === null) throw new ConflictException(NOT_A_READER);
+  return { ...device, kind: device.kind, direction: device.direction };
+}
 
 async function faceStatus(tx: Tx, deviceId: string): Promise<FaceStatusRow[]> {
   const { rows } = await tx.query<FaceStatusRow>(`${FACE_STATUS('$1')} order by 2, 1`, [deviceId]);
@@ -53,24 +69,73 @@ const connectionFields = {
   serialNumber: optionalText(80),
 };
 const connectionSchema = z.object(connectionFields).strict();
+const SHELLY_IS_RELAY = 'Shelly es solo para los relés de barrera, y un relé de barrera es siempre Shelly';
+const CHANNEL_NAMES = 'Poné el nombre de cada barrera que maneja el relé, de una a tres';
+const relayChannel = z.number().int().min(1).max(3);
 const deviceSchema = z
   .object({
     guardPostId: z.string().uuid().nullish().transform((v) => v ?? null),
     sectorId: z.string().uuid().nullish().transform((v) => v ?? null),
     name: z.string().trim().min(1).max(80),
-    brand: z.enum(['zkteco', 'dahua', 'hikvision']),
-    kind: z.enum(['plate_camera', 'face_terminal', 'tag_reader']),
-    direction: z.enum(['entry', 'exit']),
+    brand: z.enum(['zkteco', 'dahua', 'hikvision', 'shelly']),
+    kind: z.enum(['plate_camera', 'face_terminal', 'tag_reader', 'barrier_relay']),
+    direction: z
+      .enum(['entry', 'exit'])
+      .nullish()
+      .transform((v) => v ?? null),
+    /** Solo un relé de barrera: el nombre de la barrera de cada canal, en orden. */
+    channelNames: z
+      .array(z.string().trim().min(1, CHANNEL_NAMES).max(40, 'El nombre de cada barrera va hasta 40 letras'))
+      .min(1, CHANNEL_NAMES)
+      .max(3, CHANNEL_NAMES)
+      .nullish()
+      .transform((v) => v ?? null),
+    /** Qué canal de qué relé abre la barrera de este equipo. */
+    relayDeviceId: z.string().uuid().nullish().transform((v) => v ?? null),
+    relayChannel: relayChannel.nullish().transform((v) => v ?? null),
     ...connectionFields,
   })
   .strict()
-  .refine((v) => (v.guardPostId === null) !== (v.sectorId === null), {
-    path: ['guardPostId'],
-    message: 'Elegí dónde va el equipo: en un puesto del acceso o en un sector, uno de los dos',
+  .superRefine((v, ctx) => {
+    if ((v.guardPostId === null) === (v.sectorId === null)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['guardPostId'],
+        message: 'Elegí dónde va el equipo: en un puesto del acceso o en un sector, uno de los dos',
+      });
+    }
+    const isRelay = v.kind === 'barrier_relay';
+    if ((v.brand === 'shelly') !== isRelay) ctx.addIssue({ code: 'custom', path: ['brand'], message: SHELLY_IS_RELAY });
+    if (isRelay) {
+      if (v.channelNames === null) ctx.addIssue({ code: 'custom', path: ['channelNames'], message: CHANNEL_NAMES });
+      if (v.direction !== null) {
+        ctx.addIssue({ code: 'custom', path: ['direction'], message: 'Un relé de barrera no mira un sentido: abre' });
+      }
+    } else {
+      if (v.direction === null) {
+        ctx.addIssue({ code: 'custom', path: ['direction'], message: 'Elegí si el equipo mira la entrada o la salida' });
+      }
+      if (v.channelNames !== null) {
+        ctx.addIssue({ code: 'custom', path: ['channelNames'], message: 'Solo un relé de barrera lleva canales' });
+      }
+    }
+    if ((v.relayDeviceId === null) !== (v.relayChannel === null)) {
+      ctx.addIssue({ code: 'custom', path: ['relayChannel'], message: 'Elegí el relé y el canal que abre la barrera' });
+    }
+  });
+const wireSchema = z
+  .object({
+    relayDeviceId: z.string().uuid().nullable(),
+    relayChannel: relayChannel.nullish().transform((v) => v ?? null),
+  })
+  .strict()
+  .refine((v) => v.relayDeviceId === null || v.relayChannel !== null, {
+    path: ['relayChannel'],
+    message: 'Elegí qué canal del relé abre la barrera',
   });
 type Connection = z.infer<typeof connectionSchema>;
 const simulateSchema = z.object({ value: z.string().trim().min(1).max(64) });
-const openSchema = z.object({ reason: z.string().trim().min(1).max(200) });
+const openSchema = z.object({ reason: z.string().trim().min(1).max(200), channel: z.number().int().optional() });
 const tagNumber = z
   .string()
   .transform((v) => v.replace(/[\s.:-]/g, '').toUpperCase())
@@ -88,8 +153,13 @@ const DEVICE_SELECT = `
          g.name as "gateName", d.sector_id as "sectorId", s.name as "sectorName", d.created_at as "createdAt", d.retired_at as "retiredAt",
          (select json_build_object('value', r.value, 'decision', r.decision, 'readAt', r.read_at)
             from device_reads r where r.device_id = d.id order by r.read_at desc limit 1) as "lastRead",
+         d.channel_names as "channelNames",
+         case when d.relay_device_id is null then null
+              else json_build_object('deviceId', rd.id, 'deviceName', rd.name, 'channel', d.relay_channel,
+                                     'channelName', rd.channel_names[d.relay_channel]) end as relay,
          ${CONNECTION_JSON} as connection
     from devices d
+    left join devices rd on rd.id = d.relay_device_id
     left join guard_posts gp on gp.id = d.guard_post_id
     left join gates g on g.id = gp.gate_id
     left join sectors s on s.id = d.sector_id`;
@@ -125,12 +195,34 @@ export class DevicesController {
     private readonly secrets: DeviceSecrets,
   ) {}
 
-  private async requireDevice(tx: Tx, deviceId: string): Promise<DeviceRow & { retired_at: Date | null }> {
-    const { rows } = await tx.query<DeviceRow & { retired_at: Date | null }>('select * from devices where id = $1', [
-      deviceId,
-    ]);
+  private async requireDevice(tx: Tx, deviceId: string): Promise<StoredDevice> {
+    const { rows } = await tx.query<StoredDevice>('select * from devices where id = $1', [deviceId]);
     if (!rows[0]) throw new NotFoundException('El equipo no existe en este barrio');
     return rows[0];
+  }
+
+  /**
+   * El relé que abre la barrera de un equipo: un relé en servicio, del mismo puesto o sector, y
+   * con ese canal. Un relé no se cablea a otro.
+   */
+  private async requireRelayFor(
+    tx: Tx,
+    target: { kind: string; guard_post_id: string | null; sector_id: string | null },
+    relayDeviceId: string,
+    channel: number,
+  ): Promise<void> {
+    if (target.kind === 'barrier_relay') throw new ConflictException('Un relé de barrera no se cablea a otro relé.');
+    const { rows } = await tx.query<StoredDevice>('select * from devices where id = $1', [relayDeviceId]);
+    const relay = rows[0];
+    if (!relay) throw new NotFoundException('El relé no existe en este barrio');
+    if (relay.kind !== 'barrier_relay' || !relay.channel_names) {
+      throw new ConflictException('Ese equipo no es un relé de barrera.');
+    }
+    if (relay.retired_at) throw new ConflictException('Ese relé está dado de baja.');
+    if (relay.guard_post_id !== target.guard_post_id || relay.sector_id !== target.sector_id) {
+      throw new ConflictException('El relé tiene que estar en el mismo puesto o sector que el equipo.');
+    }
+    requireChannel(relay.channel_names, channel);
   }
 
   private async deviceById(tx: Tx, id: string) {
@@ -183,13 +275,22 @@ export class DevicesController {
         const sector = await tx.query('select 1 from sectors where id = $1 and retired_at is null', [input.sectorId]);
         if (!sector.rows[0]) throw new NotFoundException('El sector no existe en este barrio');
       }
+      if (input.relayDeviceId && input.relayChannel) {
+        await this.requireRelayFor(
+          tx,
+          { kind: input.kind, guard_post_id: input.guardPostId, sector_id: input.sectorId },
+          input.relayDeviceId,
+          input.relayChannel,
+        );
+      }
       const id = (await tx.query<{ id: string }>('select gen_random_uuid() as id')).rows[0].id;
       const { key, hash } = newDeviceKey(communityId, id);
       const sealed = input.password ? this.secrets.seal(communityId, id, input.password) : null;
       await tx.query(
         `insert into devices (id, community_id, guard_post_id, name, brand, kind, direction, key_hash, created_by,
-                              host, port, username, password_sealed, model, serial_number, sector_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+                              host, port, username, password_sealed, model, serial_number, sector_id,
+                              channel_names, relay_device_id, relay_channel)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
         [
           id,
           communityId,
@@ -207,6 +308,9 @@ export class DevicesController {
           input.model,
           input.serialNumber,
           input.sectorId,
+          input.channelNames,
+          input.relayDeviceId,
+          input.relayChannel,
         ],
       );
       await writeAudit(tx, {
@@ -221,6 +325,8 @@ export class DevicesController {
           brand: input.brand,
           kind: input.kind,
           direction: input.direction,
+          ...(input.channelNames ? { channelNames: input.channelNames } : {}),
+          ...(input.relayDeviceId ? { relayDeviceId: input.relayDeviceId, relayChannel: input.relayChannel } : {}),
           ...this.connectionDetail(input),
         },
       });
@@ -282,6 +388,37 @@ export class DevicesController {
     });
   }
 
+  /** Qué canal de qué relé abre la barrera de este equipo. Sin relé, la orden va al equipo. */
+  @Post('devices/:deviceId/relay')
+  async wire(
+    @CurrentUser() user: AuthUser,
+    @Param('communityId', ParseUUIDPipe) communityId: string,
+    @Param('deviceId', ParseUUIDPipe) deviceId: string,
+    @Body() body: unknown,
+  ) {
+    await this.access.assert(user, 'devices.manage', communityId);
+    const { relayDeviceId, relayChannel } = parseBody(wireSchema, body);
+    return this.db.withCommunity(communityId, async (tx) => {
+      const device = await this.requireDevice(tx, deviceId);
+      if (relayDeviceId && relayChannel) await this.requireRelayFor(tx, device, relayDeviceId, relayChannel);
+      const channel = relayDeviceId ? relayChannel : null;
+      await tx.query('update devices set relay_device_id = $2, relay_channel = $3 where id = $1', [
+        deviceId,
+        relayDeviceId,
+        channel,
+      ]);
+      await writeAudit(tx, {
+        actorUserId: user.id,
+        communityId,
+        action: 'device.wire',
+        entity: 'device',
+        entityId: deviceId,
+        detail: { deviceId, relayDeviceId, relayChannel: channel },
+      });
+      return this.deviceById(tx, deviceId);
+    });
+  }
+
   @Post('devices/:deviceId/retire')
   async retire(
     @CurrentUser() user: AuthUser,
@@ -292,6 +429,12 @@ export class DevicesController {
     return this.db.withCommunity(communityId, async (tx) => {
       const device = await this.requireDevice(tx, deviceId);
       if (device.retired_at) throw new ConflictException('El equipo ya está dado de baja.');
+      const wired = await tx.query('select 1 from devices where relay_device_id = $1 limit 1', [deviceId]);
+      if (wired.rows[0]) {
+        throw new ConflictException(
+          'Hay equipos que abren su barrera con este relé: primero conectalos a otro o desconectalos.',
+        );
+      }
       await tx.query('update devices set retired_at = now(), retired_by = $2 where id = $1', [deviceId, user.id]);
       await writeAudit(tx, {
         actorUserId: user.id,
@@ -339,7 +482,7 @@ export class DevicesController {
     return this.db.withCommunity(communityId, async (tx) => {
       const device = await this.requireDevice(tx, deviceId);
       if (device.retired_at) throw new ConflictException('El equipo está dado de baja.');
-      const result = await processRead(tx, device, value, { simulated: true });
+      const result = await processRead(tx, asReader(device), value, { simulated: true });
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
@@ -386,7 +529,7 @@ export class DevicesController {
       const todo = (await faceStatus(tx, deviceId)).filter((p) => p.state !== 'loaded');
       await saveFaceSyncs(
         tx,
-        device,
+        asReader(device),
         todo.map((p) => ({
           personId: p.personId,
           photoId: p.state === 'remove' ? null : p.photoId,
@@ -539,26 +682,35 @@ export class DevicesController {
     @Body() body: unknown,
   ) {
     await this.access.assert(user, 'movements.register', communityId);
-    const { reason } = parseBody(openSchema, body);
+    const { reason, channel } = parseBody(openSchema, body);
     return this.db.withCommunity(communityId, async (tx) => {
       const shift = await requireOpenShift(tx, user.id);
       const device = await this.requireDevice(tx, deviceId);
       if (device.guard_post_id !== shift.guardPostId || device.retired_at) {
         throw new ConflictException('Ese equipo es de otro puesto: solo lo abre quien tiene turno ahí.');
       }
-      const { rows } = await tx.query<{ id: string }>(
-        'insert into device_commands (community_id, device_id, reason, requested_by) values ($1, $2, $3, $4) returning id',
-        [communityId, deviceId, reason, user.id],
-      );
+      // Un relé abre la barrera que se elija; un equipo cableado abre por su canal del relé.
+      const isRelay = device.kind === 'barrier_relay' && device.channel_names !== null;
+      if (isRelay) {
+        if (channel === undefined) throw new BadRequestException('Elegí qué barrera abrir.');
+        requireChannel(device.channel_names ?? [], channel);
+      }
+      const commandId = await queueOpen(tx, {
+        communityId,
+        deviceId,
+        reason,
+        requestedBy: user.id,
+        channel: isRelay ? channel : null,
+      });
       await writeAudit(tx, {
         actorUserId: user.id,
         communityId,
         action: 'device.open',
         entity: 'device',
         entityId: deviceId,
-        detail: { deviceId, reason, shiftId: shift.id },
+        detail: { deviceId, reason, shiftId: shift.id, ...(isRelay ? { channel } : {}) },
       });
-      return { commandId: rows[0].id };
+      return { commandId };
     });
   }
 }

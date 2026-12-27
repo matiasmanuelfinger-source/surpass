@@ -157,7 +157,15 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   (`Sec-Fetch-Site`) y responde `no-store` salvo que la API diga otra cosa.
 - Los mensajes que zod arma solo salen en castellano (`z.config` en `src/common/http.ts`). Los
   propios siguen yendo escritos a mano, en rioplatense.
-- Hardware soportado: solo ZKTeco, Dahua y Hikvision (fase 2).
+- Hardware soportado: solo ZKTeco, Dahua y Hikvision (fase 2), más relés Shelly para las barreras.
+- Relés de barrera (migración 084): las barreras no tienen red, tienen entrada de pulsador. Un Shelly
+  Pro 1, Pro 2 o Pro 3 (de una a tres barreras, `channel_names`) se cablea al pulsador: es un equipo
+  `kind = 'barrier_relay'`, marca `shelly`, sin sentido, que no lee. Cada cámara, facial o lector
+  dice qué canal de qué relé del mismo puesto o sector abre su barrera (`devices/:id/relay`,
+  `devices.manage`); sin relé la orden va al propio equipo. Toda orden de abrir pasa por
+  `queueOpen` (`src/devices/barrier-relay.ts`), que la manda al relé con su canal y el equipo de
+  origen (`device_commands.channel`, `from_device_id`). El guardia abre a mano cada barrera del relé
+  con motivo. Un relé con equipos cableados no se da de baja. El agente le da un pulso de 1 s.
 - Guardia en el teléfono: el panel se instala desde el navegador (`app/manifest.ts`, íconos en
   `public/iconos`). En pantallas táctiles (`pointer: coarse`) lo que se toca mide al menos 44 px;
   `e2e/seguridad-telefono.e2e.ts` lo mide. En ese recorrido las capturas son del tamaño de la
@@ -591,7 +599,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
   vuelve a abrir sin conexión; las reglas de horario se
   miran al subir, y un ingreso en regla puede quedar marcado para revisar.
 - Equipos: falta el agente real del barrio (mini PC) que traduce Hikvision ISAPI, Dahua ITC y
-  ZKTeco PUSH a `device-agent/*` y manda la orden de abrir; hoy se prueba con el simulador. Sin
+  ZKTeco PUSH a `device-agent/*` y manda la orden de abrir (a un Shelly, por su API local:
+  `Switch.Set` con `toggle_after`); hoy se prueba con el simulador. Sin
   guardia de turno la barrera no se abre sola (habría que decidir si algún barrio lo quiere). Las
   fotos de los faciales se cargan con el simulador hasta que esté el agente.
 - Reservas: el precio va a las expensas; no hay seña ni cobro aparte.

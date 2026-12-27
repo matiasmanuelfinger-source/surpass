@@ -8,13 +8,20 @@ import { ErrorNote } from '@/components/ui';
 import { api, useSubmit } from '@/lib/client';
 import { DEVICE_KIND_LABEL, DIRECTION_LABEL, READ_DECISION_LABEL, READ_DECISION_TAG, formatTime } from '@/lib/labels';
 import { useLive } from '@/lib/live';
-import type { Device, DeviceRead } from '@/lib/types';
+import type { Device, DeviceKind, DeviceRead } from '@/lib/types';
+
+/** Lo que se abre a mano: un equipo, o una barrera (un canal) de un relé. */
+interface Opening {
+  device: Device;
+  channel: number | null;
+  name: string;
+}
 
 /** Cuántas lecturas muestra el puesto: las últimas, la más nueva arriba. */
 const SHOWN = 6;
 
 /** Qué es cada equipo en la portería: el carril por la patente o el TAG, el facial por la cara. */
-const LANE_KIND: Record<Device['kind'], string> = {
+const LANE_KIND: Record<DeviceKind, string> = {
   plate_camera: 'Carril',
   tag_reader: 'Carril',
   face_terminal: 'Facial',
@@ -39,17 +46,26 @@ export function DevicePanel({
   const base = `/communities/${communityId}`;
   const reads = useLive<DeviceRead[]>(`${base}/guard/device-reads`, [], 3000, { immediate: true });
   const action = useSubmit();
-  const [opening, setOpening] = useState<Device | null>(null);
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const readers = devices.filter((d) => d.kind !== 'barrier_relay');
+  const barriers = devices.flatMap((d) =>
+    d.kind === 'barrier_relay'
+      ? (d.channelNames ?? []).map((name, i) => ({ device: d, channel: i + 1, name }))
+      : [],
+  );
   const [reason, setReason] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
 
   function open(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!opening) return;
-    const device = opening;
+    const { device, channel, name } = opening;
     void action.run(async () => {
-      await api('POST', `${base}/devices/${device.id}/open`, { reason: reason.trim() });
-      setNotice(`Se mandó la orden de abrir: ${device.name}.`);
+      await api('POST', `${base}/devices/${device.id}/open`, {
+        reason: reason.trim(),
+        ...(channel ? { channel } : {}),
+      });
+      setNotice(`Se mandó la orden de abrir: ${name}.`);
       setOpening(null);
       setReason('');
     });
@@ -71,14 +87,16 @@ export function DevicePanel({
         </p>
       )}
       <ul className="carriles" aria-label="Equipos del puesto">
-        {devices.map((device) => {
+        {readers.map((device) => {
           const last = lastOf(device);
           return (
             <li key={device.id} className={last ? `carril ${READ_DECISION_TAG[last.decision]}` : 'carril'}>
               <div>
                 <strong>{device.name}</strong>
                 <span className="apagado">
-                  {LANE_KIND[device.kind]} de {DIRECTION_LABEL[device.direction].toLowerCase()} · {DEVICE_KIND_LABEL[device.kind]}
+                  {LANE_KIND[device.kind as DeviceKind]} de {DIRECTION_LABEL[device.direction ?? 'entry'].toLowerCase()} ·{' '}
+                  {DEVICE_KIND_LABEL[device.kind]}
+                  {device.relay && ` · abre ${device.relay.channelName}`}
                 </span>
                 {last ? (
                   <span>
@@ -89,13 +107,13 @@ export function DevicePanel({
                   <span className="apagado">Todavía no leyó nada.</span>
                 )}
               </div>
-              {opening?.id !== device.id && (
+              {opening?.device.id !== device.id && (
                 <button
                   type="button"
                   className="boton chico secundario"
                   onClick={() => {
                     setNotice(null);
-                    setOpening(device);
+                    setOpening({ device, channel: null, name: device.name });
                   }}
                 >
                   Abrir {device.name}
@@ -104,6 +122,28 @@ export function DevicePanel({
             </li>
           );
         })}
+        {barriers.map((b) => (
+          <li key={`${b.device.id}:${b.channel}`} className="carril">
+            <div>
+              <strong>{b.name}</strong>
+              <span className="apagado">
+                Barrera · {b.device.name}, canal {b.channel}
+              </span>
+            </div>
+            {!(opening?.device.id === b.device.id && opening.channel === b.channel) && (
+              <button
+                type="button"
+                className="boton chico secundario"
+                onClick={() => {
+                  setNotice(null);
+                  setOpening(b);
+                }}
+              >
+                Abrir {b.name}
+              </button>
+            )}
+          </li>
+        ))}
       </ul>
       {reads.data.length > 0 && (
         <ol className="adentro lecturas-equipos" aria-label="Lecturas de los equipos">

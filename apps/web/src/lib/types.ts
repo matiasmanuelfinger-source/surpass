@@ -1069,8 +1069,19 @@ export type CurfewRules = Record<CurfewCategory, string | null>;
 
 // ---- Equipos del acceso ----
 
-export type DeviceBrand = 'zkteco' | 'dahua' | 'hikvision';
+export type DeviceBrand = 'zkteco' | 'dahua' | 'hikvision' | 'shelly';
+/** Los equipos que leen: cámara de patentes, facial y lector de TAG. */
 export type DeviceKind = 'plate_camera' | 'face_terminal' | 'tag_reader';
+/** Todo lo que se da de alta en Equipos: los que leen y el relé que abre la barrera. */
+export type DeviceType = DeviceKind | 'barrier_relay';
+
+/** Qué canal de qué relé abre la barrera de un equipo. */
+export interface DeviceRelay {
+  deviceId: string;
+  deviceName: string;
+  channel: number;
+  channelName: string;
+}
 export type ReadDecision = 'opened' | 'guard' | 'refused' | 'no_shift' | 'repeat';
 
 /** Equipo de un puesto, como lo ve la administración. La clave llega una sola vez, al darla. */
@@ -1078,8 +1089,13 @@ export interface Device {
   id: string;
   name: string;
   brand: DeviceBrand;
-  kind: DeviceKind;
-  direction: 'entry' | 'exit';
+  kind: DeviceType;
+  /** Un relé de barrera no mira un sentido: abre. */
+  direction: 'entry' | 'exit' | null;
+  /** Solo un relé de barrera: el nombre de la barrera de cada canal, en orden. */
+  channelNames: string[] | null;
+  /** Con qué relé abre su barrera este equipo; sin relé, la abre el propio equipo. */
+  relay: DeviceRelay | null;
   /** El equipo está en un puesto del acceso o en un sector del barrio: uno de los dos. */
   guardPostId: string | null;
   guardPostName: string | null;
@@ -1676,9 +1692,9 @@ export interface Sector {
   devices: {
     id: string;
     name: string;
-    kind: DeviceKind;
+    kind: DeviceType;
     brand: DeviceBrand;
-    direction: 'entry' | 'exit';
+    direction: 'entry' | 'exit' | null;
     retiredAt: string | null;
   }[];
   activeBlocks: number;

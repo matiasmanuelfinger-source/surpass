@@ -19,6 +19,7 @@ import { parseBody } from '../common/http';
 import { Database, Tx } from '../db/database';
 import { keyHash, parseDeviceKey, sameHash } from './device-keys';
 import { DeviceRow, processRead } from './device-reads';
+import { RELAY_PULSE_SECONDS } from './barrier-relay';
 import { DeviceSecrets } from './device-secrets';
 import { FACE_ROSTER, saveFaceSyncs } from './face-roster';
 
@@ -106,9 +107,11 @@ export class DeviceAgentController {
         password_sealed: Buffer | null;
         model: string | null;
         serial_number: string | null;
-      }>('select brand, host, port, username, password_sealed, model, serial_number from devices where id = $1', [
-        device.id,
-      ]);
+        channel_names: string[] | null;
+      }>(
+        'select brand, host, port, username, password_sealed, model, serial_number, channel_names from devices where id = $1',
+        [device.id],
+      );
       const d = rows[0];
       return {
         id: device.id,
@@ -122,11 +125,21 @@ export class DeviceAgentController {
         password: d.password_sealed ? this.secrets.open(device.community_id, device.id, d.password_sealed) : null,
         model: d.model,
         serialNumber: d.serial_number,
+        // Un relé de barrera: qué barrera es cada canal y cuánto dura el pulso.
+        ...(d.channel_names
+          ? {
+              channels: d.channel_names.map((name, i) => ({ channel: i + 1, name })),
+              pulseSeconds: RELAY_PULSE_SECONDS,
+            }
+          : {}),
       };
     });
   }
 
-  /** Órdenes de apertura pendientes de este equipo. Cada una se entrega una sola vez. */
+  /**
+   * Órdenes de apertura pendientes de este equipo. Cada una se entrega una sola vez. A un relé le
+   * llegan con el canal (qué barrera) y de qué equipo salieron.
+   */
   @Public()
   @Get('commands')
   async commands(@Headers('x-device-key') key: string | undefined) {
@@ -135,7 +148,7 @@ export class DeviceAgentController {
         `update device_commands set delivered_at = now()
           where id in (select id from device_commands where device_id = $1 and delivered_at is null
                         order by created_at for update skip locked)
-          returning id, action, reason, created_at as "createdAt"`,
+          returning id, action, channel, from_device_id as "fromDeviceId", reason, created_at as "createdAt"`,
         [device.id],
       );
       return rows;

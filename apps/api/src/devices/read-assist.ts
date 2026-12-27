@@ -1,6 +1,7 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Tx } from '../db/database';
 import { Shift } from '../guard/guard-data';
+import { queueOpen } from './barrier-relay';
 
 /** Hasta cuántos minutos después de la lectura la guardia la puede asistir. */
 export const ASSIST_WINDOW_MINUTES = 15;
@@ -73,8 +74,11 @@ export async function completeAssist(
     'insert into device_read_assists (community_id, read_id, movement_id, user_id) values ($1, $2, $3, $4)',
     [communityId, read.id, movementId, userId],
   );
-  await tx.query(
-    'insert into device_commands (community_id, device_id, reason, read_id, requested_by) values ($1, $2, $3, $4, $5)',
-    [communityId, read.deviceId, 'La guardia completó el movimiento desde la lectura', read.id, userId],
-  );
+  await queueOpen(tx, {
+    communityId,
+    deviceId: read.deviceId,
+    reason: 'La guardia completó el movimiento desde la lectura',
+    readId: read.id,
+    requestedBy: userId,
+  });
 }

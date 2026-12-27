@@ -1,5 +1,5 @@
 import { APIRequestContext, Browser, BrowserContext, Page, Route, expect, request, test } from '@playwright/test';
-import { fromHome } from './menu';
+import { fromHome, openNew } from './menu';
 import { SUPER_ADMIN } from './global-setup';
 import { E2E_API_URL } from '../playwright.config';
 import { apiToken, passSecondFactor } from './second-factor';
@@ -9,7 +9,8 @@ import { apiToken, passSecondFactor } from './second-factor';
  * con sus datos de conexión, y los prueba con el simulador. La administración los ve y asigna un
  * TAG, pero no los da de alta. Con un guardia de turno, la patente de una residente abre sola; una
  * que no figura la decide el guardia, que la completa con «Asistir» (el ingreso queda registrado y la
- * barrera se abre) y también abre a mano.
+ * barrera se abre) y también abre a mano. Un relé Shelly cableado al pulsador abre la barrera de
+ * la cámara y las que el guardia abre a mano.
  *
  * El nombre del archivo importa: panel.e2e.ts tiene que correr primero, porque arranca con la
  * plataforma sin ningún barrio.
@@ -30,6 +31,8 @@ let sop: { context: BrowserContext; page: Page };
 let lia: { context: BrowserContext; page: Page };
 let nico: { context: BrowserContext; page: Page };
 let communityId: string;
+/** La clave del relé de barrera, para mirar las órdenes como las busca el agente. */
+let relayKey = '';
 
 async function seed(api: APIRequestContext) {
   const token = await apiToken(api, SUPER_ADMIN);
@@ -44,7 +47,7 @@ async function seed(api: APIRequestContext) {
   const gate = await post(`${base}/gates`, { name: 'Acceso principal' });
   await post(`${base}/gates/${gate.id}/posts`, { name: 'Garita principal' });
   await post(`${base}/registry/import`, {
-    csv: ['lote;nombre;documento;vinculo;patente', '61;Rosa Patente;24777111;propietario;AB123CD', '62;Teo Sintag;30111222;propietario;'].join('\n'),
+    csv: ['lote;nombre;documento;vinculo;patente', '61;Rosa Patente;24777111;propietario;AB123CD', '62;Teo Sintag;30111222;propietario;', '63;Ana Barrera;27333444;propietario;AC456DE'].join('\n'),
   });
   for (const [who, role] of [
     [LIA, 'community_admin'],
@@ -284,4 +287,72 @@ test('un equipo dado de baja deja de recibir lecturas y se puede volver a poner 
   await shot(page, '05-equipos');
   await card(page, 'Lector de TAG').getByRole('button', { name: 'Volver a poner en servicio' }).click();
   await expect(page.getByRole('form', { name: 'Simular una lectura en Lector de TAG' })).toBeVisible();
+});
+
+test('soporte da de alta un relé Shelly con el nombre de cada barrera', async () => {
+  const { page } = sop;
+  await openNew(page, 'Dar de alta un equipo');
+  const form = page.getByRole('form', { name: 'Dar de alta un equipo' });
+  await form.getByLabel('Nombre', { exact: true }).fill('Shelly de la garita');
+  await form.getByLabel('Puesto').selectOption({ label: POST });
+  await form.getByLabel('Tipo').selectOption({ label: 'Relé de barrera' });
+  // El relé no mira un sentido ni se elige la marca: es un Shelly.
+  await expect(form.getByLabel('Sentido')).toHaveCount(0);
+  await expect(form.getByLabel('Marca')).toHaveCount(0);
+  await form.getByLabel('Modelo').selectOption({ label: 'Shelly Pro 2 (2 barreras)' });
+  await form.getByLabel('Canal 1').fill('Entrada propietarios');
+  await form.getByLabel('Canal 2').fill('Salida');
+  await form.getByLabel('IP o nombre en la red').fill('192.168.1.60');
+  await shot(page, '06-alta-del-rele');
+  await form.getByRole('button', { name: 'Dar de alta el equipo' }).click();
+  const key = page.getByRole('status', { name: 'Clave del equipo' });
+  await expect(key).toContainText('Shelly de la garita');
+  relayKey = (await key.locator('code').textContent()) ?? '';
+  expect(relayKey).toMatch(/^sp\./);
+  await page.getByRole('button', { name: 'Ya la copié' }).click();
+  const relay = card(page, 'Shelly de la garita');
+  await expect(relay).toContainText('Relé de barrera Shelly · Garita principal');
+  await expect(relay).toContainText('Barreras: 1. Entrada propietarios · 2. Salida');
+  await expect(relay).toContainText('modelo Shelly Pro 2');
+  await expect(page.getByRole('form', { name: 'Simular una lectura en Shelly de la garita' })).toHaveCount(0);
+});
+
+test('soporte elige qué barrera abre la cámara: la lectura que abre manda la orden al relé', async () => {
+  const { page } = sop;
+  const camera = card(page, 'Cámara entrada');
+  await expect(camera).toContainText('Abre la barrera con su propio relé.');
+  const wiring = page.getByRole('form', { name: 'Qué barrera abre Cámara entrada' });
+  await wiring.getByLabel('Abre la barrera con').selectOption({ label: 'Shelly de la garita, canal 1 (Entrada propietarios)' });
+  await wiring.getByRole('button', { name: 'Guardar la barrera' }).click();
+  await expect(page.getByRole('status')).toContainText(
+    'Cámara entrada abre la barrera con Shelly de la garita, canal 1.',
+  );
+  await expect(camera).toContainText('Abre la barrera con Shelly de la garita, canal 1 (Entrada propietarios).');
+  await shot(page, '07-camara-con-rele');
+
+  await simulate(page, 'Cámara entrada', 'Patente', 'AC456DE');
+  await expect(camera.getByRole('status')).toContainText('Abrió');
+  await expect(camera.getByRole('status')).toContainText('Ana Barrera, UF 63.');
+  const agent = await request.newContext({ baseURL: E2E_API_URL });
+  const orders = await agent.get('/device-agent/commands', { headers: { 'x-device-key': relayKey } });
+  expect(await orders.json()).toEqual([expect.objectContaining({ action: 'open', channel: 1 })]);
+  await agent.dispose();
+});
+
+test('el guardia ve las barreras del relé y abre la salida a mano, con motivo', async () => {
+  const { page } = nico;
+  await page.reload();
+  const panel = page.getByRole('region', { name: 'Carriles y faciales' });
+  await expect(panel.getByRole('list', { name: 'Equipos del puesto' })).toContainText('Barrera · Shelly de la garita, canal 2');
+  await expect(panel).toContainText('abre Entrada propietarios');
+  await panel.getByRole('button', { name: 'Abrir Salida' }).click();
+  const form = panel.getByRole('form', { name: 'Abrir Salida' });
+  await form.getByLabel('Por qué abrís Salida').fill('Camión de residuos');
+  await shot(page, '08-puesto-abre-la-barrera');
+  await form.getByRole('button', { name: 'Abrir la barrera' }).click();
+  await expect(panel.getByRole('status')).toContainText('Se mandó la orden de abrir: Salida.');
+  const agent = await request.newContext({ baseURL: E2E_API_URL });
+  const orders = await agent.get('/device-agent/commands', { headers: { 'x-device-key': relayKey } });
+  expect(await orders.json()).toEqual([expect.objectContaining({ channel: 2, reason: 'Camión de residuos' })]);
+  await agent.dispose();
 });
