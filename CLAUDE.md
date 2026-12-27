@@ -16,6 +16,8 @@ rioplatense. Los identificadores del código van en inglés (ver glosario en REA
 - Base local: `docker compose up -d`, o un PostgreSQL 16 con `apps/api/scripts/dev-db.sql` aplicado.
 - Sistema completo como lo prueba Matías: `pwsh local/iniciar.ps1` (ver `local/LEEME.md`).
 - Servidor con HTTPS (piloto y barrios): `sh servidor/instalar.sh` (ver `servidor/LEEME.md`).
+- Prueba de carga (500 UF, un año de 300 ingresos diarios, base aparte `surpass_carga`):
+  `pnpm ts-node scripts/prueba-de-carga.ts` en `apps/api`. Imprime cuánto tarda cada pantalla.
 
 ## Reglas que no se negocian
 

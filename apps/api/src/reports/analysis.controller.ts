@@ -410,25 +410,38 @@ export class AnalysisReportsController {
   private async counted(tx: Tx, period: { from: string; to: string }) {
     const params = [period.from, period.to];
     const { rows: days } = await tx.query<DayTotals>(
+      // Cada parte se cuenta una sola vez por día y después se junta: contar día por día dentro de
+      // cada parte tardaba decenas de segundos con un año de movimientos.
       `with movs as (
-         select ${localDay('m.occurred_at')} as day, m.direction from movements m
-          where ${isEffective('m')} and ${inPeriod('m.occurred_at', '$1', '$2')}),
+         select ${localDay('m.occurred_at')} as day,
+                count(*) filter (where m.direction = 'entry') as entries,
+                count(*) filter (where m.direction = 'exit') as exits
+           from movements m
+          where ${isEffective('m')} and ${inPeriod('m.occurred_at', '$1', '$2')}
+          group by 1),
        rejected as (
-         select ${localDay('q.created_at')} as day from consultations q
-          where q.outcome = 'rejected' and ${inPeriod('q.created_at', '$1', '$2')}),
+         select ${localDay('q.created_at')} as day, count(*) as n from consultations q
+          where q.outcome = 'rejected' and ${inPeriod('q.created_at', '$1', '$2')}
+          group by 1),
        blocked as (
-         select ${localDay('a.at')} as day from audit_log a
-          where a.action = 'block.hit' and ${inPeriod('a.at', '$1', '$2')}),
-       overstays as (select ${localDay('o."enteredAt"')} as day from (${OVERSTAYS}) o),
-       curfew as (select ${localDay('c."enteredAt"')} as day from (${CURFEW}) c)
+         select ${localDay('a.at')} as day, count(*) as n from audit_log a
+          where a.action = 'block.hit' and ${inPeriod('a.at', '$1', '$2')}
+          group by 1),
+       overstays as (select ${localDay('o."enteredAt"')} as day, count(*) as n from (${OVERSTAYS}) o group by 1),
+       curfew as (select ${localDay('c."enteredAt"')} as day, count(*) as n from (${CURFEW}) c group by 1)
        select to_char(d.day, 'YYYY-MM-DD') as day,
-              (select count(*) from movs where movs.day = d.day and direction = 'entry')::int as entries,
-              (select count(*) from movs where movs.day = d.day and direction = 'exit')::int as exits,
-              (select count(*) from rejected r where r.day = d.day)::int as rejections,
-              (select count(*) from blocked b where b.day = d.day)::int as blocked,
-              (select count(*) from overstays o where o.day = d.day)::int as overstays,
-              (select count(*) from curfew c where c.day = d.day)::int as curfew
+              coalesce(movs.entries, 0)::int as entries,
+              coalesce(movs.exits, 0)::int as exits,
+              coalesce(rejected.n, 0)::int as rejections,
+              coalesce(blocked.n, 0)::int as blocked,
+              coalesce(overstays.n, 0)::int as overstays,
+              coalesce(curfew.n, 0)::int as curfew
          from (select g::date as day from generate_series($1::date, $2::date, interval '1 day') g) d
+         left join movs on movs.day = d.day
+         left join rejected on rejected.day = d.day
+         left join blocked on blocked.day = d.day
+         left join overstays on overstays.day = d.day
+         left join curfew on curfew.day = d.day
         order by d.day`,
       params,
     );
